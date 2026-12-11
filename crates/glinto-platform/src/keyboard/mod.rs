@@ -35,6 +35,25 @@
 //! leaves the count of reported presses right. Expected presses that never show up expire
 //! after the window, so a lost event cannot swallow real input later.
 //!
+//! # Paste shortcuts
+//!
+//! Paste sequentially needs to know when the user pastes, so the paste shortcut is reported
+//! as [`ResetCause::Paste`] rather than [`ResetCause::Shortcut`]. The V key is found the way
+//! each system matches the shortcut to a key:
+//!
+//! - macOS: Command-V, with or without Shift and Option (paste and match style), but not with
+//!   Control. V is the key that types "v" in the current input source, looked up the same way
+//!   as for [`Injector::send_paste_shortcut`], so Dvorak and other layouts work.
+//! - Windows: Control-V and Control-Shift-V by virtual key `V`, which is what applications
+//!   match their shortcuts against, and Shift-Insert. Control with Alt is AltGr and does not
+//!   count.
+//! - X11: Control-V, Control-Shift-V and Shift-Insert. V is the key whose first-level symbol in
+//!   the active group is `v`; when that group types no Latin letters there (Cyrillic, Greek),
+//!   the first group that does decides, as toolkits match shortcuts across groups.
+//!
+//! Pastes that applications offer elsewhere (menus, the middle mouse button on X11, custom
+//! shortcuts) are not reported. The injector's own paste never is, like all its keystrokes.
+//!
 //! # Privacy
 //!
 //! Key events hold what the user typed, passwords included. This module never logs them, and
@@ -140,8 +159,15 @@ pub enum ResetCause {
     /// A key that produces no text: arrows, Home and End, Page Up and Down, Delete, function
     /// keys, or a dead key sequence that produced nothing.
     Key,
-    /// A key pressed while Control, Command, Alt (not AltGr) or Super was held.
+    /// A key pressed while Control, Command, Alt (not AltGr) or Super was held, other than
+    /// the paste shortcut.
     Shortcut,
+    /// The platform's paste shortcut, which puts the clipboard at the caret: Command-V on
+    /// macOS; Control-V, Control-Shift-V (terminals) and Shift-Insert on Windows and Linux.
+    /// Reported instead of [`ResetCause::Shortcut`], so that paste sequentially can put the
+    /// next clip on the clipboard. See [paste shortcuts](crate::keyboard#paste-shortcuts)
+    /// for how the V key is found.
+    Paste,
     /// A mouse button was pressed.
     Click,
     /// Another window or application came to the front.
@@ -169,15 +195,31 @@ enum Key {
     Other,
 }
 
-/// The event a key press becomes. `shortcut` tells whether a modifier that turns keys into
-/// shortcuts was held; AltGr and Option, which select characters, do not count.
+/// What the modifiers held with a key press make of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(
     not(any(target_os = "linux", target_os = "macos", windows)),
     allow(dead_code, reason = "no backend on this platform")
 )]
-fn classify(key: Key, shortcut: bool) -> KeyEvent {
+enum Chord {
+    /// No modifier that turns keys into shortcuts: the key types or edits.
+    Plain,
+    /// A shortcut other than paste. AltGr and Option, which select characters, do not make
+    /// shortcuts.
+    Shortcut,
+    /// The paste shortcut.
+    Paste,
+}
+
+/// The event a key press becomes.
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos", windows)),
+    allow(dead_code, reason = "no backend on this platform")
+)]
+fn classify(key: Key, chord: Chord) -> KeyEvent {
     match key {
-        _ if shortcut => KeyEvent::Reset(ResetCause::Shortcut),
+        _ if chord == Chord::Paste => KeyEvent::Reset(ResetCause::Paste),
+        _ if chord == Chord::Shortcut => KeyEvent::Reset(ResetCause::Shortcut),
         Key::Text(text) if !text.is_empty() && !text.chars().any(char::is_control) => {
             KeyEvent::Text(text)
         }
@@ -186,6 +228,51 @@ fn classify(key: Key, shortcut: bool) -> KeyEvent {
         Key::Enter => KeyEvent::Enter,
         Key::Tab => KeyEvent::Tab,
         Key::Escape => KeyEvent::Escape,
+    }
+}
+
+/// The modifiers held with a key press on Windows and Linux, as far as shortcuts go.
+#[cfg(any(windows, target_os = "linux", test))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Modifiers {
+    /// Control, without Alt: Control and Alt together are AltGr on Windows.
+    control: bool,
+    shift: bool,
+    /// Alt (not AltGr), Super or the Windows key, Meta or Hyper.
+    other: bool,
+}
+
+/// The keys that take part in the paste shortcuts of Windows and Linux.
+#[cfg(any(windows, target_os = "linux", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PasteKey {
+    V,
+    Insert,
+    /// Any other key.
+    Other,
+}
+
+/// What `modifiers` make of `key` on Windows and Linux. Paste is Control-V, Control-Shift-V,
+/// which terminals use because Control-V reaches the program running in them, and
+/// Shift-Insert.
+#[cfg(any(windows, target_os = "linux", test))]
+fn pc_chord(key: PasteKey, modifiers: Modifiers) -> Chord {
+    let Modifiers {
+        control,
+        shift,
+        other,
+    } = modifiers;
+    let paste = match key {
+        PasteKey::V => control && !other,
+        PasteKey::Insert => shift && !control && !other,
+        PasteKey::Other => false,
+    };
+    if paste {
+        Chord::Paste
+    } else if control || other {
+        Chord::Shortcut
+    } else {
+        Chord::Plain
     }
 }
 
@@ -307,15 +394,15 @@ mod tests {
     #[test]
     fn keys_become_events() {
         assert_eq!(
-            classify(Key::Text("é".into()), false),
+            classify(Key::Text("é".into()), Chord::Plain),
             KeyEvent::Text("é".into())
         );
-        assert_eq!(classify(Key::Backspace, false), KeyEvent::Backspace);
-        assert_eq!(classify(Key::Enter, false), KeyEvent::Enter);
-        assert_eq!(classify(Key::Tab, false), KeyEvent::Tab);
-        assert_eq!(classify(Key::Escape, false), KeyEvent::Escape);
+        assert_eq!(classify(Key::Backspace, Chord::Plain), KeyEvent::Backspace);
+        assert_eq!(classify(Key::Enter, Chord::Plain), KeyEvent::Enter);
+        assert_eq!(classify(Key::Tab, Chord::Plain), KeyEvent::Tab);
+        assert_eq!(classify(Key::Escape, Chord::Plain), KeyEvent::Escape);
         assert_eq!(
-            classify(Key::Other, false),
+            classify(Key::Other, Chord::Plain),
             KeyEvent::Reset(ResetCause::Key)
         );
     }
@@ -328,15 +415,74 @@ mod tests {
             Key::Enter,
             Key::Other,
         ] {
-            assert_eq!(classify(key, true), KeyEvent::Reset(ResetCause::Shortcut));
+            assert_eq!(
+                classify(key.clone(), Chord::Shortcut),
+                KeyEvent::Reset(ResetCause::Shortcut)
+            );
+            assert_eq!(
+                classify(key, Chord::Paste),
+                KeyEvent::Reset(ResetCause::Paste)
+            );
         }
+    }
+
+    #[test]
+    fn paste_shortcuts_on_windows_and_linux() {
+        let held = |control, shift, other| Modifiers {
+            control,
+            shift,
+            other,
+        };
+        let none = Modifiers::default();
+        // Control-V, also with Shift as in terminals, and Shift-Insert paste.
+        assert_eq!(
+            pc_chord(PasteKey::V, held(true, false, false)),
+            Chord::Paste
+        );
+        assert_eq!(pc_chord(PasteKey::V, held(true, true, false)), Chord::Paste);
+        assert_eq!(
+            pc_chord(PasteKey::Insert, held(false, true, false)),
+            Chord::Paste
+        );
+        // Other modifiers make other shortcuts.
+        assert_eq!(
+            pc_chord(PasteKey::V, held(true, false, true)),
+            Chord::Shortcut
+        );
+        assert_eq!(
+            pc_chord(PasteKey::V, held(false, false, true)),
+            Chord::Shortcut
+        );
+        assert_eq!(
+            pc_chord(PasteKey::Insert, held(true, false, false)),
+            Chord::Shortcut
+        );
+        assert_eq!(
+            pc_chord(PasteKey::Insert, held(false, true, true)),
+            Chord::Shortcut
+        );
+        assert_eq!(
+            pc_chord(PasteKey::Other, held(true, false, false)),
+            Chord::Shortcut
+        );
+        // Without a shortcut modifier the keys type or move as usual.
+        assert_eq!(pc_chord(PasteKey::V, none), Chord::Plain);
+        assert_eq!(
+            pc_chord(PasteKey::V, held(false, true, false)),
+            Chord::Plain
+        );
+        assert_eq!(pc_chord(PasteKey::Insert, none), Chord::Plain);
+        assert_eq!(
+            pc_chord(PasteKey::Other, held(false, true, false)),
+            Chord::Plain
+        );
     }
 
     #[test]
     fn control_characters_are_not_text() {
         for text in ["", "\u{8}", "\r", "\u{1b}", "\u{7f}", "a\u{0}"] {
             assert_eq!(
-                classify(Key::Text(text.into()), false),
+                classify(Key::Text(text.into()), Chord::Plain),
                 KeyEvent::Reset(ResetCause::Key),
                 "{text:?}"
             );

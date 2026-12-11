@@ -18,9 +18,9 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, GetKeyboardLayout, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput,
-    ToUnicodeEx, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LCONTROL, VK_LEFT,
-    VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_NUMLOCK, VK_PACKET, VK_RCONTROL, VK_RETURN, VK_RMENU,
-    VK_RSHIFT, VK_RWIN, VK_SCROLL, VK_SHIFT, VK_TAB, VK_V,
+    ToUnicodeEx, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_INSERT, VK_LCONTROL,
+    VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_NUMLOCK, VK_PACKET, VK_RCONTROL, VK_RETURN,
+    VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SCROLL, VK_SHIFT, VK_TAB, VK_V,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, ES_PASSWORD, GUITHREADINFO, GWL_STYLE, GetClassNameW, GetForegroundWindow,
@@ -30,7 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_QUIT, WM_RBUTTONDOWN, WM_SYSKEYDOWN, WM_XBUTTONDOWN,
 };
 
-use super::{Key, KeyEvent, ResetCause, classify, dead_key};
+use super::{Chord, Key, KeyEvent, Modifiers, PasteKey, ResetCause, classify, dead_key, pc_chord};
 use crate::{Error, Permission, Result};
 
 /// The `dwExtraInfo` of input this crate sends.
@@ -256,16 +256,32 @@ impl HookState {
         let alt = self.held([VK_LMENU, VK_RMENU]);
         let win = self.held([VK_LWIN, VK_RWIN]);
         // Control and Alt together are AltGr, which types characters.
-        if win || control != alt {
+        let modifiers = Modifiers {
+            control: control && !alt,
+            shift: self.held([VK_LSHIFT, VK_RSHIFT]),
+            other: win || (alt && !control),
+        };
+        // Applications match shortcuts by virtual key, which follows the layout's letters.
+        let paste_key = match vk {
+            VK_V => PasteKey::V,
+            VK_INSERT => PasteKey::Insert,
+            _ => PasteKey::Other,
+        };
+        let chord = pc_chord(paste_key, modifiers);
+        if chord != Chord::Plain {
             self.dead = None;
-            self.send(KeyEvent::Reset(ResetCause::Shortcut));
+            self.send(classify(Key::Other, chord));
             return;
         }
         let Some(key) = self.translate(vk, scan) else {
             return;
         };
-        let shortcut = control && alt && !matches!(key, Key::Text(_));
-        self.send(classify(key, shortcut));
+        let chord = if control && alt && !matches!(key, Key::Text(_)) {
+            Chord::Shortcut
+        } else {
+            Chord::Plain
+        };
+        self.send(classify(key, chord));
     }
 
     /// Reports a change of the foreground window, and entering or leaving a password field.

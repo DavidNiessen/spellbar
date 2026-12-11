@@ -178,7 +178,9 @@ counter moves, so it costs one cheap system call per interval.
 
 Text expansion watches typing system-wide and reports it as text after the keyboard layout,
 dead keys and compose sequences, plus resets whenever the caret may have moved (navigation
-keys, shortcuts, clicks, another window in front). Keystrokes Glinto sends itself never come
+keys, shortcuts, clicks, another window in front). The paste shortcut (Command-V; Control-V,
+Control-Shift-V and Shift-Insert elsewhere) is reported as a reset of its own, so paste
+sequentially can put the next clip on the clipboard. Keystrokes Glinto sends itself never come
 back as typing: macOS and Windows label them (event source user data, `dwExtraInfo`) and the
 monitor skips the label; on X11, where XRecord cannot tell XTest input from real input, the
 injector announces each key press it sends and the monitor swallows the matching press within

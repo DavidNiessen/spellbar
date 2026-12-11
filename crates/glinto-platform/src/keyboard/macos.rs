@@ -25,7 +25,7 @@ use objc2_core_graphics::{
     CGRequestListenEventAccess, CGRequestPostEventAccess,
 };
 
-use super::{Key, KeyEvent, ResetCause, classify};
+use super::{Chord, Key, KeyEvent, ResetCause, classify};
 use crate::{Error, Permission, Result};
 
 /// The user data of events this crate posts.
@@ -221,15 +221,24 @@ impl TapState {
             }
         }
         let keycode = CGEvent::integer_value_field(event, CGEventField::KeyboardEventKeycode);
-        let key = key_for(
-            u16::try_from(keycode).unwrap_or(u16::MAX),
-            &unicode_string(event),
-        );
+        let keycode = u16::try_from(keycode).unwrap_or(u16::MAX);
+        let key = key_for(keycode, &unicode_string(event));
         let flags = CGEvent::flags(event);
+        let command = flags.contains(CGEventFlags::MaskCommand);
+        let control = flags.contains(CGEventFlags::MaskControl);
         // Option selects characters, but Option-Backspace deletes a whole word.
-        let shortcut = flags.intersects(CGEventFlags::MaskCommand | CGEventFlags::MaskControl)
-            || (flags.contains(CGEventFlags::MaskAlternate) && key == Key::Backspace);
-        self.send(classify(key, shortcut));
+        let chord = if command && !control && is_v_key(keycode) {
+            // Shift and Option paste and match style.
+            Chord::Paste
+        } else if command
+            || control
+            || (flags.contains(CGEventFlags::MaskAlternate) && key == Key::Backspace)
+        {
+            Chord::Shortcut
+        } else {
+            Chord::Plain
+        };
+        self.send(classify(key, chord));
     }
 
     fn send(&self, event: KeyEvent) {
@@ -317,7 +326,7 @@ impl Injector {
 
     pub(super) fn send_paste_shortcut(&self) -> Result<()> {
         let source = own_source()?;
-        let v = keycode_for(&source, "v").unwrap_or(vk::ANSI_V);
+        let v = keycode_for(Some(&source), "v").unwrap_or(vk::ANSI_V);
         let command = CGEventFlags::MaskCommand;
         key_event(&source, vk::COMMAND, true, command)?;
         let pasted = post(&source, v, command);
@@ -360,13 +369,20 @@ fn key_event(
 /// The key that types `text` in the current input source, found by asking the system what
 /// each key would type. Shortcuts follow the characters, not the key positions, so Command-V
 /// must use the key that types "v" (another key on Dvorak, for example).
-fn keycode_for(source: &CGEventSource, text: &str) -> Option<CGKeyCode> {
+fn keycode_for(source: Option<&CGEventSource>, text: &str) -> Option<CGKeyCode> {
     std::iter::once(vk::ANSI_V)
         .chain(0..=vk::LAST)
         .find(|&keycode| {
-            CGEvent::new_keyboard_event(Some(source), keycode, true)
+            CGEvent::new_keyboard_event(source, keycode, true)
                 .is_some_and(|event| unicode_string(Some(&event)) == text)
         })
+}
+
+/// Whether `keycode` is the key that Command-V uses: the one that types "v" in the current
+/// input source, or the ANSI V key where no key does (non-Latin input sources). Looked up
+/// on every press with Command held, so that a switch of the input source is followed.
+fn is_v_key(keycode: CGKeyCode) -> bool {
+    keycode == keycode_for(None, "v").unwrap_or(vk::ANSI_V)
 }
 
 pub(super) fn permission_granted(permission: Permission) -> bool {

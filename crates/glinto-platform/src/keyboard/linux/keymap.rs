@@ -11,8 +11,10 @@ use xkeysym::Keysym;
 
 use super::x11;
 use crate::Result;
+use crate::keyboard::Modifiers;
 
 /// Core modifier bits, as they appear in the state of key events.
+const SHIFT: u8 = 1 << 0;
 const LOCK: u8 = 1 << 1;
 const CONTROL: u8 = 1 << 2;
 const MOD1: u8 = 1 << 3;
@@ -57,6 +59,25 @@ struct Key {
     width: u8,
     /// `groups * width` symbols, group by group.
     syms: Vec<u32>,
+}
+
+impl Key {
+    /// The group in effect for this key in the event `state`, whose bits 13 and 14 hold the
+    /// effective group: the key's rule applies to groups it lacks. The key must have at least
+    /// one group.
+    fn group(&self, state: u16) -> u8 {
+        let group = u8::try_from((state >> 13) & 0x03).unwrap_or(0);
+        if group < self.groups {
+            group
+        } else {
+            match self.out_of_range {
+                OutOfRange::Wrap => group % self.groups,
+                OutOfRange::Clamp => self.groups - 1,
+                OutOfRange::Redirect(target) if target < self.groups => target,
+                OutOfRange::Redirect(_) => 0,
+            }
+        }
+    }
 }
 
 /// A keyboard map: key types, the symbols of every key and which modifiers make shortcuts.
@@ -185,17 +206,7 @@ impl Keymap {
             return Keysym::NoSymbol;
         };
         let mods = state.to_le_bytes()[0];
-        let group = u8::try_from((state >> 13) & 0x03).unwrap_or(0);
-        let group = if group < key.groups {
-            group
-        } else {
-            match key.out_of_range {
-                OutOfRange::Wrap => group % key.groups,
-                OutOfRange::Clamp => key.groups - 1,
-                OutOfRange::Redirect(target) if target < key.groups => target,
-                OutOfRange::Redirect(_) => 0,
-            }
-        };
+        let group = key.group(state);
         let Some(kind) = self.types.get(usize::from(key.types[usize::from(group)])) else {
             return Keysym::NoSymbol;
         };
@@ -216,9 +227,36 @@ impl Keymap {
         sym
     }
 
-    /// Whether the event `state` holds a modifier that makes key presses shortcuts.
-    pub(super) fn is_shortcut(&self, state: u16) -> bool {
-        state.to_le_bytes()[0] & self.shortcut_mask != 0
+    /// The modifiers that the event `state` holds, as far as shortcuts go.
+    pub(super) fn modifiers(&self, state: u16) -> Modifiers {
+        let mods = state.to_le_bytes()[0];
+        Modifiers {
+            control: mods & CONTROL != 0,
+            shift: mods & SHIFT != 0,
+            other: mods & self.shortcut_mask & !CONTROL != 0,
+        }
+    }
+
+    /// The symbol that shortcuts match a key by: its first-level symbol in the group of the
+    /// event `state`. Where that is not a Latin letter or digit, as on Cyrillic or Greek
+    /// layouts, the first group whose first-level symbol is one decides, as toolkits match
+    /// shortcuts across groups.
+    pub(super) fn shortcut_keysym(&self, keycode: u8, state: u16) -> Keysym {
+        let Some(key) = self.key(keycode).filter(|key| key.groups > 0) else {
+            return Keysym::NoSymbol;
+        };
+        let group = key.group(state);
+        let sym = self
+            .keysym_at(keycode, group, 0)
+            .unwrap_or(Keysym::NoSymbol);
+        let latin = |sym: &Keysym| sym.key_char().is_some_and(|c| c.is_ascii_alphanumeric());
+        if sym.key_char().is_none() || latin(&sym) {
+            return sym;
+        }
+        (0..key.groups)
+            .filter_map(|group| self.keysym_at(keycode, group, 0))
+            .find(latin)
+            .unwrap_or(sym)
     }
 
     /// A key that produces `sym` without modifiers, preferring the first group.
@@ -254,7 +292,6 @@ pub(super) mod tests {
     use super::*;
     use xkeysym::key;
 
-    const SHIFT: u8 = 1 << 0;
     const MOD5: u8 = 1 << 7;
     const GROUP2: u16 = 1 << 13;
 
@@ -268,6 +305,8 @@ pub(super) mod tests {
     pub(crate) const KEY_ALTGR: u8 = 108;
     pub(crate) const KEY_DEAD_ACUTE: u8 = 21;
     pub(crate) const KEY_COMPOSE: u8 = 135;
+    pub(crate) const KEY_V: u8 = 55;
+    pub(crate) const KEY_INSERT: u8 = 118;
 
     fn key(types: [u8; 4], width: u8, syms: &[u32]) -> Key {
         let groups = u8::try_from(syms.len() / usize::from(width)).expect("few groups");
@@ -280,8 +319,8 @@ pub(super) mod tests {
         }
     }
 
-    /// A small US keyboard with a Russian second group on the A key, AltGr for the euro sign
-    /// on E, a dead acute and a compose key.
+    /// A small US keyboard with a Russian second group on the A and V keys, AltGr for the euro
+    /// sign on E, a dead acute, a compose key and Insert.
     pub(crate) fn us() -> Keymap {
         let one_level = KeyType {
             mask: 0,
@@ -327,6 +366,15 @@ pub(super) mod tests {
                 &[key::a, key::A, key::Cyrillic_ef, key::Cyrillic_EF],
             ),
         );
+        set(
+            KEY_V,
+            key(
+                [2; 4],
+                2,
+                &[key::v, key::V, key::Cyrillic_em, key::Cyrillic_EM],
+            ),
+        );
+        set(KEY_INSERT, key([0; 4], 1, &[key::Insert]));
         set(KEY_ALT, key([0; 4], 1, &[key::Alt_L]));
         set(KEY_ALTGR, key([0; 4], 1, &[key::ISO_Level3_Shift]));
         set(KEY_LEFT, key([0; 4], 1, &[key::Left]));
@@ -422,9 +470,49 @@ pub(super) mod tests {
             keymap.shortcut_mask_for(std::iter::empty()),
             CONTROL | MOD1 | MOD4
         );
-        assert!(keymap.is_shortcut(u16::from(CONTROL)));
-        assert!(keymap.is_shortcut(u16::from(MOD1 | SHIFT)));
-        assert!(!keymap.is_shortcut(u16::from(MOD5 | SHIFT | LOCK)));
-        assert!(!keymap.is_shortcut(GROUP2));
+        let held = |control, shift, other| Modifiers {
+            control,
+            shift,
+            other,
+        };
+        assert_eq!(
+            keymap.modifiers(u16::from(CONTROL)),
+            held(true, false, false)
+        );
+        assert_eq!(
+            keymap.modifiers(u16::from(MOD1 | SHIFT)),
+            held(false, true, true)
+        );
+        assert_eq!(
+            keymap.modifiers(u16::from(CONTROL | SHIFT | MOD1)),
+            held(true, true, true)
+        );
+        // AltGr, Caps Lock and the group make no shortcuts.
+        assert_eq!(
+            keymap.modifiers(u16::from(MOD5 | LOCK)),
+            Modifiers::default()
+        );
+        assert_eq!(keymap.modifiers(GROUP2), Modifiers::default());
+    }
+
+    #[test]
+    fn shortcuts_match_keys_by_their_latin_symbol() {
+        let keymap = us();
+        let control = u16::from(CONTROL);
+        let shortcut = |keycode, state| keymap.shortcut_keysym(keycode, state).raw();
+        assert_eq!(shortcut(KEY_V, control), key::v);
+        // Shift and Caps Lock do not change the symbol a shortcut matches.
+        assert_eq!(shortcut(KEY_V, control | u16::from(SHIFT | LOCK)), key::v);
+        // On the Russian group the key types a Cyrillic letter but still means V.
+        assert_eq!(
+            keymap.keysym(KEY_V, control | GROUP2).raw(),
+            key::Cyrillic_em
+        );
+        assert_eq!(shortcut(KEY_V, control | GROUP2), key::v);
+        assert_eq!(shortcut(KEY_A, GROUP2), key::a);
+        // Keys without text keep their symbol.
+        assert_eq!(shortcut(KEY_INSERT, u16::from(SHIFT)), key::Insert);
+        assert_eq!(shortcut(KEY_1, u16::from(SHIFT)), key::_1);
+        assert_eq!(shortcut(200, 0), 0);
     }
 }
