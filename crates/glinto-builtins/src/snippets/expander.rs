@@ -21,7 +21,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use glinto_platform::keyboard::{KeyEvent, KeyMonitor};
+use glinto_platform::keyboard::KeyEvent;
 
 use super::file::{ExpansionSettings, Snippet, Trigger};
 use super::{ArgumentsForm, Snippets, caret_byte, form::Delivery};
@@ -172,9 +172,11 @@ fn is_delimiter(c: char) -> bool {
         || matches!(c, '«' | '»' | '“' | '”' | '‘' | '’' | '…')
 }
 
-/// Watches typing and expands keywords until dropped.
+/// Expands keywords as the user types. Feed it every [`KeyEvent`], for example from a
+/// [`KeyboardWatch`](crate::keyboard::KeyboardWatch).
 pub struct Expander {
-    _monitor: KeyMonitor,
+    snippets: Arc<Snippets>,
+    state: Mutex<State>,
 }
 
 impl std::fmt::Debug for Expander {
@@ -191,40 +193,40 @@ struct State {
 }
 
 impl Expander {
-    /// Starts expanding the keywords of `snippets`' store, following its changes.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the platform cannot watch the keyboard (Wayland, a missing permission).
-    pub fn start(snippets: Arc<Snippets>) -> glinto_platform::Result<Self> {
-        let state = Mutex::new(State {
-            matcher: KeywordMatcher::default(),
-            built_from: None,
-            settings: ExpansionSettings::default(),
-        });
-        let monitor = KeyMonitor::start(move |event| {
-            let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
-            let current = snippets.store().snippets();
-            if !state
-                .built_from
-                .as_ref()
-                .is_some_and(|built| Arc::ptr_eq(built, &current))
-            {
-                state.settings = snippets.store().settings();
-                state.matcher = KeywordMatcher::new(&current, &state.settings);
-                state.built_from = Some(current);
-            }
-            if !state.settings.enabled || state.matcher.is_empty() {
-                return;
-            }
-            let Some(found) = state.matcher.feed(&event) else {
-                return;
-            };
-            let excluded = state.settings.exclude_apps.clone();
-            drop(state);
-            expand(&snippets, &found, &excluded);
-        })?;
-        Ok(Self { _monitor: monitor })
+    /// Expands the keywords of `snippets`' store, following its changes.
+    pub fn new(snippets: Arc<Snippets>) -> Self {
+        Self {
+            snippets,
+            state: Mutex::new(State {
+                matcher: KeywordMatcher::default(),
+                built_from: None,
+                settings: ExpansionSettings::default(),
+            }),
+        }
+    }
+
+    /// Takes one key event, and expands the keyword it completes.
+    pub fn handle(&self, event: &KeyEvent) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let current = self.snippets.store().snippets();
+        if !state
+            .built_from
+            .as_ref()
+            .is_some_and(|built| Arc::ptr_eq(built, &current))
+        {
+            state.settings = self.snippets.store().settings();
+            state.matcher = KeywordMatcher::new(&current, &state.settings);
+            state.built_from = Some(current);
+        }
+        if !state.settings.enabled || state.matcher.is_empty() {
+            return;
+        }
+        let Some(found) = state.matcher.feed(event) else {
+            return;
+        };
+        let excluded = state.settings.exclude_apps.clone();
+        drop(state);
+        expand(&self.snippets, &found, &excluded);
     }
 }
 

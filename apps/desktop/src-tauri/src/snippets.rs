@@ -22,13 +22,15 @@ use crate::{bar, hud};
 /// Name of the snippets file in the app's config folder.
 const SNIPPETS_FILE: &str = "snippets.toml";
 
-/// What keeps snippets running: the file watcher and the expander. Dropping it stops both.
+/// Snippets as the app runs them. Dropping it stops following the file.
 pub struct SnippetsRuntime {
+    /// Expands keywords; feed it the key events of the app's keyboard watch.
+    pub expander: Arc<Expander>,
     _file_watch: Option<FileWatch>,
-    _expander: Option<Expander>,
 }
 
-/// Opens the snippets file, registers the snippet providers and starts text expansion.
+/// Opens the snippets file and registers the snippet providers. Text expansion runs once
+/// the runtime's expander gets key events.
 pub fn start(
     app: &AppHandle,
     engine: &SearchEngine,
@@ -53,16 +55,9 @@ pub fn start(
         &snippets,
         Arc::new(DesktopDialogs { app: app.clone() }),
     )));
-    let expander = match Expander::start(Arc::clone(&snippets)) {
-        Ok(expander) => Some(expander),
-        Err(error) => {
-            log::warn!("snippet keywords will not expand: {error}");
-            None
-        }
-    };
     Ok(SnippetsRuntime {
+        expander: Arc::new(Expander::new(snippets)),
         _file_watch: file_watch,
-        _expander: expander,
     })
 }
 
@@ -127,10 +122,7 @@ impl SnippetHost for DesktopHost {
     }
 
     fn has_focus(&self) -> bool {
-        self.app
-            .webview_windows()
-            .values()
-            .any(|window| window.is_focused().unwrap_or(false))
+        bar::app_has_focus(&self.app)
     }
 }
 

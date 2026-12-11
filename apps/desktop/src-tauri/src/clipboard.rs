@@ -199,6 +199,14 @@ impl ClipboardOutput for DesktopOutput {
         bar::hide(&self.app);
         self.output.paste(contents)
     }
+
+    fn notify(&self, message: &str) {
+        crate::hud::show(&self.app, message);
+    }
+
+    fn has_focus(&self) -> bool {
+        bar::app_has_focus(&self.app)
+    }
 }
 
 /// Prunes the history now and then, for as long as the app runs.

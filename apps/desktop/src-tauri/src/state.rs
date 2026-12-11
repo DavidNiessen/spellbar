@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use glinto_builtins::clipboard::ClipboardService;
+use glinto_builtins::keyboard::{KeyListener, KeyboardWatch};
 use glinto_core::providers::{ApplicationsProvider, CalculatorProvider};
 use glinto_core::{RankingSettings, SearchEngine};
 use glinto_platform::apps::AppWatcher;
@@ -35,6 +36,13 @@ pub struct AppState {
         reason = "only held, so snippets stay live as long as the app"
     )]
     snippets: Option<SnippetsRuntime>,
+    /// Feeds typing to text expansion and paste sequences; `None` when the platform cannot
+    /// watch the keyboard.
+    #[expect(
+        dead_code,
+        reason = "only held, so the keyboard is watched as long as the app runs"
+    )]
+    keyboard: Option<KeyboardWatch>,
     /// Keeps the application folder watcher alive.
     watcher: Mutex<Option<AppWatcher>>,
     /// Keeps the clipboard watcher alive; dropping it stops watching.
@@ -93,6 +101,7 @@ impl AppState {
         let snippets = snippets::start(app, &engine, Arc::clone(&output), clipboard.clone())
             .inspect_err(|error| log::error!("snippets are unavailable: {error}"))
             .ok();
+        let keyboard = watch_keyboard(snippets.as_ref(), clipboard.as_ref());
 
         let state = Self {
             engine,
@@ -100,6 +109,7 @@ impl AppState {
             output,
             clipboard,
             snippets,
+            keyboard,
             watcher: Mutex::new(None),
             clipboard_watcher,
         };
@@ -134,4 +144,25 @@ impl AppState {
             })
             .expect("failed to spawn the application scan thread");
     }
+}
+
+/// Starts the one keyboard monitor that text expansion and paste sequences share.
+fn watch_keyboard(
+    snippets: Option<&SnippetsRuntime>,
+    clipboard: Option<&Arc<ClipboardService>>,
+) -> Option<KeyboardWatch> {
+    let mut listeners: Vec<KeyListener> = Vec::new();
+    if let Some(snippets) = snippets {
+        let expander = Arc::clone(&snippets.expander);
+        listeners.push(Box::new(move |event| expander.handle(event)));
+    }
+    if let Some(service) = clipboard {
+        let service = Arc::clone(service);
+        listeners.push(Box::new(move |event| service.handle_key(event)));
+    }
+    KeyboardWatch::start(listeners)
+        .inspect_err(|error| {
+            log::warn!("not watching typing; keywords will not expand: {error}");
+        })
+        .ok()
 }
