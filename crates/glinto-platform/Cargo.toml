@@ -16,6 +16,7 @@ notify.workspace = true
 thiserror.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+libc.workspace = true
 resvg.workspace = true
 zbus.workspace = true
 

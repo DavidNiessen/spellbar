@@ -1706,6 +1706,7 @@ dependencies = [
  "block2",
  "flate2",
  "image",
+ "libc",
  "log",
  "notify",
  "objc2",

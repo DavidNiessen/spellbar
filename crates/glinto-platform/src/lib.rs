@@ -7,6 +7,7 @@
 //! - [`apps`]: discover installed applications, launch them, load their icons and watch for
 //!   changes (APP-1, APP-2).
 //! - [`shell`]: file manager integration such as revealing a file.
+//! - [`system`]: system commands such as lock, sleep, empty trash and dark mode (SYS-1).
 
 #![warn(missing_docs)]
 
@@ -15,5 +16,6 @@ mod error;
 #[cfg(target_os = "linux")]
 mod process;
 pub mod shell;
+pub mod system;
 
 pub use error::{Error, Result};
