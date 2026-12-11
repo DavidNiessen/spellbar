@@ -5,7 +5,7 @@ use tauri::{AppHandle, State};
 
 use crate::error::CommandError;
 use crate::state::AppState;
-use crate::{bar, hud, output};
+use crate::{bar, hud};
 
 /// Most results shown per section while typing.
 const RESULTS_PER_SECTION: usize = 8;
@@ -46,13 +46,16 @@ pub async fn run_action(
     match &outcome {
         ActionOutcome::Close => bar::hide(&app),
         ActionOutcome::CopyText { text } => {
-            output::copy_text(text).map_err(CommandError::Failed)?;
+            state.output.copy_text(text).map_err(CommandError::Failed)?;
             bar::hide(&app);
             hud::show(&app, "Copied to Clipboard");
         }
         ActionOutcome::PasteText { text } => {
             bar::hide(&app);
-            output::paste_text(text).map_err(CommandError::Failed)?;
+            state
+                .output
+                .paste_text(text)
+                .map_err(CommandError::Failed)?;
         }
         _ => {}
     }

@@ -8,6 +8,8 @@ use glinto_platform::apps::AppWatcher;
 use glinto_store::Store;
 use tauri::{AppHandle, Manager};
 
+use crate::output::Output;
+
 /// File name of the local database inside the app data folder.
 const DATABASE_FILE: &str = "glinto.db";
 
@@ -17,6 +19,8 @@ pub struct AppState {
     pub engine: SearchEngine,
     /// Installed applications; also used to resolve app icons.
     pub apps: Arc<ApplicationsProvider>,
+    /// The clipboard and paste output, kept open for the app's lifetime.
+    pub output: Output,
     /// Keeps the application folder watcher alive.
     watcher: Mutex<Option<AppWatcher>>,
 }
@@ -46,6 +50,7 @@ impl AppState {
         let state = Self {
             engine,
             apps,
+            output: Output::default(),
             watcher: Mutex::new(None),
         };
         state.load_applications_in_background(app.clone());
