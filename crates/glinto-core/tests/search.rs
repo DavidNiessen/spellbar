@@ -300,7 +300,7 @@ fn frecency_learns_per_prefix() {
     );
 
     // Another item picked more often and more recently takes over.
-    f.clock.advance(Duration::from_secs(3600));
+    f.clock.advance(Duration::from_hours(1));
     for _ in 0..3 {
         f.engine
             .record_selection("te", &id("apps:terminal"))
@@ -317,7 +317,7 @@ fn frecency_decays() {
         .expect("record");
     let fresh = f.engine.search("te", 10);
     let fresh_points = fresh.items().next().expect("r").explanation.frecency;
-    f.clock.advance(Duration::from_secs(7 * 24 * 3600));
+    f.clock.advance(Duration::from_hours(7 * 24));
     let week = f.engine.search("te", 10);
     let editor = week
         .items()
@@ -397,7 +397,7 @@ fn empty_state_shows_favorites_then_recents() {
         "cmd:toggle-theme",
         "apps:terminal",
     ] {
-        f.clock.advance(Duration::from_secs(60));
+        f.clock.advance(Duration::from_mins(1));
         f.engine.record_selection("x", &id(key)).expect("record");
     }
     f.engine.set_favorites(vec![
