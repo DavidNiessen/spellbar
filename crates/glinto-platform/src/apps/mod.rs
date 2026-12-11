@@ -33,7 +33,7 @@ mod desktop_entry;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod exec;
 #[cfg(target_os = "linux")]
-mod linux;
+pub(crate) mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(any(windows, test))]

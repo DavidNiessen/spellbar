@@ -16,11 +16,13 @@ notify.workspace = true
 thiserror.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+libc.workspace = true
 resvg.workspace = true
 zbus.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2.workspace = true
+libc.workspace = true
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = [
     "std",
@@ -33,17 +35,29 @@ objc2-app-kit = { workspace = true, features = [
     "NSRunningApplication",
     "NSWorkspace",
 ] }
+objc2-core-services = { workspace = true, features = [
+    "std",
+    "AE",
+    "AEDataModel",
+    "AEMach",
+    "AERegistry",
+    "AppleEvents",
+] }
 objc2-foundation = { workspace = true, features = [
     "std",
     "NSArray",
     "NSData",
     "NSDictionary",
+    "NSEnumerator",
     "NSError",
+    "NSFileManager",
     "NSGeometry",
     "NSLocale",
     "NSObject",
     "NSString",
     "NSURL",
+    "NSUserDefaults",
+    "NSValue",
 ] }
 plist.workspace = true
 
@@ -55,10 +69,15 @@ windows = { workspace = true, features = [
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_Power",
     "Win32_System_Registry",
+    "Win32_System_Shutdown",
     "Win32_System_SystemServices",
     "Win32_System_Threading",
     "Win32_System_Variant",
+    "Win32_System_WindowsProgramming",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
     "Win32_UI_Shell_PropertiesSystem",
