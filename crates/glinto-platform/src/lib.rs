@@ -10,6 +10,8 @@
 //! - [`keyboard`]: watching what the user types in any application and sending keystrokes,
 //!   for snippet expansion (SNIP-1).
 //! - [`secrets`]: secrets in the OS credential store.
+//! - [`selection`]: the text selected in the application in front, for the `{selection}`
+//!   placeholder and AI commands (AI-4).
 //! - [`shell`]: opening URLs and files with their default application, revealing files.
 //! - [`system`]: system commands such as lock, sleep, empty trash and dark mode (SYS-1).
 
@@ -22,6 +24,7 @@ pub mod keyboard;
 #[cfg(target_os = "linux")]
 mod process;
 pub mod secrets;
+pub mod selection;
 pub mod shell;
 pub mod system;
 
