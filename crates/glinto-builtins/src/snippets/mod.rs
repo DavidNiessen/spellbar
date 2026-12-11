@@ -514,7 +514,7 @@ pub fn commands(snippets: &Arc<Snippets>, files: Arc<dyn FileDialogs>) -> Comman
         )
         .with_subtitle("Save a text to paste or expand by keyword")
         .with_icon(Icon::Glyph {
-            name: "text".into(),
+            name: "plus".into(),
         })
         .with_keywords(&["snippet", "new", "add", "text", "template"])
         .with_action(Action::new("open", "Open Command").with_shortcut("Enter")),
@@ -525,7 +525,7 @@ pub fn commands(snippets: &Arc<Snippets>, files: Arc<dyn FileDialogs>) -> Comman
         )
         .with_subtitle("Add snippets from a TOML or JSON file")
         .with_icon(Icon::Glyph {
-            name: "folder-open".into(),
+            name: "file-import".into(),
         })
         .with_keywords(&["snippets", "import", "load"]),
         Command::new(
@@ -535,7 +535,7 @@ pub fn commands(snippets: &Arc<Snippets>, files: Arc<dyn FileDialogs>) -> Comman
         )
         .with_subtitle("Save all snippets to a JSON file")
         .with_icon(Icon::Glyph {
-            name: "file".into(),
+            name: "file-export".into(),
         })
         .with_keywords(&["snippets", "export", "save", "backup"]),
         Command::new(
@@ -549,7 +549,7 @@ pub fn commands(snippets: &Arc<Snippets>, files: Arc<dyn FileDialogs>) -> Comman
         )
         .with_subtitle("Edit snippets and expansion settings by hand")
         .with_icon(Icon::Glyph {
-            name: "file".into(),
+            name: "file-code".into(),
         })
         .with_keywords(&["snippets", "toml", "config", "expansion", "settings"]),
     ];
