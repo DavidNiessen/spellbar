@@ -8,7 +8,9 @@ Status: draft · Last updated: 2026-12-11
 - Plugins look and behave like built-in commands, on every OS, in every theme.
 - A plugin can only do what its manifest declares and the user approved.
 - A bad plugin can't freeze, crash or slow down the bar.
-- Publishing is a pull request to this repository; installing needs no server.
+- Official plugins live in this repository and are submitted by pull request; anyone can also
+  publish a marketplace of their own in any git repository, and users can add it.
+- Installing never needs a server.
 
 ## 2. Anatomy of a plugin
 
@@ -186,42 +188,152 @@ in the bar) and can be refreshed manually.
 | `glinto build` | Production bundle; the same build CI runs. |
 | `glinto lint` | Biome rules, manifest validation, capability lint (flags APIs used without a capability and capabilities never used). |
 | `glinto test` | Headless test runner with a mock host and snapshot rendering of views. |
-| `glinto submit` | Checks everything, then opens a pull request to the marketplace. |
+| `glinto submit` | Checks everything, then opens a pull request to the official marketplace. |
+| `glinto package` | Builds a `.glinto` bundle for release assets and direct installs. |
+| `glinto marketplace init` | Creates a `glinto-marketplace.json` for a marketplace of your own. |
 
-## 7. Marketplace
+## 7. Sources and marketplaces
 
-The marketplace is the `extensions/` and `themes/` folders of this repository.
+Plugins and themes can come from three places. Every plugin, wherever it comes from, runs in
+the same sandbox and gets only the capabilities the user approved (section 3).
 
-### 7.1 Submitting
+| Source | Example | Trust shown to the user |
+| --- | --- | --- |
+| **Official marketplace** | Built into the app; lives in this repository | "Official": reviewed by maintainers, built by our CI, signed attestation |
+| **Added marketplace** | Any git repository (GitHub shorthand `owner/repo`, an HTTPS or SSH git URL) or a local folder | The marketplace's name and "Not reviewed by Glinto" |
+| **Direct install** | One plugin from a git repository, a local folder, or a `.glinto` bundle file | "Installed from <source>" |
 
-1. Fork, add `extensions/<id>/` (or run `glinto submit`), open a pull request.
-2. CI runs:
-   - manifest schema validation and ID uniqueness;
-   - licence check (OSI-approved licences only) for the plugin and its dependencies;
-   - lint, type check, `glinto test`;
-   - reproducible build with a pinned toolchain;
-   - capability diff against the previous version, labelled for review;
-   - static checks: no minified or obfuscated source, no `eval`, no secrets, bundle size limit;
-   - asset checks: icon size, screenshots, README.
-3. A maintainer reviews. `CODEOWNERS` lets authors approve updates to their own plugin;
-   new plugins and widened capabilities always need a maintainer.
-4. On merge, CI builds the bundle, records its SHA-256, creates a signed build attestation,
-   uploads it to the marketplace release, and regenerates the catalogue index.
+### 7.1 Marketplaces
 
-### 7.2 Distribution
+A marketplace is a git repository or folder with a `glinto-marketplace.json` at its root:
 
-- `index.json` (catalogue: id, versions, capabilities, hashes, attestation references,
-  download URLs) is published to GitHub Pages together with the marketplace web page.
-- Bundles are GitHub release assets.
-- The app fetches the index, shows capabilities before install, downloads the bundle,
-  verifies hash and attestation, then installs. Updates follow the same path.
-- Plugins can also be installed from a local folder (development) or a bundle file
-  (shown as unverified).
+```jsonc
+{
+  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/marketplace.v1.json",
+  "name": "acme-tools",                        // unique name, used as `plugin@acme-tools`
+  "title": "Acme Tools",
+  "owner": { "name": "Acme", "url": "https://example.com" },
+  "description": "Plugins for Acme's internal services.",
+  "plugins": [
+    // A plugin stored in the marketplace repository itself.
+    { "id": "acme.issues", "source": "./plugins/issues" },
+    // A plugin in another GitHub repository, pinned to a tag and commit.
+    { "id": "acme.timer", "source": { "type": "github", "repo": "acme/timer", "ref": "v1.4.0", "commit": "3f9c2e1…" } },
+    // Any git host.
+    { "id": "acme.wiki", "source": { "type": "git", "url": "https://git.example.com/wiki.git", "ref": "v2.0.1" } },
+    // A prebuilt bundle with its checksum.
+    { "id": "acme.reports", "source": { "type": "bundle", "url": "https://example.com/acme.reports-1.0.0.glinto", "sha256": "…" } }
+  ],
+  "themes": [
+    { "id": "acme.midnight", "source": "./themes/midnight" }
+  ]
+}
+```
 
-### 7.3 Policies
+- **Adding one.** Settings → Extensions → Marketplaces → Add, or
+  `glinto marketplace add acme/glinto-plugins` (also accepts any git URL or a local path).
+  The app clones the repository with a built-in git implementation, so no git installation
+  or account is needed. Private repositories work through the user's existing git
+  credentials (credential helper or SSH agent).
+- **Browsing.** Added marketplaces appear as tabs in the in-app store next to the official
+  one. Search covers all of them; every listing shows which marketplace it comes from.
+- **Updating.** Marketplaces are fetched on start and then daily (configurable, or manually).
+  A changed entry offers a plugin update; auto-update can be turned on per marketplace.
+- **Removing.** Removing a marketplace offers to uninstall its plugins or keep them as direct
+  installs.
+- **Managed setups.** An optional policy file can restrict which marketplaces may be added and
+  pin the list, for companies that deploy Glinto to many machines.
 
-Published in `extensions/CONTRIBUTING.md`: naming, quality bar, review time goals, removal
-policy, and security reporting for plugins.
+### 7.2 Plugin packages
+
+Whatever the source, the app installs a **built package**: the plugin's `glinto.json` plus the
+bundled JavaScript and assets that `glinto build` writes to `dist/`. The app never runs a build
+step or package manager itself.
+
+| Source type | Where the package comes from |
+| --- | --- |
+| Path in a marketplace or git repository | The `dist/` folder next to the plugin's `glinto.json`, committed by the author (`glinto build` keeps it reproducible) |
+| GitHub repository | The release asset `<id>-<version>.glinto` for `ref` if it exists, otherwise the committed `dist/` |
+| Bundle URL or file | The `.glinto` file (a zip of `dist/`), checked against `sha256` when given |
+| Local folder | `dist/` of that folder; `glinto dev` watches and rebuilds it |
+
+A git source pinned to `commit` must resolve to exactly that commit; a source with only `ref`
+records the resolved commit at install time.
+
+### 7.3 Installed state
+
+Installed plugins are recorded in `plugins.lock` (TOML) in the config folder: id, source,
+resolved commit or checksum, version, and the approved capabilities. The lock file is
+plain text so it syncs with the rest of the configuration (SET-4): another machine with the
+same config installs exactly the same plugins and asks only for capabilities that were never
+approved there.
+
+### 7.4 The official marketplace
+
+The official marketplace is this repository. It is added by default, and its listings carry
+the "Official" badge.
+
+```
+extensions/
+  glinto-marketplace.json   catalogue: in-repo plugins and pinned external plugins
+  <id>/                     source of plugins maintained in this repository
+themes/
+  <id>/
+```
+
+**Submitting** stays a pull request. Authors either:
+
+1. add the plugin's source under `extensions/<id>/`, or
+2. add a catalogue entry that points at their own repository, pinned to a tag **and** a commit.
+
+Both get the same review. CI runs on every pull request:
+
+- manifest schema validation and ID uniqueness;
+- licence check (OSI-approved licences only) for the plugin and its dependencies;
+- lint, type check, `glinto test`;
+- a reproducible build from source with a pinned toolchain (for external entries, from the
+  pinned commit);
+- a capability diff against the previous version, labelled for review;
+- static checks: no minified or obfuscated source, no `eval`, no secrets, a bundle size limit;
+- asset checks: icon size, screenshots, README.
+
+A maintainer reviews. `CODEOWNERS` lets authors approve updates to their in-repo plugin;
+new plugins, external commit bumps and widened capabilities always need a maintainer.
+
+On merge, CI builds every changed plugin from source (never trusting a committed `dist/`),
+records the SHA-256, creates a signed build attestation, uploads the `.glinto` package to the
+marketplace release, and regenerates `index.json` on GitHub Pages. The app reads the official
+catalogue from that index (fast, no clone needed) and verifies hash and attestation before
+installing. The marketplace web page is generated from the same index.
+
+Policies (naming, quality bar, review times, removal, reporting a malicious plugin) are in
+`extensions/CONTRIBUTING.md`.
+
+### 7.5 Direct installs
+
+`glinto plugin install <source>` or Settings → Extensions → Install from…:
+
+- `github:owner/repo[@ref]` or `owner/repo[@ref]`
+- `git+https://host/path.git[#ref]` or an SSH git URL
+- `./path/to/plugin` (a folder with `glinto.json`)
+- `./plugin.glinto` (a bundle file)
+
+Direct installs show their source in Settings and the privacy dashboard, update from the same
+source on request (or automatically if enabled), and follow the same capability rules.
+
+### 7.6 Security model across sources
+
+- The sandbox and capability broker are the security boundary. Review and signatures add
+  confidence; they are not what keeps a plugin contained.
+- The install dialog always shows: source and trust level, the capabilities requested (with
+  warnings for `shell`, broad `fs` and `network` to any host), and the package's commit or
+  checksum.
+- Plugin IDs are unique per source. If two sources offer the same ID, the user chooses which
+  one to install; the installed one is pinned to its source and never silently replaced by
+  another source.
+- An update from any source that widens capabilities is installed disabled until approved.
+- Official listings can be revoked: the index carries a deny list that disables a known-bad
+  version wherever it was installed from.
 
 ## 8. Protocol adapters (EXT-9)
 

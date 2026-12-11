@@ -45,8 +45,8 @@ packages/
   api/                     @glinto/api — plugin SDK (components, hooks, host APIs)
   cli/                     @glinto/cli — create, develop, build, lint, test, submit
   ui/                      @glinto/ui — design tokens and shared components
-extensions/                marketplace plugins, one folder per plugin
-themes/                    marketplace themes
+extensions/                official marketplace: catalogue and in-repo plugins
+themes/                    official marketplace themes
 models/                    model manifest published with model releases
 site/                      landing page, docs and marketplace (GitHub Pages)
 docs/spec/                 specifications
@@ -177,8 +177,10 @@ supported way to sync (SET-4).
 - Tauri capabilities are scoped per window; the bar webview can call only the commands it needs.
 - Strict CSP in all webviews; no remote content in privileged webviews.
 - Plugins never receive OS handles; they receive results.
-- Marketplace bundles are built by CI from reviewed source, hashed and signed with build
-  attestations; the app verifies the hash and the attestation before installing.
+- Official marketplace packages are built by CI from reviewed source, hashed and signed with
+  build attestations; the app verifies the hash and the attestation before installing. Packages
+  from added marketplaces and direct installs are pinned to a commit or checksum and labelled
+  with their source.
 - App updates are signed; the updater rejects unsigned or mismatched builds.
 - Security issues follow the private disclosure process in `SECURITY.md`.
 

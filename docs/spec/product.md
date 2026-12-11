@@ -50,7 +50,7 @@ These decide arguments. When two goals conflict, the earlier principle wins.
 | Plugin | A package that adds commands, widgets, AI tools and/or providers. |
 | Widget | A small live card rendered in the bar's widget row, on the desktop, or in the dock. |
 | Capability | A permission a plugin declares, such as `network:api.github.com` or `clipboard:read`. |
-| Marketplace | The catalogue of community plugins and themes, kept in this repository. |
+| Marketplace | A catalogue of plugins and themes in a git repository. The official marketplace is this repository; users can add others. |
 
 Keyboard notation: ⌘ means Cmd on macOS and Ctrl on Windows and Linux unless a row says
 otherwise. ⌥ is Alt.
@@ -130,7 +130,9 @@ Detailed in [extensions.md](extensions.md).
 | EXT-4 | Command modes: view, no-view, background (interval refresh), tray / menu bar item. | P0 |
 | EXT-5 | Widgets: in-bar widget row, desktop widgets and a dock, built from widget templates or a sandboxed custom canvas. | P0 |
 | EXT-6 | Developer tooling: project generator, hot reload, typed SDK, lint, test runner with a mock host, permission linter. | P0 |
-| EXT-7 | Marketplace in this repository: submissions by pull request, automated validation, reproducible builds, signed and attested bundles, in-app store with permission disclosure. | P0 |
+| EXT-7 | Official marketplace in this repository: submissions by pull request (source in the repo or a pinned external repository), automated validation, reproducible builds, signed and attested packages, in-app store with permission disclosure. | P0 |
+| EXT-12 | User-added marketplaces from any git repository or local folder, browsed and updated in the app like the official one. | P0 |
+| EXT-13 | Direct installs from a git repository, a local folder or a bundle file, recorded in a syncable lock file. | P0 |
 | EXT-8 | OAuth helper using PKCE and a loopback redirect (no vendor proxy). | P1 |
 | EXT-9 | Protocol adapters so existing scripts work unchanged: script commands, JSON list scripts, JSON-RPC over stdio, dmenu. | P1 |
 | EXT-10 | Themes: CSS token themes, theme editor, themes in the marketplace. | P1 |
@@ -187,8 +189,9 @@ Detailed in [ai.md](ai.md).
 6. **Workflows** that chain commands, scripts and AI without code.
 7. **Transparent ranking**: the bar explains why a result is first and lets you change it.
 8. **Your config is files**: readable, diffable, syncable with anything.
-9. **Verifiable marketplace**: every plugin is built from reviewed source by CI and signed with
-   a public attestation the app checks before installing.
+9. **Open, verifiable marketplaces**: official plugins are built from reviewed source by CI and
+   signed with a public attestation the app checks before installing; anyone can publish a
+   marketplace from a git repository, and users add it in one step.
 10. **A published performance budget** enforced in CI.
 
 ## 7. Quality targets for 1.0
