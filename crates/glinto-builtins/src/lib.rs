@@ -15,6 +15,7 @@
 
 pub mod clipboard;
 pub mod emoji;
+pub mod keyboard;
 pub mod snippets;
 pub mod system;
 pub mod web;

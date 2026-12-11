@@ -13,6 +13,7 @@
 //! either. The default exclusions are common password managers.
 
 mod content;
+mod sequence;
 mod view;
 
 use std::collections::HashMap;
@@ -31,6 +32,7 @@ use glinto_platform::clipboard::{Change, Contents, SourceApp, Watcher};
 use glinto_store::{ClipKind, ClipMeta, ClipboardHistory, NewClip};
 
 pub use content::parse_color;
+pub use sequence::{SETTLE as SEQUENCE_SETTLE, SequenceStatus};
 pub use view::ClipboardView;
 
 /// Characters of a clip's text kept in memory for searching and previews. Longer copies are
@@ -68,6 +70,11 @@ pub trait ClipboardOutput: Send + Sync {
     /// Hides the bar, puts `contents` on the clipboard and pastes them into the frontmost
     /// application.
     fn paste(&self, contents: &Contents) -> Result<(), String>;
+    /// Shows a short message in the HUD, such as the end of a paste sequence.
+    fn notify(&self, message: &str);
+    /// Whether one of the app's own windows has the keyboard focus. Pastes there do not move
+    /// a paste sequence on.
+    fn has_focus(&self) -> bool;
 }
 
 /// A clip as the view shows it: metadata plus what was decrypted for searching.
@@ -100,6 +107,8 @@ pub struct ClipboardService {
     /// watcher reports that copy like any other; it is not recorded again, so the clip keeps
     /// its source application.
     own_write: Mutex<Option<u64>>,
+    /// The running paste sequence, see [`sequence`].
+    sequence: Mutex<Option<sequence::Sequence>>,
 }
 
 impl fmt::Debug for ClipboardService {
@@ -121,6 +130,7 @@ impl ClipboardService {
             excluded: RwLock::new(Vec::new()),
             watching: AtomicBool::new(false),
             own_write: Mutex::new(None),
+            sequence: Mutex::new(None),
         });
         service.set_excluded_apps(DEFAULT_EXCLUDED_APPS.iter().copied());
         service.reload();
@@ -196,6 +206,7 @@ impl ClipboardService {
         if own == Some(identity_hash(&encoded.identity)) {
             return;
         }
+        self.copied_elsewhere();
         let mut formats: Vec<(&str, &[u8])> = encoded
             .formats
             .iter()
@@ -478,7 +489,31 @@ pub fn commands(service: &Arc<ClipboardService>) -> CommandsProvider {
         name: "trash".into(),
     })
     .with_keywords(&["clipboard", "clear", "delete", "history", "erase"]);
-    CommandsProvider::new("clipboard", SectionKind::Commands, vec![history, clear])
+    let stop = Arc::clone(service);
+    let stop_sequence = Command::new(
+        "stop-sequence",
+        "Stop Paste Sequence",
+        move |_: &str, _: &ActionContext| {
+            Ok(ActionOutcome::Hud {
+                message: if stop.stop_sequence() {
+                    "Paste Sequence Stopped".into()
+                } else {
+                    "No Paste Sequence Running".into()
+                },
+            }
+            .into())
+        },
+    )
+    .with_subtitle("Stop pasting clips one after another")
+    .with_icon(Icon::Glyph {
+        name: "clipboard".into(),
+    })
+    .with_keywords(&["clipboard", "paste", "sequence", "sequentially", "stop"]);
+    CommandsProvider::new(
+        "clipboard",
+        SectionKind::Commands,
+        vec![history, clear, stop_sequence],
+    )
 }
 
 #[cfg(test)]
@@ -497,6 +532,7 @@ mod tests {
     struct Recorder {
         copied: Mutex<Vec<Contents>>,
         pasted: Mutex<Vec<Contents>>,
+        notes: Mutex<Vec<String>>,
     }
 
     impl ClipboardOutput for Recorder {
@@ -514,6 +550,17 @@ mod tests {
                 .expect("not poisoned")
                 .push(contents.clone());
             Ok(())
+        }
+
+        fn notify(&self, message: &str) {
+            self.notes
+                .lock()
+                .expect("not poisoned")
+                .push(message.to_owned());
+        }
+
+        fn has_focus(&self) -> bool {
+            false
         }
     }
 
@@ -589,6 +636,83 @@ mod tests {
         assert_eq!(clips[0].meta.copy_count, 2);
         assert_eq!(clips[0].meta.source_app_name.as_deref(), Some("Terminal"));
         assert_eq!(clips[1].title, "second");
+    }
+
+    fn copied_texts(recorder: &Recorder) -> Vec<String> {
+        recorder
+            .copied
+            .lock()
+            .expect("not poisoned")
+            .iter()
+            .filter_map(|contents| contents.text.clone())
+            .collect()
+    }
+
+    fn id_of(service: &ClipboardService, title: &str) -> i64 {
+        service
+            .clips()
+            .iter()
+            .find(|clip| clip.title == title)
+            .expect("the clip exists")
+            .meta
+            .id
+    }
+
+    #[test]
+    fn sequences_paste_clips_in_the_order_they_were_copied() {
+        let (service, recorder) = service();
+        for text in ["one", "two", "three"] {
+            copy(&service, Contents::text(text), "Editor");
+        }
+        assert_eq!(
+            service
+                .start_sequence(id_of(&service, "two"))
+                .expect("starts"),
+            2
+        );
+        assert_eq!(
+            service.sequence_status(),
+            Some(SequenceStatus {
+                current: 1,
+                total: 2
+            })
+        );
+        // The watcher reports the sequence's own write; that is not a new copy.
+        copy(&service, Contents::text("two"), "Editor");
+        assert!(service.sequence_status().is_some());
+
+        let first = service.paste_seen().expect("a sequence runs");
+        let second = service.paste_seen().expect("a sequence runs");
+        service.advance(first);
+        assert_eq!(copied_texts(&recorder), ["two"], "a later paste wins");
+        service.advance(second);
+        assert_eq!(copied_texts(&recorder), ["two", "three"]);
+        let last = service.paste_seen().expect("a sequence runs");
+        service.advance(last);
+        assert_eq!(service.sequence_status(), None);
+        assert_eq!(
+            *recorder.notes.lock().expect("not poisoned"),
+            ["Paste Sequence Finished"]
+        );
+        // The history order is untouched by the sequence.
+        assert_eq!(service.clips()[0].title, "three");
+    }
+
+    #[test]
+    fn a_new_copy_ends_the_sequence() {
+        let (service, _recorder) = service();
+        copy(&service, Contents::text("one"), "Editor");
+        copy(&service, Contents::text("two"), "Editor");
+        service
+            .start_sequence(id_of(&service, "one"))
+            .expect("starts");
+        copy(&service, Contents::text("something else"), "Browser");
+        assert_eq!(service.sequence_status(), None);
+        assert_eq!(service.paste_seen(), None);
+        assert!(matches!(
+            service.start_sequence(-1),
+            Err(ActionError::ItemNotFound(_))
+        ));
     }
 
     #[test]

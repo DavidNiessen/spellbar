@@ -132,6 +132,13 @@ fn position(app: &AppHandle, window: &WebviewWindow) {
     let _ = window.set_position(PhysicalPosition::new(x.round(), y.round()));
 }
 
+/// Whether one of the app's windows has the keyboard focus.
+pub fn app_has_focus(app: &AppHandle) -> bool {
+    app.webview_windows()
+        .values()
+        .any(|window| window.is_focused().unwrap_or(false))
+}
+
 /// Whether the bar window is showing.
 pub fn is_visible(app: &AppHandle) -> bool {
     app.get_webview_window(LABEL)
