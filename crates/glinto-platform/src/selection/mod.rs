@@ -276,14 +276,17 @@ use copy::{Board, copy_selection};
 struct SystemBoard {
     clipboard: crate::clipboard::Clipboard,
     injector: crate::keyboard::Injector,
+    /// The copy chord of the application in front.
+    copy: crate::keyboard::CopyChord,
 }
 
 #[cfg(any(target_os = "macos", windows))]
 impl SystemBoard {
-    fn new() -> Result<Self> {
+    fn new(copy: crate::keyboard::CopyChord) -> Result<Self> {
         Ok(Self {
             clipboard: crate::clipboard::Clipboard::new()?,
             injector: crate::keyboard::Injector::new()?,
+            copy,
         })
     }
 }
@@ -305,7 +308,7 @@ impl Board for SystemBoard {
     }
 
     fn send_copy(&mut self) -> Result<()> {
-        self.injector.send_copy_shortcut()
+        self.injector.send_copy(self.copy)
     }
 
     fn read_text(&mut self) -> Option<String> {
@@ -313,8 +316,14 @@ impl Board for SystemBoard {
     }
 }
 
-/// Reads the selection with the copy shortcut, as [`Fallback::CopyShortcut`] allows.
+/// Reads the selection with the copy chord of the application in front, as
+/// [`Fallback::CopyShortcut`] allows. An application without a copy chord is not sent
+/// anything: its selection is not read.
 #[cfg(any(target_os = "macos", windows))]
 fn copy_fallback() -> Result<Option<String>> {
-    copy_selection(&mut SystemBoard::new()?)
+    let Some(copy) = crate::keyboard::Shortcuts::for_frontmost_app().copy else {
+        log::debug!("the application in front has no copy shortcut to read its selection");
+        return Ok(None);
+    };
+    copy_selection(&mut SystemBoard::new(copy)?)
 }

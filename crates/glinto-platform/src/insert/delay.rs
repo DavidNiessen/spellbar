@@ -4,17 +4,20 @@
 use super::{Board, InsertOptions, PASTE_DELAY};
 use crate::Result;
 use crate::clipboard::{Snapshot, write_transient_text};
-use crate::keyboard::Injector;
+use crate::keyboard::{Injector, PasteChord, Shortcuts};
 
 pub(super) fn insert_text(text: &str, options: &InsertOptions) -> Result<()> {
     let mut board = SystemBoard {
         injector: Injector::new()?,
+        paste: Shortcuts::for_frontmost_app().paste,
     };
     super::insert(&mut board, text, options)
 }
 
 struct SystemBoard {
     injector: Injector,
+    /// The paste chord of the application in front.
+    paste: PasteChord,
 }
 
 impl Board for SystemBoard {
@@ -29,7 +32,7 @@ impl Board for SystemBoard {
     }
 
     fn send_paste(&mut self) -> Result<()> {
-        self.injector.send_paste_shortcut()
+        self.injector.send_paste(self.paste)
     }
 
     fn wait_for_paste(&mut self) {

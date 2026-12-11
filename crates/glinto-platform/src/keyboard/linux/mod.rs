@@ -30,6 +30,7 @@ use xkeysym::Keysym;
 
 use self::keymap::Keymap;
 use self::translate::Translator;
+use super::shortcuts::{Key as ChordKey, Keys, Modifier};
 use super::{KeyEvent, ResetCause};
 use crate::{Error, Permission, Result};
 
@@ -323,26 +324,29 @@ impl Injector {
         self.send(&taps(left, count))
     }
 
-    pub(super) fn send_paste_shortcut(&self) -> Result<()> {
-        self.send_control(Keysym::v)
-    }
-
-    pub(super) fn send_copy_shortcut(&self) -> Result<()> {
-        self.send_control(Keysym::c)
-    }
-
-    /// Presses Control with the key that types `letter`.
-    fn send_control(&self, letter: Keysym) -> Result<()> {
+    pub(super) fn send_chord(&self, keys: Keys) -> Result<()> {
         let keymap = Keymap::load(&self.conn)?;
-        let control =
-            key(&keymap, Keysym::Control_L).or_else(|_| key(&keymap, Keysym::Control_R))?;
-        let letter = key(&keymap, letter)?;
-        self.send(&[
-            (control, true),
-            (letter, true),
-            (letter, false),
-            (control, false),
-        ])
+        let modifiers = keys
+            .modifiers
+            .iter()
+            .map(|&modifier| match modifier {
+                Modifier::Control => {
+                    key(&keymap, Keysym::Control_L).or_else(|_| key(&keymap, Keysym::Control_R))
+                }
+                Modifier::Shift => {
+                    key(&keymap, Keysym::Shift_L).or_else(|_| key(&keymap, Keysym::Shift_R))
+                }
+                Modifier::Command => {
+                    key(&keymap, Keysym::Super_L).or_else(|_| key(&keymap, Keysym::Super_R))
+                }
+            })
+            .collect::<Result<Vec<u8>>>()?;
+        let main = match keys.key {
+            ChordKey::V => key(&keymap, Keysym::v)?,
+            ChordKey::C => key(&keymap, Keysym::c)?,
+            ChordKey::Insert => key(&keymap, Keysym::Insert)?,
+        };
+        self.send(&chord(&modifiers, main))
     }
 
     /// Presses (`true`) and releases keys in order and waits until the server has handled
@@ -366,6 +370,17 @@ impl Injector {
         }
         self.conn.sync().map_err(|err| x11("send keystrokes", err))
     }
+}
+
+/// Presses `modifiers` in order, then presses and releases `main`, then releases the
+/// modifiers in reverse order.
+fn chord(modifiers: &[u8], main: u8) -> Vec<(u8, bool)> {
+    let pressed = modifiers.iter().map(|&keycode| (keycode, true));
+    let released = modifiers.iter().rev().map(|&keycode| (keycode, false));
+    pressed
+        .chain([(main, true), (main, false)])
+        .chain(released)
+        .collect()
 }
 
 /// Presses and releases of one key, `count` times.

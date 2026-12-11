@@ -89,6 +89,7 @@ use std::time::Duration;
 use crate::{Error, Permission, Result};
 
 pub use crate::clipboard::{SourceApp, frontmost_app};
+pub use shortcuts::{CopyChord, PasteChord, Shortcuts};
 
 #[cfg(any(windows, test))]
 mod dead_key;
@@ -96,6 +97,7 @@ mod dead_key;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+mod shortcuts;
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 mod unsupported;
 #[cfg(windows)]
@@ -369,19 +371,19 @@ impl Injector {
         self.inner.send_left(count)
     }
 
-    /// Presses the platform's paste shortcut: Command-V on macOS, Control-V elsewhere.
-    pub fn send_paste_shortcut(&self) -> Result<()> {
-        self.inner.send_paste_shortcut()
+    /// Presses `chord` to paste. Pick the chord for the application in front with
+    /// [`Shortcuts::for_frontmost_app`]: terminals paste with other chords than Control-V.
+    pub fn send_paste(&self, chord: PasteChord) -> Result<()> {
+        self.inner.send_chord(chord.keys())
     }
 
-    /// Presses the platform's copy shortcut: Command-C on macOS, Control-C elsewhere. Used to
-    /// read the selection of applications that do not expose it otherwise, see
-    /// [`crate::selection`].
-    ///
-    /// Terminals on Windows and Linux take Control-C as an interrupt for the program running
-    /// in them when nothing is selected, so only send it where a copy is expected.
-    pub fn send_copy_shortcut(&self) -> Result<()> {
-        self.inner.send_copy_shortcut()
+    /// Presses `chord` to copy. Used to read the selection of applications that do not
+    /// expose it otherwise, see [`crate::selection`]. Pick the chord for the application in
+    /// front with [`Shortcuts::for_frontmost_app`]: terminals on Windows and Linux take
+    /// Control-C as an interrupt for the program running in them when nothing is selected,
+    /// and some have no copy chord at all.
+    pub fn send_copy(&self, chord: CopyChord) -> Result<()> {
+        self.inner.send_chord(chord.keys())
     }
 }
 

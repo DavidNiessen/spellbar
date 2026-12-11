@@ -30,6 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_QUIT, WM_RBUTTONDOWN, WM_SYSKEYDOWN, WM_XBUTTONDOWN,
 };
 
+use super::shortcuts::{Key as ChordKey, Keys, Modifier};
 use super::{Chord, Key, KeyEvent, Modifiers, PasteKey, ResetCause, classify, dead_key, pc_chord};
 use crate::{Error, Permission, Result};
 
@@ -443,23 +444,36 @@ impl Injector {
         send(&taps(VK_LEFT, count))
     }
 
-    pub(super) fn send_paste_shortcut(&self) -> Result<()> {
-        send(&control(VK_V))
-    }
-
-    pub(super) fn send_copy_shortcut(&self) -> Result<()> {
-        send(&control(VK_C))
+    pub(super) fn send_chord(&self, keys: Keys) -> Result<()> {
+        let modifiers: Vec<VIRTUAL_KEY> = keys
+            .modifiers
+            .iter()
+            .map(|&modifier| match modifier {
+                Modifier::Control => VK_CONTROL,
+                Modifier::Shift => VK_SHIFT,
+                Modifier::Command => VK_LWIN,
+            })
+            .collect();
+        let main = match keys.key {
+            ChordKey::V => VK_V,
+            ChordKey::C => VK_C,
+            ChordKey::Insert => VK_INSERT,
+        };
+        send(&chord(&modifiers, main))
     }
 }
 
-/// Control pressed with `vk`.
-fn control(vk: VIRTUAL_KEY) -> [INPUT; 4] {
-    [
-        input(VK_CONTROL, false),
-        input(vk, false),
-        input(vk, true),
-        input(VK_CONTROL, true),
-    ]
+/// `modifiers` pressed in order around `vk`, and released in reverse order.
+fn chord(modifiers: &[VIRTUAL_KEY], vk: VIRTUAL_KEY) -> Vec<INPUT> {
+    let pressed = modifiers.iter().map(|&modifier| input(modifier, false));
+    let released = modifiers
+        .iter()
+        .rev()
+        .map(|&modifier| input(modifier, true));
+    pressed
+        .chain([input(vk, false), input(vk, true)])
+        .chain(released)
+        .collect()
 }
 
 fn taps(vk: VIRTUAL_KEY, count: usize) -> Vec<INPUT> {
@@ -475,8 +489,8 @@ fn input(vk: VIRTUAL_KEY, up: bool) -> INPUT {
     } else {
         KEYBD_EVENT_FLAGS(0)
     };
-    if vk == VK_LEFT {
-        // The arrow keys are extended keys; without the flag they are the keypad's.
+    if matches!(vk, VK_LEFT | VK_INSERT | VK_LWIN) {
+        // Extended keys. Without the flag, the left arrow and Insert are the keypad's.
         flags |= KEYEVENTF_EXTENDEDKEY;
     }
     INPUT {

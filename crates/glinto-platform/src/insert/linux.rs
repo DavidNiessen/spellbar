@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::{Board, InsertOptions, PASTE_TIMEOUT, SETTLE};
 use crate::clipboard::{Owner, PasteWatch, Snapshot, is_wayland};
-use crate::keyboard::Injector;
+use crate::keyboard::{Injector, PasteChord, Shortcuts};
 use crate::{Error, Result};
 
 pub(super) fn insert_text(text: &str, options: &InsertOptions) -> Result<()> {
@@ -17,6 +17,7 @@ pub(super) fn insert_text(text: &str, options: &InsertOptions) -> Result<()> {
     let mut board = SystemBoard {
         injector: Injector::new()?,
         owner: Owner::get()?,
+        chord: Shortcuts::for_frontmost_app().paste,
         paste: None,
     };
     super::insert(&mut board, text, options)
@@ -25,6 +26,8 @@ pub(super) fn insert_text(text: &str, options: &InsertOptions) -> Result<()> {
 struct SystemBoard {
     injector: Injector,
     owner: Arc<Owner>,
+    /// The paste chord of the application in front.
+    chord: PasteChord,
     /// Requests for the text, from putting it on the clipboard until the paste.
     paste: Option<PasteWatch>,
 }
@@ -42,7 +45,7 @@ impl Board for SystemBoard {
     }
 
     fn send_paste(&mut self) -> Result<()> {
-        self.injector.send_paste_shortcut()
+        self.injector.send_paste(self.chord)
     }
 
     fn wait_for_paste(&mut self) {
