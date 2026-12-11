@@ -14,6 +14,7 @@ mod format;
 mod num;
 mod rates;
 mod settings;
+mod units;
 
 pub use jiff;
 
