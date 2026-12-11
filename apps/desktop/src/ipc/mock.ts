@@ -297,6 +297,10 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
   /** Carries out what the main process would: hide the window, confirm copies. */
   const carryOut = (outcome: ActionOutcome): ActionOutcome => {
     if (outcome.type === "close" || outcome.type === "pasteText") hideWindow();
+    if (outcome.type === "hud") {
+      hideWindow();
+      for (const listener of hudListeners) listener(outcome.message);
+    }
     if (outcome.type === "copyText") {
       hideWindow();
       for (const listener of hudListeners) listener("Copied to Clipboard");

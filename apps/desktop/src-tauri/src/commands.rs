@@ -167,6 +167,10 @@ fn carry_out(
 ) -> Result<(), CommandError> {
     match outcome {
         ActionOutcome::Close => bar::hide(app),
+        ActionOutcome::Hud { message } => {
+            bar::hide(app);
+            hud::show(app, message);
+        }
         ActionOutcome::CopyText { text } => {
             state.output.copy_text(text).map_err(CommandError::Failed)?;
             bar::hide(app);

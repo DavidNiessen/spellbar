@@ -78,6 +78,12 @@ pub enum ActionOutcome {
     Close,
     /// Done; keep the bar open.
     KeepOpen,
+    /// Done; close the bar and confirm with a short message in the HUD, such as
+    /// "Trash Emptied".
+    Hud {
+        /// The message.
+        message: String,
+    },
     /// Put `text` on the clipboard, then close the bar and confirm with a toast.
     CopyText {
         /// The text to copy.

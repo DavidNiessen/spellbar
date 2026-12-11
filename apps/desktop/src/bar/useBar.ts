@@ -444,6 +444,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     (outcome: ActionOutcome, from: ViewId | null, icon: Icon) => {
       switch (outcome.type) {
         case "close":
+        case "hud":
         case "copyText":
         case "pasteText":
           // The main process hid the window.
