@@ -235,42 +235,42 @@ FDFC ; ; rial, riyal                         # ﷼
 2105 ; ; care of, c/o                        # ℅
 
 @subgroup greek
-03B1 ; ; alpha                               # α
-03B2 ; ; beta                                # β
-03B3 ; ; gamma                               # γ
-03B4 ; ; delta                               # δ
-03B5 ; ; epsilon                             # ε
-03B6 ; ; zeta                                # ζ
-03B7 ; ; eta                                 # η
-03B8 ; ; theta                               # θ
-03B9 ; ; iota                                # ι
-03BA ; ; kappa                               # κ
-03BB ; ; lambda                              # λ
-03BC ; ; mu, micro                           # μ
-03BD ; ; nu                                  # ν
-03BE ; ; xi                                  # ξ
-03BF ; ; omicron                             # ο
-03C0 ; ; pi, 3.14                            # π
-03C1 ; ; rho                                 # ρ
-03C3 ; ; sigma                               # σ
-03C2 ; ; sigma, final sigma                  # ς
-03C4 ; ; tau                                 # τ
-03C5 ; ; upsilon                             # υ
-03C6 ; ; phi                                 # φ
-03C7 ; ; chi                                 # χ
-03C8 ; ; psi                                 # ψ
-03C9 ; ; omega                               # ω
-0393 ; ; gamma                               # Γ
-0394 ; ; delta, change, difference           # Δ
-0398 ; ; theta                               # Θ
-039B ; ; lambda                              # Λ
-039E ; ; xi                                  # Ξ
-03A0 ; ; pi, product                         # Π
-03A3 ; ; sigma, sum                          # Σ
-03A5 ; ; upsilon                             # Υ
-03A6 ; ; phi                                 # Φ
-03A8 ; ; psi                                 # Ψ
-03A9 ; ; omega, ohm, resistance              # Ω
+03B1 ; alpha ; greek, letter                 # α
+03B2 ; beta ; greek, letter                  # β
+03B3 ; gamma ; greek, letter                 # γ
+03B4 ; delta ; greek, letter                 # δ
+03B5 ; epsilon ; greek, letter               # ε
+03B6 ; zeta ; greek, letter                  # ζ
+03B7 ; eta ; greek, letter                   # η
+03B8 ; theta ; greek, letter                 # θ
+03B9 ; iota ; greek, letter                  # ι
+03BA ; kappa ; greek, letter                 # κ
+03BB ; lambda ; greek, letter                # λ
+03BC ; mu ; greek, letter, micro             # μ
+03BD ; nu ; greek, letter                    # ν
+03BE ; xi ; greek, letter                    # ξ
+03BF ; omicron ; greek, letter               # ο
+03C0 ; pi ; greek, letter, 3.14              # π
+03C1 ; rho ; greek, letter                   # ρ
+03C3 ; sigma ; greek, letter                 # σ
+03C2 ; final sigma ; greek, letter, sigma    # ς
+03C4 ; tau ; greek, letter                   # τ
+03C5 ; upsilon ; greek, letter               # υ
+03C6 ; phi ; greek, letter                   # φ
+03C7 ; chi ; greek, letter                   # χ
+03C8 ; psi ; greek, letter                   # ψ
+03C9 ; omega ; greek, letter                 # ω
+0393 ; capital gamma ; greek, letter, gamma  # Γ
+0394 ; capital delta ; greek, letter, delta, change, difference # Δ
+0398 ; capital theta ; greek, letter, theta  # Θ
+039B ; capital lambda ; greek, letter, lambda # Λ
+039E ; capital xi ; greek, letter, xi        # Ξ
+03A0 ; capital pi ; greek, letter, pi, product # Π
+03A3 ; capital sigma ; greek, letter, sigma, sum # Σ
+03A5 ; capital upsilon ; greek, letter, upsilon # Υ
+03A6 ; capital phi ; greek, letter, phi      # Φ
+03A8 ; capital psi ; greek, letter, psi      # Ψ
+03A9 ; capital omega ; greek, letter, omega, ohm, resistance # Ω
 
 @subgroup mark
 2713 ; check mark ; check, tick, yes, done, ok, correct # ✓

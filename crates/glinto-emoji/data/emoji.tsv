@@ -2250,42 +2250,42 @@ E	℗	sound recording copyright		copyright|recording|sound|phonogram|p
 E	℠	service mark		sm
 E	℅	care of		c/o
 S	greek
-E	α	greek small letter alpha		alpha
-E	β	greek small letter beta		beta
-E	γ	greek small letter gamma		gamma
-E	δ	greek small letter delta		delta
-E	ε	greek small letter epsilon		epsilon
-E	ζ	greek small letter zeta		zeta
-E	η	greek small letter eta		eta
-E	θ	greek small letter theta		theta
-E	ι	greek small letter iota		iota
-E	κ	greek small letter kappa		kappa
-E	λ	greek small letter lamda		lambda|greek small letter lambda
-E	μ	greek small letter mu		mu|micro
-E	ν	greek small letter nu		nu
-E	ξ	greek small letter xi		xi
-E	ο	greek small letter omicron		omicron
-E	π	greek small letter pi		pi|3.14
-E	ρ	greek small letter rho		rho
-E	σ	greek small letter sigma		sigma
-E	ς	greek small letter final sigma		sigma|final sigma
-E	τ	greek small letter tau		tau
-E	υ	greek small letter upsilon		upsilon
-E	φ	greek small letter phi		phi
-E	χ	greek small letter chi		chi
-E	ψ	greek small letter psi		psi
-E	ω	greek small letter omega		omega
-E	Γ	greek capital letter gamma		gamma
-E	Δ	greek capital letter delta		delta|change|difference
-E	Θ	greek capital letter theta		theta
-E	Λ	greek capital letter lamda		lambda|greek capital letter lambda
-E	Ξ	greek capital letter xi		xi
-E	Π	greek capital letter pi		pi|product
-E	Σ	greek capital letter sigma		sigma|sum
-E	Υ	greek capital letter upsilon		upsilon
-E	Φ	greek capital letter phi		phi
-E	Ψ	greek capital letter psi		psi
-E	Ω	greek capital letter omega		omega|ohm|resistance
+E	α	alpha		greek|letter|greek small letter alpha
+E	β	beta		greek|letter|greek small letter beta
+E	γ	gamma		greek|letter|greek small letter gamma
+E	δ	delta		greek|letter|greek small letter delta
+E	ε	epsilon		greek|letter|greek small letter epsilon
+E	ζ	zeta		greek|letter|greek small letter zeta
+E	η	eta		greek|letter|greek small letter eta
+E	θ	theta		greek|letter|greek small letter theta
+E	ι	iota		greek|letter|greek small letter iota
+E	κ	kappa		greek|letter|greek small letter kappa
+E	λ	lambda		greek|letter|greek small letter lamda|greek small letter lambda
+E	μ	mu		greek|letter|micro|greek small letter mu
+E	ν	nu		greek|letter|greek small letter nu
+E	ξ	xi		greek|letter|greek small letter xi
+E	ο	omicron		greek|letter|greek small letter omicron
+E	π	pi		greek|letter|3.14|greek small letter pi
+E	ρ	rho		greek|letter|greek small letter rho
+E	σ	sigma		greek|letter|greek small letter sigma
+E	ς	final sigma		greek|letter|sigma|greek small letter final sigma
+E	τ	tau		greek|letter|greek small letter tau
+E	υ	upsilon		greek|letter|greek small letter upsilon
+E	φ	phi		greek|letter|greek small letter phi
+E	χ	chi		greek|letter|greek small letter chi
+E	ψ	psi		greek|letter|greek small letter psi
+E	ω	omega		greek|letter|greek small letter omega
+E	Γ	capital gamma		greek|letter|gamma|greek capital letter gamma
+E	Δ	capital delta		greek|letter|delta|change|difference|greek capital letter delta
+E	Θ	capital theta		greek|letter|theta|greek capital letter theta
+E	Λ	capital lambda		greek|letter|lambda|greek capital letter lamda|greek capital letter lambda
+E	Ξ	capital xi		greek|letter|xi|greek capital letter xi
+E	Π	capital pi		greek|letter|pi|product|greek capital letter pi
+E	Σ	capital sigma		greek|letter|sigma|sum|greek capital letter sigma
+E	Υ	capital upsilon		greek|letter|upsilon|greek capital letter upsilon
+E	Φ	capital phi		greek|letter|phi|greek capital letter phi
+E	Ψ	capital psi		greek|letter|psi|greek capital letter psi
+E	Ω	capital omega		greek|letter|omega|ohm|resistance|greek capital letter omega
 S	mark
 E	✓	check mark		check|tick|yes|done|ok|correct
 E	✗	ballot x		cross|x|no|wrong|fail|cancel
