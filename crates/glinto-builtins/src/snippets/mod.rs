@@ -612,26 +612,43 @@ fn import_snippets(snippets: &Snippets, files: &dyn FileDialogs) -> Result<Outco
         .store
         .import(&entries)
         .map_err(|error| ActionError::Failed(error.to_string()))?;
-    let mut message = match report.added {
-        0 => "No new snippets".to_owned(),
-        1 => "Imported 1 snippet".to_owned(),
-        n => format!("Imported {n} snippets"),
+    // Duplicates only mean the snippets are already there; nothing usable is a failure.
+    let style = if report.added > 0 || report.duplicates > 0 {
+        ToastStyle::Success
+    } else {
+        ToastStyle::Failure
     };
-    if report.keywords_dropped > 0 {
-        let _ = write!(
-            message,
-            ", {} without their keyword (already in use)",
-            report.keywords_dropped
-        );
-    }
-    if report.invalid > 0 {
-        let _ = write!(message, ", {} skipped (no name or text)", report.invalid);
-    }
     Ok(ActionOutcome::Toast {
-        style: ToastStyle::Success,
-        message,
+        style,
+        message: import_message(&report),
     }
     .into())
+}
+
+/// A toast-sized summary of an import, such as "Added 2 · 1 duplicate · 1 invalid".
+fn import_message(report: &ImportReport) -> String {
+    if report.added == 0 && report.duplicates == 0 && report.invalid == 0 {
+        return "The file has no snippets".into();
+    }
+    let mut message = match report.added {
+        0 => "No new snippets".to_owned(),
+        1 => "Added 1 snippet".to_owned(),
+        n => format!("Added {n} snippets"),
+    };
+    for (count, one, many) in [
+        (report.duplicates, "duplicate", "duplicates"),
+        (report.keywords_dropped, "keyword in use", "keywords in use"),
+        (report.invalid, "invalid", "invalid"),
+    ] {
+        if count > 0 {
+            let _ = write!(
+                message,
+                " · {count} {}",
+                if count == 1 { one } else { many }
+            );
+        }
+    }
+    message
 }
 
 fn export_snippets(snippets: &Snippets, files: &dyn FileDialogs) -> Result<Outcome, ActionError> {
@@ -743,6 +760,32 @@ mod exchange {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn import_summaries_fit_a_toast() {
+        let report = ImportReport {
+            added: 2,
+            duplicates: 1,
+            keywords_dropped: 1,
+            invalid: 1,
+        };
+        assert_eq!(
+            import_message(&report),
+            "Added 2 snippets · 1 duplicate · 1 keyword in use · 1 invalid"
+        );
+        let nothing_new = ImportReport {
+            duplicates: 3,
+            ..ImportReport::default()
+        };
+        assert_eq!(
+            import_message(&nothing_new),
+            "No new snippets · 3 duplicates"
+        );
+        assert_eq!(
+            import_message(&ImportReport::default()),
+            "The file has no snippets"
+        );
+    }
 
     #[test]
     fn caret_offsets_are_bytes() {
