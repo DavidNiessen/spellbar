@@ -22,6 +22,7 @@ zbus.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2.workspace = true
+libc.workspace = true
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = [
     "std",
@@ -34,17 +35,29 @@ objc2-app-kit = { workspace = true, features = [
     "NSRunningApplication",
     "NSWorkspace",
 ] }
+objc2-core-services = { workspace = true, features = [
+    "std",
+    "AE",
+    "AEDataModel",
+    "AEMach",
+    "AERegistry",
+    "AppleEvents",
+] }
 objc2-foundation = { workspace = true, features = [
     "std",
     "NSArray",
     "NSData",
     "NSDictionary",
+    "NSEnumerator",
     "NSError",
+    "NSFileManager",
     "NSGeometry",
     "NSLocale",
     "NSObject",
     "NSString",
     "NSURL",
+    "NSUserDefaults",
+    "NSValue",
 ] }
 plist.workspace = true
 

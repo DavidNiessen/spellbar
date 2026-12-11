@@ -30,14 +30,18 @@ use crate::Result;
 
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "linux")]
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix_fs;
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod unsupported;
 
 #[cfg(target_os = "linux")]
 use linux as sys;
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+use macos as sys;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 use unsupported as sys;
 
 /// A built-in system command.
@@ -250,7 +254,7 @@ pub fn set_appearance(appearance: Appearance) -> Result<()> {
 
 /// Switches to the other appearance; the platforms run [`SystemCommand::ToggleAppearance`]
 /// with this.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
 fn toggle_appearance() -> Result<()> {
     set_appearance(appearance()?.toggled())
 }
@@ -276,6 +280,7 @@ impl Flavor {
     const CURRENT: Self = Self::Linux;
 }
 
+#[allow(clippy::too_many_lines, reason = "one arm per command")]
 fn describe(command: SystemCommand, flavor: Flavor) -> SystemCommandInfo {
     let windows = flavor == Flavor::Windows;
     let (title, subtitle, keywords, icon): (_, _, &'static [&'static str], _) = match command {
