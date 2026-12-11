@@ -12,10 +12,11 @@ use nucleo_matcher::{Config, Matcher, Utf32String};
 
 use crate::Result;
 use crate::item::{Item, ItemId, ItemKind};
-use crate::provider::{ActionError, ActionOutcome, Provider, SectionKind};
+use crate::provider::{ActionContext, ActionError, ActionOutcome, Provider, SectionKind};
 use crate::ranking::{MatchedField, RankingSettings, ScoreBreakdown, Weights};
 use crate::response::{ScoredItem, SearchResponse, Section};
 use crate::text::{PreparedQuery, PreparedTitle, char_mask, fold, nfc};
+use crate::views::ViewHost;
 
 thread_local! {
     /// The matcher keeps scratch memory between calls; one per thread avoids both
@@ -40,6 +41,8 @@ pub struct SearchEngine {
     usage: RwLock<HashMap<String, (f64, i64)>>,
     /// The answers of the latest search, so their actions can be performed.
     answers: Mutex<Vec<Item>>,
+    /// Views opened by actions.
+    views: ViewHost,
 }
 
 impl fmt::Debug for SearchEngine {
@@ -348,6 +351,7 @@ impl SearchEngine {
                 HashMap::new()
             }
         };
+        let views = ViewHost::new(settings.weights.clone());
         Self {
             store,
             settings: RwLock::new(settings),
@@ -355,6 +359,7 @@ impl SearchEngine {
             user: RwLock::new(UserState::default()),
             usage: RwLock::new(usage),
             answers: Mutex::new(Vec::new()),
+            views,
         }
     }
 
@@ -645,9 +650,14 @@ impl SearchEngine {
             .map(|(item, entry)| result(item, entry, ScoreBreakdown::default(), Vec::new()).item)
     }
 
-    /// Runs an action of an item through its provider. Does not record the selection; call
-    /// [`Self::record_selection`] for the primary action.
-    pub fn perform(&self, item_id: &ItemId, action_id: &str) -> Result<ActionOutcome, ActionError> {
+    /// Runs an action of an item through its provider, opening the view it pushes, if any.
+    /// Does not record the selection; call [`Self::record_selection`] for the primary action.
+    pub fn perform(
+        &self,
+        item_id: &ItemId,
+        action_id: &str,
+        context: &ActionContext,
+    ) -> Result<ActionOutcome, ActionError> {
         let item = self
             .item(item_id)
             .ok_or_else(|| ActionError::ItemNotFound(item_id.to_string()))?;
@@ -660,7 +670,13 @@ impl SearchEngine {
         let provider = self
             .provider_for(item_id)
             .ok_or_else(|| ActionError::ItemNotFound(item_id.to_string()))?;
-        provider.provider.perform(&item, action_id)
+        let outcome = provider.provider.perform(&item, action_id, context)?;
+        Ok(self.views.resolve(outcome))
+    }
+
+    /// The views opened by actions.
+    pub fn views(&self) -> &ViewHost {
+        &self.views
     }
 
     fn provider_for(&self, item_id: &ItemId) -> Option<Arc<Registered>> {
@@ -713,6 +729,82 @@ fn answer_section(answers: &[Item]) -> Section {
                 match_ranges: Vec::new(),
             })
             .collect(),
+    }
+}
+
+/// Items prepared once for repeated ranking with the root search scorer, without learned
+/// data: views use it to filter their rows as the user types.
+pub(crate) struct PreparedItems {
+    index: Index,
+}
+
+impl PreparedItems {
+    pub(crate) fn new(items: Vec<Item>) -> Self {
+        Self {
+            index: Index::build(items.into(), &UserState::default()),
+        }
+    }
+
+    /// The items matching `query`, best first, as (position in the input, title match
+    /// ranges). An empty query keeps every item in its original order.
+    pub(crate) fn rank(
+        &self,
+        query: &str,
+        weights: &Weights,
+    ) -> Vec<(usize, Vec<std::ops::Range<u32>>)> {
+        let query = PreparedQuery::new(query);
+        if query.text.is_empty() {
+            return (0..self.index.items.len())
+                .map(|i| (i, Vec::new()))
+                .collect();
+        }
+        let pattern = Pattern::new(
+            &query.text,
+            CaseMatching::Smart,
+            Normalization::Smart,
+            AtomKind::Fuzzy,
+        );
+        let frecency = HashMap::new();
+        let usage = HashMap::new();
+        MATCHER.with_borrow_mut(|matcher| {
+            let self_score = pattern
+                .score(Utf32String::from(query.text.as_str()).slice(..), matcher)
+                .map_or(1.0, f64::from)
+                .max(1.0);
+            let ctx = Ctx {
+                weights,
+                query: &query,
+                pattern: &pattern,
+                self_score,
+                frecency: &frecency,
+                usage: &usage,
+                now: 0,
+                half_life_ms: 1.0,
+            };
+            let mut matches: Vec<(usize, ScoreBreakdown)> = self
+                .index
+                .items
+                .iter()
+                .zip(&*self.index.entries)
+                .enumerate()
+                .filter_map(|(i, (item, entry))| Some((i, ctx.evaluate(item, entry, matcher)?)))
+                .collect();
+            matches.sort_by(|(ia, a), (ib, b)| {
+                let (ea, eb) = (&self.index.entries[*ia], &self.index.entries[*ib]);
+                b.total()
+                    .total_cmp(&a.total())
+                    .then_with(|| ea.title.len.cmp(&eb.title.len))
+                    .then_with(|| ia.cmp(ib))
+            });
+            matches
+                .into_iter()
+                .map(|(i, b)| {
+                    let entry = &self.index.entries[i];
+                    let indices = ctx.title_indices(entry, &b, matcher);
+                    (i, entry.title.ranges(&indices))
+                })
+                .collect()
+        })
     }
 }
 

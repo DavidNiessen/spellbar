@@ -1,6 +1,6 @@
 //! Commands the UI can invoke. Every command is typed end to end through `tauri-specta`.
 
-use glinto_core::{ActionOutcome, ItemId, SearchResponse};
+use glinto_core::{ActionContext, ActionOutcome, ItemId, SearchResponse};
 use tauri::{AppHandle, State};
 
 use crate::error::CommandError;
@@ -36,7 +36,9 @@ pub async fn run_action(
     action_id: String,
 ) -> Result<ActionOutcome, CommandError> {
     let item_id = ItemId::from(item_id);
-    let outcome = state.engine.perform(&item_id, &action_id)?;
+    let outcome = state
+        .engine
+        .perform(&item_id, &action_id, &ActionContext::with_query(&query))?;
 
     if let Err(error) = state.engine.record_selection(&query, &item_id) {
         // Learning is best effort; the action itself succeeded.

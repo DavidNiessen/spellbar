@@ -5,7 +5,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use glinto_calc::{Answer, AnswerKind, Calculator, RateTable, Settings};
 
 use crate::item::{Accessory, ActionSpec, Icon, Item, ItemId, ItemKind};
-use crate::provider::{ActionError, ActionOutcome, Provider, SectionKind};
+use crate::provider::{ActionContext, ActionError, ActionOutcome, Outcome, Provider, SectionKind};
 
 /// ID of the answer item. There is at most one answer per query, so it is fixed.
 pub const ANSWER_ID: &str = "calculator:answer";
@@ -97,15 +97,20 @@ impl Provider for CalculatorProvider {
         Some(answer_item(query, answer))
     }
 
-    fn perform(&self, item: &Item, action_id: &str) -> Result<ActionOutcome, ActionError> {
+    fn perform(
+        &self,
+        item: &Item,
+        action_id: &str,
+        _context: &ActionContext,
+    ) -> Result<Outcome, ActionError> {
         let text = item
             .payload
             .as_deref()
             .ok_or_else(|| ActionError::ItemNotFound(item.id.to_string()))?
             .to_owned();
         match action_id {
-            "copy" => Ok(ActionOutcome::CopyText { text }),
-            "paste" => Ok(ActionOutcome::PasteText { text }),
+            "copy" => Ok(ActionOutcome::CopyText { text }.into()),
+            "paste" => Ok(ActionOutcome::PasteText { text }.into()),
             _ => Err(ActionError::Unsupported {
                 item: item.id.to_string(),
                 action: action_id.to_owned(),
@@ -136,18 +141,28 @@ mod tests {
         let item = provider.answer("1000 * 1000").expect("answer");
         assert_eq!(item.title, "1,000,000");
         assert_eq!(
-            provider.perform(&item, "copy").expect("copy"),
-            ActionOutcome::CopyText {
+            provider
+                .perform(&item, "copy", &ActionContext::default())
+                .expect("copy")
+                .into_action(),
+            Some(ActionOutcome::CopyText {
                 text: "1000000".into()
-            }
+            })
         );
         assert_eq!(
-            provider.perform(&item, "paste").expect("paste"),
-            ActionOutcome::PasteText {
+            provider
+                .perform(&item, "paste", &ActionContext::default())
+                .expect("paste")
+                .into_action(),
+            Some(ActionOutcome::PasteText {
                 text: "1000000".into()
-            }
+            })
         );
-        assert!(provider.perform(&item, "delete").is_err());
+        assert!(
+            provider
+                .perform(&item, "delete", &ActionContext::default())
+                .is_err()
+        );
     }
 
     #[test]

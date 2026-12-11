@@ -65,12 +65,17 @@ pub mod providers;
 pub mod ranking;
 mod response;
 mod text;
+pub mod views;
 
 pub use engine::SearchEngine;
 pub use item::{Accessory, ActionSpec, ActionStyle, Icon, Item, ItemId, ItemKind};
-pub use provider::{ActionError, ActionOutcome, Provider, SectionKind, StaticProvider};
+pub use provider::{
+    ActionContext, ActionError, ActionOutcome, Confirmation, Outcome, Provider, SectionKind,
+    StaticProvider, ToastStyle,
+};
 pub use ranking::{MatchedField, RankingSettings, ScoreBreakdown, Weights};
 pub use response::{ScoredItem, SearchResponse, Section};
+pub use views::{ViewController, ViewHandle, ViewHost, ViewId};
 
 /// Errors of the search engine.
 #[derive(Debug, thiserror::Error)]

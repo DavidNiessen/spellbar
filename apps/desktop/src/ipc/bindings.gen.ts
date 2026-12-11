@@ -16,7 +16,7 @@ export const commands = {
 	 * Runs an action of a result, learns from the choice, and carries out what the action asks
 	 * for (closing the bar, copying, pasting).
 	 */
-	runAction: (query: string, itemId: string, actionId: string, options?: InvokeOptions) => __TAURI_INVOKE<ActionOutcome>("run_action", { query, itemId, actionId }, options),
+	runAction: (query: string, itemId: string, actionId: string, options?: InvokeOptions) => __TAURI_INVOKE<ActionOutcome_Serialize>("run_action", { query, itemId, actionId }, options),
 	/** Forgets everything learned about an item's ranking. */
 	resetRanking: (itemId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_ranking", { itemId }, options),
 	/** Hides the bar. The UI calls this after its hide animation. */
@@ -87,7 +87,10 @@ text: string } |
 text: string };
 
 /**  What the app should do after an action ran. */
-export type ActionOutcome = 
+export type ActionOutcome = ActionOutcome_Serialize | ActionOutcome_Deserialize;
+
+/**  What the app should do after an action ran. */
+export type ActionOutcome_Deserialize = 
 /**  Done; close the bar. */
 { type: "close" } | 
 /**  Done; keep the bar open. */
@@ -99,17 +102,78 @@ text: string } |
 /**  Close the bar and paste `text` into the frontmost application. */
 { type: "pasteText"; 
 /**  The text to paste. */
-text: string };
+text: string } | 
+/**  Show a new view on top of the current one. */
+{ type: "push"; 
+/**  The view, already rendered for an empty query. */
+view: ViewHandle_Deserialize } | 
+/**  Close the current view and return to the one below it. */
+{ type: "pop" } | 
+/**  The current view changed; show this rendering instead. */
+{ type: "update"; 
+/**  The new rendering, for the view's current query. */
+view: View_Deserialize } | 
+/**  Keep the bar open and show a short message in the footer. */
+{ type: "toast"; 
+/**  Success or failure. */
+style: ToastStyle; 
+/**  The message. */
+message: string } | 
+/**
+ *  Ask the user first; run the same action again with
+ *  [`ActionContext::confirmed`] set if they agree.
+ */
+{ type: "confirm"; 
+/**  What to ask. */
+confirmation: Confirmation_Deserialize };
+
+/**  What the app should do after an action ran. */
+export type ActionOutcome_Serialize = 
+/**  Done; close the bar. */
+{ type: "close" } | 
+/**  Done; keep the bar open. */
+{ type: "keepOpen" } | 
+/**  Put `text` on the clipboard, then close the bar and confirm with a toast. */
+{ type: "copyText"; 
+/**  The text to copy. */
+text: string } | 
+/**  Close the bar and paste `text` into the frontmost application. */
+{ type: "pasteText"; 
+/**  The text to paste. */
+text: string } | 
+/**  Show a new view on top of the current one. */
+{ type: "push"; 
+/**  The view, already rendered for an empty query. */
+view: ViewHandle_Serialize } | 
+/**  Close the current view and return to the one below it. */
+{ type: "pop" } | 
+/**  The current view changed; show this rendering instead. */
+{ type: "update"; 
+/**  The new rendering, for the view's current query. */
+view: View_Serialize } | 
+/**  Keep the bar open and show a short message in the footer. */
+{ type: "toast"; 
+/**  Success or failure. */
+style: ToastStyle; 
+/**  The message. */
+message: string } | 
+/**
+ *  Ask the user first; run the same action again with
+ *  [`ActionContext::confirmed`] set if they agree.
+ */
+{ type: "confirm"; 
+/**  What to ask. */
+confirmation: Confirmation_Serialize };
 
 /**
- *  An action offered for an item, run with
- *  [`SearchEngine::perform`](crate::SearchEngine::perform).
+ *  An action offered for an item or a view row. The first action of an item runs on ↵, the
+ *  second on ⌘↵; all of them are listed in the action panel.
  */
 export type ActionSpec = ActionSpec_Serialize | ActionSpec_Deserialize;
 
 /**
- *  An action offered for an item, run with
- *  [`SearchEngine::perform`](crate::SearchEngine::perform).
+ *  An action offered for an item or a view row. The first action of an item runs on ↵, the
+ *  second on ⌘↵; all of them are listed in the action panel.
  */
 export type ActionSpec_Deserialize = {
 	/**  Identifier, unique within the item, passed back to the provider: `"open"`. */
@@ -126,8 +190,8 @@ export type ActionSpec_Deserialize = {
 };
 
 /**
- *  An action offered for an item, run with
- *  [`SearchEngine::perform`](crate::SearchEngine::perform).
+ *  An action offered for an item or a view row. The first action of an item runs on ↵, the
+ *  second on ⌘↵; all of them are listed in the action panel.
  */
 export type ActionSpec_Serialize = {
 	/**  Identifier, unique within the item, passed back to the provider: `"open"`. */
@@ -150,6 +214,32 @@ export type ActionStyle =
 /**  Deletes or otherwise destroys something; shown in red and may ask for confirmation. */
 "destructive";
 
+/**  What kind of value a command argument takes. */
+export type ArgumentKind = 
+/**  Free text. */
+{ type: "text" } | 
+/**  Text that is masked while typing and never remembered. */
+{ type: "password" } | 
+/**  One of a fixed list of options. */
+{ type: "dropdown"; 
+/**  The options, in display order. */
+options: DropdownOption[] };
+
+/**
+ *  An inline field the user fills in the search bar before running a command (up to three
+ *  per command).
+ */
+export type ArgumentSpec = {
+	/**  Name of the argument, unique within its command. */
+	name: string,
+	/**  Placeholder shown in the empty field. */
+	placeholder: string,
+	/**  What kind of value it takes. */
+	kind: ArgumentKind,
+	/**  Whether the command can only run once it has a value. */
+	required: boolean,
+};
+
 /**  The bar was hidden, by the user or because it lost focus. */
 export type BarHidden = null;
 
@@ -167,6 +257,195 @@ export type CommandError =
 { kind: "unsupported"; message: string } | 
 /**  Anything else. */
 { kind: "failed"; message: string };
+
+/**  A question to confirm before an action with consequences, such as restarting. */
+export type Confirmation = Confirmation_Serialize | Confirmation_Deserialize;
+
+/**  A question to confirm before an action with consequences, such as restarting. */
+export type Confirmation_Deserialize = {
+	/**  The question, for example "Restart your computer?". */
+	title: string,
+	/**  Consequences, for example "Unsaved work in open apps may be lost." */
+	message?: string | null,
+	/**  Label of the confirming button, for example "Restart". */
+	confirmTitle: string,
+	/**  Draw the confirming button as destructive. */
+	destructive: boolean,
+};
+
+/**  A question to confirm before an action with consequences, such as restarting. */
+export type Confirmation_Serialize = {
+	/**  The question, for example "Restart your computer?". */
+	title: string,
+	/**  Consequences, for example "Unsaved work in open apps may be lost." */
+	message: string | null,
+	/**  Label of the confirming button, for example "Restart". */
+	confirmTitle: string,
+	/**  Draw the confirming button as destructive. */
+	destructive: boolean,
+};
+
+/**  A full-screen Markdown document. */
+export type DetailView = DetailView_Serialize | DetailView_Deserialize;
+
+/**  A full-screen Markdown document. */
+export type DetailView_Deserialize = {
+	/**  The document. */
+	markdown: string,
+	/**  Label and value pairs in a side panel. */
+	metadata: Metadata[],
+	/**  Actions; the first runs on ↵, the second on ⌘↵. */
+	actions: ActionSpec_Deserialize[],
+	/**  Whether more content is on its way; shows the progress indicator. */
+	loading: boolean,
+};
+
+/**  A full-screen Markdown document. */
+export type DetailView_Serialize = {
+	/**  The document. */
+	markdown: string,
+	/**  Label and value pairs in a side panel. */
+	metadata: Metadata[],
+	/**  Actions; the first runs on ↵, the second on ⌘↵. */
+	actions: ActionSpec_Serialize[],
+	/**  Whether more content is on its way; shows the progress indicator. */
+	loading: boolean,
+};
+
+/**  One option of a dropdown. */
+export type DropdownOption = {
+	/**  The value passed to the command. */
+	value: string,
+	/**  What the user sees. */
+	title: string,
+};
+
+/**  Shown when a list or grid has nothing to show. */
+export type EmptyView = EmptyView_Serialize | EmptyView_Deserialize;
+
+/**  Shown when a list or grid has nothing to show. */
+export type EmptyView_Deserialize = {
+	/**  Headline. */
+	title: string,
+	/**  Explanation or hint. */
+	description?: string | null,
+	/**  Icon above the headline. */
+	icon: Icon,
+};
+
+/**  Shown when a list or grid has nothing to show. */
+export type EmptyView_Serialize = {
+	/**  Headline. */
+	title: string,
+	/**  Explanation or hint. */
+	description: string | null,
+	/**  Icon above the headline. */
+	icon: Icon,
+};
+
+/**  What a grid tile shows. */
+export type GridContent = 
+/**  A large emoji or text symbol. */
+{ type: "text"; 
+/**  The characters. */
+text: string } | 
+/**  An icon. */
+{ type: "icon"; 
+/**  The icon. */
+icon: Icon } | 
+/**  A color swatch, as any CSS color. */
+{ type: "color"; 
+/**  The color. */
+color: string };
+
+/**  A tile of a grid. */
+export type GridItem = GridItem_Serialize | GridItem_Deserialize;
+
+/**  A tile of a grid. */
+export type GridItem_Deserialize = {
+	/**  Identifies the tile within its view; actions refer to tiles by it. */
+	id: string,
+	/**  What the tile shows. */
+	content: GridContent,
+	/**  Text under the tile, and its accessible name. */
+	title: string,
+	/**  Secondary text. */
+	subtitle?: string | null,
+	/**  Extra words the host's filtering matches. */
+	keywords: string[],
+	/**  Actions; the first runs on ↵, the second on ⌘↵. */
+	actions: ActionSpec_Deserialize[],
+};
+
+/**  A tile of a grid. */
+export type GridItem_Serialize = {
+	/**  Identifies the tile within its view; actions refer to tiles by it. */
+	id: string,
+	/**  What the tile shows. */
+	content: GridContent,
+	/**  Text under the tile, and its accessible name. */
+	title: string,
+	/**  Secondary text. */
+	subtitle: string | null,
+	/**  Extra words the host's filtering matches. */
+	keywords: string[],
+	/**  Actions; the first runs on ↵, the second on ⌘↵. */
+	actions: ActionSpec_Serialize[],
+};
+
+/**  A titled group of tiles. */
+export type GridSection = GridSection_Serialize | GridSection_Deserialize;
+
+/**  A titled group of tiles. */
+export type GridSection_Deserialize = {
+	/**  Header text. */
+	title?: string | null,
+	/**  The tiles. */
+	items: GridItem_Deserialize[],
+};
+
+/**  A titled group of tiles. */
+export type GridSection_Serialize = {
+	/**  Header text. */
+	title: string | null,
+	/**  The tiles. */
+	items: GridItem_Serialize[],
+};
+
+/**  A grid of tiles in sections. */
+export type GridView = GridView_Serialize | GridView_Deserialize;
+
+/**  A grid of tiles in sections. */
+export type GridView_Deserialize = {
+	/**  Search bar settings. */
+	search: SearchBar_Deserialize,
+	/**  Tiles per row, from 2 to 12. */
+	columns: number,
+	/**  The tiles, in sections. */
+	sections: GridSection_Deserialize[],
+	/**  Shown when there are no tiles (or none match). */
+	empty?: EmptyView_Deserialize | null,
+	/**  Whether more content is on its way; shows the progress indicator. */
+	loading: boolean,
+	/**  The tile to select, by ID. The first tile when absent or unknown. */
+	selected?: string | null,
+};
+
+/**  A grid of tiles in sections. */
+export type GridView_Serialize = {
+	/**  Search bar settings. */
+	search: SearchBar_Serialize,
+	/**  Tiles per row, from 2 to 12. */
+	columns: number,
+	/**  The tiles, in sections. */
+	sections: GridSection_Serialize[],
+	/**  Shown when there are no tiles (or none match). */
+	empty: EmptyView_Serialize | null,
+	/**  Whether more content is on its way; shows the progress indicator. */
+	loading: boolean,
+	/**  The tile to select, by ID. The first tile when absent or unknown. */
+	selected: string | null,
+};
 
 /**  Show a short confirmation in the HUD window. */
 export type HudMessage = {
@@ -204,6 +483,25 @@ path: string };
 
 /**  One searchable thing: an app, a command, a file, an answer... */
 export type Item = Item_Serialize | Item_Deserialize;
+
+/**  Detail pane of a list row: Markdown and/or metadata. */
+export type ItemDetail = ItemDetail_Serialize | ItemDetail_Deserialize;
+
+/**  Detail pane of a list row: Markdown and/or metadata. */
+export type ItemDetail_Deserialize = {
+	/**  Markdown shown at the top. */
+	markdown?: string | null,
+	/**  Label and value pairs shown below it. */
+	metadata: Metadata[],
+};
+
+/**  Detail pane of a list row: Markdown and/or metadata. */
+export type ItemDetail_Serialize = {
+	/**  Markdown shown at the top. */
+	markdown: string | null,
+	/**  Label and value pairs shown below it. */
+	metadata: Metadata[],
+};
 
 /**
  *  Stable identifier of an item: `"<provider>:<key>"`, for example `"apps:org.gnome.Terminal"`.
@@ -259,6 +557,8 @@ export type Item_Deserialize = {
 	accessories: Accessory[],
 	/**  Available actions; the first is the primary action (↵). */
 	actions: ActionSpec_Deserialize[],
+	/**  Inline fields the user fills in the search bar before the item runs (BAR-6). */
+	arguments: ArgumentSpec[],
 };
 
 /**  One searchable thing: an app, a command, a file, an answer... */
@@ -284,6 +584,115 @@ export type Item_Serialize = {
 	accessories: Accessory[],
 	/**  Available actions; the first is the primary action (↵). */
 	actions: ActionSpec_Serialize[],
+	/**  Inline fields the user fills in the search bar before the item runs (BAR-6). */
+	arguments: ArgumentSpec[],
+};
+
+/**  A row of a list. */
+export type ListItem = ListItem_Serialize | ListItem_Deserialize;
+
+/**  A row of a list. */
+export type ListItem_Deserialize = {
+	/**  Identifies the row within its view; actions refer to rows by it. */
+	id: string,
+	/**  Main text. */
+	title: string,
+	/**  Secondary text after the title. */
+	subtitle?: string | null,
+	/**  Icon at the start of the row. */
+	icon: Icon,
+	/**  Extra words the host's filtering matches. */
+	keywords: string[],
+	/**  Information at the end of the row. */
+	accessories: Accessory[],
+	/**  Actions; the first runs on ↵, the second on ⌘↵. */
+	actions: ActionSpec_Deserialize[],
+	/**  Content of the detail pane while this row is selected. */
+	detail?: ItemDetail_Deserialize | null,
+	/**
+	 *  Character ranges of the title that matched the search, set by the host when it
+	 *  filters.
+	 */
+	matchRanges: TextRange[],
+};
+
+/**  A row of a list. */
+export type ListItem_Serialize = {
+	/**  Identifies the row within its view; actions refer to rows by it. */
+	id: string,
+	/**  Main text. */
+	title: string,
+	/**  Secondary text after the title. */
+	subtitle: string | null,
+	/**  Icon at the start of the row. */
+	icon: Icon,
+	/**  Extra words the host's filtering matches. */
+	keywords: string[],
+	/**  Information at the end of the row. */
+	accessories: Accessory[],
+	/**  Actions; the first runs on ↵, the second on ⌘↵. */
+	actions: ActionSpec_Serialize[],
+	/**  Content of the detail pane while this row is selected. */
+	detail: ItemDetail_Serialize | null,
+	/**
+	 *  Character ranges of the title that matched the search, set by the host when it
+	 *  filters.
+	 */
+	matchRanges: TextRange[],
+};
+
+/**  A titled group of rows. */
+export type ListSection = ListSection_Serialize | ListSection_Deserialize;
+
+/**  A titled group of rows. */
+export type ListSection_Deserialize = {
+	/**  Header text. */
+	title?: string | null,
+	/**  The rows. */
+	items: ListItem_Deserialize[],
+};
+
+/**  A titled group of rows. */
+export type ListSection_Serialize = {
+	/**  Header text. */
+	title: string | null,
+	/**  The rows. */
+	items: ListItem_Serialize[],
+};
+
+/**  A list of rows in sections. */
+export type ListView = ListView_Serialize | ListView_Deserialize;
+
+/**  A list of rows in sections. */
+export type ListView_Deserialize = {
+	/**  Search bar settings. */
+	search: SearchBar_Deserialize,
+	/**  The rows, in sections. Sections without a title are shown without a header. */
+	sections: ListSection_Deserialize[],
+	/**  Shown when there are no rows (or none match). */
+	empty?: EmptyView_Deserialize | null,
+	/**  Show the selected row's [`ListItem::detail`] in a pane beside the list. */
+	showDetail: boolean,
+	/**  Whether more content is on its way; shows the progress indicator. */
+	loading: boolean,
+	/**  The row to select, by ID. The first row when absent or unknown. */
+	selected?: string | null,
+};
+
+/**  A list of rows in sections. */
+export type ListView_Serialize = {
+	/**  Search bar settings. */
+	search: SearchBar_Serialize,
+	/**  The rows, in sections. Sections without a title are shown without a header. */
+	sections: ListSection_Serialize[],
+	/**  Shown when there are no rows (or none match). */
+	empty: EmptyView_Serialize | null,
+	/**  Show the selected row's [`ListItem::detail`] in a pane beside the list. */
+	showDetail: boolean,
+	/**  Whether more content is on its way; shows the progress indicator. */
+	loading: boolean,
+	/**  The row to select, by ID. The first row when absent or unknown. */
+	selected: string | null,
 };
 
 /**  Which text of the item matched the query. */
@@ -298,6 +707,31 @@ export type MatchedField =
 "keyword" | 
 /**  The subtitle. */
 "subtitle";
+
+/**  One entry of a metadata panel. */
+export type Metadata = 
+/**  A label with a text value. */
+{ type: "label"; 
+/**  The label. */
+title: string; 
+/**  The value. */
+text: string } | 
+/**  A label with a link. */
+{ type: "link"; 
+/**  The label. */
+title: string; 
+/**  Link text. */
+text: string; 
+/**  Where it leads. */
+url: string } | 
+/**  A label with tags. */
+{ type: "tags"; 
+/**  The label. */
+title: string; 
+/**  The tags. */
+tags: string[] } | 
+/**  A thin line between groups of entries. */
+{ type: "separator" };
 
 export type Range<T> = {
 	start: T,
@@ -380,6 +814,47 @@ export type ScoredItem_Serialize = {
 	matchRanges: Range<number>[],
 };
 
+/**  How a view's search bar behaves. */
+export type SearchBar = SearchBar_Serialize | SearchBar_Deserialize;
+
+/**  How a view's search bar behaves. */
+export type SearchBar_Deserialize = {
+	/**  Placeholder of the empty search field. */
+	placeholder?: string | null,
+	/**
+	 *  `true`: the host filters and ranks the view's items by their titles and keywords as
+	 *  the user types. `false`: the command receives the text and answers with a new view,
+	 *  for commands that search a source of their own.
+	 */
+	filtering: boolean,
+	/**  An optional dropdown next to the search field, for example to pick a category. */
+	dropdown?: SearchDropdown | null,
+};
+
+/**  How a view's search bar behaves. */
+export type SearchBar_Serialize = {
+	/**  Placeholder of the empty search field. */
+	placeholder: string | null,
+	/**
+	 *  `true`: the host filters and ranks the view's items by their titles and keywords as
+	 *  the user types. `false`: the command receives the text and answers with a new view,
+	 *  for commands that search a source of their own.
+	 */
+	filtering: boolean,
+	/**  An optional dropdown next to the search field, for example to pick a category. */
+	dropdown: SearchDropdown | null,
+};
+
+/**  A dropdown in the search bar. */
+export type SearchDropdown = {
+	/**  Accessible label and tooltip. */
+	tooltip: string,
+	/**  The options. */
+	options: DropdownOption[],
+	/**  The selected option's value. */
+	value: string,
+};
+
 /**
  *  The result of [`SearchEngine::search`](crate::SearchEngine::search) or
  *  [`SearchEngine::empty_state`](crate::SearchEngine::empty_state).
@@ -455,6 +930,80 @@ export type Section_Serialize = {
 	/**  Results, best first. */
 	items: ScoredItem_Serialize[],
 };
+
+/**  A half-open range of characters (Unicode scalar values) in a text. */
+export type TextRange = {
+	/**  First character. */
+	start: number,
+	/**  One past the last character. */
+	end: number,
+};
+
+/**  The look of a toast. */
+export type ToastStyle = 
+/**  Something worked. */
+"success" | 
+/**  Something failed. */
+"failure";
+
+/**  A screen of the bar. */
+export type View = View_Serialize | View_Deserialize;
+
+/**  A newly opened view, for the app to show. */
+export type ViewHandle = ViewHandle_Serialize | ViewHandle_Deserialize;
+
+/**  A newly opened view, for the app to show. */
+export type ViewHandle_Deserialize = {
+	/**  Pass it back to search in, act on and close the view. */
+	id: ViewId,
+	/**  Navigation title, shown while the view is on top. */
+	title: string,
+	/**  The view, rendered for an empty query. */
+	view: View_Deserialize,
+};
+
+/**  A newly opened view, for the app to show. */
+export type ViewHandle_Serialize = {
+	/**  Pass it back to search in, act on and close the view. */
+	id: ViewId,
+	/**  Navigation title, shown while the view is on top. */
+	title: string,
+	/**  The view, rendered for an empty query. */
+	view: View_Serialize,
+};
+
+/**  Identifies an open view. */
+export type ViewId = number;
+
+/**  A screen of the bar. */
+export type View_Deserialize = 
+/**  A searchable list of rows, optionally with a detail pane. */
+{
+	type: "list",
+} & ListView_Deserialize | 
+/**  A searchable grid of tiles. */
+{
+	type: "grid",
+} & GridView_Deserialize | 
+/**  A full Markdown document with metadata. */
+{
+	type: "detail",
+} & DetailView_Deserialize;
+
+/**  A screen of the bar. */
+export type View_Serialize = 
+/**  A searchable list of rows, optionally with a detail pane. */
+{
+	type: "list",
+} & ListView_Serialize | 
+/**  A searchable grid of tiles. */
+{
+	type: "grid",
+} & GridView_Serialize | 
+/**  A full Markdown document with metadata. */
+{
+	type: "detail",
+} & DetailView_Serialize;
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

@@ -101,6 +101,7 @@ function appItem(app: MockApp): Item {
       { id: "reveal", title: "Show in File Manager", shortcut: "mod+shift+f", style: "regular" },
       { id: "copy-path", title: "Copy Path", shortcut: "mod+shift+c", style: "regular" },
     ],
+    arguments: [],
   };
 }
 
@@ -221,6 +222,7 @@ function answerSection(query: string): Section | null {
       { id: "copy", title: "Copy Answer", shortcut: "Enter", style: "regular" },
       { id: "paste", title: "Paste Answer", shortcut: "mod+Enter", style: "regular" },
     ],
+    arguments: [],
   };
   return { kind: "answer", title: "Calculator", items: [scored(item, 1000, [])] };
 }

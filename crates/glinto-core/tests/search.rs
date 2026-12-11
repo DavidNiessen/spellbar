@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use glinto_core::providers::CalculatorProvider;
 use glinto_core::{
-    ActionError, ActionOutcome, Item, ItemId, ItemKind, MatchedField, Provider, RankingSettings,
-    SearchEngine, SearchResponse, SectionKind, StaticProvider,
+    ActionContext, ActionError, ActionOutcome, Item, ItemId, ItemKind, MatchedField, Provider,
+    RankingSettings, SearchEngine, SearchResponse, SectionKind, StaticProvider,
 };
 use glinto_store::{ManualClock, Store, StoreOptions};
 
@@ -494,11 +494,15 @@ fn calculator_answers_come_first_and_are_not_learned() {
     assert_eq!(answer.item.kind, ItemKind::Answer);
 
     assert_eq!(
-        f.engine.perform(&answer.item.id, "copy").expect("copy"),
+        f.engine
+            .perform(&answer.item.id, "copy", &ActionContext::default())
+            .expect("copy"),
         ActionOutcome::CopyText { text: "144".into() }
     );
     assert_eq!(
-        f.engine.perform(&answer.item.id, "paste").expect("paste"),
+        f.engine
+            .perform(&answer.item.id, "paste", &ActionContext::default())
+            .expect("paste"),
         ActionOutcome::PasteText { text: "144".into() }
     );
     f.engine
@@ -517,12 +521,14 @@ fn calculator_answers_come_first_and_are_not_learned() {
 fn perform_checks_items_and_actions() {
     let f = fixture();
     assert!(matches!(
-        f.engine.perform(&id("apps:nope"), "open"),
+        f.engine
+            .perform(&id("apps:nope"), "open", &ActionContext::default()),
         Err(ActionError::ItemNotFound(_))
     ));
     // The item exists but offers no such action.
     assert!(matches!(
-        f.engine.perform(&id("apps:terminal"), "open"),
+        f.engine
+            .perform(&id("apps:terminal"), "open", &ActionContext::default()),
         Err(ActionError::Unsupported { .. })
     ));
 }

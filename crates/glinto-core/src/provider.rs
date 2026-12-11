@@ -1,10 +1,13 @@
 //! Providers feed items into search.
 
+use std::fmt;
 use std::sync::Arc;
 
+use glinto_protocol::View;
 use serde::{Deserialize, Serialize};
 
 use crate::item::Item;
+use crate::views::{ViewController, ViewHandle};
 
 /// Result sections, in display order (the derived `Ord` is the display order).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -62,7 +65,7 @@ impl SectionKind {
 }
 
 /// What the app should do after an action ran.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
@@ -85,6 +88,116 @@ pub enum ActionOutcome {
         /// The text to paste.
         text: String,
     },
+    /// Show a new view on top of the current one.
+    Push {
+        /// The view, already rendered for an empty query.
+        view: ViewHandle,
+    },
+    /// Close the current view and return to the one below it.
+    Pop,
+    /// The current view changed; show this rendering instead.
+    Update {
+        /// The new rendering, for the view's current query.
+        view: View,
+    },
+    /// Keep the bar open and show a short message in the footer.
+    Toast {
+        /// Success or failure.
+        style: ToastStyle,
+        /// The message.
+        message: String,
+    },
+    /// Ask the user first; run the same action again with
+    /// [`ActionContext::confirmed`] set if they agree.
+    Confirm {
+        /// What to ask.
+        confirmation: Confirmation,
+    },
+}
+
+/// The look of a toast.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum ToastStyle {
+    /// Something worked.
+    Success,
+    /// Something failed.
+    Failure,
+}
+
+/// A question to confirm before an action with consequences, such as restarting.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Confirmation {
+    /// The question, for example "Restart your computer?".
+    pub title: String,
+    /// Consequences, for example "Unsaved work in open apps may be lost."
+    pub message: Option<String>,
+    /// Label of the confirming button, for example "Restart".
+    pub confirm_title: String,
+    /// Draw the confirming button as destructive.
+    pub destructive: bool,
+}
+
+/// What an action runs with, besides the item.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ActionContext {
+    /// The search text when the action ran (root search or the current view).
+    pub query: String,
+    /// Values of the item's inline arguments, in declaration order. Missing trailing values
+    /// may be left out.
+    pub arguments: Vec<String>,
+    /// The user confirmed a [`ActionOutcome::Confirm`] question for this action.
+    pub confirmed: bool,
+}
+
+impl ActionContext {
+    /// A context with only the query set.
+    pub fn with_query(query: impl Into<String>) -> Self {
+        Self {
+            query: query.into(),
+            ..Self::default()
+        }
+    }
+}
+
+/// What an action leads to, before views are registered with the
+/// [`ViewHost`](crate::ViewHost).
+pub enum Outcome {
+    /// A finished outcome for the app.
+    Action(ActionOutcome),
+    /// Open a view.
+    Push(Box<dyn ViewController>),
+    /// Inside a view: the view's state changed and it should be rendered again.
+    Refresh,
+}
+
+impl fmt::Debug for Outcome {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Action(outcome) => f.debug_tuple("Action").field(outcome).finish(),
+            Self::Push(view) => f.debug_tuple("Push").field(&view.title()).finish(),
+            Self::Refresh => f.write_str("Refresh"),
+        }
+    }
+}
+
+impl Outcome {
+    /// The finished outcome, or `None` for a push or refresh.
+    pub fn into_action(self) -> Option<ActionOutcome> {
+        match self {
+            Self::Action(outcome) => Some(outcome),
+            Self::Push(_) | Self::Refresh => None,
+        }
+    }
+}
+
+impl From<ActionOutcome> for Outcome {
+    fn from(outcome: ActionOutcome) -> Self {
+        Self::Action(outcome)
+    }
 }
 
 /// Why an action could not run.
@@ -108,6 +221,9 @@ pub enum ActionError {
     /// Anything else.
     #[error("{0}")]
     Failed(String),
+    /// The view was closed or never existed.
+    #[error("no open view with ID {0}")]
+    ViewNotFound(u32),
 }
 
 /// A source of items for root search.
@@ -127,6 +243,12 @@ pub trait Provider: Send + Sync {
     /// items change, so the engine can reuse its index.
     fn items(&self) -> Arc<[Item]>;
 
+    /// Items offered when a query matches nothing (BAR-7), such as "Search the Web". They run
+    /// with the query as their first argument.
+    fn fallbacks(&self) -> Vec<Item> {
+        Vec::new()
+    }
+
     /// An inline answer for the query, such as the result of a calculation. Called on every
     /// search with the trimmed, non-empty query; must be fast (microseconds).
     fn answer(&self, _query: &str) -> Option<Item> {
@@ -135,7 +257,12 @@ pub trait Provider: Send + Sync {
 
     /// Runs an action of one of this provider's items. May block briefly (launching an app);
     /// call it off the UI thread.
-    fn perform(&self, item: &Item, action_id: &str) -> Result<ActionOutcome, ActionError> {
+    fn perform(
+        &self,
+        item: &Item,
+        action_id: &str,
+        _context: &ActionContext,
+    ) -> Result<Outcome, ActionError> {
         Err(ActionError::Unsupported {
             item: item.id.to_string(),
             action: action_id.to_owned(),

@@ -2,7 +2,7 @@
 // process sends; the UI only ever receives those.
 export type {
   Accessory,
-  ActionOutcome,
+  ActionOutcome_Serialize as ActionOutcome,
   ActionSpec_Serialize as ActionSpec,
   CommandError,
   Icon,
