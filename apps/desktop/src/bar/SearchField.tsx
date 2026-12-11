@@ -131,17 +131,16 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
                 </span>
               );
             }
+            const placeholder = spec.required ? spec.placeholder : `${spec.placeholder} (optional)`;
             return (
               <input
                 key={spec.name}
                 {...common}
                 ref={argumentRef(index)}
                 type={spec.kind.type === "password" ? "password" : "text"}
-                placeholder={spec.required ? spec.placeholder : `${spec.placeholder} (optional)`}
-                size={Math.max(
-                  6,
-                  Math.min(24, (argumentValues[index] || spec.placeholder).length + 2),
-                )}
+                placeholder={placeholder}
+                // Wide enough for what it shows, the placeholder included.
+                size={Math.max(6, Math.min(24, (argumentValues[index] || placeholder).length + 2))}
                 onChange={(event) => onArgumentChange(index, event.target.value)}
                 autoComplete="off"
                 spellCheck={false}
