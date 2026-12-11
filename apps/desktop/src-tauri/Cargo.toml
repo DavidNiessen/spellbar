@@ -1,0 +1,28 @@
+[package]
+name = "glinto-desktop"
+description = "Glinto desktop app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+name = "glinto_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tauri.workspace = true
+tauri-plugin-log.workspace = true
+tauri-plugin-single-instance.workspace = true
+log.workspace = true
+
+[lints]
+workspace = true
