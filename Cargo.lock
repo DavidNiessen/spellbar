@@ -1693,6 +1693,7 @@ dependencies = [
  "glinto-builtins",
  "glinto-calc",
  "glinto-core",
+ "glinto-emoji",
  "glinto-platform",
  "glinto-store",
  "log",

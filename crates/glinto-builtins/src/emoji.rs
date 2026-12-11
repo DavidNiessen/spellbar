@@ -1,5 +1,11 @@
 //! "Search Emoji & Symbols" (EMOJI-1): a grid of every emoji and text symbol, searched with
 //! the emoji index's own ranking, browsable by category, with skin tone variants.
+//!
+//! Emoji newer than the system's emoji font would show as empty boxes. The bar measures what
+//! its font draws with one [probe](version_probes) per emoji version and reports the newest
+//! version it can show ([`set_supported_version`]); the picker leaves out anything newer.
+
+use std::sync::atomic::{AtomicU16, Ordering};
 
 use glinto_core::protocol::{
     ActionSpec as Action, EmptyView, GridContent, GridItem, GridSection, GridView, Icon, SearchBar,
@@ -9,7 +15,7 @@ use glinto_core::providers::Command;
 use glinto_core::{
     ActionContext, ActionError, ActionOutcome, DropdownOption, Outcome, ViewController,
 };
-use glinto_emoji::{Emoji, EmojiIndex, Group, SkinTone, SkinToneSupport};
+use glinto_emoji::{Emoji, EmojiIndex, EmojiVersion, Group, SkinTone, SkinToneSupport};
 
 /// Most tiles shown for a query. More would only be noise: results are ranked.
 const MAX_RESULTS: usize = 240;
@@ -23,6 +29,68 @@ const COPY: &str = "copy";
 const COPY_NAME: &str = "copy-name";
 /// Prefix of the actions that paste a skin tone variant: `paste-tone-medium`.
 const PASTE_TONE: &str = "paste-tone-";
+
+/// The newest emoji version the system font draws, as `major << 8 | minor`; `u16::MAX`
+/// until the bar reports it, so nothing is hidden on a guess.
+static SUPPORTED: AtomicU16 = AtomicU16::new(u16::MAX);
+
+/// Records the newest emoji version the bar's font can draw; `None` shows every emoji.
+pub fn set_supported_version(version: Option<EmojiVersion>) {
+    let packed = version.map_or(u16::MAX, |v| u16::from(v.major) << 8 | u16::from(v.minor));
+    SUPPORTED.store(packed, Ordering::Relaxed);
+    log::info!(
+        "emoji picker shows emoji up to version {}",
+        version.map_or_else(|| "any".to_owned(), |v| v.to_string())
+    );
+}
+
+/// Whether the system font can draw `emoji`. Text symbols and the pre-standard sets always
+/// can.
+fn drawable(emoji: &Emoji) -> bool {
+    let supported = SUPPORTED.load(Ordering::Relaxed);
+    emoji
+        .version()
+        .is_none_or(|v| (u16::from(v.major) << 8 | u16::from(v.minor)) <= supported)
+}
+
+/// Every color emoji font in use draws the emoji up to this version (2017), so it is not
+/// probed: its probe is a plain smiley that also tells whether measuring works at all.
+const BASELINE: EmojiVersion = EmojiVersion::new(5, 0);
+
+/// Emoji to test the system font with, oldest version first: the [`BASELINE`] smiley, then
+/// one emoji per newer version. Colorful single code points are preferred: a missing emoji
+/// draws as a monochrome box, and a font that lacks a sequence may still draw its parts.
+pub fn version_probes() -> Vec<(EmojiVersion, &'static str)> {
+    // Lower is better: single code points, then faces, people, animals and food, which every
+    // font draws in color.
+    let rank = |emoji: &Emoji| {
+        let simple = emoji.glyph().chars().filter(|c| *c != '\u{FE0F}').count() == 1;
+        let colorful = matches!(
+            emoji.group(),
+            Group::SmileysEmotion | Group::PeopleBody | Group::AnimalsNature | Group::FoodDrink
+        );
+        (!simple, !colorful)
+    };
+    let mut probes: Vec<(EmojiVersion, &'static Emoji)> = Vec::new();
+    for emoji in EmojiIndex::global().all() {
+        let Some(version) = emoji.version().filter(|v| *v > BASELINE) else {
+            continue;
+        };
+        match probes.iter_mut().find(|(v, _)| *v == version) {
+            None => probes.push((version, emoji)),
+            Some(probe) if rank(emoji) < rank(probe.1) => probe.1 = emoji,
+            Some(_) => {}
+        }
+    }
+    probes.sort_unstable_by_key(|(version, _)| *version);
+    std::iter::once((BASELINE, "\u{1F600}"))
+        .chain(
+            probes
+                .into_iter()
+                .map(|(version, emoji)| (version, emoji.glyph())),
+        )
+        .collect()
+}
 
 /// The command that opens the picker.
 pub fn command() -> Command {
@@ -55,7 +123,7 @@ pub struct EmojiPicker {
 
 impl EmojiPicker {
     fn accepts(&self, emoji: &Emoji) -> bool {
-        self.category.is_none_or(|group| emoji.group() == group)
+        self.category.is_none_or(|group| emoji.group() == group) && drawable(emoji)
     }
 }
 
@@ -72,8 +140,13 @@ impl ViewController for EmojiPicker {
                 .filter(|(group, _)| self.category.is_none_or(|chosen| chosen == *group))
                 .map(|(group, emoji)| GridSection {
                     title: Some(group.name().into()),
-                    items: emoji.iter().map(|e| tile(e, e.glyph())).collect(),
+                    items: emoji
+                        .iter()
+                        .filter(|e| drawable(e))
+                        .map(|e| tile(e, e.glyph()))
+                        .collect(),
                 })
+                .filter(|section| !section.items.is_empty())
                 .collect()
         } else {
             let items: Vec<GridItem> = index
@@ -322,6 +395,39 @@ mod tests {
         );
         assert!(picker.perform("👍", "paste-tone-blue", &context).is_err());
         assert!(picker.perform("not an emoji", PASTE, &context).is_err());
+    }
+
+    #[test]
+    fn probes_cover_every_version_once_preferring_single_code_points() {
+        let probes = version_probes();
+        assert!(probes.windows(2).all(|w| w[0].0 < w[1].0));
+        assert_eq!(probes[0], (BASELINE, "😀"));
+        // Emoji 13.0 added single code points such as 🥲 as well as sequences.
+        let v13 = probes
+            .iter()
+            .find(|(v, _)| *v == EmojiVersion::new(13, 0))
+            .expect("13.0");
+        assert_eq!(
+            v13.1.chars().filter(|c| *c != '\u{FE0F}').count(),
+            1,
+            "{}",
+            v13.1
+        );
+    }
+
+    #[test]
+    fn hides_emoji_newer_than_the_font() {
+        let mut picker = EmojiPicker::default();
+        let newest = version_probes().last().expect("probes").0;
+        let count = |picker: &mut EmojiPicker| glyphs(&grid(picker.render(""))).len();
+        let all = count(&mut picker);
+        set_supported_version(Some(EmojiVersion::new(newest.major - 1, 0)));
+        let fewer = count(&mut picker);
+        let searched = glyphs(&grid(picker.render("face"))).len();
+        set_supported_version(None);
+        assert!(fewer < all, "{fewer} < {all}");
+        assert!(searched > 0);
+        assert_eq!(count(&mut picker), all);
     }
 
     #[test]

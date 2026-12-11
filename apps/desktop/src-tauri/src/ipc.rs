@@ -41,6 +41,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::close_view,
             commands::close_all_views,
             commands::open_url,
+            commands::emoji_probes,
+            commands::set_emoji_support,
             commands::reset_ranking,
             commands::hide_bar,
             commands::bar_visible,

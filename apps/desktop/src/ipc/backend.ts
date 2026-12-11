@@ -1,4 +1,12 @@
-import type { ActionOutcome, RunAction, SearchResponse, View, ViewAction, ViewId } from "./types";
+import type {
+  ActionOutcome,
+  EmojiProbe,
+  RunAction,
+  SearchResponse,
+  View,
+  ViewAction,
+  ViewId,
+} from "./types";
 
 /** Stops listening. */
 export type Unlisten = () => void;
@@ -24,6 +32,10 @@ export interface Backend {
   closeView(viewId: ViewId): Promise<void>;
   /** Closes every view, when the bar returns to root search. */
   closeAllViews(): Promise<void>;
+  /** One emoji per emoji version, oldest first, to test the emoji font with. */
+  emojiProbes(): Promise<EmojiProbe[]>;
+  /** The newest emoji version the font draws; `null` shows every emoji. */
+  setEmojiSupport(version: string | null): Promise<void>;
   /** Opens a link from a view (Markdown or metadata) in the default browser. */
   openUrl(url: string): Promise<void>;
   resetRanking(itemId: string): Promise<void>;

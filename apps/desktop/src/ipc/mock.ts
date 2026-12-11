@@ -426,6 +426,10 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
     async closeAllViews() {
       views.clear();
     },
+    async emojiProbes() {
+      return [];
+    },
+    async setEmojiSupport() {},
     async openUrl() {
       hideWindow();
     },

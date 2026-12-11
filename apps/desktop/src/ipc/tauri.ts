@@ -18,6 +18,10 @@ export function createTauriBackend(platform: Platform): Backend {
     viewDropdown: (viewId, value) => commands.viewDropdown(viewId, value),
     closeView: (viewId) => commands.closeView(viewId),
     closeAllViews: () => commands.closeAllViews(),
+    emojiProbes: () => commands.emojiProbes(),
+    setEmojiSupport: async (version) => {
+      await commands.setEmojiSupport(version);
+    },
     openUrl: async (url) => {
       await commands.openUrl(url);
     },

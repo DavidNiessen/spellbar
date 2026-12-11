@@ -210,6 +210,46 @@ pub async fn open_url(app: AppHandle, url: String) -> Result<(), CommandError> {
 /// Schemes a link in a view may use.
 const LINK_SCHEMES: &[&str] = &["http", "https", "mailto"];
 
+/// An emoji to test the emoji font with, see [`emoji_probes`].
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+pub struct EmojiProbe {
+    /// The emoji version, such as `"15.1"`.
+    pub version: String,
+    /// An emoji that version introduced.
+    pub glyph: String,
+}
+
+/// One emoji per emoji version, oldest first. The bar draws them to find the newest version
+/// its font supports and reports it with [`set_emoji_support`].
+#[tauri::command]
+pub fn emoji_probes() -> Vec<EmojiProbe> {
+    glinto_builtins::emoji::version_probes()
+        .into_iter()
+        .map(|(version, glyph)| EmojiProbe {
+            version: version.to_string(),
+            glyph: glyph.to_owned(),
+        })
+        .collect()
+}
+
+/// Records the newest emoji version the bar's font draws (`None`: unknown, show all), so the
+/// emoji picker leaves out emoji that would show as empty boxes.
+#[tauri::command]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri passes arguments by value"
+)]
+pub fn set_emoji_support(version: Option<String>) -> Result<(), CommandError> {
+    let version = version
+        .map(|text| {
+            glinto_emoji::EmojiVersion::parse(&text)
+                .ok_or_else(|| CommandError::Failed(format!("invalid emoji version {text:?}")))
+        })
+        .transpose()?;
+    glinto_builtins::emoji::set_supported_version(version);
+    Ok(())
+}
+
 /// Forgets everything learned about an item's ranking.
 #[tauri::command]
 pub async fn reset_ranking(

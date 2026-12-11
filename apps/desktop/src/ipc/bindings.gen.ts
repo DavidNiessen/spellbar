@@ -35,6 +35,16 @@ export const commands = {
 	 * from plugins, and a link must not be able to start arbitrary applications.
 	 */
 	openUrl: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_url", { url }, options),
+	/**
+	 * One emoji per emoji version, oldest first. The bar draws them to find the newest version
+	 * its font supports and reports it with [`set_emoji_support`].
+	 */
+	emojiProbes: (options?: InvokeOptions) => __TAURI_INVOKE<EmojiProbe[]>("emoji_probes", undefined, options),
+	/**
+	 * Records the newest emoji version the bar's font draws (`None`: unknown, show all), so the
+	 * emoji picker leaves out emoji that would show as empty boxes.
+	 */
+	setEmojiSupport: (version: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_emoji_support", { version }, options),
 	/** Forgets everything learned about an item's ranking. */
 	resetRanking: (itemId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_ranking", { itemId }, options),
 	/** Hides the bar. The UI calls this after its hide animation. */
@@ -352,6 +362,14 @@ export type DropdownOption = {
 	value: string,
 	/**  What the user sees. */
 	title: string,
+};
+
+/**  An emoji to test the emoji font with, see [`emoji_probes`]. */
+export type EmojiProbe = {
+	/**  The emoji version, such as `"15.1"`. */
+	version: string,
+	/**  An emoji that version introduced. */
+	glyph: string,
 };
 
 /**  Shown when a list or grid has nothing to show. */

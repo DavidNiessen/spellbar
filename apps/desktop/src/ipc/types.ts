@@ -10,6 +10,7 @@ export type {
   Confirmation_Serialize as Confirmation,
   DetailView_Serialize as DetailView,
   DropdownOption,
+  EmojiProbe,
   EmptyView_Serialize as EmptyView,
   GridContent,
   GridItem_Serialize as GridItem,
