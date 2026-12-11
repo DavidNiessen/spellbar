@@ -129,11 +129,35 @@ Rules:
 | `List.Item.Detail`, `Detail.Metadata.*` | Markdown detail with a metadata side panel. |
 | `Grid`, `Grid.Section`, `Grid.Item` | Image or color tiles, configurable columns, aspect ratio and fit. |
 | `Detail` | Full Markdown view (code, tables, images, math) with metadata. |
-| `Form` and fields (`TextField`, `PasswordField`, `TextArea`, `Checkbox`, `Dropdown`, `DatePicker`, `TagPicker`, `FilePicker`, `Separator`, `Description`) | Forms with validation, drafts and stored values. |
+| `Form` and fields (`TextField`, `PasswordField`, `TextArea`, `Checkbox`, `Dropdown`, `DatePicker`, `TagPicker`, `FilePicker`, `Separator`, `Description`) | Forms with validation, drafts and stored values; see 4.1.1. |
 | `ActionPanel`, `ActionPanel.Section`, `ActionPanel.Submenu` | Actions for the selected item; first runs on ↵, second on ⌘↵. |
 | `Action` and presets (`Copy`, `Paste`, `Open`, `OpenWith`, `OpenUrl`, `Reveal`, `Trash`, `Push`, `SubmitForm`, `CreateSnippet`, `CreateQuicklink`) | Common actions with standard shortcuts. |
 | `Tray`, `Tray.Item`, `Tray.Section`, `Tray.Submenu` | Tray menu commands. |
 | `Widget.*` templates | See section 5. |
+
+#### 4.1.1 Forms
+
+A `Form` renders to the protocol's Form view, the same one built-in commands such as "Create
+Snippet" use:
+
+- **Fields.** `TextField`, `PasswordField`, `TextArea` (with `monospace` for code and
+  snippets), `Checkbox` (with a `label` beside the box), `Dropdown` (options, optionally in
+  titled sections; with a `placeholder` it may stay empty), `Description` (read-only text)
+  and `Separator`. Input fields have a stable `id`, a `title` (the label), optional `info`
+  (a hint under the field) and `placeholder`, a default value and `required`.
+  `DatePicker`, `TagPicker` and `FilePicker` come later; they are not part of the protocol
+  yet.
+- **Values.** The bar keeps what the user enters, so re-rendering the form (for example when
+  data loads) never loses input; fields the user has not touched take the new defaults.
+  Values are passed to actions as an object keyed by field ID: strings for text fields,
+  text areas and dropdowns, booleans for checkboxes.
+- **Submitting.** The first action submits: ⌘↵ in any field, ↵ in a single-line field. The
+  bar and then the host check required fields before the plugin's handler runs. Other actions
+  are listed in the action panel and receive the values unchecked, so "Discard" or "Delete"
+  work on a half-filled form.
+- **Validation.** A handler rejects input by returning errors per field ID plus an optional
+  message for the whole form. The bar shows each error under its field, announces it, moves
+  focus to the first invalid field and keeps the form open.
 
 ### 4.2 Host APIs
 

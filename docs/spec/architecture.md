@@ -120,7 +120,8 @@ ran with; the core checks required values and dropdown choices before the action
 remembers the values afterwards (never passwords).
 
 A **view** is a serialisable screen (`glinto-protocol`): a List (rows in sections, optional
-detail pane), a Grid (tiles: text, icon or color) or a Detail (Markdown and metadata). Built-in
+detail pane), a Grid (tiles: text, icon or color), a Detail (Markdown and metadata) or a Form
+(input fields, see below). Built-in
 commands produce views in Rust; plugins will produce the same types from the plugin host, so
 the bar has a single renderer and no command can inject markup. The core's view host keeps
 each open view's state behind a `ViewController`, renders it for the current search text and,
@@ -132,6 +133,22 @@ action closes all views.
 Markdown in views is rendered without raw HTML, links open in the default browser (web and
 mail links only) and only embedded `data:` images load, so a view never makes network
 requests on its own.
+
+A **Form** lists text, password, text area (optionally monospace), checkbox and dropdown
+fields (options optionally in sections), with read-only descriptions and separators between
+them. Each input field has a stable ID, a label, an optional placeholder and hint, a default
+value and a required flag. The bar owns what the user types: edits are kept per field ID on
+the navigation stack, so they survive the command rendering the form again (untouched fields
+take the new defaults) and views pushed on top. The form's first action submits it (⌘↵ in any
+field, ↵ in a single-line field); its other actions are in the action panel. Every form
+action sends the values (text, or a boolean for checkboxes, keyed by field ID) with
+`view_action`, and the view host checks them against the form's latest rendering before the
+controller runs: one value of the right kind per field, dropdown values among the options,
+and for the submit action, required fields filled. The bar checks required fields itself
+first, so the round trip only happens for complete forms. A controller rejects input by
+answering `Invalid` with a message per field and optionally one for the whole form; the bar
+shows them under the fields (linked with `aria-describedby`) and in the footer, keeps the
+form open and moves focus to the first invalid field.
 
 ## 5. Platform layer
 
