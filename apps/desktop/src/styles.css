@@ -1,0 +1,54 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Segoe UI Variable", "Segoe UI", Inter, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+html,
+body {
+  margin: 0;
+  background: transparent;
+}
+
+.bar {
+  display: flex;
+  flex-direction: column;
+  margin: 12px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: color-mix(in srgb, Canvas 82%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, CanvasText 10%, transparent),
+    0 18px 48px rgb(0 0 0 / 0.28);
+}
+
+.bar__input {
+  height: 56px;
+  padding: 0 20px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: CanvasText;
+  font: inherit;
+  font-size: 18px;
+}
+
+.bar__footer {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  border-top: 1px solid color-mix(in srgb, CanvasText 8%, transparent);
+  color: color-mix(in srgb, CanvasText 55%, transparent);
+  font-size: 12px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

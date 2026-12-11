@@ -1,0 +1,27 @@
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vitest/config";
+
+// Tauri expects a fixed dev server port and must be able to see Rust-side errors.
+const host = process.env.TAURI_DEV_HOST;
+
+export default defineConfig({
+  plugins: [react()],
+  clearScreen: false,
+  server: {
+    port: 1420,
+    strictPort: true,
+    host: host ?? false,
+    ...(host ? { hmr: { protocol: "ws", host, port: 1421 } } : {}),
+    watch: { ignored: ["**/src-tauri/**"] },
+  },
+  envPrefix: ["VITE_", "TAURI_ENV_"],
+  build: {
+    target: "es2022",
+    minify: process.env.TAURI_ENV_DEBUG ? false : "oxc",
+    sourcemap: Boolean(process.env.TAURI_ENV_DEBUG),
+  },
+  test: {
+    environment: "jsdom",
+    include: ["src/**/*.test.{ts,tsx}"],
+  },
+});
