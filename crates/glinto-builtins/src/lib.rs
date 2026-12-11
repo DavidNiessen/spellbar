@@ -1,0 +1,24 @@
+//! Glinto's built-in commands.
+//!
+//! Each module describes its commands with [`glinto_core::providers::Command`] and returns
+//! them in a [`CommandsProvider`]; the app registers the providers with the search engine.
+//! Commands that open a screen implement [`glinto_core::ViewController`] and render with the
+//! same view protocol plugins use, so the bar draws built-ins and plugins alike.
+//!
+//! | Provider ID | Section | Commands |
+//! | --- | --- | --- |
+//! | `glinto` | Commands | Search Emoji & Symbols ([`emoji`]) |
+//! | `system` | System | Lock, sleep, restart, shut down, log out, trash, appearance, eject ([`system`]) |
+//! | `web` | Commands | Search the Web, also a fallback ([`web`]) |
+
+pub mod emoji;
+pub mod system;
+pub mod web;
+
+use glinto_core::SectionKind;
+use glinto_core::providers::CommandsProvider;
+
+/// Glinto's own commands that are not tied to a platform service.
+pub fn glinto_commands() -> CommandsProvider {
+    CommandsProvider::new("glinto", SectionKind::Commands, vec![emoji::command()])
+}

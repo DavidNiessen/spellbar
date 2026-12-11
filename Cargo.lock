@@ -1647,6 +1647,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "glinto-builtins"
+version = "0.0.0"
+dependencies = [
+ "glinto-core",
+ "glinto-emoji",
+ "glinto-platform",
+ "log",
+]
+
+[[package]]
 name = "glinto-calc"
 version = "0.0.0"
 dependencies = [
