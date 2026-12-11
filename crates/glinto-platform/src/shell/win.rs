@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
@@ -6,8 +7,19 @@ use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{ILFree, SHOpenFolderAndSelectItems, SHParseDisplayName};
 use windows::core::HSTRING;
 
-use crate::apps::ComGuard;
+use crate::apps::{ComGuard, shell_execute};
 use crate::{Error, Result};
+
+/// Opens a URL with the application registered for its scheme.
+pub(super) fn open_url(url: &str) -> Result<()> {
+    shell_execute(url, OsStr::new(url), Some("open"), "", None)
+}
+
+/// Opens a file or folder with its default application.
+pub(super) fn open_path(path: &Path) -> Result<()> {
+    let name = path.display().to_string();
+    shell_execute(&name, path.as_os_str(), Some("open"), "", None)
+}
 
 /// Opens an Explorer window on the parent folder with the item selected, reusing an open
 /// window when there is one.

@@ -1,4 +1,5 @@
-//! File manager integration.
+//! Handing things to the desktop: opening URLs and files with their default application,
+//! and revealing files in the file manager.
 
 use std::path::Path;
 
@@ -32,14 +33,91 @@ pub fn reveal(path: &Path) -> Result<()> {
     reveal_impl(&path)
 }
 
+/// The longest URL [`open_url`] accepts. Browsers handle more, but nothing a launcher opens
+/// legitimately comes close, and some platform APIs fail silently on very long input.
+pub const MAX_URL_LEN: usize = 32 * 1024;
+
+/// Opens a URL with the application registered for its scheme: web pages in the default
+/// browser, `mailto:` in the mail app, custom schemes in the app that claims them.
+///
+/// The URL must be absolute (`scheme:rest`) and already percent-encoded: no spaces or control
+/// characters. Schemes have at least two characters, so a Windows path such as `C:\x` is
+/// rejected instead of being opened as a file.
+///
+/// - macOS: `NSWorkspace openURL:`.
+/// - Windows: `ShellExecuteExW` with the `open` verb.
+/// - Linux: `xdg-open`.
+pub fn open_url(url: &str) -> Result<()> {
+    let url = validate_url(url)?;
+    open_url_impl(url)
+}
+
+/// Opens a file or folder with its default application (folders in the file manager).
+pub fn open_path(path: &Path) -> Result<()> {
+    if !path.exists() {
+        return Err(Error::io(path, std::io::ErrorKind::NotFound.into()));
+    }
+    let path = std::path::absolute(path).map_err(|err| Error::io(path, err))?;
+    open_path_impl(&path)
+}
+
+/// Checks that `url` is an absolute, percent-encoded URL and returns it trimmed.
+pub fn validate_url(url: &str) -> Result<&str> {
+    let url = url.trim();
+    let invalid = |why: &str| Err(Error::InvalidUrl(format!("{why}: {url:?}")));
+    if url.len() > MAX_URL_LEN {
+        return Err(Error::InvalidUrl(format!(
+            "longer than {MAX_URL_LEN} bytes"
+        )));
+    }
+    let Some((scheme, rest)) = url.split_once(':') else {
+        return invalid("no scheme");
+    };
+    let mut chars = scheme.chars();
+    let starts_with_letter = chars.next().is_some_and(|c| c.is_ascii_alphabetic());
+    if !starts_with_letter
+        || scheme.len() < 2
+        || !chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    {
+        return invalid("no valid scheme");
+    }
+    if rest.is_empty() {
+        return invalid("nothing after the scheme");
+    }
+    if url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return invalid("spaces and control characters must be percent-encoded");
+    }
+    Ok(url)
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn reveal_impl(path: &Path) -> Result<()> {
     sys::reveal(path)
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+fn open_url_impl(url: &str) -> Result<()> {
+    sys::open_url(url)
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+fn open_path_impl(path: &Path) -> Result<()> {
+    sys::open_path(path)
+}
+
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn reveal_impl(_path: &Path) -> Result<()> {
     Err(Error::unsupported("revealing files on this platform"))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+fn open_url_impl(_url: &str) -> Result<()> {
+    Err(Error::unsupported("opening URLs on this platform"))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+fn open_path_impl(_path: &Path) -> Result<()> {
+    Err(Error::unsupported("opening files on this platform"))
 }
 
 #[cfg(test)]
@@ -50,5 +128,44 @@ mod tests {
     fn reveal_rejects_missing_paths() {
         let err = reveal(Path::new("/nonexistent/glinto/file")).expect_err("must fail");
         assert!(matches!(err, Error::Io { .. }), "{err}");
+    }
+
+    #[test]
+    fn open_path_rejects_missing_paths() {
+        let err = open_path(Path::new("/nonexistent/glinto/file")).expect_err("must fail");
+        assert!(matches!(err, Error::Io { .. }), "{err}");
+    }
+
+    #[test]
+    fn accepts_absolute_urls() {
+        for url in [
+            "https://example.com/a?b=c#d",
+            "  http://localhost:8080/  ",
+            "mailto:someone@example.com",
+            "x-custom+app.v2:open?id=1",
+            "file:///tmp/a%20b",
+        ] {
+            assert_eq!(validate_url(url).expect(url), url.trim());
+        }
+    }
+
+    #[test]
+    fn rejects_what_is_not_an_absolute_url() {
+        for url in [
+            "",
+            "example.com",
+            "C:\\Windows\\notepad.exe",
+            "1http://x",
+            "ht tp://x",
+            "https:",
+            "https://example.com/a b",
+            "https://example.com/\nx",
+            "-https://x",
+        ] {
+            let err = validate_url(url).expect_err(url);
+            assert!(matches!(err, Error::InvalidUrl(_)), "{url}: {err}");
+        }
+        let long = format!("https://example.com/{}", "a".repeat(MAX_URL_LEN));
+        assert!(validate_url(&long).is_err());
     }
 }

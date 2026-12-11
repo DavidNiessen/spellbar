@@ -5,6 +5,16 @@ use std::path::Path;
 use crate::Result;
 use crate::process::spawn_helper;
 
+pub(super) fn open_url(url: &str) -> Result<()> {
+    // `validate_url` guarantees a scheme, so the argument can't be mistaken for an option.
+    spawn_helper("xdg-open", &[url.as_ref()])
+}
+
+pub(super) fn open_path(path: &Path) -> Result<()> {
+    // The path is absolute, so it can't be mistaken for an option either.
+    spawn_helper("xdg-open", &[path.as_os_str()])
+}
+
 pub(super) fn reveal(path: &Path) -> Result<()> {
     match show_items(path) {
         Ok(()) => Ok(()),
