@@ -233,6 +233,14 @@ tell: secure event input on macOS, `ES_PASSWORD` edit controls on Windows; X11 c
 so per-app exclusions matter there. On macOS the monitor needs Input Monitoring and sending
 keys needs Accessibility; both are requested lazily with a deep link to System Settings.
 
+One monitor serves every feature that watches typing (`KeyboardWatch` in `glinto-builtins`):
+the snippet expander and paste sequences. A **paste sequence** starts from a clip in the
+history and holds it and every clip copied after it, oldest first. The first goes on the
+clipboard at once; each paste shortcut the monitor reports in another application puts the
+next one there 300 ms later, after the application has read the clipboard, without moving the
+clips in the history. Copying anything else, or the Stop Paste Sequence command, ends it; the
+history shows its progress in a row at the top. Pastes made with the mouse cannot be seen.
+
 ## 6. Plugin runtime
 
 Summarised here; the contract is in [extensions.md](extensions.md).
