@@ -1,0 +1,50 @@
+import type { ActionOutcome, SearchResponse } from "./types";
+
+/** Stops listening. */
+export type Unlisten = () => void;
+
+/**
+ * Everything the UI asks of the main process. The app uses the Tauri implementation; the
+ * browser development server, tests and screenshots use the in-memory mock.
+ */
+export interface Backend {
+  search(query: string): Promise<SearchResponse>;
+  emptyState(): Promise<SearchResponse>;
+  runAction(query: string, itemId: string, actionId: string): Promise<ActionOutcome>;
+  resetRanking(itemId: string): Promise<void>;
+  hideBar(): Promise<void>;
+  hudDone(): Promise<void>;
+  /**
+   * Calls `listener` whenever the bar is shown, and once as soon as listening starts if the
+   * bar is already showing: it can be shown before the page has loaded.
+   */
+  onBarShown(listener: () => void): Unlisten;
+  onBarHidden(listener: () => void): Unlisten;
+  onHudMessage(listener: (message: string) => void): Unlisten;
+  /** URL of an application icon at `size` CSS pixels (the backend picks the pixel density). */
+  appIconUrl(appId: string, size: number): string;
+}
+
+/** Turns an async unlisten registration into a synchronous `Unlisten`. */
+export function deferUnlisten(registration: Promise<() => void>): Unlisten {
+  let unlisten: (() => void) | undefined;
+  let cancelled = false;
+  registration.then((fn) => {
+    if (cancelled) fn();
+    else unlisten = fn;
+  });
+  return () => {
+    cancelled = true;
+    unlisten?.();
+  };
+}
+
+/** A readable message for anything a command rejects with. */
+export function errorMessage(error: unknown): string {
+  if (typeof error === "object" && error !== null && "message" in error) {
+    const message = (error as { message: unknown }).message;
+    if (typeof message === "string" && message) return message;
+  }
+  if (typeof error === "string" && error) return error;
+  return "Something went wrong";
+}

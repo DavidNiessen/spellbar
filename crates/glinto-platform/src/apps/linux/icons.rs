@@ -30,9 +30,27 @@ pub(crate) fn load_icon(icon: &IconRef, size: u32) -> Result<Option<Vec<u8>>> {
     }
 }
 
+/// The system's fonts, loaded on first use and shared by every render. Icons that draw
+/// letters with `<text>` (common for terminal and editor icons) render empty without them.
+fn fonts() -> Arc<usvg::fontdb::Database> {
+    static FONTS: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
+    FONTS
+        .get_or_init(|| {
+            let mut fonts = usvg::fontdb::Database::new();
+            fonts.load_system_fonts();
+            log::debug!("loaded {} font faces for SVG icons", fonts.len());
+            Arc::new(fonts)
+        })
+        .clone()
+}
+
 /// Renders SVG data to a `size` × `size` PNG, centred and scaled to fit.
 pub(crate) fn render_svg(data: &[u8], size: u32) -> Result<Vec<u8>> {
-    let tree = usvg::Tree::from_data(data, &usvg::Options::default())
+    let options = usvg::Options {
+        fontdb: fonts(),
+        ..usvg::Options::default()
+    };
+    let tree = usvg::Tree::from_data(data, &options)
         .map_err(|err| Error::Icon(format!("cannot parse SVG: {err}")))?;
     let mut pixmap = tiny_skia::Pixmap::new(size, size)
         .ok_or_else(|| Error::Icon(format!("cannot allocate a {size}px image")))?;
@@ -520,6 +538,32 @@ Type=Fixed
         let scaled = ThemeDir { scale: 2, ..fixed };
         assert!(!scaled.matches(32));
         assert_eq!(scaled.distance(64), 0);
+    }
+
+    #[test]
+    fn renders_svg_text_with_system_fonts() {
+        if fonts().is_empty() {
+            eprintln!("skipped: this machine has no fonts");
+            return;
+        }
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><text x="4" y="44" font-family="sans-serif" font-size="48" fill="#00f">T</text></svg>"##;
+        let png = render_svg(svg, 48).expect("render");
+        let image = image::load_from_memory(&png).expect("decode").to_rgba8();
+        assert!(
+            image.pixels().any(|pixel| pixel.0[3] > 0),
+            "the text must be drawn"
+        );
+    }
+
+    #[test]
+    fn renders_compressed_svg() {
+        use std::io::Write;
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#f00"/></svg>"##;
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(svg).expect("compress");
+        let svgz = encoder.finish().expect("compress");
+        let png = render_svg(&svgz, 16).expect("render");
+        assert_eq!(image::load_from_memory(&png).expect("decode").width(), 16);
     }
 
     #[test]

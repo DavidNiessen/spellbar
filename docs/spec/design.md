@@ -26,7 +26,7 @@ translucent, soft-cornered, sharp type, and motion that confirms rather than dec
 | Property | Value |
 | --- | --- |
 | Width | 760 px (Default), 840 px (Large), 920 px (Larger) |
-| Height | up to 480 px; compact mode is the search bar only |
+| Height | 480 px, fixed in the default mode so the window never resizes under the pointer; compact mode shows only the search bar until there is a query, then grows to fit the results (up to 480 px) |
 | Position | horizontally centred, top edge at 22 % of the screen height |
 | Corner radius | 14 px panel, 8 px rows and controls |
 | List / detail split | 40 % / 60 % when a detail pane is shown |
@@ -57,7 +57,7 @@ reduce-motion setting.
 | --- | --- |
 | Bar appears | 120 ms, opacity 0 → 1, scale 0.98 → 1, ease-out `cubic-bezier(0.2, 0.8, 0.2, 1)` |
 | Bar hides | 90 ms, opacity 1 → 0, scale 1 → 0.99, ease-in |
-| Height change (results grow or shrink) | spring, stiffness 520, damping 42; content never reflows mid-animation |
+| Height change (compact mode only) | spring, stiffness 520, damping 42, animated on the native window; content never reflows mid-animation |
 | Selection move | highlight slides between rows in 80 ms; instant when holding an arrow key |
 | Push view | new view slides in 12 px from the right with fade, 140 ms; pop reverses |
 | Action panel | 110 ms scale 0.96 → 1 from the bottom-right anchor |

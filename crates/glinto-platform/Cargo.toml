@@ -13,7 +13,6 @@ publish = false
 image.workspace = true
 log.workspace = true
 notify.workspace = true
-notify-debouncer-mini.workspace = true
 thiserror.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -69,6 +68,9 @@ windows = { workspace = true, features = [
 [dev-dependencies]
 plist.workspace = true
 tempfile.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+flate2.workspace = true
 
 [lints]
 workspace = true

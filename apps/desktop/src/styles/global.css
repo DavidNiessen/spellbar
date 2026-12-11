@@ -1,0 +1,27 @@
+@import "@glinto/ui/tokens.css";
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--g-text-primary);
+  font-family: var(--g-font-sans);
+  font-size: var(--g-text-md);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  cursor: default;
+  user-select: none;
+}
+
+/* Inputs keep normal text selection. */
+input,
+textarea {
+  user-select: text;
+}

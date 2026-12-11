@@ -1,6 +1,24 @@
-//! Glinto desktop application entry point.
+//! Glinto desktop application.
+//!
+//! The main process owns every privileged operation: windows, the global hotkey, the search
+//! engine and platform services. The webviews only render and ask for things through the
+//! typed commands in [`commands`].
+
+mod bar;
+mod commands;
+mod error;
+mod hud;
+mod icons;
+mod ipc;
+mod output;
+mod state;
+mod tray;
 
 use tauri::Manager;
+
+/// Command line flag that toggles the bar of an already running instance. Bound to a key in
+/// the compositor, it is the hotkey fallback on Wayland, where apps can't grab keys globally.
+pub const TOGGLE_FLAG: &str = "--toggle";
 
 /// Builds and runs the Tauri application.
 ///
@@ -8,12 +26,15 @@ use tauri::Manager;
 ///
 /// Panics if the Tauri runtime fails to start, which is unrecoverable.
 pub fn run() {
+    let ipc = ipc::builder();
+
     tauri::Builder::default()
-        // Must be registered first: a second launch focuses the running instance.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("bar") {
-                let _ = window.show();
-                let _ = window.set_focus();
+        // Must be registered first: a second launch is forwarded to the running instance.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if args.iter().any(|arg| arg == TOGGLE_FLAG) {
+                bar::toggle(app);
+            } else {
+                bar::show(app);
             }
         }))
         .plugin(
@@ -25,6 +46,29 @@ pub fn run() {
                 })
                 .build(),
         )
+        .plugin(bar::hotkey_plugin())
+        .register_asynchronous_uri_scheme_protocol(icons::SCHEME, icons::handle)
+        .invoke_handler(ipc.invoke_handler())
+        .setup(move |app| {
+            ipc.mount_events(app)?;
+
+            // No Dock icon and no app switcher entry: the bar is summoned with the hotkey.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+            let state = state::AppState::initialize(app.handle())?;
+            app.manage(state);
+
+            bar::create(app.handle())?;
+            hud::create(app.handle())?;
+            tray::create(app.handle())?;
+            bar::register_default_hotkey(app.handle());
+
+            if std::env::args().any(|arg| arg == TOGGLE_FLAG) {
+                bar::show(app.handle());
+            }
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("failed to start the Tauri application");
 }

@@ -11,24 +11,11 @@
   },
   "app": {
     "withGlobalTauri": false,
-    "windows": [
-      {
-        "label": "bar",
-        "title": "Glinto",
-        "width": 784,
-        "height": 504,
-        "resizable": false,
-        "decorations": false,
-        "transparent": true,
-        "center": true,
-        "skipTaskbar": true,
-        "alwaysOnTop": true,
-        "shadow": false
-      }
-    ],
+    "windows": [],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
-    }
+      "csp": "default-src 'self'; img-src 'self' data: icon: http://icon.localhost; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
+    },
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,
@@ -36,7 +23,7 @@
     "category": "Productivity",
     "shortDescription": "A fast, local-first keyboard launcher",
     "longDescription": "Glinto finds apps, files and answers, runs commands and hosts plugins and widgets. Everything runs on your machine.",
-    "copyright": "Copyright © Glinto contributors",
+    "copyright": "Copyright \u00a9 Glinto contributors",
     "license": "MIT",
     "icon": [
       "icons/32x32.png",
