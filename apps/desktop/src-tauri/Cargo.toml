@@ -37,6 +37,7 @@ tauri-plugin-single-instance.workspace = true
 tauri-specta.workspace = true
 thiserror.workspace = true
 window-vibrancy.workspace = true
+zeroize.workspace = true
 
 [lints]
 workspace = true

@@ -531,7 +531,11 @@ url: string } |
 /**  The file manager icon of a path. */
 { type: "file"; 
 /**  The path. */
-path: string };
+path: string } | 
+/**  A swatch of a color. */
+{ type: "color"; 
+/**  The color as `#rrggbb` or `#rrggbbaa`. */
+color: string };
 
 /**  One searchable thing: an app, a command, a file, an answer... */
 export type Item = Item_Serialize | Item_Deserialize;
