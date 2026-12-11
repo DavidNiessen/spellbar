@@ -39,6 +39,7 @@ glinto-core = { path = "crates/glinto-core" }
 glinto-protocol = { path = "crates/glinto-protocol" }
 glinto-emoji = { path = "crates/glinto-emoji" }
 glinto-builtins = { path = "crates/glinto-builtins" }
+glinto-placeholders = { path = "crates/glinto-placeholders" }
 notify = "8.2"
 image = { version = "0.25", default-features = false, features = ["png"] }
 plist = "1.8"

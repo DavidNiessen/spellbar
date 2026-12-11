@@ -1877,6 +1877,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "glinto-placeholders"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+]
+
+[[package]]
 name = "glinto-platform"
 version = "0.0.0"
 dependencies = [
