@@ -11,7 +11,9 @@
 )]
 
 mod format;
+mod lexer;
 mod num;
+mod parser;
 mod rates;
 mod settings;
 mod units;
@@ -20,6 +22,11 @@ pub use jiff;
 
 pub use rates::{CurrencyCode, RateTable};
 pub use settings::{AngleUnit, Clock, ClockFormat, Settings};
+
+/// Most tokens a single input may have.
+pub(crate) const MAX_TOKENS: usize = 128;
+/// Deepest nesting the parser accepts.
+pub(crate) const MAX_DEPTH: usize = 48;
 
 /// Why an input produced no answer. Internal: callers only see `None`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
