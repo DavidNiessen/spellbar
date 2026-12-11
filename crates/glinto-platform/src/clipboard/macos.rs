@@ -101,34 +101,48 @@ impl Snapshot {
 
     /// Replaces the pasteboard's contents with the snapshot.
     pub(crate) fn restore(&self) -> Result<()> {
-        autoreleasepool(|_| {
-            let pasteboard = NSPasteboard::generalPasteboard();
-            pasteboard.clearContents();
-            if self.items.is_empty() {
-                return Ok(());
-            }
-            let items: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = self
-                .items
-                .iter()
-                .map(|types| {
-                    let item = NSPasteboardItem::new();
-                    for (kind, data) in types {
-                        let kind: Retained<NSPasteboardType> = NSString::from_str(kind);
-                        item.setData_forType(&NSData::with_bytes(data), &kind);
-                    }
-                    ProtocolObject::from_retained(item)
-                })
-                .collect();
-            if pasteboard.writeObjects(&NSArray::from_retained_slice(&items)) {
-                Ok(())
-            } else {
-                Err(Error::os(
-                    "NSPasteboard",
-                    "could not restore the pasteboard",
-                ))
-            }
-        })
+        write_items(&self.items)
     }
+}
+
+/// Puts `text` on the general pasteboard, marked as transient: by the convention of
+/// nspasteboard.org, clipboard histories do not keep it, since the previous contents come
+/// back a moment later. For inserting text with the paste shortcut.
+pub(crate) fn write_transient_text(text: &str) -> Result<()> {
+    write_items(&[vec![
+        (
+            "public.utf8-plain-text".to_owned(),
+            text.as_bytes().to_vec(),
+        ),
+        (TRANSIENT[0].to_owned(), Vec::new()),
+    ]])
+}
+
+/// Replaces the pasteboard's contents with `items`, each with the data of its types.
+fn write_items(items: &[Vec<(String, Vec<u8>)>]) -> Result<()> {
+    autoreleasepool(|_| {
+        let pasteboard = NSPasteboard::generalPasteboard();
+        pasteboard.clearContents();
+        if items.is_empty() {
+            return Ok(());
+        }
+        let items: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = items
+            .iter()
+            .map(|types| {
+                let item = NSPasteboardItem::new();
+                for (kind, data) in types {
+                    let kind: Retained<NSPasteboardType> = NSString::from_str(kind);
+                    item.setData_forType(&NSData::with_bytes(data), &kind);
+                }
+                ProtocolObject::from_retained(item)
+            })
+            .collect();
+        if pasteboard.writeObjects(&NSArray::from_retained_slice(&items)) {
+            Ok(())
+        } else {
+            Err(Error::os("NSPasteboard", "could not write the pasteboard"))
+        }
+    })
 }
 
 pub(super) fn frontmost_app() -> Option<SourceApp> {

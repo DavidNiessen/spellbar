@@ -391,9 +391,7 @@ pub(super) fn request_permission(_: Permission) -> bool {
 
 /// Connects to the X display with XKB enabled, refusing Wayland sessions.
 fn connect() -> Result<(RustConnection, Window)> {
-    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|value| !value.is_empty())
-        || std::env::var_os("XDG_SESSION_TYPE").is_some_and(|value| value == "wayland");
-    if wayland {
+    if crate::clipboard::is_wayland() {
         return Err(Error::unsupported(
             "watching the keyboard and sending keystrokes on Wayland, which needs the input \
              helper that is not available yet",

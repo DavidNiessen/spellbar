@@ -16,6 +16,7 @@ keyring.workspace = true
 log.workspace = true
 notify.workspace = true
 thiserror.workspace = true
+unicode-segmentation.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc.workspace = true
