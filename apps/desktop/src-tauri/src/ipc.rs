@@ -36,6 +36,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::run_action,
             commands::reset_ranking,
             commands::hide_bar,
+            commands::bar_visible,
             commands::hud_done,
         ])
         .events(collect_events![BarShown, BarHidden, HudMessage]);

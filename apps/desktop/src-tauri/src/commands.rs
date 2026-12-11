@@ -81,6 +81,18 @@ pub fn hide_bar(app: AppHandle) {
     bar::hide(&app);
 }
 
+/// Whether the bar is showing. The UI asks once it listens for [`crate::ipc::BarShown`],
+/// because the bar can be shown (by `--toggle` or an early hotkey press) before its page has
+/// loaded, and that event would be lost.
+#[tauri::command]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects the handle by value"
+)]
+pub fn bar_visible(app: AppHandle) -> bool {
+    bar::is_visible(&app)
+}
+
 /// The HUD finished its fade-out and can be hidden.
 #[tauri::command]
 #[allow(

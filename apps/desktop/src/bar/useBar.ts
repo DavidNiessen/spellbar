@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { type Backend, errorMessage } from "../ipc/backend";
 import type { ActionSpec, ScoredItem, SearchResponse } from "../ipc/types";
 import { flatResults, sectionJump } from "./model";
@@ -95,20 +95,24 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     });
   }, [backend]);
 
+  // Reads the latest query without making the subscription below depend on it.
+  const onShown = useEffectEvent(() => {
+    const stale = hiddenAt.current !== null && Date.now() - hiddenAt.current > POP_TO_ROOT_MS;
+    if (stale) {
+      setQueryState("");
+      refreshEmptyState();
+    } else if (!query.trim()) {
+      refreshEmptyState();
+    }
+    setToast(null);
+    setPanelOpen(false);
+    setPhase("shown");
+    setShowCount((count) => count + 1);
+  });
+
+  // Subscribe once per backend: re-subscribing while typing could miss an event.
   useEffect(() => {
-    const unlistenShown = backend.onBarShown(() => {
-      const stale = hiddenAt.current !== null && Date.now() - hiddenAt.current > POP_TO_ROOT_MS;
-      if (stale) {
-        setQueryState("");
-        refreshEmptyState();
-      } else if (!query.trim()) {
-        refreshEmptyState();
-      }
-      setToast(null);
-      setPanelOpen(false);
-      setPhase("shown");
-      setShowCount((count) => count + 1);
-    });
+    const unlistenShown = backend.onBarShown(() => onShown());
     const unlistenHidden = backend.onBarHidden(() => {
       hiddenAt.current = Date.now();
       setPhase("hidden");
@@ -118,7 +122,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       unlistenShown();
       unlistenHidden();
     };
-  }, [backend, query, refreshEmptyState]);
+  }, [backend]);
 
   const select = useCallback(
     (index: number) => {

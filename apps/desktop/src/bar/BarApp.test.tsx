@@ -187,4 +187,25 @@ describe("BarApp", () => {
       expect.stringMatching(/^Notes/),
     ]);
   });
+
+  it("appears when the bar was shown before the page could listen", async () => {
+    const backend = createMockBackend();
+    // As with `--toggle` at startup: the window is shown while the page is still loading.
+    backend.show();
+    render(<BarApp backend={backend} platform="linux" vibrancy={false} />);
+    await waitFor(() =>
+      expect(screen.getByRole("main", { name: "Glinto" }).dataset.phase).toBe("shown"),
+    );
+    expect(document.activeElement).toBe(
+      screen.getByRole("combobox", { name: "Search for apps and commands" }),
+    );
+  });
+
+  it("subscribes to window events once, not on every keystroke", async () => {
+    const backend = createMockBackend();
+    const onBarShown = vi.spyOn(backend, "onBarShown");
+    const { user, input } = setup(backend);
+    await user.type(input, "calendar");
+    expect(onBarShown).toHaveBeenCalledOnce();
+  });
 });

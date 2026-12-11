@@ -17,7 +17,21 @@ export function createTauriBackend(platform: Platform): Backend {
     },
     hideBar: () => commands.hideBar(),
     hudDone: () => commands.hudDone(),
-    onBarShown: (listener) => deferUnlisten(events.barShown.listen(() => listener())),
+    onBarShown: (listener) => {
+      let active = true;
+      const registration = events.barShown
+        .listen(() => listener())
+        .then(async (unlisten) => {
+          // Ask only once listening, so a show can't slip between the answer and the listener.
+          if ((await commands.barVisible()) && active) listener();
+          return unlisten;
+        });
+      const unlisten = deferUnlisten(registration);
+      return () => {
+        active = false;
+        unlisten();
+      };
+    },
     onBarHidden: (listener) => deferUnlisten(events.barHidden.listen(() => listener())),
     onHudMessage: (listener) =>
       deferUnlisten(events.hudMessage.listen((event) => listener(event.payload.message))),

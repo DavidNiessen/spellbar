@@ -249,6 +249,11 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
   const hidden = new Set<() => void>();
   const hudListeners = new Set<(message: string) => void>();
   const recent: string[] = [];
+  let visible = false;
+  const hideWindow = () => {
+    visible = false;
+    for (const listener of hidden) listener();
+  };
   const delay = () => new Promise((resolve) => setTimeout(resolve, latencyMs));
 
   const listen = <T>(set: Set<T>, listener: T) => {
@@ -290,7 +295,7 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
       await delay();
       if (itemId === "calculator:answer") {
         const value = answerSection(query)?.items[0]?.item.title ?? "";
-        for (const listener of hidden) listener();
+        hideWindow();
         if (actionId === "copy")
           for (const listener of hudListeners) listener("Copied to Clipboard");
         return actionId === "paste"
@@ -302,7 +307,7 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
       const index = recent.indexOf(itemId);
       if (index !== -1) recent.splice(index, 1);
       recent.unshift(itemId);
-      for (const listener of hidden) listener();
+      hideWindow();
       if (actionId === "copy-path") {
         for (const listener of hudListeners) listener("Copied to Clipboard");
         return { type: "copyText", text: `/usr/share/applications/${itemId.slice(5)}.desktop` };
@@ -311,14 +316,19 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
     },
     async resetRanking() {},
     async hideBar() {
-      for (const listener of hidden) listener();
+      hideWindow();
     },
     async hudDone() {},
-    onBarShown: (listener) => listen(shown, listener),
+    onBarShown(listener) {
+      const unlisten = listen(shown, listener);
+      if (visible) queueMicrotask(() => shown.has(listener) && listener());
+      return unlisten;
+    },
     onBarHidden: (listener) => listen(hidden, listener),
     onHudMessage: (listener) => listen(hudListeners, listener),
     appIconUrl: iconDataUrl,
     show() {
+      visible = true;
       for (const listener of shown) listener();
     },
     hud(message) {

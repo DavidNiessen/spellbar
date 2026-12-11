@@ -21,6 +21,12 @@ export const commands = {
 	resetRanking: (itemId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_ranking", { itemId }, options),
 	/** Hides the bar. The UI calls this after its hide animation. */
 	hideBar: (options?: InvokeOptions) => __TAURI_INVOKE<void>("hide_bar", undefined, options),
+	/**
+	 * Whether the bar is showing. The UI asks once it listens for [`crate::ipc::BarShown`],
+	 * because the bar can be shown (by `--toggle` or an early hotkey press) before its page has
+	 * loaded, and that event would be lost.
+	 */
+	barVisible: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("bar_visible", undefined, options),
 	/** The HUD finished its fade-out and can be hidden. */
 	hudDone: (options?: InvokeOptions) => __TAURI_INVOKE<void>("hud_done", undefined, options),
 };

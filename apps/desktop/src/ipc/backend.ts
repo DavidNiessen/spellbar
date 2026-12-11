@@ -14,6 +14,10 @@ export interface Backend {
   resetRanking(itemId: string): Promise<void>;
   hideBar(): Promise<void>;
   hudDone(): Promise<void>;
+  /**
+   * Calls `listener` whenever the bar is shown, and once as soon as listening starts if the
+   * bar is already showing: it can be shown before the page has loaded.
+   */
   onBarShown(listener: () => void): Unlisten;
   onBarHidden(listener: () => void): Unlisten;
   onHudMessage(listener: (message: string) => void): Unlisten;
