@@ -1,7 +1,7 @@
 //! Linux: the X11 clipboard selection, watched with `XFixes`. On Wayland this is the Xwayland
 //! selection, which compositors keep in sync with the Wayland clipboard.
 
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, RawFd};
 use std::time::{Duration, Instant};
 
 use x11rb::connection::Connection;
@@ -15,8 +15,12 @@ use x11rb::rust_connection::RustConnection;
 use super::{ChangeSource, Marks, SourceApp};
 use crate::{Error, Result};
 
+mod owner;
+mod snapshot;
 mod transfer;
 
+pub(crate) use owner::{Owner, PasteWatch};
+pub(crate) use snapshot::Snapshot;
 pub(crate) use transfer::{Answer, Requestor};
 
 /// Target that password managers offer, with the value `secret`, to keep a copy out of
@@ -168,6 +172,13 @@ impl ChangeSource for X11Source {
                 && notify.selection == self.atoms.clipboard
                 && notify.owner != x11rb::NONE
             {
+                // This process took the clipboard with a timestamp it marked: nothing to ask.
+                if super::own::is_own(Some(u64::from(notify.selection_timestamp))) {
+                    return Ok(Some(Marks {
+                        own: true,
+                        ..Marks::default()
+                    }));
+                }
                 return self.marks(notify.timestamp).map(Some);
             }
         }
@@ -195,25 +206,39 @@ fn next_event(conn: &RustConnection, deadline: Instant) -> Result<Option<Event>>
         {
             return Ok(Some(event));
         }
-        let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
+        if Instant::now() >= deadline {
             return Ok(None);
         }
-        let mut fd = libc::pollfd {
-            fd: conn.stream().as_raw_fd(),
+        wait_readable(&[conn.stream().as_raw_fd()], Some(deadline))?;
+    }
+}
+
+/// Waits until one of `fds` has data to read or `deadline` passes (`None`: no limit). Also
+/// returns early when a signal interrupts the wait.
+fn wait_readable(fds: &[RawFd], deadline: Option<Instant>) -> Result<()> {
+    let mut polled: Vec<libc::pollfd> = fds
+        .iter()
+        .map(|&fd| libc::pollfd {
+            fd,
             events: libc::POLLIN,
             revents: 0,
-        };
-        let timeout = i32::try_from(left.as_millis()).unwrap_or(i32::MAX).max(1);
-        // SAFETY: `fd` is one valid, initialised pollfd that lives across the call.
-        let ready = unsafe { libc::poll(&raw mut fd, 1, timeout) };
-        if ready < 0 {
-            let err = std::io::Error::last_os_error();
-            if err.kind() != std::io::ErrorKind::Interrupted {
-                return Err(x11("wait for events", err));
-            }
+        })
+        .collect();
+    let timeout = deadline.map_or(-1, |deadline| {
+        let left = deadline.saturating_duration_since(Instant::now());
+        // Round up, so that the wait does not end just before the deadline.
+        i32::try_from(left.as_micros().div_ceil(1000)).unwrap_or(i32::MAX)
+    });
+    let count = libc::nfds_t::try_from(polled.len()).unwrap_or(libc::nfds_t::MAX);
+    // SAFETY: `polled` holds `count` valid, initialised pollfds and lives across the call.
+    let ready = unsafe { libc::poll(polled.as_mut_ptr(), count, timeout) };
+    if ready < 0 {
+        let err = std::io::Error::last_os_error();
+        if err.kind() != std::io::ErrorKind::Interrupted {
+            return Err(x11("wait for events", err));
         }
     }
+    Ok(())
 }
 
 /// The class of the active window, from `_NET_ACTIVE_WINDOW` and `WM_CLASS`.

@@ -175,6 +175,39 @@ impl Snapshot {
     }
 }
 
+/// `CF_UNICODETEXT`: UTF-16 text ending with a NUL.
+const UNICODE_TEXT: u32 = 13;
+
+/// Puts `text` on the clipboard, marked so that the clipboard history of Windows
+/// (`CanIncludeInClipboardHistory` = 0) and other clipboard monitors
+/// (`ExcludeClipboardContentFromMonitorProcessing`) do not keep it, since the previous
+/// contents come back a moment later. Line breaks become CR LF, as Windows text has them.
+/// For inserting text with the paste shortcut.
+pub(crate) fn write_transient_text(text: &str) -> Result<()> {
+    let units: Vec<u16> = super::windows_line_endings(text)
+        .encode_utf16()
+        .chain([0])
+        .collect();
+    let bytes: Vec<u8> = units.iter().flat_map(|unit| unit.to_ne_bytes()).collect();
+    // SAFETY: plain Win32 calls with static, NUL-terminated wide strings.
+    let (can_include, exclude) = unsafe {
+        (
+            RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory")),
+            RegisterClipboardFormatW(w!("ExcludeClipboardContentFromMonitorProcessing")),
+        )
+    };
+    let _open = OpenGuard::open().ok_or_else(clipboard_busy)?;
+    // SAFETY: the clipboard is open for this thread.
+    unsafe { EmptyClipboard() }.map_err(|err| Error::os("EmptyClipboard", err))?;
+    for (format, data) in [(can_include, &0u32.to_ne_bytes()[..]), (exclude, &[0][..])] {
+        if format == 0 {
+            continue;
+        }
+        write_memory(format, data).map_err(|err| Error::os("SetClipboardData", err))?;
+    }
+    write_memory(UNICODE_TEXT, &bytes).map_err(|err| Error::os("SetClipboardData", err))
+}
+
 fn clipboard_busy() -> Error {
     Error::os(
         "OpenClipboard",

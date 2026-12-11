@@ -7,6 +7,8 @@
 //! - [`apps`]: discover installed applications, launch them, load their icons and watch for
 //!   changes (APP-1, APP-2).
 //! - [`clipboard`]: reading, writing and watching the clipboard (CLIP-1, CLIP-2).
+//! - [`insert`]: inserting text into the application in front through the clipboard, which
+//!   is put back afterwards, for snippets (SNIP-1).
 //! - [`keyboard`]: watching what the user types in any application and sending keystrokes,
 //!   for snippet expansion (SNIP-1).
 //! - [`secrets`]: secrets in the OS credential store.
@@ -20,6 +22,7 @@
 pub mod apps;
 pub mod clipboard;
 mod error;
+pub mod insert;
 pub mod keyboard;
 #[cfg(target_os = "linux")]
 mod process;

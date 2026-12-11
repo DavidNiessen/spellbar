@@ -18,9 +18,10 @@
 //! is planned. Without an X display, [`Watcher::start`] returns [`Error::Unsupported`].
 //!
 //! Reading the selection with the copy shortcut (see [`crate::selection`]) changes the
-//! clipboard twice: the application copies, then the previous contents are put back. The
-//! watcher knows these changes as this process's own and does not report them, so a
-//! clipboard history records neither the selection nor the restored copy again.
+//! clipboard twice: the application copies, then the previous contents are put back.
+//! Inserting text (see [`crate::insert`]) does the same with the text it pastes. The watcher
+//! knows these changes as this process's own and does not report them, so a clipboard
+//! history records neither the selection, nor the inserted text, nor the restored copy again.
 
 use std::fmt;
 use std::path::PathBuf;
@@ -51,9 +52,13 @@ use unsupported as sys;
 use win as sys;
 
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{Answer, Requestor, front_window, intern, is_wayland, same_client};
+pub(crate) use linux::{
+    Answer, Owner, PasteWatch, Requestor, front_window, intern, is_wayland, same_client,
+};
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+pub(crate) use sys::Snapshot;
 #[cfg(any(target_os = "macos", windows))]
-pub(crate) use sys::{Snapshot, change_count};
+pub(crate) use sys::{change_count, write_transient_text};
 
 /// How often the watcher checks for a new copy where the platform offers no notification.
 pub const POLL_INTERVAL: Duration = Duration::from_millis(250);
@@ -376,6 +381,22 @@ fn classify(
     (!contents.is_empty()).then_some(Change::Copied { contents, source })
 }
 
+/// `text` with every line break as CR LF, the way Windows text has them. Breaks that are CR
+/// LF already stay as they are.
+#[cfg(any(windows, test))]
+fn windows_line_endings(text: &str) -> String {
+    let mut converted = String::with_capacity(text.len());
+    let mut previous = None;
+    for c in text.chars() {
+        if c == '\n' && previous != Some('\r') {
+            converted.push('\r');
+        }
+        converted.push(c);
+        previous = Some(c);
+    }
+    converted
+}
+
 /// The application in front right now, when the platform can tell.
 pub fn frontmost_app() -> Option<SourceApp> {
     sys::frontmost_app()
@@ -463,6 +484,13 @@ mod tests {
         }
         assert!(classify(Marks::default(), None, |_| true, Contents::default).is_none());
         assert!(classify(Marks::default(), None, |_| true, || Contents::text("")).is_none());
+    }
+
+    #[test]
+    fn line_breaks_become_crlf_for_windows() {
+        assert_eq!(windows_line_endings("a\nb\r\nc\n"), "a\r\nb\r\nc\r\n");
+        assert_eq!(windows_line_endings("\n\n"), "\r\n\r\n");
+        assert_eq!(windows_line_endings("no breaks"), "no breaks");
     }
 
     #[test]

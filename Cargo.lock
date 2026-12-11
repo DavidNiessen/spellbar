@@ -1907,6 +1907,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "unicode-normalization",
+ "unicode-segmentation",
  "windows 0.62.2",
  "x11rb",
  "xkbcommon",
