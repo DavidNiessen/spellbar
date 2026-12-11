@@ -235,6 +235,152 @@ fn explanation_adds_up() {
     assert!(acronym.items().next().expect("vsc").explanation.acronym);
 }
 
+/// Real application entries, whose long descriptions and keyword lists used to match
+/// almost any query through letters scattered over a whole sentence.
+fn desktop_apps() -> Vec<Item> {
+    vec![
+        app("impress", "LibreOffice Impress")
+            .with_subtitle("Create and edit presentations for slideshows, meetings and Web pages.")
+            .with_keywords([
+                "Slideshow",
+                "OpenDocument Presentation",
+                "Microsoft PowerPoint",
+                "odp",
+                "ppt",
+                "pptx",
+            ]),
+        app("writer", "LibreOffice Writer")
+            .with_subtitle(
+                "Create and edit text and graphics in letters, reports, documents and Web pages.",
+            )
+            .with_keywords([
+                "Text",
+                "Letter",
+                "Document",
+                "OpenDocument Text",
+                "Microsoft Word",
+                "odt",
+                "docx",
+            ]),
+        app("vlc", "VLC media player")
+            .with_subtitle("Read, capture, broadcast your multimedia streams")
+            .with_keywords(["Player", "Capture", "DVD", "Audio", "Video", "Broadcast"]),
+        app("terminal", "Terminal")
+            .with_subtitle("Use the command line")
+            .with_keywords(["shell", "prompt", "command", "cmd"]),
+        app("files", "Files")
+            .with_subtitle("Access and organize files")
+            .with_keywords(["folder", "manager", "explore", "filesystem"]),
+        app("monitor", "System Monitor")
+            .with_subtitle("View current processes and monitor system state")
+            .with_keywords(["Process", "CPU", "Memory", "Task", "Manager", "Activity"]),
+        app("screenshot", "Screenshot")
+            .with_subtitle("Save images of your screen or individual windows")
+            .with_keywords(["snapshot", "capture", "print"]),
+        app("chrome", "Google Chrome").with_subtitle("Access the Internet"),
+        app("calculator", "Calculator"),
+    ]
+}
+
+fn desktop() -> SearchEngine {
+    let store = Store::open_in_memory().expect("store");
+    let engine = SearchEngine::new(store, RankingSettings::default());
+    engine.register(Arc::new(StaticProvider::new(
+        "apps",
+        SectionKind::Applications,
+        desktop_apps(),
+    )));
+    engine
+}
+
+#[test]
+fn scattered_letters_do_not_match() {
+    let engine = desktop();
+    let cases: &[(&str, &[&str])] = &[
+        // Letters spread over a description.
+        ("restart", &[]),
+        ("reboot", &[]),
+        // Letters spread over a keyword ("p-r-o-m-p-t").
+        ("rpt", &[]),
+        // Letters spread over titles, not starting words.
+        ("lo", &["LibreOffice Impress", "LibreOffice Writer"]),
+        ("res", &["LibreOffice Impress"]),
+        ("tem", &["Terminal"]),
+    ];
+    for (query, expected) in cases {
+        let response = engine.search(query, 10);
+        let mut got = titles(&response);
+        got.sort_unstable();
+        assert_eq!(got, *expected, "query {query:?}");
+    }
+}
+
+#[test]
+fn coherent_fuzzy_titles_still_match() {
+    let engine = desktop();
+    for (query, title) in [
+        ("chrm", "Google Chrome"),
+        ("gc", "Google Chrome"),
+        ("sysmon", "System Monitor"),
+        ("lowr", "LibreOffice Writer"),
+        ("scrn", "Screenshot"),
+        ("calcu", "Calculator"),
+    ] {
+        assert_eq!(
+            first(&engine, query).as_deref(),
+            Some(title),
+            "query {query:?}"
+        );
+    }
+}
+
+#[test]
+fn keywords_and_subtitles_match_word_prefixes() {
+    let engine = desktop();
+    let explain = |query: &str| {
+        let response = engine.search(query, 10);
+        let top = response.items().next().expect("a result");
+        (top.item.title.clone(), top.explanation.clone())
+    };
+
+    let (title, e) = explain("ppt");
+    assert_eq!(title, "LibreOffice Impress");
+    assert_eq!(e.matched_field, MatchedField::Keyword);
+    assert!((e.keywords - 70.0).abs() < 1e-9, "exact keyword: {e:?}");
+
+    // "doc" starts "docx" and the camel-case word in "OpenDocument": more of "docx" typed.
+    let (title, e) = explain("doc");
+    assert_eq!(title, "LibreOffice Writer");
+    assert!(
+        (e.keywords - 60.0 * (0.6 + 0.4 * 3.0 / 4.0)).abs() < 1e-9,
+        "{e:?}"
+    );
+
+    let (title, e) = explain("command line");
+    assert_eq!(title, "Terminal");
+    assert_eq!(e.matched_field, MatchedField::Subtitle);
+    assert!((e.subtitle - 35.0).abs() < 1e-9);
+
+    let (title, e) = explain("individual win");
+    assert_eq!(title, "Screenshot");
+    assert_eq!(e.matched_field, MatchedField::Subtitle);
+    assert!(e.subtitle < 35.0 && e.subtitle > 21.0, "{e:?}");
+
+    assert!(
+        engine.search("line command", 10).is_empty(),
+        "words match in order"
+    );
+}
+
+#[test]
+fn single_letters_match_titles_only() {
+    let engine = desktop();
+    let response = engine.search("d", 10);
+    // "DVD", "Document" and "documents" start with "d", but no title has a word that does.
+    assert!(response.is_empty(), "{:?}", titles(&response));
+    assert_eq!(first(&engine, "f").as_deref(), Some("Files"));
+}
+
 #[test]
 fn aliases_rank_first() {
     let f = fixture();

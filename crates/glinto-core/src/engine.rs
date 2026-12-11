@@ -8,11 +8,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, Rw
 use glinto_protocol::ArgumentKind;
 use glinto_store::{FrecencyEntry, Store, decay, normalize_query};
 use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
-use nucleo_matcher::{Matcher, Utf32String};
 
 use crate::Result;
 use crate::item::{Item, ItemId, ItemKind};
-use crate::matching::{Candidate, Ctx, Entry, Index, MATCHER};
+use crate::matching::{Candidate, Ctx, Entry, Index, SCRATCH, Scratch, self_score};
 use crate::provider::{ActionContext, ActionError, ActionOutcome, Provider, SectionKind};
 use crate::ranking::{RankingSettings, ScoreBreakdown};
 use crate::response::{ScoredItem, SearchResponse, Section};
@@ -227,11 +226,8 @@ impl SearchEngine {
         );
         let indexes: Vec<Arc<Index>> = providers.iter().map(|p| self.index(p)).collect();
 
-        MATCHER.with_borrow_mut(|matcher| {
-            let self_score = pattern
-                .score(Utf32String::from(query.text.as_str()).slice(..), matcher)
-                .map_or(1.0, f64::from)
-                .max(1.0);
+        SCRATCH.with_borrow_mut(|scratch| {
+            let self_score = self_score(&pattern, &query, &mut scratch.matcher);
             let ctx = Ctx {
                 weights: &settings.weights,
                 query: &query,
@@ -244,7 +240,7 @@ impl SearchEngine {
             };
 
             let cmp = |a: &Candidate, b: &Candidate| compare(&indexes, a, b);
-            let mut by_section = match_all(&ctx, &providers, &indexes, matcher);
+            let mut by_section = match_all(&ctx, &providers, &indexes, scratch);
             // Keep one spare per section in case the top result is taken out.
             keep_best(&mut by_section, limit_per_section + 1, &cmp);
 
@@ -259,8 +255,8 @@ impl SearchEngine {
                     &index.items[c.item as usize],
                     &index.entries[c.item as usize],
                 );
-                let explanation = ctx.evaluate(item, entry, matcher).unwrap_or_default();
-                let indices = ctx.title_indices(entry, &explanation, matcher);
+                let explanation = ctx.evaluate(item, entry, scratch).unwrap_or_default();
+                let indices = ctx.title_indices(entry, &explanation, scratch);
                 result(item, entry, explanation, entry.title.ranges(&indices))
             };
             if let Some((slot, _)) = top {
@@ -598,7 +594,7 @@ fn match_all(
     ctx: &Ctx<'_>,
     providers: &[Arc<Registered>],
     indexes: &[Arc<Index>],
-    matcher: &mut Matcher,
+    scratch: &mut Scratch,
 ) -> Vec<(SectionKind, Vec<Candidate>)> {
     let mut by_section: Vec<(SectionKind, Vec<Candidate>)> = Vec::new();
     for (p, (registered, index)) in providers.iter().zip(indexes).enumerate() {
@@ -614,7 +610,7 @@ fn match_all(
         let candidates = &mut by_section[slot].1;
         let provider = u32::try_from(p).unwrap_or(u32::MAX);
         for (i, (item, entry)) in index.items.iter().zip(&*index.entries).enumerate() {
-            if let Some(b) = ctx.evaluate(item, entry, matcher) {
+            if let Some(b) = ctx.evaluate(item, entry, scratch) {
                 candidates.push(Candidate {
                     score: b.total(),
                     provider,

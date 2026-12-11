@@ -13,12 +13,33 @@ use glinto_store::decay;
 use crate::engine::UserState;
 use crate::item::{Item, ItemId};
 use crate::ranking::{MatchedField, ScoreBreakdown, Weights};
-use crate::text::{PreparedQuery, PreparedTitle, char_mask, fold, nfc};
+use crate::text::{PreparedQuery, PreparedTitle, PreparedWords, fold};
+
+/// Shortest query, in graphemes, that is matched against keywords and subtitles. A single
+/// letter starts a word in nearly every sentence, so it only matches titles and aliases.
+const MIN_SECONDARY_QUERY: u32 = 2;
+
+/// Memory reused between matches. One per thread avoids both reallocating it per search and
+/// contention on a shared one.
+pub(crate) struct Scratch {
+    pub(crate) matcher: Matcher,
+    /// Matched indices of one query word.
+    indices: Vec<u32>,
+}
 
 thread_local! {
-    /// The matcher keeps scratch memory between calls; one per thread avoids both
-    /// reallocating it per search and contention on a shared one.
-    pub(crate) static MATCHER: RefCell<Matcher> = RefCell::new(Matcher::new(Config::DEFAULT));
+    pub(crate) static SCRATCH: RefCell<Scratch> = RefCell::new(Scratch {
+        matcher: Matcher::new(Config::DEFAULT),
+        indices: Vec::new(),
+    });
+}
+
+/// The score of the query matched against itself, which match scores are divided by.
+pub(crate) fn self_score(pattern: &Pattern, query: &PreparedQuery, matcher: &mut Matcher) -> f64 {
+    pattern
+        .score(Utf32String::from(query.text.as_str()).slice(..), matcher)
+        .map_or(1.0, f64::from)
+        .max(1.0)
 }
 
 /// A provider snapshot prepared for matching.
@@ -31,21 +52,15 @@ pub(crate) struct Index {
 
 pub(crate) struct Entry {
     pub(crate) title: PreparedTitle,
-    pub(crate) keywords: Box<[Keyword]>,
-    /// Union of the keywords' [`char_mask`]s.
+    pub(crate) keywords: Box<[PreparedWords]>,
+    /// Union of the keywords' masks.
     pub(crate) keywords_mask: u64,
-    pub(crate) subtitle: Option<Utf32String>,
-    pub(crate) subtitle_mask: u64,
+    pub(crate) subtitle: Option<PreparedWords>,
     /// Folded effective alias.
     pub(crate) alias_fold: Option<Box<str>>,
     /// The user's alias, when it replaces the item's own.
     pub(crate) alias_override: Option<String>,
     pub(crate) favorite: bool,
-}
-
-pub(crate) struct Keyword {
-    pub(crate) text: Utf32String,
-    pub(crate) fold: Box<str>,
 }
 
 impl Index {
@@ -59,23 +74,16 @@ impl Index {
                 by_id.insert(item.id.clone(), u32::try_from(i).unwrap_or(u32::MAX));
                 let alias_override = user.aliases.get(&item.id).cloned();
                 let alias = alias_override.as_deref().or(item.alias.as_deref());
-                let keywords: Box<[Keyword]> = item
+                let keywords: Box<[PreparedWords]> = item
                     .keywords
                     .iter()
-                    .map(|k| Keyword {
-                        text: Utf32String::from(&*nfc(k)),
-                        fold: fold(k).into_boxed_str(),
-                    })
+                    .map(|k| PreparedWords::new(k))
                     .collect();
                 Entry {
                     title: PreparedTitle::new(&item.title),
-                    keywords_mask: keywords.iter().fold(0, |mask, k| mask | char_mask(&k.fold)),
+                    keywords_mask: keywords.iter().fold(0, |mask, k| mask | k.mask),
                     keywords,
-                    subtitle: item
-                        .subtitle
-                        .as_deref()
-                        .map(|s| Utf32String::from(&*nfc(s))),
-                    subtitle_mask: item.subtitle.as_deref().map_or(0, |s| char_mask(&fold(s))),
+                    subtitle: item.subtitle.as_deref().map(PreparedWords::new),
                     alias_fold: alias
                         .map(|a| fold(a.trim()))
                         .filter(|a| !a.is_empty())
@@ -120,12 +128,13 @@ pub(crate) struct Candidate {
 }
 
 impl Ctx<'_> {
-    /// Scores one item, or `None` if it does not match. Allocation-free.
+    /// Scores one item, or `None` if it does not match. Allocation-free once the scratch
+    /// buffers have grown.
     pub(crate) fn evaluate(
         &self,
         item: &Item,
         entry: &Entry,
-        matcher: &mut Matcher,
+        scratch: &mut Scratch,
     ) -> Option<ScoreBreakdown> {
         let w = self.weights;
         let q = self.query;
@@ -144,23 +153,27 @@ impl Ctx<'_> {
 
         // Text: the best of title, keywords and subtitle counts. Secondary text is only
         // matched when it could beat what matched so far.
-        let title = self.title_points(entry, matcher);
+        let title = self.title_points(entry, scratch);
         let title_points = title.map(|t| t.0);
-        let keywords = if self.may_match(entry.keywords_mask)
+        let secondary = q.len >= MIN_SECONDARY_QUERY;
+        let keywords = if secondary
+            && self.may_match(entry.keywords_mask)
             && title_points.is_none_or(|t| t < w.keyword + w.keyword_exact)
         {
-            self.keyword_points(entry, matcher)
+            self.keyword_points(entry)
         } else {
             None
         };
         let so_far = title_points.into_iter().chain(keywords).reduce(f64::max);
         let subtitle = match (&entry.subtitle, so_far) {
             (Some(subtitle), best)
-                if self.may_match(entry.subtitle_mask) && best.is_none_or(|b| b < w.subtitle) =>
+                if secondary
+                    && self.may_match(subtitle.mask)
+                    && best.is_none_or(|b| b < w.subtitle) =>
             {
-                self.pattern
-                    .score(subtitle.slice(..), matcher)
-                    .map(|raw| w.subtitle * self.quality(raw))
+                subtitle
+                    .match_words(q)
+                    .map(|coverage| w.subtitle * w.word_prefix_share(coverage))
             }
             _ => None,
         };
@@ -208,7 +221,8 @@ impl Ctx<'_> {
         Some(b)
     }
 
-    /// False when text with this [`char_mask`] cannot contain every query character.
+    /// False when text with this [`char_mask`](crate::text::char_mask) cannot contain every
+    /// query character.
     fn may_match(&self, mask: u64) -> bool {
         self.query.mask & !mask == 0
     }
@@ -218,18 +232,21 @@ impl Ctx<'_> {
         (f64::from(raw) / self.self_score).min(1.0)
     }
 
-    /// Title points and whether the match was exact, a prefix, or an acronym.
+    /// Title points and whether the match was exact, a prefix, or an acronym. Fuzzy matches
+    /// that are not [coherent](PreparedTitle::is_coherent) do not count.
     fn title_points(
         &self,
         entry: &Entry,
-        matcher: &mut Matcher,
+        scratch: &mut Scratch,
     ) -> Option<(f64, bool, bool, bool)> {
         let w = self.weights;
         let q = self.query;
         if !self.may_match(entry.title.mask) {
             return None;
         }
-        let raw = self.pattern.score(entry.title.text.slice(..), matcher)?;
+        let raw = self
+            .pattern
+            .score(entry.title.text.slice(..), &mut scratch.matcher)?;
         let mut quality = self.quality(raw);
         let exact = *entry.title.fold == *q.fold;
         let prefix = !exact && entry.title.fold.starts_with(q.fold.as_str());
@@ -237,6 +254,11 @@ impl Ctx<'_> {
             && !prefix
             && q.compact.chars().nth(1).is_some()
             && entry.title.initials.starts_with(q.compact.as_str());
+        // Exact, prefix and acronym matches are coherent by definition.
+        let coherent = exact || prefix || acronym || self.is_coherent(&entry.title, scratch);
+        if !coherent {
+            return None;
+        }
         if acronym {
             quality = quality.max(w.acronym_floor);
         }
@@ -255,16 +277,56 @@ impl Ctx<'_> {
         Some((points.max(0.0), exact, prefix, acronym))
     }
 
-    /// Points of the best keyword match.
-    fn keyword_points(&self, entry: &Entry, matcher: &mut Matcher) -> Option<f64> {
+    /// Whether every query word matches the title coherently. Each word is checked on its
+    /// own, since the words of a query may match in any order.
+    ///
+    /// Most titles are decided without match positions: see
+    /// [`PreparedTitle::quick_coherence`]. That needs a query the matcher compares like
+    /// folded text.
+    fn is_coherent(&self, title: &PreparedTitle, scratch: &mut Scratch) -> bool {
+        if self.query.plain {
+            let mut decided = true;
+            for word in self.query.fold.split(' ') {
+                match title.quick_coherence(word) {
+                    Some(true) => {}
+                    Some(false) => return false,
+                    None => decided = false,
+                }
+            }
+            if decided {
+                return true;
+            }
+        }
+        self.pattern.atoms.iter().all(|atom| {
+            scratch.indices.clear();
+            atom.indices(
+                title.text.slice(..),
+                &mut scratch.matcher,
+                &mut scratch.indices,
+            )
+            .is_some()
+                && {
+                    scratch.indices.sort_unstable();
+                    scratch.indices.dedup();
+                    title.is_coherent(&scratch.indices)
+                }
+        })
+    }
+
+    /// Points of the best keyword match: a keyword equal to the query, or one whose words
+    /// start with the query's words.
+    fn keyword_points(&self, entry: &Entry) -> Option<f64> {
         let w = self.weights;
         entry
             .keywords
             .iter()
+            .filter(|keyword| self.may_match(keyword.mask))
             .filter_map(|keyword| {
-                let raw = self.pattern.score(keyword.text.slice(..), matcher)?;
-                let exact = *keyword.fold == *self.query.fold;
-                Some(w.keyword * self.quality(raw) + if exact { w.keyword_exact } else { 0.0 })
+                if *keyword.fold == *self.query.fold {
+                    return Some(w.keyword + w.keyword_exact);
+                }
+                let coverage = keyword.match_words(self.query)?;
+                Some(w.keyword * w.word_prefix_share(coverage))
             })
             .reduce(f64::max)
     }
@@ -274,7 +336,7 @@ impl Ctx<'_> {
         &self,
         entry: &Entry,
         b: &ScoreBreakdown,
-        matcher: &mut Matcher,
+        scratch: &mut Scratch,
     ) -> Vec<u32> {
         if b.matched_field != MatchedField::Title {
             return Vec::new();
@@ -285,8 +347,11 @@ impl Ctx<'_> {
                 .to_vec();
         }
         let mut indices = Vec::new();
-        self.pattern
-            .indices(entry.title.text.slice(..), matcher, &mut indices);
+        self.pattern.indices(
+            entry.title.text.slice(..),
+            &mut scratch.matcher,
+            &mut indices,
+        );
         indices.sort_unstable();
         indices.dedup();
         indices
@@ -327,11 +392,8 @@ impl PreparedItems {
         );
         let frecency = HashMap::new();
         let usage = HashMap::new();
-        MATCHER.with_borrow_mut(|matcher| {
-            let self_score = pattern
-                .score(Utf32String::from(query.text.as_str()).slice(..), matcher)
-                .map_or(1.0, f64::from)
-                .max(1.0);
+        SCRATCH.with_borrow_mut(|scratch| {
+            let self_score = self_score(&pattern, &query, &mut scratch.matcher);
             let ctx = Ctx {
                 weights,
                 query: &query,
@@ -348,7 +410,7 @@ impl PreparedItems {
                 .iter()
                 .zip(&*self.index.entries)
                 .enumerate()
-                .filter_map(|(i, (item, entry))| Some((i, ctx.evaluate(item, entry, matcher)?)))
+                .filter_map(|(i, (item, entry))| Some((i, ctx.evaluate(item, entry, scratch)?)))
                 .collect();
             matches.sort_by(|(ia, a), (ib, b)| {
                 let (ea, eb) = (&self.index.entries[*ia], &self.index.entries[*ib]);
@@ -361,7 +423,7 @@ impl PreparedItems {
                 .into_iter()
                 .map(|(i, b)| {
                     let entry = &self.index.entries[i];
-                    let indices = ctx.title_indices(entry, &b, matcher);
+                    let indices = ctx.title_indices(entry, &b, scratch);
                     (i, entry.title.ranges(&indices))
                 })
                 .collect()
