@@ -1,0 +1,2 @@
+# Product and technology names that doc comments may use without backticks.
+doc-valid-idents = ["SQLite", ".."]

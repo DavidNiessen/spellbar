@@ -1,0 +1,98 @@
+//! The search core of Glinto: providers, fuzzy matching, ranking and sections (BAR-2, BAR-3,
+//! BAR-4, BAR-5, BAR-8).
+//!
+//! ```
+//! use std::sync::Arc;
+//! use glinto_core::{Item, ItemKind, RankingSettings, SearchEngine, SectionKind, StaticProvider};
+//! use glinto_store::Store;
+//!
+//! let engine = SearchEngine::new(Store::open_in_memory().unwrap(), RankingSettings::default());
+//! engine.register(Arc::new(StaticProvider::new(
+//!     "apps",
+//!     SectionKind::Applications,
+//!     vec![
+//!         Item::new("apps:term", "Terminal").with_kind(ItemKind::Application),
+//!         Item::new("apps:edit", "Text Editor").with_kind(ItemKind::Application),
+//!     ],
+//! )));
+//!
+//! let response = engine.search("term", 8);
+//! let first = response.items().next().unwrap();
+//! assert_eq!(first.item.title, "Terminal");
+//! assert_eq!(first.match_ranges, [0..4]);
+//! ```
+//!
+//! # Pipeline
+//!
+//! 1. Providers ([`Provider`]) hand out in-memory snapshots (`Arc<[Item]>`). The engine
+//!    indexes each snapshot once (Unicode NFC, folding, word initials, UTF-32 text for the
+//!    matcher) and reuses the index until the provider returns a different `Arc` or
+//!    favorites and aliases change.
+//! 2. [`SearchEngine::search`] asks every provider for an inline answer, then matches every
+//!    indexed item with [`nucleo_matcher`] using smart case (case-insensitive unless the
+//!    query has capitals) and smart normalisation (`cafe` finds `Café`; `café` only accented
+//!    text). The matcher is kept per thread and every per-item buffer is built at indexing
+//!    time, so the loop over items does no allocation besides growing the match list. A
+//!    64-bit letter/digit mask skips texts that lack a query character before the matcher
+//!    runs.
+//! 3. Each match gets a combined score and a [`ScoreBreakdown`]; see [`ranking`] for the
+//!    components and weights.
+//! 4. Results are grouped into sections in [`SectionKind`] order, best first, with title
+//!    highlight ranges computed only for the results returned.
+//!
+//! # Concurrency
+//!
+//! [`SearchEngine`] is `Send + Sync`; searches run on the caller's thread and may run in
+//! parallel. Indexing happens lazily inside the first search after a snapshot changed, under
+//! a per-provider lock. The answers of the latest search are remembered so that
+//! [`SearchEngine::perform`] can run their actions; with concurrent searches, the latest one
+//! wins.
+//!
+//! # Performance
+//!
+//! `cargo bench -p glinto-core` searches 10,000 synthetic items in four providers with
+//! queries of one to six characters. On a shared 4-core Linux container p95 latency is
+//! 0.2–1.9 ms (worst for one- and two-letter queries, which match most items), and indexing
+//! 10,000 items takes about 15 ms.
+//!
+//! Asynchronous providers (files, plugins) are not part of this crate yet; the app merges
+//! their results into later responses.
+
+mod engine;
+mod item;
+mod provider;
+pub mod providers;
+pub mod ranking;
+mod response;
+mod text;
+
+pub use engine::SearchEngine;
+pub use item::{Accessory, ActionSpec, ActionStyle, Icon, Item, ItemId, ItemKind};
+pub use provider::{ActionError, ActionOutcome, Provider, SectionKind, StaticProvider};
+pub use ranking::{MatchedField, RankingSettings, ScoreBreakdown, Weights};
+pub use response::{ScoredItem, SearchResponse, Section};
+
+/// Errors of the search engine.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// Reading or writing learned data failed.
+    #[error(transparent)]
+    Store(#[from] glinto_store::Error),
+}
+
+/// Result type of the search engine.
+pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+#[cfg(all(test, feature = "specta"))]
+mod specta_tests {
+    fn assert_type<T: specta::Type>() {}
+
+    #[test]
+    fn response_types_have_typescript_types() {
+        assert_type::<super::SearchResponse>();
+        assert_type::<super::ActionOutcome>();
+        assert_type::<super::ItemId>();
+        assert_type::<super::SectionKind>();
+    }
+}
