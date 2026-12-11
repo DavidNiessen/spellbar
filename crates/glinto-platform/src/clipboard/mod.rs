@@ -51,7 +51,7 @@ use unsupported as sys;
 use win as sys;
 
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{intern, next_event, x11};
+pub(crate) use linux::{Answer, Requestor, front_window, intern, is_wayland, same_client};
 #[cfg(any(target_os = "macos", windows))]
 pub(crate) use sys::{Snapshot, change_count};
 

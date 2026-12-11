@@ -15,6 +15,10 @@ use x11rb::rust_connection::RustConnection;
 use super::{ChangeSource, Marks, SourceApp};
 use crate::{Error, Result};
 
+mod transfer;
+
+pub(crate) use transfer::{Answer, Requestor};
+
 /// Target that password managers offer, with the value `secret`, to keep a copy out of
 /// clipboard histories. Its presence is enough: nothing else offers it.
 const PASSWORD_HINT: &[u8] = b"x-kde-passwordManagerHint";
@@ -183,7 +187,7 @@ impl Drop for X11Source {
 }
 
 /// The next event on `conn`, waiting until `deadline`.
-pub(crate) fn next_event(conn: &RustConnection, deadline: Instant) -> Result<Option<Event>> {
+fn next_event(conn: &RustConnection, deadline: Instant) -> Result<Option<Event>> {
     loop {
         if let Some(event) = conn
             .poll_for_event()
@@ -235,6 +239,42 @@ fn active_app(conn: &RustConnection, root: Window, active_window: Atom) -> Optio
     })
 }
 
+/// The window of the application in front: the active window that the window manager
+/// announces, or else the window with the input focus.
+pub(crate) fn front_window(
+    conn: &RustConnection,
+    root: Window,
+    active_window: Atom,
+) -> Option<Window> {
+    let active = conn
+        .get_property(false, root, active_window, AtomEnum::WINDOW, 0, 1)
+        .ok()?
+        .reply()
+        .ok()
+        .and_then(|reply| reply.value32()?.next())
+        .filter(|&window| window != x11rb::NONE);
+    active.or_else(|| {
+        let focus = conn.get_input_focus().ok()?.reply().ok()?.focus;
+        (![x11rb::NONE, POINTER_ROOT, root].contains(&focus)).then_some(focus)
+    })
+}
+
+/// `PointerRoot`, an input focus that follows the pointer instead of naming a window.
+const POINTER_ROOT: Window = 1;
+
+/// Whether two windows were created by the same X client. The server hands every client a
+/// range of resource ids: the bits outside the resource id mask name the client.
+pub(crate) fn same_client(a: Window, b: Window, mask: u32) -> bool {
+    a & !mask == b & !mask
+}
+
+/// Whether this is a Wayland session, where the X display (if any) is Xwayland and sees
+/// neither the keyboard nor the selections of Wayland applications.
+pub(crate) fn is_wayland() -> bool {
+    std::env::var_os("WAYLAND_DISPLAY").is_some_and(|value| !value.is_empty())
+        || std::env::var_os("XDG_SESSION_TYPE").is_some_and(|value| value == "wayland")
+}
+
 /// `WM_CLASS` is the instance name and the class name, each terminated by a NUL.
 fn parse_wm_class(value: &[u8]) -> Option<(String, String)> {
     let mut parts = value.split(|&b| b == 0);
@@ -252,7 +292,7 @@ pub(crate) fn intern(conn: &RustConnection, name: &[u8]) -> Result<Atom> {
         .atom)
 }
 
-pub(crate) fn x11(what: &str, err: impl std::fmt::Display) -> Error {
+fn x11(what: &str, err: impl std::fmt::Display) -> Error {
     Error::Os {
         api: "X11",
         message: format!("{what}: {err}"),
@@ -262,6 +302,13 @@ pub(crate) fn x11(what: &str, err: impl std::fmt::Display) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_belong_to_the_client_in_their_high_bits() {
+        let mask = 0x001f_ffff;
+        assert!(same_client(0x0420_0001, 0x0420_0abc, mask));
+        assert!(!same_client(0x0420_0001, 0x0440_0001, mask));
+    }
 
     #[test]
     fn wm_class_is_split_at_nul() {
