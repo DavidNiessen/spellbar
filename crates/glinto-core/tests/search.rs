@@ -669,6 +669,32 @@ fn arguments_are_checked_before_an_action_runs() {
             text: "hello".into()
         }
     );
+
+    // Values that ran are remembered to prefill the fields next time; failed runs are not.
+    assert_eq!(
+        f.engine.remembered_arguments(&id("web:translate")),
+        ["hello"]
+    );
+    assert!(f.engine.remembered_arguments(&id("web:open")).is_empty());
+}
+
+#[test]
+fn password_arguments_are_never_remembered() {
+    let f = fixture();
+    let echo = |_: &str, _: &ActionContext| Ok(ActionOutcome::Close.into());
+    f.engine.register(Arc::new(CommandsProvider::new(
+        "vault",
+        SectionKind::Commands,
+        vec![
+            Command::new("unlock", "Unlock Vault", echo)
+                .with_argument(ArgumentSpec::text("name", "Vault"))
+                .with_argument(
+                    ArgumentSpec::text("password", "Password").with_kind(ArgumentKind::Password),
+                ),
+        ],
+    )));
+    run(&f.engine, "vault:unlock", &["work", "hunter2"]).expect("run");
+    assert_eq!(f.engine.remembered_arguments(&id("vault:unlock")), ["work"]);
 }
 
 /// A provider whose snapshot can be swapped, like the applications provider after a rescan.

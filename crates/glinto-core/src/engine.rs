@@ -711,8 +711,37 @@ impl SearchEngine {
         let provider = self
             .provider_for(item_id)
             .ok_or_else(|| ActionError::ItemNotFound(item_id.to_string()))?;
-        let outcome = provider.provider.perform(&item, action_id, context)?;
-        Ok(self.views.resolve(outcome))
+        let outcome = self
+            .views
+            .resolve(provider.provider.perform(&item, action_id, context)?);
+        if !item.arguments.is_empty() && !matches!(outcome, ActionOutcome::Confirm { .. }) {
+            self.remember_arguments(&item, &context.arguments);
+        }
+        Ok(outcome)
+    }
+
+    /// The values an item's arguments last ran with, by position (`""` where there is none),
+    /// to prefill its fields (BAR-6). Password arguments are never remembered.
+    pub fn remembered_arguments(&self, item_id: &ItemId) -> Vec<String> {
+        self.store
+            .remembered_arguments(item_id.as_str())
+            .unwrap_or_else(|err| {
+                log::warn!("cannot read the arguments of {item_id}: {err}");
+                Vec::new()
+            })
+    }
+
+    fn remember_arguments(&self, item: &Item, values: &[String]) {
+        let values: Vec<Option<&str>> = item
+            .arguments
+            .iter()
+            .zip(values)
+            .map(|(spec, value)| (spec.kind != ArgumentKind::Password).then_some(value.as_str()))
+            .collect();
+        if let Err(err) = self.store.remember_arguments(item.id.as_str(), &values) {
+            // Remembering is a convenience; the action itself ran.
+            log::warn!("cannot remember the arguments of {}: {err}", item.id);
+        }
     }
 
     /// The views opened by actions.
