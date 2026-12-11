@@ -238,7 +238,7 @@ const CLIPS: MockClip[] = [
 ];
 
 const CLIP_GLYPHS: Record<MockClip["kind"], string> = {
-  text: "text",
+  text: "text-lines",
   link: "link",
   color: "palette",
   image: "image",

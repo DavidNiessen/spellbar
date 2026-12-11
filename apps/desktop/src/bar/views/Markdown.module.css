@@ -67,8 +67,11 @@
   font-size: 0.9em;
 }
 
+/* Code wraps: the detail pane is narrow, and scrolling sideways hides most of a line. */
 .markdown pre {
   overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   padding: var(--g-space-3);
   border-radius: var(--g-radius-sm);
   background: var(--g-surface-raised);

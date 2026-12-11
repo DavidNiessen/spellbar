@@ -329,7 +329,7 @@ fn icon(clip: &Clip) -> Icon {
         };
     }
     let name = match clip.meta.kind {
-        ClipKind::Text => "text",
+        ClipKind::Text => "text-lines",
         ClipKind::Html => "rich-text",
         ClipKind::Link => "link",
         ClipKind::Color => "palette",
