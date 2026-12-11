@@ -150,7 +150,7 @@ impl ClipboardService {
     }
 
     fn is_excluded(&self, app: Option<&SourceApp>) -> bool {
-        app.is_some_and(|app| app_matches(app, read(&self.excluded).iter().map(String::as_str)))
+        app.is_some_and(|app| app.is_one_of(read(&self.excluded).iter().map(String::as_str)))
     }
 
     /// The plain text of the `offset`-th most recently copied clip that has text: 0 is the
@@ -399,21 +399,6 @@ impl ClipboardService {
         let read = |name| self.history.format(id, name).ok().flatten();
         read(content::THUMBNAIL).or_else(|| read(content::PNG))
     }
-}
-
-/// Whether `app` is one of `list`: an identifier, a display name or, for an executable path,
-/// its file name without the extension. Comparison ignores case.
-pub(crate) fn app_matches<'a>(app: &SourceApp, list: impl IntoIterator<Item = &'a str>) -> bool {
-    let id = app.id.to_lowercase();
-    let name = app.name.to_lowercase();
-    // On Windows the identifier is the executable's path; match its file name without the
-    // extension too. Split by hand: `Path` only knows the running system's separators.
-    let file = id.rsplit(['/', '\\']).next().unwrap_or(&id);
-    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
-    list.into_iter().any(|entry| {
-        let entry = entry.to_lowercase();
-        entry == id || entry == name || entry == stem
-    })
 }
 
 fn identity_hash(identity: &[u8]) -> u64 {

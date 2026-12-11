@@ -53,7 +53,7 @@ use win as sys;
 
 #[cfg(target_os = "linux")]
 pub(crate) use linux::{
-    Answer, Owner, PasteWatch, Requestor, front_window, intern, is_wayland, same_client,
+    Answer, Owner, PasteWatch, Requestor, Selection, front_window, intern, is_wayland, same_client,
 };
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub(crate) use sys::Snapshot;
@@ -136,6 +136,27 @@ pub struct SourceApp {
     pub id: String,
     /// A name to show.
     pub name: String,
+}
+
+impl SourceApp {
+    /// Whether this application is one of `names`: each entry is compared with the
+    /// identifier, the name to show and, for an executable path, the file name without its
+    /// extension. Comparison ignores case.
+    pub fn is_one_of<'a>(&self, names: impl IntoIterator<Item = &'a str>) -> bool {
+        let id = self.id.to_lowercase();
+        let name = self.name.to_lowercase();
+        // On Windows the identifier is the executable's path; match its file name without the
+        // extension too. Split by hand: `Path` only knows the running system's separators.
+        // Identifiers that are not paths keep their dots: `org.example.Vault` is not
+        // `org.example`.
+        let stem = id
+            .rsplit_once(['/', '\\'])
+            .map(|(_, file)| file.rsplit_once('.').map_or(file, |(stem, _)| stem));
+        names.into_iter().any(|entry| {
+            let entry = entry.to_lowercase();
+            entry == id || entry == name || stem == Some(entry.as_str())
+        })
+    }
 }
 
 /// Why a copy was not read.
@@ -261,6 +282,34 @@ impl Clipboard {
         self.inner
             .set_text(text)
             .map_err(|err| os("write the clipboard", &err))
+    }
+
+    /// Puts plain text on the PRIMARY selection of X11, the text selected last, which some
+    /// terminals paste instead of the clipboard (see
+    /// [`PasteChord::pastes_primary`](crate::keyboard::PasteChord::pastes_primary)). It stays
+    /// there until another application selects something. Other platforms have no such
+    /// selection and return [`Error::Unsupported`].
+    pub fn write_primary_text(&mut self, text: &str) -> Result<()> {
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        {
+            use arboard::{LinuxClipboardKind, SetExtLinux as _};
+            self.inner
+                .set()
+                .clipboard(LinuxClipboardKind::Primary)
+                .text(text)
+                .map_err(|err| os("write the primary selection", &err))
+        }
+        #[cfg(not(all(
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        )))]
+        {
+            let _ = (&self.inner, text);
+            Err(Error::unsupported("the primary selection on this platform"))
+        }
     }
 }
 
@@ -484,6 +533,26 @@ mod tests {
         }
         assert!(classify(Marks::default(), None, |_| true, Contents::default).is_none());
         assert!(classify(Marks::default(), None, |_| true, || Contents::text("")).is_none());
+    }
+
+    #[test]
+    fn apps_match_by_id_name_or_executable_ignoring_case() {
+        let vault = SourceApp {
+            id: "org.example.Vault".into(),
+            name: "Vault".into(),
+        };
+        assert!(vault.is_one_of(["org.example.vault"]));
+        assert!(vault.is_one_of(["other", "VAULT"]));
+        assert!(!vault.is_one_of(["org.example", "example"]));
+        let windows = SourceApp {
+            id: r"C:\Program Files\Git\usr\bin\MinTTY.exe".into(),
+            name: "Terminal".into(),
+        };
+        assert!(windows.is_one_of(["mintty"]));
+        assert!(!windows.is_one_of(["mintty.ex", "bin"]));
+        let x11 = app("XTerm");
+        assert!(x11.is_one_of(["xterm"]));
+        assert!(!x11.is_one_of(std::iter::empty()));
     }
 
     #[test]

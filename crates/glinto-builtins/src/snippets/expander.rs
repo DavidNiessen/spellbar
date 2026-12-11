@@ -25,7 +25,7 @@ use glinto_platform::keyboard::{KeyEvent, KeyMonitor};
 
 use super::file::{ExpansionSettings, Snippet, Trigger};
 use super::{ArgumentsForm, Snippets, caret_byte, form::Delivery};
-use crate::clipboard::{DEFAULT_EXCLUDED_APPS, app_matches};
+use crate::clipboard::DEFAULT_EXCLUDED_APPS;
 
 /// A keyword that was just typed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -237,7 +237,7 @@ fn expand(snippets: &Arc<Snippets>, found: &Match, excluded: &[String]) {
     if let Some(app) = &app {
         let defaults = DEFAULT_EXCLUDED_APPS.iter().copied();
         let user = excluded.iter().map(String::as_str);
-        if app_matches(app, defaults.chain(user)) {
+        if app.is_one_of(defaults.chain(user)) {
             return;
         }
     }

@@ -5,14 +5,14 @@
 //! private ones such as `x-kde-passwordManagerHint` included, and keeps each answer exactly
 //! as it came: type, format and bytes. Putting the copy back makes this process's
 //! [`Owner`] the owner of the clipboard, serving those answers, until another application
-//! takes the clipboard.
+//! takes the clipboard. The PRIMARY selection is saved and put back the same way.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use x11rb::protocol::xproto::{Atom, AtomEnum};
 
-use super::owner::{Offer, Owner};
+use super::owner::{Offer, Owner, Selection};
 use super::transfer::{Answer, Requestor};
 use super::{intern, x11};
 use crate::Result;
@@ -36,10 +36,11 @@ const META_TARGETS: [&[u8]; 7] = [
     b"INSERT_PROPERTY",
 ];
 
-/// Everything that was on the clipboard.
+/// Everything that was on the clipboard, or on the PRIMARY selection.
 #[derive(Debug)]
 pub(crate) struct Snapshot {
-    /// `None` when nobody owned the clipboard.
+    selection: Selection,
+    /// `None` when nobody owned the selection.
     offer: Option<Arc<Offer>>,
 }
 
@@ -49,18 +50,29 @@ impl Snapshot {
     /// data exceeds [`MAX_SAVED_BYTES`]: nothing should replace a clipboard that cannot be put
     /// back.
     pub(crate) fn take() -> Result<Self> {
+        Self::take_selection(Selection::Clipboard)
+    }
+
+    /// Asks the owner of `selection` for all its data, like [`Snapshot::take`].
+    pub(crate) fn take_selection(selection: Selection) -> Result<Self> {
         let requestor = Requestor::connect("saving the clipboard")?;
         let conn = requestor.conn();
-        let clipboard = intern(conn, b"CLIPBOARD")?;
-        if requestor.owner(clipboard)? == x11rb::NONE {
-            return Ok(Self { offer: None });
+        let name = match selection {
+            Selection::Clipboard => intern(conn, b"CLIPBOARD")?,
+            Selection::Primary => AtomEnum::PRIMARY.into(),
+        };
+        if requestor.owner(name)? == x11rb::NONE {
+            return Ok(Self {
+                selection,
+                offer: None,
+            });
         }
         let targets_atom = intern(conn, b"TARGETS")?;
         let meta = META_TARGETS
             .iter()
             .map(|name| intern(conn, name))
             .collect::<Result<Vec<Atom>>>()?;
-        let listed = match requestor.convert(clipboard, targets_atom, MAX_TARGETS * 4, TIMEOUT)? {
+        let listed = match requestor.convert(name, targets_atom, MAX_TARGETS * 4, TIMEOUT)? {
             Answer::Data(data) => data.words(),
             // An owner that does not list its targets: try the text targets.
             Answer::Refused => vec![intern(conn, b"UTF8_STRING")?, AtomEnum::STRING.into()],
@@ -69,7 +81,7 @@ impl Snapshot {
         let mut items = Vec::new();
         let mut left = MAX_SAVED_BYTES;
         for target in wanted(&listed, &meta) {
-            match requestor.convert(clipboard, target, left, TIMEOUT)? {
+            match requestor.convert(name, target, left, TIMEOUT)? {
                 // A format of 0 means the owner said yes but left no property.
                 Answer::Data(data) if data.format != 0 => {
                     left -= data.bytes.len();
@@ -82,23 +94,32 @@ impl Snapshot {
             }
         }
         Ok(Self {
+            selection,
             offer: Some(Arc::new(Offer { items })),
         })
     }
 
-    /// Makes this process the owner of the clipboard, serving the saved data; or gives up
-    /// the clipboard when nobody owned it.
+    /// An empty selection, which [`Snapshot::restore`] gives up.
+    pub(crate) fn empty(selection: Selection) -> Self {
+        Self {
+            selection,
+            offer: None,
+        }
+    }
+
+    /// Makes this process the owner of the selection, serving the saved data; or gives up
+    /// the selection when nobody owned it.
     pub(crate) fn restore(&self) -> Result<()> {
         let owner = Owner::get()?;
         match &self.offer {
-            Some(offer) => owner.own(Arc::clone(offer)),
-            None => owner.release(),
+            Some(offer) => owner.own(self.selection, Arc::clone(offer)),
+            None => owner.release(self.selection),
         }
     }
 }
 
 fn silent() -> crate::Error {
-    x11("save the clipboard", "its owner did not answer in time")
+    x11("save the selection", "its owner did not answer in time")
 }
 
 /// The listed targets that hold data, each once, in the owner's order.

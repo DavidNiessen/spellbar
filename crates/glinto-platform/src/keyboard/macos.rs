@@ -25,6 +25,7 @@ use objc2_core_graphics::{
     CGRequestListenEventAccess, CGRequestPostEventAccess,
 };
 
+use super::shortcuts::{Key as ChordKey, Keys, Modifier};
 use super::{Chord, Key, KeyEvent, ResetCause, classify};
 use crate::{Error, Permission, Result};
 
@@ -43,7 +44,10 @@ mod vk {
     pub(super) const DELETE: u16 = 0x33;
     pub(super) const ESCAPE: u16 = 0x35;
     pub(super) const COMMAND: u16 = 0x37;
+    pub(super) const SHIFT: u16 = 0x38;
+    pub(super) const CONTROL: u16 = 0x3b;
     pub(super) const KEYPAD_ENTER: u16 = 0x4c;
+    pub(super) const HELP: u16 = 0x72;
     pub(super) const LEFT_ARROW: u16 = 0x7b;
     /// Key codes up to here are keys of a physical keyboard.
     pub(super) const LAST: u16 = 0x7f;
@@ -325,26 +329,47 @@ impl Injector {
         Ok(())
     }
 
-    pub(super) fn send_paste_shortcut(&self) -> Result<()> {
-        send_command("v", vk::ANSI_V)
+    pub(super) fn send_chord(&self, keys: Keys) -> Result<()> {
+        let source = own_source()?;
+        let modifiers: Vec<(CGKeyCode, CGEventFlags)> = keys
+            .modifiers
+            .iter()
+            .map(|&modifier| match modifier {
+                Modifier::Control => (vk::CONTROL, CGEventFlags::MaskControl),
+                Modifier::Shift => (vk::SHIFT, CGEventFlags::MaskShift),
+                Modifier::Command => (vk::COMMAND, CGEventFlags::MaskCommand),
+            })
+            .collect();
+        // Shortcuts follow the characters, not the key positions; where no key types the
+        // letter (non-Latin input sources), shortcuts use the ANSI positions.
+        let key = match keys.key {
+            ChordKey::V => keycode_for(Some(&source), "v", vk::ANSI_V).unwrap_or(vk::ANSI_V),
+            ChordKey::C => keycode_for(Some(&source), "c", vk::ANSI_C).unwrap_or(vk::ANSI_C),
+            // Insert sits where Mac keyboards have Help.
+            ChordKey::Insert => vk::HELP,
+        };
+        let mut flags = CGEventFlags::empty();
+        let mut result = Ok(());
+        let mut held = 0;
+        for &(keycode, flag) in &modifiers {
+            flags |= flag;
+            result = key_event(&source, keycode, true, flags);
+            if result.is_err() {
+                break;
+            }
+            held += 1;
+        }
+        if result.is_ok() {
+            result = post(&source, key, flags);
+        }
+        // Always release the modifiers that were pressed, even if a key failed, so that
+        // none sticks.
+        for &(keycode, flag) in modifiers[..held].iter().rev() {
+            flags.remove(flag);
+            result = result.and(key_event(&source, keycode, false, flags));
+        }
+        result
     }
-
-    pub(super) fn send_copy_shortcut(&self) -> Result<()> {
-        send_command("c", vk::ANSI_C)
-    }
-}
-
-/// Presses Command with the key that types `letter`, or with `fallback` where no key does
-/// (non-Latin input sources, whose shortcuts use the ANSI positions).
-fn send_command(letter: &str, fallback: CGKeyCode) -> Result<()> {
-    let source = own_source()?;
-    let key = keycode_for(Some(&source), letter, fallback).unwrap_or(fallback);
-    let command = CGEventFlags::MaskCommand;
-    key_event(&source, vk::COMMAND, true, command)?;
-    let pressed = post(&source, key, command);
-    // Always release Command, even if the letter failed, so that it never sticks.
-    let released = key_event(&source, vk::COMMAND, false, CGEventFlags::empty());
-    pressed.and(released)
 }
 
 /// An event source with private state, whose events carry [`OWN_EVENT`].

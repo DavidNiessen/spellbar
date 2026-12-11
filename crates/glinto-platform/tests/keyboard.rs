@@ -10,7 +10,9 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use glinto_platform::keyboard::{Injector, KeyEvent, KeyMonitor, ResetCause};
+use glinto_platform::keyboard::{
+    CopyChord, Injector, KeyEvent, KeyMonitor, PasteChord, ResetCause,
+};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{self, ConnectionExt as _, Window};
 use x11rb::protocol::xtest::ConnectionExt as _;
@@ -162,8 +164,20 @@ fn own_keystrokes_are_not_reported() {
     assert_eq!(next(&events), text("a"));
     injector.send_backspaces(3).expect("backspaces");
     injector.send_left(2).expect("left arrows");
-    injector.send_paste_shortcut().expect("paste shortcut");
-    injector.send_copy_shortcut().expect("copy shortcut");
+    for chord in [
+        PasteChord::ControlV,
+        PasteChord::ControlShiftV,
+        PasteChord::ShiftInsert,
+    ] {
+        injector.send_paste(chord).expect("paste chord");
+    }
+    for chord in [
+        CopyChord::ControlC,
+        CopyChord::ControlShiftC,
+        CopyChord::ControlInsert,
+    ] {
+        injector.send_copy(chord).expect("copy chord");
+    }
     typist.chord(&[key::b]);
     // Nothing the injector sent comes before the next real key.
     assert_eq!(next(&events), text("b"));

@@ -16,8 +16,14 @@
 //! clipboard writer does, the thread receives `SelectionClear`, stops offering anything and
 //! goes back to waiting; transfers already under way still finish.
 //!
-//! Every ownership is taken with a real server timestamp, which is [marked](super::super::own)
-//! as this process's own so that the clipboard watcher skips it. Offers that were replaced
+//! The thread holds the PRIMARY selection the same way, with offers of its own, for
+//! applications that paste PRIMARY: xterm and urxvt paste it with Shift-Insert. Each
+//! [`Selection`] has its current offer and its replaced ones; taking or losing one leaves
+//! the other alone.
+//!
+//! Every ownership is taken with a real server timestamp. Those of the clipboard are
+//! [marked](super::super::own) as this process's own so that the clipboard watcher skips
+//! them. Offers that were replaced
 //! stay around for [`LATE_REQUESTS`] to answer requests made while they were current: an
 //! application that asks for the inserted text a moment after the clipboard was put back
 //! still gets the text, as long as its request carries the time of its paste.
@@ -60,6 +66,27 @@ const COMMAND_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// The process's owner thread, see [`Owner::get`].
 static OWNER: Mutex<Option<Arc<Owner>>> = Mutex::new(None);
+
+/// A selection the owner can hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Selection {
+    /// `CLIPBOARD`, which applications paste with their paste shortcut.
+    Clipboard,
+    /// `PRIMARY`, the text selected last, which most applications paste with the middle
+    /// mouse button and xterm and urxvt with Shift-Insert.
+    Primary,
+}
+
+impl Selection {
+    const ALL: [Self; 2] = [Self::Clipboard, Self::Primary];
+
+    fn index(self) -> usize {
+        match self {
+            Self::Clipboard => 0,
+            Self::Primary => 1,
+        }
+    }
+}
 
 /// What the owner offers: the data of each target. `TARGETS` and `TIMESTAMP` are answered
 /// from it and never part of it.
@@ -121,28 +148,39 @@ pub(crate) enum Served {
     Data,
     /// The application in front asked for something else, such as the targets.
     Other,
-    /// Another application took the clipboard.
+    /// Another application took one of the selections the text is offered on.
     Lost,
 }
 
-/// Requests that the owner thread answered for an offer of text.
+/// Requests that the owner thread answered for an offer of text, on every selection it is
+/// offered on.
 #[derive(Debug)]
 pub(crate) struct PasteWatch {
     served: Receiver<Served>,
+    /// The selections the text is offered on.
+    selections: usize,
 }
 
 impl PasteWatch {
-    /// Waits until the application in front has received the text and then asked nothing
-    /// more for `settle`, or until `timeout` passes, or another application takes the
-    /// clipboard. Tells whether the text was received.
+    /// Waits until the application in front has received the text, from whichever
+    /// selection it asked, and then asked nothing more for `settle`; or until `timeout`
+    /// passes, or other applications have taken every selection the text is offered on.
+    /// Tells whether the text was received.
     pub(crate) fn wait(&self, timeout: Duration, settle: Duration) -> bool {
         let deadline = Instant::now() + timeout;
+        let mut taken = 0;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             match self.served.recv_timeout(left) {
                 Ok(Served::Data) => break,
                 Ok(Served::Other) => {}
-                Ok(Served::Lost) | Err(_) => return false,
+                Ok(Served::Lost) => {
+                    taken += 1;
+                    if taken >= self.selections {
+                        return false;
+                    }
+                }
+                Err(_) => return false,
             }
         }
         // Applications may ask for more than one target, such as rich text next to plain.
@@ -164,6 +202,7 @@ impl PasteWatch {
 #[derive(Debug, Clone, Copy)]
 struct Atoms {
     clipboard: Atom,
+    primary: Atom,
     targets: Atom,
     timestamp: Atom,
     incr: Atom,
@@ -181,6 +220,7 @@ impl Atoms {
     fn intern(conn: &RustConnection) -> Result<Self> {
         Ok(Self {
             clipboard: intern(conn, b"CLIPBOARD")?,
+            primary: AtomEnum::PRIMARY.into(),
             targets: intern(conn, b"TARGETS")?,
             timestamp: intern(conn, b"TIMESTAMP")?,
             incr: intern(conn, b"INCR")?,
@@ -193,19 +233,37 @@ impl Atoms {
             clock: intern(conn, b"GLINTO_CLOCK")?,
         })
     }
+
+    fn selection(&self, selection: Selection) -> Atom {
+        match selection {
+            Selection::Clipboard => self.clipboard,
+            Selection::Primary => self.primary,
+        }
+    }
+
+    /// The selection named by `atom`, if the owner holds such selections.
+    fn selection_named(&self, atom: Atom) -> Option<Selection> {
+        Selection::ALL
+            .into_iter()
+            .find(|&selection| self.selection(selection) == atom)
+    }
 }
 
 /// What a caller asks of the owner thread.
 enum Command {
-    /// Take the clipboard and offer this. With `paste`, report requests from the application
+    /// Take the selection and offer this. With `paste`, report requests from the application
     /// in front.
     Own {
+        selection: Selection,
         offer: Arc<Offer>,
         paste: Option<Sender<Served>>,
         done: Sender<Result<()>>,
     },
-    /// Give up the clipboard, unless another application took it already.
-    Release { done: Sender<Result<()>> },
+    /// Give up the selection, unless another application took it already.
+    Release {
+        selection: Selection,
+        done: Sender<Result<()>>,
+    },
 }
 
 /// A handle to the owner thread.
@@ -269,31 +327,39 @@ impl Owner {
         })
     }
 
-    /// Takes the clipboard and offers `text` on it, see [`Offer::text`]. The returned watch
-    /// reports requests for it from the application in front.
-    pub(crate) fn own_text(&self, text: &str) -> Result<PasteWatch> {
+    /// Takes each of `selections` and offers `text` on it, see [`Offer::text`]. The
+    /// returned watch reports requests for it from the application in front, on any of
+    /// them. Fails when any selection could not be taken; those taken before stay taken.
+    pub(crate) fn own_text(&self, text: &str, selections: &[Selection]) -> Result<PasteWatch> {
         let (paste, served) = mpsc::channel();
         let offer = Arc::new(Offer::text(text, &self.atoms));
-        self.run(|done| Command::Own {
-            offer,
-            paste: Some(paste),
-            done,
-        })?;
-        Ok(PasteWatch { served })
+        for &selection in selections {
+            self.run(|done| Command::Own {
+                selection,
+                offer: Arc::clone(&offer),
+                paste: Some(paste.clone()),
+                done,
+            })?;
+        }
+        Ok(PasteWatch {
+            served,
+            selections: selections.len(),
+        })
     }
 
-    /// Takes the clipboard and offers `offer` on it.
-    pub(crate) fn own(&self, offer: Arc<Offer>) -> Result<()> {
+    /// Takes `selection` and offers `offer` on it.
+    pub(crate) fn own(&self, selection: Selection, offer: Arc<Offer>) -> Result<()> {
         self.run(|done| Command::Own {
+            selection,
             offer,
             paste: None,
             done,
         })
     }
 
-    /// Gives up the clipboard, leaving it empty, unless another application took it already.
-    pub(crate) fn release(&self) -> Result<()> {
-        self.run(|done| Command::Release { done })
+    /// Gives up `selection`, leaving it empty, unless another application took it already.
+    pub(crate) fn release(&self, selection: Selection) -> Result<()> {
+        self.run(|done| Command::Release { selection, done })
     }
 
     fn run(&self, command: impl FnOnce(Sender<Result<()>>) -> Command) -> Result<()> {
@@ -314,12 +380,12 @@ impl Owner {
     }
 }
 
-/// An offer, and since when it is or was on the clipboard.
+/// An offer, and since when it is or was on its selection.
 struct Owned {
     offer: Arc<Offer>,
-    /// The timestamp the clipboard was taken with.
+    /// The timestamp the selection was taken with.
     since: Timestamp,
-    /// When another offer replaced it, or the clipboard was given up or lost.
+    /// When another offer replaced it, or the selection was given up or lost.
     replaced: Option<Instant>,
     paste: Option<Watch>,
 }
@@ -354,8 +420,9 @@ struct Server {
     atoms: Atoms,
     woken: UnixStream,
     commands: Receiver<Command>,
-    /// The current offer last, with the replaced ones that still answer late requests.
-    offers: VecDeque<Owned>,
+    /// For each [`Selection`], by its index: the current offer last, with the replaced ones
+    /// that still answer late requests.
+    offers: [VecDeque<Owned>; 2],
     transfers: Vec<Transfer>,
     /// Events read while waiting for something else, handled next.
     deferred: VecDeque<Event>,
@@ -402,7 +469,7 @@ impl Server {
             atoms,
             woken,
             commands,
-            offers: VecDeque::new(),
+            offers: [VecDeque::new(), VecDeque::new()],
             transfers: Vec::new(),
             deferred: VecDeque::new(),
             part,
@@ -457,33 +524,45 @@ impl Server {
 
     fn command(&mut self, command: Command) {
         match command {
-            Command::Own { offer, paste, done } => {
-                let _ = done.send(self.own(offer, paste));
+            Command::Own {
+                selection,
+                offer,
+                paste,
+                done,
+            } => {
+                let _ = done.send(self.own(selection, offer, paste));
             }
-            Command::Release { done } => {
-                let _ = done.send(self.release());
+            Command::Release { selection, done } => {
+                let _ = done.send(self.release(selection));
             }
         }
     }
 
-    fn own(&mut self, offer: Arc<Offer>, paste: Option<Sender<Served>>) -> Result<()> {
+    fn own(
+        &mut self,
+        selection: Selection,
+        offer: Arc<Offer>,
+        paste: Option<Sender<Served>>,
+    ) -> Result<()> {
         let since = self.timestamp()?;
-        // Before the watcher can hear of the change.
-        own::mark(u64::from(since));
+        if selection == Selection::Clipboard {
+            // Before the watcher can hear of the change.
+            own::mark(u64::from(since));
+        }
         self.conn
-            .set_selection_owner(self.window, self.atoms.clipboard, since)
-            .map_err(|err| x11("take the clipboard", err))?;
-        if !self.owns_clipboard()? {
+            .set_selection_owner(self.window, self.atoms.selection(selection), since)
+            .map_err(|err| x11(taking(selection), err))?;
+        if !self.owns(selection)? {
             return Err(x11(
-                "take the clipboard",
+                taking(selection),
                 "another application took it at the same time",
             ));
         }
         let front = paste
             .as_ref()
             .and_then(|_| front_window(&self.conn, self.root, self.atoms.active_window));
-        self.replace_all();
-        self.offers.push_back(Owned {
+        self.replace_all(selection);
+        self.offers[selection.index()].push_back(Owned {
             offer,
             since,
             replaced: None,
@@ -492,36 +571,39 @@ impl Server {
         Ok(())
     }
 
-    fn release(&mut self) -> Result<()> {
-        if let Some(current) = self.offers.back().filter(|owned| owned.replaced.is_none()) {
+    fn release(&mut self, selection: Selection) -> Result<()> {
+        let current = self.offers[selection.index()]
+            .back()
+            .filter(|owned| owned.replaced.is_none());
+        if let Some(current) = current {
             // With the time it was taken, this has no effect when another application has
-            // taken the clipboard since.
+            // taken the selection since.
             self.conn
-                .set_selection_owner(x11rb::NONE, self.atoms.clipboard, current.since)
-                .map_err(|err| x11("give up the clipboard", err))?;
+                .set_selection_owner(x11rb::NONE, self.atoms.selection(selection), current.since)
+                .map_err(|err| x11("give up a selection", err))?;
             self.conn
                 .flush()
-                .map_err(|err| x11("give up the clipboard", err))?;
+                .map_err(|err| x11("give up a selection", err))?;
         }
-        self.replace_all();
+        self.replace_all(selection);
         Ok(())
     }
 
-    /// Marks every offer as replaced, from now on.
-    fn replace_all(&mut self) {
+    /// Marks every offer of `selection` as replaced, from now on.
+    fn replace_all(&mut self, selection: Selection) {
         let now = Instant::now();
-        for owned in &mut self.offers {
+        for owned in &mut self.offers[selection.index()] {
             owned.replaced.get_or_insert(now);
         }
     }
 
-    fn owns_clipboard(&self) -> Result<bool> {
+    fn owns(&self, selection: Selection) -> Result<bool> {
         let owner = self
             .conn
-            .get_selection_owner(self.atoms.clipboard)
-            .map_err(|err| x11("find the clipboard owner", err))?
+            .get_selection_owner(self.atoms.selection(selection))
+            .map_err(|err| x11("find the owner of a selection", err))?
             .reply()
-            .map_err(|err| x11("find the clipboard owner", err))?
+            .map_err(|err| x11("find the owner of a selection", err))?
             .owner;
         Ok(owner == self.window)
     }
@@ -565,10 +647,13 @@ impl Server {
     fn handle(&mut self, event: Event) -> Result<()> {
         match event {
             Event::SelectionRequest(request) => self.answer(&request),
-            Event::SelectionClear(clear) if clear.selection == self.atoms.clipboard => {
-                // A clear can be older than taking the clipboard again with the same window.
-                if !self.owns_clipboard()? {
-                    self.lost();
+            Event::SelectionClear(clear) => {
+                let Some(selection) = self.atoms.selection_named(clear.selection) else {
+                    return Ok(());
+                };
+                // A clear can be older than taking the selection again with the same window.
+                if !self.owns(selection)? {
+                    self.lost(selection);
                 }
                 Ok(())
             }
@@ -584,16 +669,16 @@ impl Server {
         }
     }
 
-    /// Another application took the clipboard.
-    fn lost(&mut self) {
-        for owned in &mut self.offers {
+    /// Another application took `selection`.
+    fn lost(&mut self, selection: Selection) {
+        for owned in &mut self.offers[selection.index()] {
             if owned.replaced.is_none()
                 && let Some(watch) = &owned.paste
             {
                 let _ = watch.served.send(Served::Lost);
             }
         }
-        self.replace_all();
+        self.replace_all(selection);
     }
 
     fn answer(&mut self, request: &SelectionRequestEvent) -> Result<()> {
@@ -603,10 +688,11 @@ impl Server {
         } else {
             request.property
         };
-        let owned = (request.selection == self.atoms.clipboard)
-            .then(|| offer_at(&self.offers, request.time))
-            .flatten()
-            .map(|index| &self.offers[index]);
+        let offers = self
+            .atoms
+            .selection_named(request.selection)
+            .map(|selection| &self.offers[selection.index()]);
+        let owned = offers.and_then(|offers| Some(&offers[offer_at(offers, request.time)?]));
         let Some(owned) = owned else {
             return self.notify(request, x11rb::NONE);
         };
@@ -746,8 +832,9 @@ impl Server {
             log::debug!("a clipboard transfer stopped halfway");
             self.forget_requestor(transfer.requestor);
         }
-        self.offers
-            .retain(|owned| owned.replaced.is_none_or(|at| now < at + LATE_REQUESTS));
+        for offers in &mut self.offers {
+            offers.retain(|owned| owned.replaced.is_none_or(|at| now < at + LATE_REQUESTS));
+        }
     }
 
     /// When something next expires.
@@ -756,6 +843,7 @@ impl Server {
         let offers = self
             .offers
             .iter()
+            .flatten()
             .filter_map(|owned| owned.replaced.map(|at| at + LATE_REQUESTS));
         transfers.chain(offers).min()
     }
@@ -785,6 +873,14 @@ fn pick(since: &[Timestamp], time: Timestamp) -> Option<usize> {
         return Some(since.len() - 1);
     }
     Some(since.iter().rposition(|&taken| taken <= time).unwrap_or(0))
+}
+
+/// What failed when `selection` could not be taken.
+fn taking(selection: Selection) -> &'static str {
+    match selection {
+        Selection::Clipboard => "take the clipboard",
+        Selection::Primary => "take the primary selection",
+    }
 }
 
 fn report(served: Option<&Sender<Served>>, what: Served) {

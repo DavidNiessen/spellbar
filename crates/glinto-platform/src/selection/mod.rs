@@ -7,7 +7,7 @@
 //! | | First | Fallback ([`Fallback::CopyShortcut`]) |
 //! | --- | --- | --- |
 //! | macOS | Accessibility: the focused element's `AXSelectedText` | Command-C, read the pasteboard, put it back |
-//! | Windows | UI Automation: the focused element's text pattern selection | Control-C, read the clipboard, put it back |
+//! | Windows | UI Automation: the focused element's text pattern selection | the application's copy chord (Control-C; Control-Insert in consoles), read the clipboard, put it back |
 //! | Linux (X11) | the PRIMARY selection, when its owner is the application in front | none needed |
 //! | Wayland | not yet: [`Error::Unsupported`] | |
 //!
@@ -18,8 +18,8 @@
 //! back, then read. Called while the bar is in front, it reads the bar's own selection (or,
 //! on X11, refuses the PRIMARY selection of the application behind it). Call it once the
 //! user has let go of the keys of the shortcut that started the command: on Windows, keys
-//! still held combine with the Control-C of the copy fallback into another shortcut (macOS
-//! sets the modifiers of the injected keys itself). It blocks for up to [`COPY_TIMEOUT`]
+//! still held combine with the copy chord of the fallback into another shortcut (macOS sets
+//! the modifiers of the injected keys itself). It blocks for up to [`COPY_TIMEOUT`]
 //! (plus the time the application takes to answer), so call it off the UI thread.
 //!
 //! # The copy fallback
@@ -29,9 +29,9 @@
 //! it does not offer a selection at all. An element that reports an empty selection is
 //! believed. With [`Fallback::CopyShortcut`] the selection is copied instead:
 //! everything on the clipboard is saved, in every format the platform can copy (see
-//! below), the copy shortcut is sent through the [`Injector`](crate::keyboard::Injector),
-//! and once the clipboard's change count moves, its text is read and the saved contents are
-//! put back. When the count does not move within [`COPY_TIMEOUT`], nothing was selected (or
+//! below), the copy chord of the application in front is sent through the
+//! [`Injector`](crate::keyboard::Injector), and once the clipboard's change count moves, its
+//! text is read and the saved contents are put back. When the count does not move within [`COPY_TIMEOUT`], nothing was selected (or
 //! the application has no copy command), the clipboard is left as it was and the result is
 //! `None`.
 //!
@@ -45,6 +45,12 @@
 //!   see both changes; the copy cannot be marked, since the application makes it.
 //! - An application that copies only after [`COPY_TIMEOUT`] leaves the selection on the
 //!   clipboard, and the watcher reports it as an ordinary copy.
+//!
+//! The copy chord comes from
+//! [`Shortcuts::for_frontmost_app`](crate::keyboard::Shortcuts::for_frontmost_app). Control-C
+//! is never sent to a terminal it knows, where it would interrupt the running program when
+//! nothing is selected: consoles and mintty on Windows get Control-Insert, and terminals
+//! without a copy chord (`PuTTY`) are sent nothing, so their selection reads as `None`.
 //!
 //! [`Fallback::Never`] skips all of this: nothing is sent to the application and the
 //! clipboard is never touched, which suits reading context every time the bar opens.
@@ -106,8 +112,9 @@ pub enum Fallback {
     /// clipboard is never touched. For reading context without the user asking for it.
     #[default]
     Never,
-    /// Send the copy shortcut and read the clipboard, then put back what was on it. For
-    /// commands the user runs on the selection, such as a snippet with `{selection}`.
+    /// Send the copy chord of the application in front and read the clipboard, then put
+    /// back what was on it. For commands the user runs on the selection, such as a snippet
+    /// with `{selection}`.
     CopyShortcut,
 }
 
@@ -276,14 +283,17 @@ use copy::{Board, copy_selection};
 struct SystemBoard {
     clipboard: crate::clipboard::Clipboard,
     injector: crate::keyboard::Injector,
+    /// The copy chord of the application in front.
+    copy: crate::keyboard::CopyChord,
 }
 
 #[cfg(any(target_os = "macos", windows))]
 impl SystemBoard {
-    fn new() -> Result<Self> {
+    fn new(copy: crate::keyboard::CopyChord) -> Result<Self> {
         Ok(Self {
             clipboard: crate::clipboard::Clipboard::new()?,
             injector: crate::keyboard::Injector::new()?,
+            copy,
         })
     }
 }
@@ -305,7 +315,7 @@ impl Board for SystemBoard {
     }
 
     fn send_copy(&mut self) -> Result<()> {
-        self.injector.send_copy_shortcut()
+        self.injector.send_copy(self.copy)
     }
 
     fn read_text(&mut self) -> Option<String> {
@@ -313,8 +323,14 @@ impl Board for SystemBoard {
     }
 }
 
-/// Reads the selection with the copy shortcut, as [`Fallback::CopyShortcut`] allows.
+/// Reads the selection with the copy chord of the application in front, as
+/// [`Fallback::CopyShortcut`] allows. An application without a copy chord is not sent
+/// anything: its selection is not read.
 #[cfg(any(target_os = "macos", windows))]
 fn copy_fallback() -> Result<Option<String>> {
-    copy_selection(&mut SystemBoard::new()?)
+    let Some(copy) = crate::keyboard::Shortcuts::for_frontmost_app().copy else {
+        log::debug!("the application in front has no copy shortcut to read its selection");
+        return Ok(None);
+    };
+    copy_selection(&mut SystemBoard::new(copy)?)
 }
