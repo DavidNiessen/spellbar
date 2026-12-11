@@ -57,12 +57,14 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - Desktop widgets and the dock
 - Canvas widgets in sandboxed frames
 
-## M5 · Marketplace ⏳
+## M5 · Marketplaces ⏳
 
-- `extensions/` and `themes/` structure, contribution guide, CODEOWNERS
-- Submission CI: validation, reproducible builds, capability diff, static checks
-- Publishing: bundles, hashes, attestations, catalogue index (EXT-7)
-- In-app store: browse, install with permission disclosure, update, uninstall
+- Marketplace manifest schema, package format and `plugins.lock`
+- Git sources with a built-in git client: added marketplaces and direct installs (EXT-12, EXT-13)
+- Official marketplace: `extensions/` and `themes/` structure, contribution guide, CODEOWNERS
+- Submission CI: validation, reproducible builds (in-repo and pinned external), capability diff, static checks
+- Publishing: packages, hashes, attestations, catalogue index (EXT-7)
+- In-app store: official and added marketplaces, install with permission disclosure, update, uninstall
 - First-party plugins that prove the API (for example a GitHub client, a dictionary, a
   timer, system monitor widgets)
 - Themes and the theme editor (EXT-10)
