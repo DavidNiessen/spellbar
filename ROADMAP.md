@@ -29,17 +29,19 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 ## M2 · Built-in commands 🚧
 
 - ✅ Calculator engine with units, dates and time zones (CALC-1, CALC-2, BAR-4)
-- Views for built-in commands: List, Grid and Detail pushed onto the bar, using the same view protocol plugins will use
+- ✅ Views for built-in commands: List, Grid and Detail pushed onto the bar, using the same view protocol plugins will use (BAR-10)
 - Clipboard history with privacy rules and encryption (CLIP-1, CLIP-2)
 - Snippets, text expansion and dynamic placeholders (SNIP-1, SNIP-2)
 - Quicklinks (LINK-1)
 - File index and file search (FILE-1, FILE-2)
 - Window management and window switcher (WIN-1, WIN-2)
-- Emoji and symbols (EMOJI-1; data and search ✅)
-- System commands and OS settings search (SYS-1, SYS-2; OS layer ✅)
+- ✅ Emoji and symbols picker with skin tones, hiding emoji the system font cannot draw (EMOJI-1)
+- ✅ System commands with confirmations (SYS-1)
+- OS settings search (SYS-2)
 - Recent files (FILE-8)
 - Script commands (SCRIPT-1)
-- Fallback commands and command arguments (BAR-6, BAR-7)
+- ✅ Fallback commands, web search and command arguments with remembered values (BAR-6, BAR-7)
+- Fallback order in settings (BAR-7)
 - Deep links (SET-6)
 
 ## M2.5 · More built-in commands ⏳
