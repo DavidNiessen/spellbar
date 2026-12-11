@@ -1,0 +1,450 @@
+# Curated text symbols that are not emoji, for the "Text Symbols" group.
+#
+# Read by generate.mjs. Format, one symbol per line:
+#
+#   <code points> ; <name> ; <extra keywords>    # <glyph, for reading only>
+#
+# - Code points are hexadecimal, separated by spaces.
+# - The name is optional. Without one, the generator uses the CLDR short name, or else the
+#   lower-cased Unicode character name.
+# - Extra keywords are comma-separated and added to the CLDR keywords. The Unicode character
+#   name (and its Unicode 1.0 name) are added as keywords automatically when they differ from
+#   the display name.
+# - `@subgroup <name>` starts a subgroup; symbols keep the order of this file.
+#
+# A symbol that is also an emoji (in any qualification) is rejected by the generator, because
+# it is already part of the emoji set.
+
+@subgroup arrow
+2190 ; ; left, back                          # ←
+2191 ; ; up                                  # ↑
+2192 ; ; right, to, then, implies            # →
+2193 ; ; down                                # ↓
+21D0 ; ; left, double arrow                  # ⇐
+21D1 ; ; up, double arrow                    # ⇑
+21D2 ; ; right, double arrow, implies        # ⇒
+21D3 ; ; down, double arrow                  # ⇓
+21D4 ; ; left right, double arrow, iff, if and only if # ⇔
+21D5 ; ; up down, double arrow               # ⇕
+27F5 ; ; left, long arrow                    # ⟵
+27F6 ; ; right, long arrow                   # ⟶
+27F7 ; ; left right, long arrow              # ⟷
+27F8 ; ; left, long double arrow             # ⟸
+27F9 ; ; right, long double arrow            # ⟹
+27FA ; ; left right, long double arrow       # ⟺
+21C4 ; ; swap, exchange                      # ⇄
+21C6 ; ; swap, exchange                      # ⇆
+21C5 ; ; up down, sort                       # ⇅
+21C7 ; ; left, paired arrows                 # ⇇
+21C9 ; ; right, paired arrows                # ⇉
+21A6 ; ; maps to                             # ↦
+21A4 ; ; maps from                           # ↤
+21B0 ; ; up left, turn                       # ↰
+21B1 ; ; up right, turn                      # ↱
+21B2 ; ; down left, turn                     # ↲
+21B3 ; ; down right, turn, reply, sub-item   # ↳
+21BA ; ; undo, rotate, counterclockwise, refresh # ↺
+21BB ; ; redo, rotate, clockwise, refresh, reload # ↻
+27F2 ; ; undo, rotate, counterclockwise      # ⟲
+27F3 ; ; redo, rotate, clockwise             # ⟳
+219D ; ; right, wave                         # ↝
+219C ; ; left, wave                          # ↜
+21AF ; ; zigzag, lightning                   # ↯
+21DD ; ; right, squiggle                     # ⇝
+21DC ; ; left, squiggle                      # ⇜
+279C ; ; right, heavy arrow                  # ➜
+2794 ; ; right, heavy arrow                  # ➔
+27A4 ; ; right, arrowhead, pointer           # ➤
+2799 ; ; right, heavy arrow                  # ➙
+27B2 ; ; right, circled                      # ➲
+21A0 ; ; right, two headed                   # ↠
+219E ; ; left, two headed                    # ↞
+2B0C ; ; left right, black arrow             # ⬌
+2B0D ; ; up down, black arrow                # ⬍
+2B95 ; ; right, black arrow                  # ⮕
+2B60 ; ; left, triangle-headed               # ⭠
+2B62 ; ; right, triangle-headed              # ⭢
+2B61 ; ; up, triangle-headed                 # ⭡
+2B63 ; ; down, triangle-headed               # ⭣
+
+@subgroup math
+2212 ; ; minus, subtract, negative           # −
+00D7 ; ; times, multiply, multiplication, cross, dimensions # ×
+00F7 ; ; divide, division, obelus            # ÷
+00B1 ; ; plus minus, plus or minus, tolerance # ±
+2213 ; ; minus plus, minus or plus           # ∓
+2260 ; ; not equal, unequal, neq, !=         # ≠
+2248 ; ; approximately, almost equal, approx, about, ~ # ≈
+2261 ; ; identical, congruent, equivalent, triple bar # ≡
+2262 ; ; not identical                       # ≢
+2264 ; ; less than or equal, le, <=          # ≤
+2265 ; ; greater than or equal, ge, >=       # ≥
+226A ; ; much less than                      # ≪
+226B ; ; much greater than                   # ≫
+221E ; ; infinity, endless, forever          # ∞
+221A ; ; square root, sqrt, radical          # √
+221B ; ; cube root, cbrt                     # ∛
+221C ; ; fourth root                         # ∜
+2211 ; ; sum, sigma, summation               # ∑
+220F ; ; product, pi                         # ∏
+222B ; ; integral                            # ∫
+222C ; ; double integral                     # ∬
+222E ; ; contour integral                    # ∮
+2202 ; ; partial derivative, partial, del    # ∂
+2206 ; ; delta, increment, difference, change # ∆
+2207 ; ; nabla, del, gradient                # ∇
+2208 ; ; element of, in, member              # ∈
+2209 ; ; not element of, not in              # ∉
+220B ; ; contains, owns                      # ∋
+2205 ; ; empty set, null set                 # ∅
+2229 ; ; intersection, cap, and              # ∩
+222A ; ; union, cup, or                      # ∪
+2282 ; ; subset                              # ⊂
+2283 ; ; superset                            # ⊃
+2286 ; ; subset or equal                     # ⊆
+2287 ; ; superset or equal                   # ⊇
+2284 ; ; not subset                          # ⊄
+2200 ; ; for all, forall, universal quantifier, any # ∀
+2203 ; ; there exists, exists, existential quantifier # ∃
+2204 ; ; there does not exist, not exists    # ∄
+00AC ; ; not, negation, logical not          # ¬
+2227 ; ; and, logical and, conjunction, wedge # ∧
+2228 ; ; or, logical or, disjunction, vee    # ∨
+22BB ; ; xor, exclusive or                   # ⊻
+2295 ; ; xor, direct sum, circled plus       # ⊕
+2297 ; ; tensor product, circled times       # ⊗
+22A5 ; ; perpendicular, bottom, false, up tack # ⊥
+22A4 ; ; top, true, down tack                # ⊤
+2225 ; ; parallel                            # ∥
+2226 ; ; not parallel                        # ∦
+2223 ; ; divides, mid                        # ∣
+2220 ; ; angle                               # ∠
+221F ; ; right angle                         # ∟
+00B0 ; degree sign ; degrees, temperature, angle # °
+2032 ; ; prime, minutes, feet                # ′
+2033 ; ; double prime, seconds, inches       # ″
+2030 ; ; per mille, permille, per thousand   # ‰
+2031 ; ; per ten thousand, basis point       # ‱
+221D ; ; proportional to, varies with        # ∝
+2234 ; ; therefore                           # ∴
+2235 ; ; because                             # ∵
+223C ; ; tilde, similar, approximately       # ∼
+2245 ; ; approximately equal, congruent      # ≅
+2254 ; ; colon equals, assignment, define    # ≔
+225D ; ; equal by definition, defined as     # ≝
+22C5 ; ; dot, multiply, product, times       # ⋅
+2218 ; ; compose, composition, ring, function # ∘
+2219 ; ; bullet operator                     # ∙
+2115 ; ; natural numbers, n                  # ℕ
+2124 ; ; integers, z                         # ℤ
+211A ; ; rational numbers, q                 # ℚ
+211D ; ; real numbers, r                     # ℝ
+2102 ; ; complex numbers, c                  # ℂ
+2119 ; ; prime numbers, p                    # ℙ
+2135 ; ; aleph, cardinal, infinity           # ℵ
+230A ; ; floor, left floor                   # ⌊
+230B ; ; floor, right floor                  # ⌋
+2308 ; ; ceiling, left ceiling               # ⌈
+2309 ; ; ceiling, right ceiling              # ⌉
+27E8 ; ; angle bracket, left angle bracket, bra # ⟨
+27E9 ; ; angle bracket, right angle bracket, ket # ⟩
+22A2 ; ; proves, turnstile, entails          # ⊢
+22A8 ; ; models, true, entails               # ⊨
+220E ; ; end of proof, qed, tombstone        # ∎
+2300 ; ; diameter                            # ⌀
+00B5 ; ; micro, mu                           # µ
+
+@subgroup currency
+20AC ; ; eur                                 # €
+00A3 ; ; pound, gbp, sterling                # £
+00A5 ; ; yen, yuan, jpy, cny                 # ¥
+20B9 ; ; rupee, inr, india                   # ₹
+20BF ; ; bitcoin, btc, crypto                # ₿
+00A2 ; ; cent                                # ¢
+20A9 ; ; won, krw, korea                     # ₩
+20BD ; ; ruble, rub, rouble                  # ₽
+20BA ; ; lira, try, turkey                   # ₺
+20AA ; ; shekel, ils, israel                 # ₪
+20AB ; ; dong, vnd, vietnam                  # ₫
+20B1 ; ; peso, php, philippines              # ₱
+20A6 ; ; naira, ngn, nigeria                 # ₦
+20B4 ; ; hryvnia, uah, ukraine               # ₴
+20B8 ; ; tenge, kzt, kazakhstan              # ₸
+20A1 ; ; colon, crc, costa rica              # ₡
+20B2 ; ; guarani, pyg, paraguay              # ₲
+20B5 ; ; cedi, ghs, ghana                    # ₵
+20AD ; ; kip, lak, laos                      # ₭
+20AE ; ; tugrik, mnt, mongolia               # ₮
+20BC ; ; manat, azn, azerbaijan              # ₼
+20BE ; ; lari, gel, georgia                  # ₾
+0E3F ; ; baht, thb, thailand                 # ฿
+20A3 ; ; franc, french franc                 # ₣
+20A4 ; ; lira                                # ₤
+20A7 ; ; peseta                              # ₧
+FDFC ; ; rial, riyal                         # ﷼
+00A4 ; ; currency, generic currency          # ¤
+20C0 ; ; som, kgs, kyrgyzstan                # ⃀
+
+@subgroup punctuation
+2013 ; ; dash, range, minus                  # –
+2014 ; ; dash, long dash                     # —
+2012 ; ; dash, figure dash                   # ‒
+2015 ; ; dash, horizontal bar, quotation dash # ―
+2010 ; ; hyphen                              # ‐
+2026 ; ; ellipsis, dots, three dots          # …
+00AB ; ; guillemet, quote, quotation mark, angle quote # «
+00BB ; ; guillemet, quote, quotation mark, angle quote # »
+2039 ; ; guillemet, quote, quotation mark, single angle quote # ‹
+203A ; ; guillemet, quote, quotation mark, single angle quote # ›
+201C ; ; quote, quotation mark, smart quote, curly quote # “
+201D ; ; quote, quotation mark, smart quote, curly quote # ”
+201E ; ; quote, quotation mark, german quote # „
+2018 ; ; quote, quotation mark, single quote, smart quote # ‘
+2019 ; ; apostrophe, quote, single quote, smart quote # ’
+201A ; ; quote, single low quote             # ‚
+300C ; ; quote, corner bracket, japanese quote # 「
+300D ; ; quote, corner bracket, japanese quote # 」
+300E ; ; quote, double corner bracket        # 『
+300F ; ; quote, double corner bracket        # 』
+3010 ; ; lenticular bracket, bracket         # 【
+3011 ; ; lenticular bracket, bracket         # 】
+00B6 ; ; pilcrow, paragraph                  # ¶
+00A7 ; ; section, paragraph, law             # §
+2020 ; ; dagger, obelisk, footnote, died     # †
+2021 ; ; double dagger, footnote             # ‡
+2022 ; ; bullet, dot, list                   # •
+00B7 ; ; middle dot, interpunct, dot         # ·
+2023 ; ; bullet, triangular bullet           # ‣
+2043 ; ; bullet, hyphen bullet               # ⁃
+2042 ; ; asterism                            # ⁂
+203B ; ; reference mark, komejirushi         # ※
+00A1 ; ; inverted exclamation, spanish       # ¡
+00BF ; ; inverted question, spanish          # ¿
+203D ; ; interrobang                         # ‽
+2E2E ; ; reversed question mark, irony       # ⸮
+2047 ; ; double question mark                # ⁇
+2016 ; ; double vertical line, norm          # ‖
+203E ; ; overline                            # ‾
+2044 ; ; fraction slash, solidus             # ⁄
+00A6 ; ; broken bar, pipe                    # ¦
+00AA ; ; ordinal, feminine ordinal           # ª
+00BA ; ; ordinal, masculine ordinal, numero  # º
+2116 ; ; number, numero, no                  # №
+2117 ; ; sound recording copyright, phonogram, p # ℗
+2120 ; ; service mark, sm                    # ℠
+2105 ; ; care of, c/o                        # ℅
+
+@subgroup greek
+03B1 ; alpha ; greek, letter                 # α
+03B2 ; beta ; greek, letter                  # β
+03B3 ; gamma ; greek, letter                 # γ
+03B4 ; delta ; greek, letter                 # δ
+03B5 ; epsilon ; greek, letter               # ε
+03B6 ; zeta ; greek, letter                  # ζ
+03B7 ; eta ; greek, letter                   # η
+03B8 ; theta ; greek, letter                 # θ
+03B9 ; iota ; greek, letter                  # ι
+03BA ; kappa ; greek, letter                 # κ
+03BB ; lambda ; greek, letter                # λ
+03BC ; mu ; greek, letter, micro             # μ
+03BD ; nu ; greek, letter                    # ν
+03BE ; xi ; greek, letter                    # ξ
+03BF ; omicron ; greek, letter               # ο
+03C0 ; pi ; greek, letter, 3.14              # π
+03C1 ; rho ; greek, letter                   # ρ
+03C3 ; sigma ; greek, letter                 # σ
+03C2 ; final sigma ; greek, letter, sigma    # ς
+03C4 ; tau ; greek, letter                   # τ
+03C5 ; upsilon ; greek, letter               # υ
+03C6 ; phi ; greek, letter                   # φ
+03C7 ; chi ; greek, letter                   # χ
+03C8 ; psi ; greek, letter                   # ψ
+03C9 ; omega ; greek, letter                 # ω
+0393 ; capital gamma ; greek, letter, gamma  # Γ
+0394 ; capital delta ; greek, letter, delta, change, difference # Δ
+0398 ; capital theta ; greek, letter, theta  # Θ
+039B ; capital lambda ; greek, letter, lambda # Λ
+039E ; capital xi ; greek, letter, xi        # Ξ
+03A0 ; capital pi ; greek, letter, pi, product # Π
+03A3 ; capital sigma ; greek, letter, sigma, sum # Σ
+03A5 ; capital upsilon ; greek, letter, upsilon # Υ
+03A6 ; capital phi ; greek, letter, phi      # Φ
+03A8 ; capital psi ; greek, letter, psi      # Ψ
+03A9 ; capital omega ; greek, letter, omega, ohm, resistance # Ω
+
+@subgroup mark
+2713 ; check mark ; check, tick, yes, done, ok, correct # ✓
+2717 ; ballot x ; cross, x, no, wrong, fail, cancel # ✗
+2718 ; heavy ballot x ; cross, x, no, wrong, fail, cancel # ✘
+2715 ; multiplication x ; cross, x, close, times # ✕
+2610 ; ballot box ; checkbox, unchecked, empty, todo # ☐
+2612 ; ballot box with x ; checkbox, checked, crossed, no # ☒
+2605 ; black star ; star, favorite, rating, filled # ★
+2606 ; white star ; star, favorite, rating, empty, outline # ☆
+2726 ; ; star, sparkle, four pointed         # ✦
+2727 ; ; star, sparkle, four pointed         # ✧
+2731 ; ; asterisk, star                      # ✱
+2756 ; ; diamond, ornament                   # ❖
+25CA ; ; lozenge, diamond                    # ◊
+2664 ; ; spade, cards, suit                  # ♤
+2661 ; ; heart, cards, suit, love            # ♡
+2662 ; ; diamond, cards, suit                # ♢
+2667 ; ; club, cards, suit                   # ♧
+2669 ; ; music, note, quarter note           # ♩
+266A ; ; music, note, eighth note            # ♪
+266B ; ; music, notes, beamed eighth notes   # ♫
+266C ; ; music, notes, sixteenth notes       # ♬
+266D ; ; music, flat                         # ♭
+266E ; ; music, natural                      # ♮
+266F ; ; music, sharp, hash                  # ♯
+263C ; ; sun, bright, weather                # ☼
+263D ; ; moon, crescent, waxing              # ☽
+263E ; ; moon, crescent, waning              # ☾
+261E ; ; pointing, hand, right, finger       # ☞
+261C ; ; pointing, hand, left, finger        # ☜
+270E ; ; pencil, write, edit                 # ✎
+2710 ; ; pencil, write, edit                 # ✐
+2706 ; ; phone, telephone, call              # ✆
+26A5 ; ; gender, intersex, transgender       # ⚥
+2690 ; ; flag, outline                       # ⚐
+2691 ; ; flag, filled                        # ⚑
+2302 ; ; house, home                         # ⌂
+2630 ; ; menu, hamburger, trigram            # ☰
+22EE ; ; menu, kebab, more, vertical dots    # ⋮
+22EF ; ; more, dots, centered ellipsis       # ⋯
+29C9 ; ; open in new window, external, copy  # ⧉
+
+@subgroup keyboard
+2318 ; command key ; command, cmd, mac, place of interest  # ⌘
+2325 ; option key ; option, alt, opt, mac    # ⌥
+2303 ; control key ; control, ctrl, caret, up arrowhead # ⌃
+21E7 ; shift key ; shift, keyboard, up arrow # ⇧
+21EA ; caps lock key ; caps lock, caps, keyboard # ⇪
+21E5 ; tab key ; tab, indent, keyboard       # ⇥
+21E4 ; backtab key ; shift tab, backtab, outdent, keyboard # ⇤
+21B5 ; return key ; return, enter, newline, keyboard # ↵
+23CE ; return symbol ; return, enter, newline, keyboard # ⏎
+2324 ; enter key ; enter, keyboard           # ⌤
+232B ; backspace key ; backspace, delete, erase, keyboard # ⌫
+2326 ; forward delete key ; delete, del, forward delete, erase, keyboard # ⌦
+238B ; escape key ; escape, esc, keyboard    # ⎋
+2387 ; alternative key ; alt, alternative, keyboard # ⎇
+2423 ; space symbol ; space, blank, open box, keyboard # ␣
+2327 ; clear key ; clear, keyboard           # ⌧
+21DE ; page up key ; page up, pgup, keyboard # ⇞
+21DF ; page down key ; page down, pgdn, keyboard # ⇟
+21F1 ; home key ; home, keyboard             # ⇱
+21F2 ; end key ; end, keyboard               # ⇲
+23FB ; power symbol ; power, on off, standby # ⏻
+23FC ; power on-off symbol ; power, toggle   # ⏼
+23FD ; power on symbol ; power, on           # ⏽
+2B58 ; power off symbol ; power, off         # ⭘
+23FE ; sleep symbol ; sleep, moon, power     # ⏾
+2388 ; helm symbol ; helm, keyboard          # ⎈
+
+@subgroup fraction
+00BD ; one half ; half, 1/2                  # ½
+2153 ; one third ; third, 1/3                # ⅓
+2154 ; two thirds ; 2/3                      # ⅔
+00BC ; one quarter ; quarter, 1/4            # ¼
+00BE ; three quarters ; 3/4                  # ¾
+2155 ; one fifth ; fifth, 1/5                # ⅕
+2156 ; two fifths ; 2/5                      # ⅖
+2157 ; three fifths ; 3/5                    # ⅗
+2158 ; four fifths ; 4/5                     # ⅘
+2159 ; one sixth ; sixth, 1/6                # ⅙
+215A ; five sixths ; 5/6                     # ⅚
+2150 ; one seventh ; seventh, 1/7            # ⅐
+215B ; one eighth ; eighth, 1/8              # ⅛
+215C ; three eighths ; 3/8                   # ⅜
+215D ; five eighths ; 5/8                    # ⅝
+215E ; seven eighths ; 7/8                   # ⅞
+2151 ; one ninth ; ninth, 1/9                # ⅑
+2152 ; one tenth ; tenth, 1/10               # ⅒
+215F ; fraction numerator one ; fraction one, numerator one, 1/ # ⅟
+
+@subgroup superscript
+2070 ; ; superscript, zero, power            # ⁰
+00B9 ; ; superscript, one, power             # ¹
+00B2 ; ; superscript, two, squared, power    # ²
+00B3 ; ; superscript, three, cubed, power    # ³
+2074 ; ; superscript, four, power            # ⁴
+2075 ; ; superscript, five, power            # ⁵
+2076 ; ; superscript, six, power             # ⁶
+2077 ; ; superscript, seven, power           # ⁷
+2078 ; ; superscript, eight, power           # ⁸
+2079 ; ; superscript, nine, power            # ⁹
+207A ; ; superscript, plus                   # ⁺
+207B ; ; superscript, minus                  # ⁻
+207C ; ; superscript, equals                 # ⁼
+207D ; ; superscript, parenthesis            # ⁽
+207E ; ; superscript, parenthesis            # ⁾
+207F ; ; superscript, n, power               # ⁿ
+2071 ; ; superscript, i                      # ⁱ
+
+@subgroup subscript
+2080 ; ; subscript, zero                     # ₀
+2081 ; ; subscript, one                      # ₁
+2082 ; ; subscript, two                      # ₂
+2083 ; ; subscript, three                    # ₃
+2084 ; ; subscript, four                     # ₄
+2085 ; ; subscript, five                     # ₅
+2086 ; ; subscript, six                      # ₆
+2087 ; ; subscript, seven                    # ₇
+2088 ; ; subscript, eight                    # ₈
+2089 ; ; subscript, nine                     # ₉
+208A ; ; subscript, plus                     # ₊
+208B ; ; subscript, minus                    # ₋
+208C ; ; subscript, equals                   # ₌
+208D ; ; subscript, parenthesis              # ₍
+208E ; ; subscript, parenthesis              # ₎
+
+@subgroup letterlike
+2103 ; ; celsius, temperature, centigrade    # ℃
+2109 ; ; fahrenheit, temperature             # ℉
+2113 ; ; liter, litre, script l              # ℓ
+212E ; ; estimated, e mark                   # ℮
+211E ; ; prescription, rx                    # ℞
+2121 ; ; telephone, tel                      # ℡
+2118 ; ; weierstrass, script p               # ℘
+210F ; ; planck, h bar, reduced planck       # ℏ
+
+@subgroup shape
+25A0 ; ; square, filled, black square        # ■
+25A1 ; ; square, outline, white square       # □
+25B2 ; ; triangle, up, filled                # ▲
+25B3 ; ; triangle, up, outline               # △
+25BC ; ; triangle, down, filled              # ▼
+25BD ; ; triangle, down, outline             # ▽
+25B7 ; ; triangle, right, outline, play      # ▷
+25C1 ; ; triangle, left, outline             # ◁
+25B8 ; ; triangle, right, small, disclosure  # ▸
+25C2 ; ; triangle, left, small               # ◂
+25B4 ; ; triangle, up, small                 # ▴
+25BE ; ; triangle, down, small, disclosure   # ▾
+25CF ; ; circle, filled, dot, black circle   # ●
+25CB ; ; circle, outline, white circle, ring # ○
+25C9 ; ; circle, fisheye, radio button, selected # ◉
+25CE ; ; circle, bullseye, target            # ◎
+25EF ; ; circle, large circle                # ◯
+25E6 ; ; bullet, white bullet, circle        # ◦
+25C6 ; ; diamond, filled                     # ◆
+25C7 ; ; diamond, outline                    # ◇
+25D0 ; ; circle, half, left half             # ◐
+25D1 ; ; circle, half, right half            # ◑
+25AC ; ; rectangle, bar                      # ▬
+2588 ; ; block, full block                   # █
+2591 ; ; shade, light shade                  # ░
+2592 ; ; shade, medium shade                 # ▒
+2593 ; ; shade, dark shade                   # ▓
+2500 ; ; box drawing, line, horizontal       # ─
+2502 ; ; box drawing, line, vertical         # │
+250C ; ; box drawing, corner, top left       # ┌
+2510 ; ; box drawing, corner, top right      # ┐
+2514 ; ; box drawing, corner, bottom left    # └
+2518 ; ; box drawing, corner, bottom right   # ┘
+251C ; ; box drawing, tee, left              # ├
+2524 ; ; box drawing, tee, right             # ┤
+252C ; ; box drawing, tee, top               # ┬
+2534 ; ; box drawing, tee, bottom            # ┴
+253C ; ; box drawing, cross                  # ┼

@@ -33,6 +33,7 @@ apps/
 crates/
   glinto-core/             command registry, search providers, ranking, frecency
   glinto-calc/             calculator: parser, evaluator, units, dates, currencies
+  glinto-emoji/            emoji and symbol data (Unicode, CLDR), search, skin tones
   glinto-index/            file crawler, watcher and full-text index
   glinto-platform/         OS integration behind traits (one module per OS)
   glinto-store/            SQLite schema, migrations, encryption at rest

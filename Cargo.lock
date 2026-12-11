@@ -1700,6 +1700,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "glinto-emoji"
+version = "0.0.0"
+dependencies = [
+ "criterion",
+ "nucleo-matcher",
+ "proptest",
+ "serde",
+ "serde_json",
+ "specta",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "glinto-platform"
 version = "0.0.0"
 dependencies = [
