@@ -114,6 +114,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Windows | Accessibility API | Win32 + virtual desktop manager | EWMH | Foreign toplevel protocols + compositor IPC backends |
 | Apps | Launch Services + `/Applications` scan | Start menu shortcuts + AppX packages | `.desktop` entries (XDG, Flatpak, Snap) | same |
 | Selected text | Accessibility API | UI Automation | Primary selection | Primary selection / portal |
+| System commands | Apple Events to loginwindow, Finder and System Events; `NSWorkspace` | Win32 power, session and shell APIs; registry for dark mode | logind and the desktop session manager over D-Bus, freedesktop trash, UDisks2; dark mode on GNOME and KDE Plasma only | same |
 
 Clipboard monitoring honours the conventions password managers use to mark concealed and
 transient content on each platform.
