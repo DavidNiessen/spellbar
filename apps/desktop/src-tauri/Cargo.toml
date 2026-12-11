@@ -17,12 +17,25 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build.workspace = true
 
 [dependencies]
+arboard.workspace = true
+enigo.workspace = true
+glinto-calc.workspace = true
+glinto-core = { workspace = true, features = ["specta"] }
+glinto-platform.workspace = true
+glinto-store.workspace = true
+log.workspace = true
+lru.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri.workspace = true
+specta-typescript.workspace = true
+specta.workspace = true
+tauri = { workspace = true, features = ["tray-icon", "image-png", "macos-private-api"] }
+tauri-plugin-global-shortcut.workspace = true
 tauri-plugin-log.workspace = true
 tauri-plugin-single-instance.workspace = true
-log.workspace = true
+tauri-specta.workspace = true
+thiserror.workspace = true
+window-vibrancy.workspace = true
 
 [lints]
 workspace = true
