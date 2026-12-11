@@ -22,4 +22,4 @@ pub mod secrets;
 pub mod shell;
 pub mod system;
 
-pub use error::{Error, Result};
+pub use error::{Error, Permission, Result};
