@@ -16,6 +16,10 @@ notify.workspace = true
 notify-debouncer-mini.workspace = true
 thiserror.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+resvg.workspace = true
+zbus.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 

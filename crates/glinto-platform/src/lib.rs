@@ -11,5 +11,7 @@
 
 pub mod apps;
 mod error;
+#[cfg(target_os = "linux")]
+mod process;
 
 pub use error::{Error, Result};

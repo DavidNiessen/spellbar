@@ -63,4 +63,26 @@ impl Error {
     pub(crate) fn unsupported(what: impl Into<String>) -> Self {
         Self::Unsupported(what.into())
     }
+
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "accepts errors and strings alike"
+    )]
+    pub(crate) fn launch(target: impl Into<String>, message: impl ToString) -> Self {
+        Self::Launch {
+            target: target.into(),
+            message: message.to_string(),
+        }
+    }
+
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "accepts errors and strings alike"
+    )]
+    pub(crate) fn os(api: &'static str, message: impl ToString) -> Self {
+        Self::Os {
+            api,
+            message: message.to_string(),
+        }
+    }
 }

@@ -25,6 +25,8 @@ glinto-platform = { path = "crates/glinto-platform" }
 notify = "8.2"
 notify-debouncer-mini = "0.7"
 image = { version = "0.25", default-features = false, features = ["png"] }
+resvg = { version = "0.50", default-features = false }
+zbus = "5"
 tempfile = "3"
 
 [workspace.lints.rust]

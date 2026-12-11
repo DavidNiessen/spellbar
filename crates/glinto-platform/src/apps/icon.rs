@@ -22,7 +22,15 @@ pub(crate) fn load_file(path: &Path, size: u32) -> Result<Option<Vec<u8>>> {
     if bytes.starts_with(PNG_SIGNATURE) {
         return png_to_size(&bytes, size).map(Some);
     }
-    Ok(None)
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    match extension.as_deref() {
+        #[cfg(target_os = "linux")]
+        Some("svg" | "svgz") => super::linux::render_svg(&bytes, size).map(Some),
+        _ => Ok(None),
+    }
 }
 
 /// Re-encodes PNG data so it fits `size` × `size`. Returns the input unchanged if it already

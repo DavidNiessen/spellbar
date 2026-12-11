@@ -20,8 +20,20 @@ use crate::Result;
 mod icon;
 pub mod watcher;
 
+#[cfg(any(target_os = "linux", test))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod desktop_entry;
+#[cfg(any(target_os = "linux", test))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod exec;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(not(target_os = "linux"))]
 mod unsupported;
 
+#[cfg(target_os = "linux")]
+use linux as sys;
+#[cfg(not(target_os = "linux"))]
 use unsupported as sys;
 
 pub use watcher::AppWatcher;
@@ -206,7 +218,10 @@ pub(crate) struct Candidate {
 }
 
 impl Candidate {
-    #[allow(dead_code, reason = "used by the platform scanners")]
+    #[cfg_attr(
+        not(any(target_os = "linux", target_os = "macos", windows)),
+        allow(dead_code)
+    )]
     pub(crate) fn new(entry: AppEntry, target: Option<String>) -> Self {
         Self { entry, target }
     }
