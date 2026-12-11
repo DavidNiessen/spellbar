@@ -784,7 +784,7 @@ mod tests {
 
     #[test]
     fn malformed_known_placeholders_are_reported() {
-        let cases: [(&str, Range<usize>, &str); 19] = [
+        let cases: [(&str, Range<usize>, &str); 27] = [
             ("{date color=red}", 6..11, "has no `color` option"),
             ("{uuid v=4}", 6..7, "takes no options"),
             ("{date format=x format=y}", 15..21, "given twice"),
@@ -808,6 +808,22 @@ mod tests {
             ("{random min=5 max=1}", 0..20, "larger than `max`"),
             ("{random from=\"a,,b\"}", 13..19, "empty entry"),
             ("{date format=\"y", 0..5, "missing its closing"),
+            ("{time\t{date}", 0..5, "missing its closing"),
+            ("{argument name=\"\"}", 15..17, "must not be empty"),
+            (
+                "{argument options=\"a,b\" default=c}",
+                32..33,
+                "one of the `options`",
+            ),
+            ("{random from=a min=1}", 0..21, "either `from` or `min`"),
+            (
+                "{random min=1 max=x}",
+                18..19,
+                "`max` must be a whole number",
+            ),
+            ("{calculator}", 0..12, "needs an `expression`"),
+            ("{snippet name=\"\"}", 14..16, "must not be empty"),
+            ("{selection | Trim}", 13..17, "unknown modifier `Trim`"),
         ];
         for (source, range, message) in cases {
             let found = errors(source);
