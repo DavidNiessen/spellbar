@@ -1,0 +1,166 @@
+/*
+ * Glinto design tokens.
+ *
+ * Components use only these custom properties. A theme overrides color roles (never
+ * individual components) by redefining them on :root or [data-theme]. Values follow
+ * docs/spec/design.md.
+ */
+
+:root {
+  /* Type */
+  --g-font-sans:
+    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Inter,
+    Cantarell, "Noto Sans", sans-serif;
+  --g-font-mono:
+    ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+  --g-text-xs: 12px;
+  --g-text-sm: 13px;
+  --g-text-md: 14px;
+  --g-text-lg: 16px;
+  --g-text-xl: 20px;
+  --g-text-2xl: 28px;
+  --g-weight-regular: 400;
+  --g-weight-medium: 500;
+  --g-weight-semibold: 600;
+
+  /* Spacing (4 px grid) */
+  --g-space-1: 4px;
+  --g-space-2: 8px;
+  --g-space-3: 12px;
+  --g-space-4: 16px;
+  --g-space-5: 20px;
+  --g-space-6: 24px;
+  --g-space-8: 32px;
+
+  /* Radii */
+  --g-radius-sm: 6px;
+  --g-radius-md: 8px;
+  --g-radius-lg: 14px;
+
+  /* Motion */
+  --g-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --g-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --g-ease-standard: cubic-bezier(0.3, 0, 0.2, 1);
+  --g-duration-instant: 80ms;
+  --g-duration-fast: 120ms;
+  --g-duration-normal: 150ms;
+  --g-duration-slow: 240ms;
+
+  /* Layout */
+  --g-bar-search-height: 56px;
+  --g-bar-row-height: 44px;
+  --g-bar-section-height: 28px;
+  --g-bar-footer-height: 40px;
+
+  color-scheme: light dark;
+}
+
+/*
+ * Appearance. The app sets data-theme="light" or "dark" on <html> from the user's setting or
+ * the system appearance (see `applyAppearance`); dark is the fallback before that runs.
+ */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --g-panel: rgb(30 30 34 / 0.97);
+  --g-panel-translucent: rgb(28 28 32 / 0.62);
+  --g-panel-border: rgb(255 255 255 / 0.1);
+  --g-surface: rgb(255 255 255 / 0.04);
+  --g-surface-raised: rgb(44 44 50 / 0.98);
+  --g-row-hover: rgb(255 255 255 / 0.05);
+  --g-row-selected: rgb(255 255 255 / 0.1);
+  --g-separator: rgb(255 255 255 / 0.08);
+  --g-text-primary: rgb(255 255 255 / 0.94);
+  --g-text-secondary: rgb(255 255 255 / 0.62);
+  --g-text-tertiary: rgb(255 255 255 / 0.42);
+  --g-text-placeholder: rgb(255 255 255 / 0.36);
+  --g-accent: #8b7bff;
+  --g-accent-strong: #a395ff;
+  --g-accent-contrast: #ffffff;
+  --g-accent-soft: rgb(139 123 255 / 0.18);
+  --g-success: #4ade80;
+  --g-warning: #fbbf24;
+  --g-danger: #f87171;
+  --g-kbd-bg: rgb(255 255 255 / 0.08);
+  --g-kbd-border: rgb(255 255 255 / 0.1);
+  --g-shadow-popover: 0 12px 32px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.08);
+  --g-tile-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+
+  --g-tag-gray: rgb(255 255 255 / 0.1);
+  --g-tag-gray-text: rgb(255 255 255 / 0.72);
+  --g-tag-blue: rgb(96 165 250 / 0.18);
+  --g-tag-blue-text: #93c5fd;
+  --g-tag-green: rgb(74 222 128 / 0.16);
+  --g-tag-green-text: #86efac;
+  --g-tag-yellow: rgb(251 191 36 / 0.16);
+  --g-tag-yellow-text: #fcd34d;
+  --g-tag-orange: rgb(251 146 60 / 0.16);
+  --g-tag-orange-text: #fdba74;
+  --g-tag-red: rgb(248 113 113 / 0.16);
+  --g-tag-red-text: #fca5a5;
+  --g-tag-purple: rgb(167 139 250 / 0.18);
+  --g-tag-purple-text: #c4b5fd;
+  --g-tag-pink: rgb(244 114 182 / 0.16);
+  --g-tag-pink-text: #f9a8d4;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --g-panel: rgb(250 250 252 / 0.97);
+  --g-panel-translucent: rgb(252 252 254 / 0.66);
+  --g-panel-border: rgb(0 0 0 / 0.1);
+  --g-surface: rgb(0 0 0 / 0.03);
+  --g-surface-raised: rgb(255 255 255 / 0.99);
+  --g-row-hover: rgb(0 0 0 / 0.04);
+  --g-row-selected: rgb(0 0 0 / 0.075);
+  --g-separator: rgb(0 0 0 / 0.08);
+  --g-text-primary: rgb(0 0 0 / 0.88);
+  --g-text-secondary: rgb(0 0 0 / 0.58);
+  --g-text-tertiary: rgb(0 0 0 / 0.44);
+  --g-text-placeholder: rgb(0 0 0 / 0.36);
+  --g-accent: #6a4fe8;
+  --g-accent-strong: #5a3fd8;
+  --g-accent-soft: rgb(106 79 232 / 0.12);
+  --g-success: #15803d;
+  --g-warning: #b45309;
+  --g-danger: #dc2626;
+  --g-kbd-bg: rgb(0 0 0 / 0.05);
+  --g-kbd-border: rgb(0 0 0 / 0.1);
+  --g-shadow-popover: 0 12px 32px rgb(0 0 0 / 0.16), 0 0 0 1px rgb(0 0 0 / 0.08);
+  --g-tile-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.06);
+
+  --g-tag-gray: rgb(0 0 0 / 0.06);
+  --g-tag-gray-text: rgb(0 0 0 / 0.64);
+  --g-tag-blue: rgb(37 99 235 / 0.1);
+  --g-tag-blue-text: #1d4ed8;
+  --g-tag-green: rgb(22 163 74 / 0.1);
+  --g-tag-green-text: #15803d;
+  --g-tag-yellow: rgb(202 138 4 / 0.12);
+  --g-tag-yellow-text: #a16207;
+  --g-tag-orange: rgb(234 88 12 / 0.1);
+  --g-tag-orange-text: #c2410c;
+  --g-tag-red: rgb(220 38 38 / 0.1);
+  --g-tag-red-text: #b91c1c;
+  --g-tag-purple: rgb(124 58 237 / 0.1);
+  --g-tag-purple-text: #6d28d9;
+  --g-tag-pink: rgb(219 39 119 / 0.1);
+  --g-tag-pink-text: #be185d;
+}
+
+/* Forced colors (Windows high contrast) and the reduce-motion preference. */
+@media (forced-colors: active) {
+  :root {
+    --g-row-selected: Highlight;
+    --g-panel: Canvas;
+    --g-panel-translucent: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --g-duration-instant: 0ms;
+    --g-duration-fast: 0ms;
+    --g-duration-normal: 0ms;
+    --g-duration-slow: 0ms;
+  }
+}

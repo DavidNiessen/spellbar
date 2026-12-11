@@ -1,0 +1,41 @@
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: var(--g-weight-medium);
+  white-space: nowrap;
+  background: var(--g-tag-gray);
+  color: var(--g-tag-gray-text);
+}
+
+.tag[data-color="blue"] {
+  background: var(--g-tag-blue);
+  color: var(--g-tag-blue-text);
+}
+.tag[data-color="green"] {
+  background: var(--g-tag-green);
+  color: var(--g-tag-green-text);
+}
+.tag[data-color="yellow"] {
+  background: var(--g-tag-yellow);
+  color: var(--g-tag-yellow-text);
+}
+.tag[data-color="orange"] {
+  background: var(--g-tag-orange);
+  color: var(--g-tag-orange-text);
+}
+.tag[data-color="red"] {
+  background: var(--g-tag-red);
+  color: var(--g-tag-red-text);
+}
+.tag[data-color="purple"] {
+  background: var(--g-tag-purple);
+  color: var(--g-tag-purple-text);
+}
+.tag[data-color="pink"] {
+  background: var(--g-tag-pink);
+  color: var(--g-tag-pink-text);
+}

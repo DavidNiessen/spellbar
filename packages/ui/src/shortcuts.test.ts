@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { matchesShortcut, parseShortcut, shortcutKeys } from "./shortcuts";
+
+function key(init: KeyboardEventInit & { key: string; code?: string }) {
+  return new KeyboardEvent("keydown", init);
+}
+
+describe("parseShortcut", () => {
+  it("parses modifiers and keys case-insensitively", () => {
+    expect(parseShortcut("mod+Shift+F")).toEqual({
+      mod: true,
+      ctrl: false,
+      alt: false,
+      shift: true,
+      meta: false,
+      key: "f",
+    });
+    expect(parseShortcut("Enter")?.key).toBe("enter");
+    expect(parseShortcut("ctrl+esc")?.key).toBe("escape");
+  });
+
+  it("rejects shortcuts without exactly one key", () => {
+    expect(parseShortcut("mod+shift")).toBeNull();
+    expect(parseShortcut("a+b")).toBeNull();
+    expect(parseShortcut("")).toBeNull();
+  });
+});
+
+describe("matchesShortcut", () => {
+  const paste = parseShortcut("mod+enter");
+  if (!paste) throw new Error("parse failed");
+
+  it("maps mod to Cmd on macOS and Ctrl elsewhere", () => {
+    expect(matchesShortcut(key({ key: "Enter", metaKey: true }), paste, "macos")).toBe(true);
+    expect(matchesShortcut(key({ key: "Enter", ctrlKey: true }), paste, "macos")).toBe(false);
+    expect(matchesShortcut(key({ key: "Enter", ctrlKey: true }), paste, "linux")).toBe(true);
+  });
+
+  it("requires the exact modifier set", () => {
+    expect(
+      matchesShortcut(key({ key: "Enter", ctrlKey: true, shiftKey: true }), paste, "linux"),
+    ).toBe(false);
+  });
+
+  it("falls back to the physical key when a modifier changes the character", () => {
+    const reveal = parseShortcut("mod+shift+f");
+    if (!reveal) throw new Error("parse failed");
+    expect(
+      matchesShortcut(
+        key({ key: "F", code: "KeyF", metaKey: true, shiftKey: true }),
+        reveal,
+        "macos",
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("shortcutKeys", () => {
+  const reveal = parseShortcut("mod+shift+f");
+  if (!reveal) throw new Error("parse failed");
+
+  it("uses symbols in macOS order", () => {
+    expect(shortcutKeys(reveal, "macos")).toEqual(["⇧", "⌘", "F"]);
+  });
+
+  it("uses names elsewhere", () => {
+    expect(shortcutKeys(reveal, "windows")).toEqual(["Ctrl", "Shift", "F"]);
+  });
+});
