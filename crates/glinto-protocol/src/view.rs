@@ -15,11 +15,31 @@ use crate::ui::{Accessory, ActionSpec, DropdownOption, Icon};
 #[non_exhaustive]
 pub enum View {
     /// A searchable list of rows, optionally with a detail pane.
-    List(ListView),
+    List(Box<ListView>),
     /// A searchable grid of tiles.
-    Grid(GridView),
+    Grid(Box<GridView>),
     /// A full Markdown document with metadata.
-    Detail(DetailView),
+    Detail(Box<DetailView>),
+}
+
+// The variants are boxed so that a `View` stays one pointer wide wherever it is passed around
+// (outcomes, caches, IPC replies); the serialised form is the same as unboxed.
+impl From<ListView> for View {
+    fn from(view: ListView) -> Self {
+        Self::List(Box::new(view))
+    }
+}
+
+impl From<GridView> for View {
+    fn from(view: GridView) -> Self {
+        Self::Grid(Box::new(view))
+    }
+}
+
+impl From<DetailView> for View {
+    fn from(view: DetailView) -> Self {
+        Self::Detail(Box::new(view))
+    }
 }
 
 impl View {

@@ -26,7 +26,7 @@ mod tests {
 
     #[test]
     fn views_serialize_with_a_type_tag_and_camel_case() {
-        let view = View::List(ListView {
+        let view = View::from(ListView {
             search: SearchBar {
                 placeholder: Some("Search emoji".into()),
                 filtering: true,
@@ -59,7 +59,7 @@ mod tests {
 
     #[test]
     fn grid_and_detail_round_trip() {
-        let grid = View::Grid(GridView {
+        let grid = View::from(GridView {
             columns: 8,
             sections: vec![GridSection {
                 title: None,
@@ -83,7 +83,7 @@ mod tests {
             grid
         );
 
-        let detail = View::Detail(DetailView {
+        let detail = View::from(DetailView {
             markdown: "# Hello".into(),
             metadata: vec![
                 Metadata::Label {

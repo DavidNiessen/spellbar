@@ -192,7 +192,6 @@ impl Item {
         self
     }
 
-    /// The primary action, if any.
     /// Adds an inline argument.
     #[must_use]
     pub fn with_argument(mut self, argument: ArgumentSpec) -> Self {
@@ -200,6 +199,7 @@ impl Item {
         self
     }
 
+    /// The primary action, if any.
     pub fn primary_action(&self) -> Option<&ActionSpec> {
         self.actions.first()
     }
