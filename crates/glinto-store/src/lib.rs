@@ -26,7 +26,19 @@
 //!
 //! The database runs in WAL mode with `synchronous = NORMAL`: a crash can lose the last
 //! selection but never corrupts the file, and readers in other processes (a future CLI) do not
-//! block the app.
+//! block the app. Foreign keys are enforced, so deleting a row removes the rows that belong to
+//! it.
+//!
+//! # Deleting
+//!
+//! When SQLite deletes a row it normally only marks the space as free, and the old bytes stay
+//! in the file until something else is written over them. The store turns on
+//! `secure_delete`, so deleted content is overwritten with zeros as part of the delete: what
+//! the user removes (a history entry, a clipboard item) is gone from the database file, not
+//! just hidden. Older copies of a page can remain in the write-ahead log until a checkpoint
+//! has copied the change into the file and the log is written over, which is why content that
+//! must never be readable (clipboard content) is also encrypted before it reaches SQLite. The cost is one extra page
+//! write per freed page, which the store's small, infrequent writes do not notice.
 //!
 //! # Schema
 //!
@@ -163,7 +175,11 @@ impl Store {
         conn.busy_timeout(Duration::from_secs(5))?;
         // In-memory databases report "memory" and ignore WAL; that is fine.
         let _mode: String = conn.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
-        conn.execute_batch("PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;")?;
+        // `secure_delete` overwrites deleted content with zeros; see "Deleting" in the crate
+        // docs.
+        conn.execute_batch(
+            "PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;",
+        )?;
         schema::migrate(&mut conn)?;
         Ok(Self {
             inner: Arc::new(Inner {
@@ -231,6 +247,19 @@ mod tests {
             schema::version(&store.conn()).expect("version"),
             schema::latest_version()
         );
+    }
+
+    #[test]
+    fn connection_enforces_foreign_keys_and_overwrites_deleted_content() {
+        let store = Store::open_in_memory().expect("open");
+        let conn = store.conn();
+        let foreign_keys: i64 = conn
+            .query_row("PRAGMA foreign_keys", [], |row| row.get(0))
+            .expect("pragma");
+        let secure_delete: i64 = conn
+            .query_row("PRAGMA secure_delete", [], |row| row.get(0))
+            .expect("pragma");
+        assert_eq!((foreign_keys, secure_delete), (1, 1));
     }
 
     #[test]
