@@ -2,6 +2,7 @@
 
 mod data;
 mod never_panics;
+mod performance;
 mod ranking;
 mod search;
 #[cfg(feature = "serde")]
