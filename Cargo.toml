@@ -35,7 +35,7 @@ glinto-core = { path = "crates/glinto-core" }
 notify = "8.2"
 image = { version = "0.25", default-features = false, features = ["png"] }
 plist = "1.8"
-resvg = { version = "0.50", default-features = false }
+resvg = { version = "0.50", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "svgz"] }
 zbus = "5"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false }
@@ -43,6 +43,7 @@ objc2-app-kit = { version = "0.3", default-features = false }
 block2 = "0.6"
 windows = "0.62"
 tempfile = "3"
+flate2 = "1"
 jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 proptest = "1.12"
 rusqlite = { version = "0.44", features = ["bundled"] }
