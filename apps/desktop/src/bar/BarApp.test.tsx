@@ -208,4 +208,11 @@ describe("BarApp", () => {
     await user.type(input, "calendar");
     expect(onBarShown).toHaveBeenCalledOnce();
   });
+
+  it("welcomes a first-time user instead of showing an empty list", async () => {
+    const backend = createMockBackend();
+    vi.spyOn(backend, "emptyState").mockResolvedValue({ sections: [] });
+    setup(backend);
+    expect(await screen.findByText("Welcome to Glinto")).toBeTruthy();
+  });
 });

@@ -159,8 +159,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
     }
   };
 
-  const showEmpty =
-    !bar.loading && bar.query.trim() !== "" && bar.results.length === 0 && bar.response !== null;
+  const showEmpty = !bar.loading && bar.results.length === 0 && bar.response !== null;
 
   return (
     <div className={styles.window} data-vibrancy={vibrancy || undefined} data-platform={platform}>
