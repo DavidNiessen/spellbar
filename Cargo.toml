@@ -57,6 +57,10 @@ unicode-normalization = "0.1.24"
 unicode-segmentation = "1.12"
 specta = { version = "2.0.0-rc.29", features = ["derive"] }
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
+blake3 = "1.8"
+zeroize = "1.9"
+getrandom = "0.4"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

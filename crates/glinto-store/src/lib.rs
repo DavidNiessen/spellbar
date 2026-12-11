@@ -61,6 +61,7 @@
 //! to [`MAX_PREFIX_CHARS`] characters.
 
 mod arguments;
+mod clipboard;
 mod clock;
 mod error;
 mod frecency;
@@ -74,6 +75,10 @@ use std::time::Duration;
 
 use rusqlite::Connection;
 
+pub use clipboard::{
+    ClipKind, ClipMeta, ClipboardHistory, ClipboardKey, ClipboardOptions, MAX_FORMAT_NAME_BYTES,
+    NewClip, TEXT_FORMAT,
+};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use error::{Error, Result};
 pub use frecency::{
