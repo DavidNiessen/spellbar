@@ -53,7 +53,7 @@ use win as sys;
 
 #[cfg(target_os = "linux")]
 pub(crate) use linux::{
-    Answer, Owner, PasteWatch, Requestor, front_window, intern, is_wayland, same_client,
+    Answer, Owner, PasteWatch, Requestor, Selection, front_window, intern, is_wayland, same_client,
 };
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub(crate) use sys::Snapshot;

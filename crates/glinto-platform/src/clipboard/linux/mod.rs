@@ -19,7 +19,7 @@ mod owner;
 mod snapshot;
 mod transfer;
 
-pub(crate) use owner::{Owner, PasteWatch};
+pub(crate) use owner::{Owner, PasteWatch, Selection};
 pub(crate) use snapshot::Snapshot;
 pub(crate) use transfer::{Answer, Requestor};
 

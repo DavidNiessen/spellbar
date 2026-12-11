@@ -5,7 +5,8 @@
 //!
 //! Separate X connections play the other applications: one owns the clipboard before the
 //! insertion, like the application the user copied from; another has the keyboard focus and
-//! pastes when it receives Control-V, like the application the user types in.
+//! pastes when it receives Control-V, like the application the user types in. Others play
+//! terminals, which paste with other chords and, like xterm, from the PRIMARY selection.
 
 #![cfg(target_os = "linux")]
 
@@ -82,19 +83,20 @@ fn next_event(conn: &RustConnection) -> Event {
     }
 }
 
-/// Asks the clipboard owner for `target` and reads the answer, in parts if it comes so.
-/// Events that are not part of the answer go to `other`.
+/// Asks the owner of `selection` for `target` and reads the answer, in parts if it comes
+/// so. Events that are not part of the answer go to `other`.
 fn fetch(
     conn: &RustConnection,
     window: Window,
+    selection: &str,
     target: Atom,
     time: Timestamp,
     other: &mut VecDeque<Event>,
 ) -> Option<(Atom, Vec<u8>)> {
-    let clipboard = atom(conn, "CLIPBOARD");
+    let selection = atom(conn, selection);
     let property = atom(conn, "TEST_PASTE");
     let incr = atom(conn, "INCR");
-    conn.convert_selection(window, clipboard, target, property, time)
+    conn.convert_selection(window, selection, target, property, time)
         .expect("convert");
     conn.flush().expect("flush");
     let notify = loop {
@@ -157,10 +159,15 @@ impl Reader {
     }
 
     fn read(&self, target: &str) -> Option<Vec<u8>> {
+        self.read_from("CLIPBOARD", target)
+    }
+
+    fn read_from(&self, selection: &str, target: &str) -> Option<Vec<u8>> {
         let target = atom(&self.conn, target);
         fetch(
             &self.conn,
             self.window,
+            selection,
             target,
             x11rb::CURRENT_TIME,
             &mut VecDeque::new(),
@@ -181,8 +188,12 @@ impl Reader {
     }
 
     fn owner(&self) -> Window {
+        self.owner_of("CLIPBOARD")
+    }
+
+    fn owner_of(&self, selection: &str) -> Window {
         self.conn
-            .get_selection_owner(atom(&self.conn, "CLIPBOARD"))
+            .get_selection_owner(atom(&self.conn, selection))
             .expect("owner")
             .reply()
             .expect("owner")
@@ -191,10 +202,14 @@ impl Reader {
 
     /// Leaves the clipboard without an owner.
     fn clear(&self) {
+        self.clear_selection("CLIPBOARD");
+    }
+
+    fn clear_selection(&self, selection: &str) {
         self.conn
             .set_selection_owner(
                 x11rb::NONE,
-                atom(&self.conn, "CLIPBOARD"),
+                atom(&self.conn, selection),
                 x11rb::CURRENT_TIME,
             )
             .expect("clear");
@@ -211,9 +226,15 @@ struct Copied {
 }
 
 impl Copied {
-    /// Offers `items` (target, data), each as its own type. Data larger than `part` goes in
-    /// parts.
+    /// Offers `items` (target, data) on the clipboard, each as its own type. Data larger
+    /// than `part` goes in parts.
     fn offer(items: &[(&str, &[u8])], part: usize) -> Self {
+        Self::offer_on("CLIPBOARD", items, part)
+    }
+
+    /// Offers `items` on `selection`, like [`Copied::offer`].
+    fn offer_on(selection: &str, items: &[(&str, &[u8])], part: usize) -> Self {
+        let selection = selection.to_owned();
         let items: Vec<(String, Vec<u8>)> = items
             .iter()
             .map(|(target, data)| ((*target).to_owned(), data.to_vec()))
@@ -228,9 +249,9 @@ impl Copied {
                 .into_iter()
                 .map(|(target, data)| (atom(&conn, &target), data))
                 .collect();
-            let clipboard = atom(&conn, "CLIPBOARD");
-            conn.set_selection_owner(window, clipboard, x11rb::CURRENT_TIME)
-                .expect("own the clipboard");
+            let selection = atom(&conn, &selection);
+            conn.set_selection_owner(window, selection, x11rb::CURRENT_TIME)
+                .expect("own the selection");
             conn.sync().expect("sync");
             sender.send(window).expect("window");
             let server = Server {
@@ -385,27 +406,79 @@ enum Reaction {
     PasteLate(Duration),
 }
 
-/// The application the user types in: has the keyboard focus and pastes on Control-V.
+/// How an application pastes: the key and the modifiers held with it, and the selection
+/// it then reads.
+#[derive(Debug, Clone, Copy)]
+struct Pastes {
+    /// The `WM_CLASS` class, which the window manager would announce as the active window's.
+    /// `None`: no class and no active window, as without a window manager.
+    class: Option<&'static str>,
+    keysym: u32,
+    modifiers: KeyButMask,
+    selection: &'static str,
+}
+
+const V: u32 = 0x76;
+const INSERT: u32 = 0xff63;
+
+/// An ordinary application: Control-V pastes the clipboard.
+const ORDINARY: Pastes = Pastes {
+    class: None,
+    keysym: V,
+    modifiers: KeyButMask::CONTROL,
+    selection: "CLIPBOARD",
+};
+
+/// The application the user types in: has the keyboard focus and pastes as `app` says.
 struct Front {
     seen: Receiver<Seen>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    /// The connection that announced the window as active, to take that back.
+    announced: Option<(RustConnection, Window)>,
 }
 
 impl Front {
     fn focus(reaction: Reaction) -> Self {
+        Self::app(ORDINARY, reaction)
+    }
+
+    fn app(app: Pastes, reaction: Reaction) -> Self {
         let (conn, root) = connect();
         let window = window(
             &conn,
             root,
             EventMask::KEY_PRESS | EventMask::PROPERTY_CHANGE,
         );
+        let announced = app.class.map(|class| {
+            let wm_class = format!("{}\0{class}\0", class.to_lowercase());
+            conn.change_property8(
+                PropMode::REPLACE,
+                window,
+                AtomEnum::WM_CLASS,
+                AtomEnum::STRING,
+                wm_class.as_bytes(),
+            )
+            .expect("class");
+            let (announcer, root) = connect();
+            announcer
+                .change_property32(
+                    PropMode::REPLACE,
+                    root,
+                    atom(&announcer, "_NET_ACTIVE_WINDOW"),
+                    AtomEnum::WINDOW,
+                    &[window],
+                )
+                .expect("active window");
+            announcer.sync().expect("sync");
+            (announcer, root)
+        });
         conn.map_window(window).expect("map");
         conn.sync().expect("sync");
         conn.set_input_focus(InputFocus::PARENT, window, x11rb::CURRENT_TIME)
             .expect("focus");
         conn.sync().expect("sync");
-        let v = keycode(&conn, 0x76);
+        let paste = keycode(&conn, app.keysym);
         let left = keycode(&conn, 0xff51);
         let utf8 = atom(&conn, "UTF8_STRING");
         let stop = Arc::new(AtomicBool::new(false));
@@ -426,12 +499,15 @@ impl Front {
                 };
                 if press.detail == left {
                     report(&sender, Seen::Left);
-                } else if press.detail == v && press.state.contains(KeyButMask::CONTROL) {
+                } else if press.detail == paste
+                    && press.state & (KeyButMask::CONTROL | KeyButMask::SHIFT) == app.modifiers
+                {
                     if let Reaction::PasteLate(delay) = reaction {
                         std::thread::sleep(delay);
                     }
-                    let pasted = fetch(&conn, window, utf8, press.time, &mut pending)
-                        .map(|(_, bytes)| String::from_utf8(bytes).expect("UTF-8"));
+                    let pasted =
+                        fetch(&conn, window, app.selection, utf8, press.time, &mut pending)
+                            .map(|(_, bytes)| String::from_utf8(bytes).expect("UTF-8"));
                     report(&sender, Seen::Pasted(pasted));
                 }
             }
@@ -440,6 +516,7 @@ impl Front {
             seen,
             stop,
             thread: Some(thread),
+            announced,
         }
     }
 
@@ -457,6 +534,13 @@ fn report(sender: &Sender<Seen>, seen: Seen) {
 
 impl Drop for Front {
     fn drop(&mut self) {
+        if let Some((announcer, root)) = &self.announced {
+            let active = atom(announcer, "_NET_ACTIVE_WINDOW");
+            announcer
+                .delete_property(*root, active)
+                .expect("no active window");
+            announcer.sync().expect("sync");
+        }
         self.stop.store(true, Ordering::Relaxed);
         if let Some(thread) = self.thread.take() {
             thread.join().expect("the front thread");
@@ -660,4 +744,66 @@ fn a_later_copy_of_this_process_takes_over_and_is_put_back_too() {
         Some(&b"copied in the app"[..])
     );
     assert_eq!(clipboard.read_text().as_deref(), Some("copied in the app"));
+}
+
+#[test]
+#[ignore = "needs an X display"]
+fn terminals_get_their_paste_chord() {
+    let _turn = exclusive();
+    let _copied = Copied::offer(&[("UTF8_STRING", b"before")], usize::MAX);
+    let terminal = Pastes {
+        class: Some("Gnome-terminal"),
+        keysym: V,
+        modifiers: KeyButMask::CONTROL | KeyButMask::SHIFT,
+        selection: "CLIPBOARD",
+    };
+    let front = Front::app(terminal, Reaction::Paste);
+    let started = Instant::now();
+    insert("ls -la", None);
+    assert!(started.elapsed() < PASTE_TIMEOUT, "the paste was noticed");
+    assert_eq!(front.saw(1), [Seen::Pasted(Some("ls -la".into()))]);
+    let reader = Reader::new();
+    assert_eq!(reader.read("UTF8_STRING").as_deref(), Some(&b"before"[..]));
+}
+
+#[test]
+#[ignore = "needs an X display"]
+fn xterm_pastes_from_primary_which_comes_back_too() {
+    let _turn = exclusive();
+    let reported = Reported::watch();
+    let _copied = Copied::offer(&[("UTF8_STRING", b"copied")], usize::MAX);
+    let selected = Copied::offer_on("PRIMARY", &[("UTF8_STRING", b"selected")], usize::MAX);
+    reported.take(Duration::from_millis(500));
+    let xterm = Pastes {
+        class: Some("XTerm"),
+        keysym: INSERT,
+        modifiers: KeyButMask::SHIFT,
+        selection: "PRIMARY",
+    };
+    let front = Front::app(xterm, Reaction::Paste);
+    let started = Instant::now();
+    insert("echo hi", None);
+    assert!(
+        started.elapsed() < PASTE_TIMEOUT,
+        "the paste from PRIMARY was noticed: {:?}",
+        started.elapsed()
+    );
+    assert_eq!(front.saw(1), [Seen::Pasted(Some("echo hi".into()))]);
+
+    let reader = Reader::new();
+    assert_ne!(reader.owner_of("PRIMARY"), selected.window);
+    assert_eq!(
+        reader.read_from("PRIMARY", "UTF8_STRING").as_deref(),
+        Some(&b"selected"[..])
+    );
+    assert_eq!(reader.read("UTF8_STRING").as_deref(), Some(&b"copied"[..]));
+    let after = reported.take(Duration::from_millis(500));
+    assert!(after.is_empty(), "the watcher saw the insertion: {after:?}");
+
+    // Without a selection before, PRIMARY is given up again.
+    drop(selected);
+    reader.clear_selection("PRIMARY");
+    insert("pwd", None);
+    assert_eq!(front.saw(1), [Seen::Pasted(Some("pwd".into()))]);
+    assert_eq!(reader.owner_of("PRIMARY"), x11rb::NONE);
 }
