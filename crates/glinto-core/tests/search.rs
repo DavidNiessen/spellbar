@@ -1,0 +1,660 @@
+//! Behaviour of root search: ranking, aliases, learning, sections, highlighting, Unicode.
+
+#![allow(clippy::single_range_in_vec_init)] // Highlight ranges are ranges, not ranges to expand.
+
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
+
+use glinto_core::providers::CalculatorProvider;
+use glinto_core::{
+    ActionError, ActionOutcome, Item, ItemId, ItemKind, MatchedField, Provider, RankingSettings,
+    SearchEngine, SearchResponse, SectionKind, StaticProvider,
+};
+use glinto_store::{ManualClock, Store, StoreOptions};
+
+fn app(key: &str, title: &str) -> Item {
+    Item::new(ItemId::new("apps", key), title).with_kind(ItemKind::Application)
+}
+
+fn command(key: &str, title: &str) -> Item {
+    Item::new(ItemId::new("cmd", key), title).with_kind(ItemKind::Command)
+}
+
+fn apps() -> Vec<Item> {
+    vec![
+        app("terminal", "Terminal").with_subtitle("Use the command line"),
+        app("text-editor", "Text Editor").with_keywords(["notepad"]),
+        app("telegram", "Telegram"),
+        app("calendar", "Calendar"),
+        app("calculator", "Calculator"),
+        app("vscode", "Visual Studio Code"),
+        app("settings", "System Settings").with_alias("ss"),
+        app("photo", "Photo Editor").with_keywords(["image", "picture"]),
+        app("cafe", "Cafe\u{301} Finder"),
+        app("ime", "日本語入力"),
+        app("notes", "Notes"),
+        app("music", "Music Player"),
+    ]
+}
+
+fn commands() -> Vec<Item> {
+    vec![
+        command("toggle-theme", "Toggle Theme"),
+        command("search-files", "Search Files"),
+        command("emoji", "Emoji Picker"),
+    ]
+}
+
+struct Fixture {
+    engine: SearchEngine,
+    clock: Arc<ManualClock>,
+}
+
+fn fixture() -> Fixture {
+    let clock = Arc::new(ManualClock::new(1_800_000_000_000));
+    let store = Store::open_in_memory_with(StoreOptions::default(), clock.clone()).expect("store");
+    let engine = SearchEngine::new(store, RankingSettings::default());
+    engine.register(Arc::new(StaticProvider::new(
+        "apps",
+        SectionKind::Applications,
+        apps(),
+    )));
+    engine.register(Arc::new(StaticProvider::new(
+        "cmd",
+        SectionKind::Commands,
+        commands(),
+    )));
+    engine.register(Arc::new(CalculatorProvider::default()));
+    Fixture { engine, clock }
+}
+
+fn titles(response: &SearchResponse) -> Vec<&str> {
+    response.items().map(|r| r.item.title.as_str()).collect()
+}
+
+fn first(engine: &SearchEngine, query: &str) -> Option<String> {
+    engine
+        .search(query, 10)
+        .items()
+        .next()
+        .map(|r| r.item.title.clone())
+}
+
+fn id(key: &str) -> ItemId {
+    ItemId::from(key)
+}
+
+#[test]
+fn best_result_per_query() {
+    let f = fixture();
+    let cases: &[(&str, Option<&str>)] = &[
+        ("term", Some("Terminal")),
+        ("terminal", Some("Terminal")),
+        ("text", Some("Text Editor")),
+        ("cal", Some("Calendar")),
+        ("calc", Some("Calculator")),
+        ("calcu", Some("Calculator")),
+        ("vsc", Some("Visual Studio Code")),
+        ("code", Some("Visual Studio Code")),
+        ("visual code", Some("Visual Studio Code")),
+        ("settings", Some("System Settings")),
+        ("syset", Some("System Settings")),
+        ("notes", Some("Notes")),
+        ("notepad", Some("Text Editor")),
+        ("image", Some("Photo Editor")),
+        ("command line", Some("Terminal")),
+        ("tt", Some("Toggle Theme")),
+        ("emoji", Some("Emoji Picker")),
+        ("cafe", Some("Café Finder")),
+        ("café", Some("Café Finder")),
+        ("日本", Some("日本語入力")),
+        ("入力", Some("日本語入力")),
+        ("xyzzy", None),
+    ];
+    for (query, expected) in cases {
+        assert_eq!(
+            first(&f.engine, query).as_deref(),
+            *expected,
+            "query {query:?}: {:?}",
+            titles(&f.engine.search(query, 10))
+        );
+    }
+}
+
+#[test]
+fn order_within_a_section() {
+    let f = fixture();
+    let cases: &[(&str, &[&str])] = &[
+        // Same quality: shorter titles first, then alphabetical.
+        ("te", &["Telegram", "Terminal", "Text Editor"]),
+        ("calc", &["Calculator"]),
+        ("ca", &["Calendar", "Calculator"]),
+        ("editor", &["Text Editor", "Photo Editor"]),
+    ];
+    for (query, expected) in cases {
+        let response = f.engine.search(query, 10);
+        let apps = response
+            .section(SectionKind::Applications)
+            .expect("applications");
+        let got: Vec<&str> = apps.items.iter().map(|r| r.item.title.as_str()).collect();
+        assert!(
+            got.starts_with(expected),
+            "query {query:?}: got {got:?}, expected prefix {expected:?}"
+        );
+    }
+}
+
+#[test]
+fn smart_case() {
+    let f = fixture();
+    // Lower case ignores case; any capital makes the query case-sensitive.
+    assert_eq!(first(&f.engine, "TERM"), None);
+    assert_eq!(first(&f.engine, "Term").as_deref(), Some("Terminal"));
+    assert_eq!(first(&f.engine, "TE").as_deref(), Some("Text Editor"));
+    // An accented query only matches accented text.
+    let f2 = fixture();
+    f2.engine.register(Arc::new(StaticProvider::new(
+        "more",
+        SectionKind::Plugins,
+        vec![Item::new("more:plain", "Cafe Menu")],
+    )));
+    let response = f2.engine.search("café", 10);
+    assert_eq!(titles(&response), ["Café Finder"]);
+    let response = f2.engine.search("cafe", 10);
+    assert_eq!(titles(&response), ["Café Finder", "Cafe Menu"]);
+}
+
+#[test]
+fn highlight_ranges() {
+    let f = fixture();
+    let cases: &[(&str, &str, &[std::ops::Range<u32>])] = &[
+        ("term", "Terminal", &[0..4]),
+        ("vsc", "Visual Studio Code", &[0..1, 7..8, 14..15]),
+        ("code", "Visual Studio Code", &[14..18]),
+        ("cafe", "Café Finder", &[0..4]),
+        ("finder", "Café Finder", &[5..11]),
+        ("本語", "日本語入力", &[1..3]),
+        ("settings", "System Settings", &[7..15]),
+    ];
+    for (query, title, expected) in cases {
+        let response = f.engine.search(query, 10);
+        let result = response
+            .items()
+            .find(|r| r.item.title == *title)
+            .unwrap_or_else(|| panic!("{title} for {query:?}"));
+        assert_eq!(result.match_ranges, *expected, "query {query:?}");
+    }
+    // Keyword and subtitle matches do not highlight the title.
+    let response = f.engine.search("notepad", 10);
+    let editor = response.items().next().expect("result");
+    assert_eq!(editor.explanation.matched_field, MatchedField::Keyword);
+    assert!(editor.match_ranges.is_empty());
+}
+
+#[test]
+fn titles_come_back_normalized() {
+    let f = fixture();
+    let response = f.engine.search("finder", 10);
+    let result = response.items().next().expect("result");
+    // The provider's title was decomposed (e + combining acute); results use NFC.
+    assert_eq!(result.item.title, "Café Finder");
+    assert_eq!(result.item.title.chars().count(), 11);
+}
+
+#[test]
+fn explanation_adds_up() {
+    let f = fixture();
+    f.engine
+        .record_selection("term", &id("apps:terminal"))
+        .expect("record");
+    let response = f.engine.search("term", 10);
+    for result in response.items() {
+        let e = &result.explanation;
+        let sum = e.alias + e.title + e.keywords + e.subtitle + e.frecency + e.usage + e.favorite;
+        assert!((sum - result.score).abs() < 1e-9, "{}", result.item.title);
+    }
+    let terminal = response.items().next().expect("terminal");
+    let e = &terminal.explanation;
+    assert_eq!(e.matched_field, MatchedField::Title);
+    assert!(e.title_prefix && !e.title_exact && !e.acronym);
+    assert!((e.learned_selections - 1.0).abs() < 1e-9);
+    assert!(e.frecency > 0.0 && e.usage > 0.0);
+
+    let exact = f.engine.search("terminal", 10);
+    assert!(
+        exact
+            .items()
+            .next()
+            .expect("terminal")
+            .explanation
+            .title_exact
+    );
+    let acronym = f.engine.search("vsc", 10);
+    assert!(acronym.items().next().expect("vsc").explanation.acronym);
+}
+
+#[test]
+fn aliases_rank_first() {
+    let f = fixture();
+    // The item's own alias.
+    assert_eq!(first(&f.engine, "ss").as_deref(), Some("System Settings"));
+    let ss = f.engine.search("ss", 10);
+    assert!(ss.items().next().expect("result").explanation.alias_exact);
+
+    // A user alias beats better text matches.
+    f.engine.set_alias(id("apps:calendar"), Some("te".into()));
+    let response = f.engine.search("te", 10);
+    let top = response.items().next().expect("result");
+    assert_eq!(top.item.title, "Calendar");
+    assert_eq!(top.item.alias.as_deref(), Some("te"));
+    assert_eq!(top.explanation.matched_field, MatchedField::Alias);
+
+    // Alias prefix: typing part of an alias still ranks above text matches.
+    f.engine.set_alias(id("apps:music"), Some("tunes".into()));
+    let response = f.engine.search("tu", 10);
+    assert_eq!(titles(&response)[0], "Music Player");
+
+    // Exact alias beats alias prefix.
+    f.engine.set_alias(id("apps:notes"), Some("tun".into()));
+    assert_eq!(first(&f.engine, "tun").as_deref(), Some("Notes"));
+    assert_eq!(first(&f.engine, "tune").as_deref(), Some("Music Player"));
+
+    // Removing the alias restores text ranking.
+    f.engine.set_alias(id("apps:calendar"), None);
+    assert_eq!(first(&f.engine, "te").as_deref(), Some("Telegram"));
+    // Aliases compare without case.
+    assert_eq!(first(&f.engine, "TUN").as_deref(), Some("Notes"));
+}
+
+#[test]
+fn user_aliases_load_in_bulk() {
+    let f = fixture();
+    f.engine
+        .set_aliases(HashMap::from([(id("apps:photo"), "pe".to_owned())]));
+    assert_eq!(first(&f.engine, "pe").as_deref(), Some("Photo Editor"));
+}
+
+#[test]
+fn frecency_learns_per_prefix() {
+    let f = fixture();
+    let before = f.engine.search("te", 10);
+    assert_eq!(
+        titles(&before)[..3],
+        ["Telegram", "Terminal", "Text Editor"]
+    );
+
+    f.engine
+        .record_selection("te", &id("apps:text-editor"))
+        .expect("record");
+    let after = f.engine.search("te", 10);
+    assert_eq!(titles(&after)[0], "Text Editor");
+
+    // Learned for the prefixes of the query too ("t"), but not for other queries.
+    let t = f.engine.search("t", 10);
+    assert_eq!(
+        t.section(SectionKind::Applications).expect("apps").items[0]
+            .item
+            .title,
+        "Text Editor"
+    );
+
+    // Another item picked more often and more recently takes over.
+    f.clock.advance(Duration::from_secs(3600));
+    for _ in 0..3 {
+        f.engine
+            .record_selection("te", &id("apps:terminal"))
+            .expect("record");
+    }
+    assert_eq!(first(&f.engine, "te").as_deref(), Some("Terminal"));
+}
+
+#[test]
+fn frecency_decays() {
+    let f = fixture();
+    f.engine
+        .record_selection("te", &id("apps:text-editor"))
+        .expect("record");
+    let fresh = f.engine.search("te", 10);
+    let fresh_points = fresh.items().next().expect("r").explanation.frecency;
+    f.clock.advance(Duration::from_secs(7 * 24 * 3600));
+    let week = f.engine.search("te", 10);
+    let editor = week
+        .items()
+        .find(|r| r.item.title == "Text Editor")
+        .expect("editor");
+    assert!((editor.explanation.learned_selections - 0.5).abs() < 1e-9);
+    assert!(editor.explanation.frecency < fresh_points);
+}
+
+#[test]
+fn reset_ranking() {
+    let f = fixture();
+    for _ in 0..2 {
+        f.engine
+            .record_selection("te", &id("apps:text-editor"))
+            .expect("record");
+    }
+    assert_eq!(first(&f.engine, "te").as_deref(), Some("Text Editor"));
+    assert!(
+        !f.engine
+            .learned(&id("apps:text-editor"))
+            .expect("learned")
+            .is_empty()
+    );
+
+    f.engine.reset_item(&id("apps:text-editor")).expect("reset");
+    assert_eq!(first(&f.engine, "te").as_deref(), Some("Telegram"));
+    assert!(
+        f.engine
+            .learned(&id("apps:text-editor"))
+            .expect("learned")
+            .is_empty()
+    );
+    let e = f.engine.search("te", 10);
+    let editor = e
+        .items()
+        .find(|r| r.item.title == "Text Editor")
+        .expect("editor");
+    assert!(editor.explanation.usage.abs() < f64::EPSILON);
+}
+
+#[test]
+fn forget_one_learned_prefix() {
+    let f = fixture();
+    f.engine
+        .record_selection("tex", &id("apps:text-editor"))
+        .expect("record");
+    f.engine
+        .forget_learned("te", &id("apps:text-editor"))
+        .expect("forget");
+    let prefixes: Vec<String> = f
+        .engine
+        .learned(&id("apps:text-editor"))
+        .expect("learned")
+        .into_iter()
+        .map(|e| e.query_prefix)
+        .collect();
+    assert_eq!(prefixes.len(), 2);
+    // Nothing learned for "te" any more; global usage still counts.
+    let response = f.engine.search("te", 10);
+    let editor = response
+        .items()
+        .find(|r| r.item.title == "Text Editor")
+        .expect("editor");
+    assert!(editor.explanation.frecency.abs() < f64::EPSILON);
+    assert!(editor.explanation.usage > 0.0);
+}
+
+#[test]
+fn empty_state_shows_favorites_then_recents() {
+    let f = fixture();
+    assert!(f.engine.empty_state().is_empty());
+
+    for key in [
+        "apps:notes",
+        "apps:calendar",
+        "cmd:toggle-theme",
+        "apps:terminal",
+    ] {
+        f.clock.advance(Duration::from_secs(60));
+        f.engine.record_selection("x", &id(key)).expect("record");
+    }
+    f.engine.set_favorites(vec![
+        id("apps:terminal"),
+        id("apps:gone"), // not provided by anyone: skipped
+        id("cmd:search-files"),
+    ]);
+
+    let response = f.engine.empty_state();
+    let kinds: Vec<SectionKind> = response.sections.iter().map(|s| s.kind).collect();
+    assert_eq!(kinds, [SectionKind::Favorites, SectionKind::Recent]);
+    let favorites: Vec<&str> = response.sections[0]
+        .items
+        .iter()
+        .map(|r| r.item.title.as_str())
+        .collect();
+    assert_eq!(favorites, ["Terminal", "Search Files"]);
+    let recent: Vec<&str> = response.sections[1]
+        .items
+        .iter()
+        .map(|r| r.item.title.as_str())
+        .collect();
+    // Newest first, favorites left out.
+    assert_eq!(recent, ["Toggle Theme", "Calendar", "Notes"]);
+
+    // Blank queries are the empty state too.
+    assert_eq!(f.engine.search("   ", 10), response);
+
+    // The recent list is capped.
+    let mut settings = f.engine.settings();
+    settings.recent_limit = 1;
+    f.engine.set_settings(settings);
+    assert_eq!(f.engine.empty_state().sections[1].items.len(), 1);
+}
+
+#[test]
+fn favorites_get_a_small_boost() {
+    let f = fixture();
+    f.engine.set_favorites(vec![id("apps:text-editor")]);
+    assert_eq!(first(&f.engine, "te").as_deref(), Some("Text Editor"));
+    let response = f.engine.search("te", 10);
+    assert!(response.items().next().expect("r").explanation.favorite > 0.0);
+}
+
+#[test]
+fn sections_have_a_fixed_order_and_limit() {
+    let f = fixture();
+    let response = f.engine.search("e", 2);
+    let kinds: Vec<SectionKind> = response.sections.iter().map(|s| s.kind).collect();
+    let mut sorted = kinds.clone();
+    sorted.sort();
+    assert_eq!(kinds, sorted);
+    assert!(response.sections.iter().all(|s| s.items.len() <= 2));
+    assert!(response.sections.iter().all(|s| s.title == s.kind.title()));
+    assert!(f.engine.search("e", 0).is_empty());
+}
+
+#[test]
+fn top_result_lifts_a_dominant_match() {
+    let f = fixture();
+    // "tt" is the acronym of a command; apps match it only weakly.
+    let response = f.engine.search("tt", 10);
+    let top = response
+        .section(SectionKind::TopResult)
+        .expect("top result");
+    assert_eq!(top.items[0].item.title, "Toggle Theme");
+    assert_eq!(response.sections[0].kind, SectionKind::TopResult);
+    // Not repeated in its own section.
+    assert!(
+        response
+            .section(SectionKind::Commands)
+            .is_none_or(|s| s.items.iter().all(|r| r.item.title != "Toggle Theme"))
+    );
+
+    // Not when the best result is first anyway.
+    let response = f.engine.search("term", 10);
+    assert!(response.section(SectionKind::TopResult).is_none());
+
+    // Not when switched off.
+    let mut settings = f.engine.settings();
+    settings.top_result = false;
+    f.engine.set_settings(settings);
+    let response = f.engine.search("tt", 10);
+    assert!(response.section(SectionKind::TopResult).is_none());
+}
+
+#[test]
+fn calculator_answers_come_first_and_are_not_learned() {
+    let f = fixture();
+    let response = f.engine.search("12 * 12", 10);
+    assert_eq!(response.sections[0].kind, SectionKind::Answer);
+    let answer = &response.sections[0].items[0];
+    assert_eq!(answer.item.title, "144");
+    assert_eq!(answer.item.kind, ItemKind::Answer);
+
+    assert_eq!(
+        f.engine.perform(&answer.item.id, "copy").expect("copy"),
+        ActionOutcome::CopyText { text: "144".into() }
+    );
+    assert_eq!(
+        f.engine.perform(&answer.item.id, "paste").expect("paste"),
+        ActionOutcome::PasteText { text: "144".into() }
+    );
+    f.engine
+        .record_selection("12 * 12", &answer.item.id)
+        .expect("record");
+    assert!(f.engine.empty_state().is_empty());
+    assert!(
+        f.engine
+            .search("terminal", 10)
+            .section(SectionKind::Answer)
+            .is_none()
+    );
+}
+
+#[test]
+fn perform_checks_items_and_actions() {
+    let f = fixture();
+    assert!(matches!(
+        f.engine.perform(&id("apps:nope"), "open"),
+        Err(ActionError::ItemNotFound(_))
+    ));
+    // The item exists but offers no such action.
+    assert!(matches!(
+        f.engine.perform(&id("apps:terminal"), "open"),
+        Err(ActionError::Unsupported { .. })
+    ));
+}
+
+/// A provider whose snapshot can be swapped, like the applications provider after a rescan.
+struct Swappable(RwLock<Arc<[Item]>>);
+
+impl Provider for Swappable {
+    fn id(&self) -> &'static str {
+        "swap"
+    }
+    fn section(&self) -> SectionKind {
+        SectionKind::Plugins
+    }
+    fn items(&self) -> Arc<[Item]> {
+        Arc::clone(&self.0.read().expect("lock"))
+    }
+}
+
+#[test]
+fn snapshots_are_reindexed_when_replaced() {
+    let f = fixture();
+    let provider = Arc::new(Swappable(RwLock::new(Arc::from(vec![Item::new(
+        "swap:a",
+        "Alpha Widget",
+    )]))));
+    f.engine.register(provider.clone());
+    assert_eq!(first(&f.engine, "widget").as_deref(), Some("Alpha Widget"));
+    *provider.0.write().expect("lock") = Arc::from(vec![Item::new("swap:b", "Beta Widget")]);
+    assert_eq!(first(&f.engine, "widget").as_deref(), Some("Beta Widget"));
+    assert!(f.engine.unregister("swap"));
+    assert_eq!(first(&f.engine, "widget"), None);
+}
+
+#[test]
+fn registering_twice_replaces() {
+    let f = fixture();
+    f.engine.register(Arc::new(StaticProvider::new(
+        "cmd",
+        SectionKind::Commands,
+        vec![command("only", "Only Command")],
+    )));
+    assert_eq!(first(&f.engine, "toggle theme"), None);
+    assert_eq!(first(&f.engine, "only").as_deref(), Some("Only Command"));
+}
+
+#[test]
+fn learning_survives_a_restart() {
+    let dir = std::env::temp_dir().join(format!("glinto-core-test-{}", std::process::id()));
+    let path = dir.join("state.db");
+    {
+        let engine = SearchEngine::new(
+            Store::open(&path).expect("open"),
+            RankingSettings::default(),
+        );
+        engine.register(Arc::new(StaticProvider::new(
+            "apps",
+            SectionKind::Applications,
+            apps(),
+        )));
+        engine
+            .record_selection("te", &id("apps:text-editor"))
+            .expect("record");
+    }
+    let engine = SearchEngine::new(
+        Store::open(&path).expect("open"),
+        RankingSettings::default(),
+    );
+    engine.register(Arc::new(StaticProvider::new(
+        "apps",
+        SectionKind::Applications,
+        apps(),
+    )));
+    assert_eq!(first(&engine, "te").as_deref(), Some("Text Editor"));
+    let recent = engine.empty_state();
+    assert_eq!(recent.sections[0].items[0].item.title, "Text Editor");
+    drop(engine);
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn search_history_is_recorded() {
+    let f = fixture();
+    f.engine
+        .record_selection("  term ", &id("apps:terminal"))
+        .expect("record");
+    let history = f.engine.store().history(10).expect("history");
+    assert_eq!(history[0].query, "term");
+}
+
+#[test]
+fn serializes_for_the_ui() {
+    let f = fixture();
+    let response = f.engine.search("term", 10);
+    let json = serde_json::to_value(&response).expect("serialize");
+    let result = &json["sections"][0]["items"][0];
+    assert_eq!(json["sections"][0]["kind"], "applications");
+    assert_eq!(result["item"]["title"], "Terminal");
+    assert_eq!(result["matchRanges"][0]["start"], 0);
+    assert_eq!(result["matchRanges"][0]["end"], 4);
+    assert_eq!(result["explanation"]["matchedField"], "title");
+    assert_eq!(result["explanation"]["titlePrefix"], true);
+    assert!(result["score"].is_f64());
+}
+
+#[test]
+fn results_are_deterministic() {
+    let f = fixture();
+    for query in ["e", "te", "a", "cal", "o"] {
+        assert_eq!(
+            f.engine.search(query, 5),
+            f.engine.search(query, 5),
+            "{query}"
+        );
+    }
+}
+
+#[test]
+fn concurrent_searches() {
+    let f = Arc::new(fixture());
+    let handles: Vec<_> = (0..4)
+        .map(|i| {
+            let f = Arc::clone(&f);
+            std::thread::spawn(move || {
+                for _ in 0..50 {
+                    let response = f.engine.search(["te", "cal", "vsc", "note"][i], 10);
+                    assert!(!response.is_empty());
+                }
+            })
+        })
+        .collect();
+    for handle in handles {
+        handle.join().expect("thread");
+    }
+}
