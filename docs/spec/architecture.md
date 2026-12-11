@@ -144,7 +144,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Overlay window | Non-activating panel at status level, all Spaces | Tool window, topmost | Override-redirect | `wlr-layer-shell` where available; GNOME companion extension otherwise |
 | Translucency | Native vibrancy | Mica (11) / acrylic (10) | Compositor blur hint | Compositor blur via layer rules |
 | Clipboard watch | Change-count polling (250 ms) | Sequence-number polling (250 ms) | XFixes selection events | Through Xwayland for now; `ext-data-control-v1` / `wlr-data-control` next |
-| Text expansion | Event tap + synthetic events or paste | Low-level keyboard hook + `SendInput` | XRecord + XTest | Opt-in evdev/uinput helper, or input-method engine |
+| Text expansion | Listen-only event tap; synthetic key events, paste with Command-V | Low-level keyboard and mouse hooks; `SendInput`, paste with Control-V | XRecord with the server's XKB keymap and the locale's compose table; XTest | Not yet: opt-in evdev/uinput helper, or input-method engine |
 | Windows | Accessibility API | Win32 + virtual desktop manager | EWMH | Foreign toplevel protocols + compositor IPC backends |
 | Apps | Launch Services + `/Applications` scan | Start menu shortcuts + AppX packages | `.desktop` entries (XDG, Flatpak, Snap) | same |
 | Selected text | Accessibility API | UI Automation | Primary selection | Primary selection / portal |
@@ -157,6 +157,17 @@ transient content on each platform: the `org.nspasteboard` types on macOS,
 are never read. Copies made while an excluded application is in front (password managers by
 default) are not read either. Polling on macOS and Windows reads nothing until the change
 counter moves, so it costs one cheap system call per interval.
+
+Text expansion watches typing system-wide and reports it as text after the keyboard layout,
+dead keys and compose sequences, plus resets whenever the caret may have moved (navigation
+keys, shortcuts, clicks, another window in front). Keystrokes Glinto sends itself never come
+back as typing: macOS and Windows label them (event source user data, `dwExtraInfo`) and the
+monitor skips the label; on X11, where XRecord cannot tell XTest input from real input, the
+injector announces each key press it sends and the monitor swallows the matching press within
+a short window. Typed text is never logged. Password fields are skipped where the platform can
+tell: secure event input on macOS, `ES_PASSWORD` edit controls on Windows; X11 cannot tell,
+so per-app exclusions matter there. On macOS the monitor needs Input Monitoring and sending
+keys needs Accessibility; both are requested lazily with a deep link to System Settings.
 
 ## 6. Plugin runtime
 
