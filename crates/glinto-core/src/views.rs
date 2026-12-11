@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use glinto_protocol::{GridItem, ListItem, TextRange, View};
 use serde::{Deserialize, Serialize};
 
-use crate::engine::PreparedItems;
 use crate::item::Item;
+use crate::matching::PreparedItems;
 use crate::provider::{ActionContext, ActionError, ActionOutcome, Outcome};
 use crate::ranking::Weights;
 

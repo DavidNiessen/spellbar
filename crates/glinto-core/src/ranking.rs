@@ -6,14 +6,27 @@
 //! | --- | --- | --- |
 //! | `alias` | 1000 exact, 300–350 prefix | The query equals, or starts, the item's alias |
 //! | `title` | about 0–145 | Fuzzy match on the title (see below) |
-//! | `keywords` | 0–70 | Fuzzy match on a keyword, +10 if it equals the query |
-//! | `subtitle` | 0–35 | Fuzzy match on the subtitle |
+//! | `keywords` | 36–70 | A keyword's words start with the query's words; 70 if it equals the query |
+//! | `subtitle` | 21–35 | The subtitle's words start with the query's words |
 //! | `frecency` | 0–60 | Learned for this query prefix: `60 · s / (s + 1)`, `s` = decayed selections |
 //! | `usage` | 0–12 | Global usage: `12 · s / (s + 2)`, `s` = decayed selections with any query |
 //! | `favorite` | 5 | The item is a favorite |
 //!
 //! Only the best of `title`, `keywords` and `subtitle` counts (the others are reported as 0),
 //! so an item does not win by matching the same text twice.
+//!
+//! **What matches.** Titles match fuzzily, but only coherently: the matched letters must
+//! start words or stay in the word they started ("chrm" finds "Chrome", "fox" finds
+//! "Firefox"), or form one run of at least three letters inside a word ("set" finds
+//! "Reset"). Letters picked from all over a title do not match. Keywords and subtitles match
+//! more strictly, by word prefixes in order ("command line" finds "Use the command line"),
+//! and only for queries of two or more characters, because a fuzzy match over a whole
+//! sentence finds almost anything.
+//!
+//! **Keyword and subtitle score.** `keyword · share` or `subtitle · share`, where
+//! `share = word_prefix_share + (1 − word_prefix_share) · coverage` and coverage is the share
+//! of the matched words' letters that the query typed: "comm" covers 4 of the 7 letters of
+//! "command".
 //!
 //! **Title score.** The matcher's score is divided by the score the query gets against itself,
 //! which makes it about 1.0 for a match at the start of a word and lower for scattered
@@ -60,6 +73,9 @@ pub struct Weights {
     pub keyword_exact: f64,
     /// A perfect subtitle match.
     pub subtitle: f64,
+    /// Share of the keyword or subtitle points that a word-prefix match gets however little
+    /// of the word was typed; the rest grows with the share typed.
+    pub word_prefix_share: f64,
     /// Most points from frecency for the query prefix.
     pub frecency: f64,
     /// Decayed selections at which frecency gives half its points.
@@ -88,6 +104,7 @@ impl Default for Weights {
             keyword: 60.0,
             keyword_exact: 10.0,
             subtitle: 35.0,
+            word_prefix_share: 0.6,
             frecency: 60.0,
             frecency_half: 1.0,
             usage: 12.0,
@@ -104,6 +121,13 @@ impl Weights {
 
     pub(crate) fn usage_points(&self, selections: f64) -> f64 {
         saturate(self.usage, selections, self.usage_half)
+    }
+
+    /// The share of the keyword or subtitle points for a word-prefix match with this
+    /// coverage (0 to 1).
+    pub(crate) fn word_prefix_share(&self, coverage: f64) -> f64 {
+        let base = self.word_prefix_share.clamp(0.0, 1.0);
+        base + (1.0 - base) * coverage.clamp(0.0, 1.0)
     }
 }
 
@@ -219,6 +243,26 @@ mod tests {
         assert!((w.frecency_points(1.0) - 30.0).abs() < 1e-9);
         assert!(w.frecency_points(100.0) < w.frecency);
         assert!((w.usage_points(2.0) - 6.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn word_prefix_share_grows_with_coverage() {
+        let w = Weights::default();
+        assert!((w.word_prefix_share(0.0) - 0.6).abs() < 1e-9);
+        assert!((w.word_prefix_share(0.5) - 0.8).abs() < 1e-9);
+        assert!((w.word_prefix_share(1.0) - 1.0).abs() < 1e-9);
+        assert!(
+            (w.word_prefix_share(2.0) - 1.0).abs() < 1e-9,
+            "coverage is clamped"
+        );
+        let odd = Weights {
+            word_prefix_share: 1.5,
+            ..Weights::default()
+        };
+        assert!(
+            (odd.word_prefix_share(0.0) - 1.0).abs() < 1e-9,
+            "share is clamped"
+        );
     }
 
     #[test]
