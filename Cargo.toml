@@ -33,7 +33,6 @@ glinto-platform = { path = "crates/glinto-platform" }
 glinto-store = { path = "crates/glinto-store" }
 glinto-core = { path = "crates/glinto-core" }
 notify = "8.2"
-notify-debouncer-mini = "0.7"
 image = { version = "0.25", default-features = false, features = ["png"] }
 plist = "1.8"
 resvg = { version = "0.50", default-features = false }
