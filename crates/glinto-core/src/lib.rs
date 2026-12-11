@@ -61,6 +61,7 @@
 mod engine;
 mod item;
 mod provider;
+pub mod providers;
 pub mod ranking;
 mod response;
 mod text;
