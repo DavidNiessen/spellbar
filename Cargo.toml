@@ -32,6 +32,7 @@ glinto-calc = { path = "crates/glinto-calc" }
 glinto-platform = { path = "crates/glinto-platform" }
 glinto-store = { path = "crates/glinto-store" }
 glinto-core = { path = "crates/glinto-core" }
+glinto-emoji = { path = "crates/glinto-emoji" }
 notify = "8.2"
 image = { version = "0.25", default-features = false, features = ["png"] }
 plist = "1.8"
