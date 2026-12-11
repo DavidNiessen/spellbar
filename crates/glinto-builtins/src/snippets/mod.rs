@@ -15,6 +15,8 @@ mod expander;
 pub mod file;
 mod form;
 mod store;
+#[cfg(test)]
+mod testing;
 mod view;
 
 use std::fmt::Write as _;
@@ -69,6 +71,9 @@ pub trait SnippetHost: Send + Sync {
     fn delete_backwards(&self, count: usize) -> Result<(), String>;
     /// Shows the bar with `view` open, for a keyword whose snippet needs arguments.
     fn show_view(&self, view: Box<dyn glinto_core::ViewController>);
+    /// Whether one of the app's own windows has the keyboard focus. Keywords typed there
+    /// do not expand: the user is writing a snippet, a keyword or a search.
+    fn has_focus(&self) -> bool;
 }
 
 /// Everything snippet commands share.

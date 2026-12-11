@@ -46,9 +46,9 @@ pub fn start(
         output,
     });
     let snippets = Snippets::new(store, host, clipboard);
-    engine.register(Arc::new(
-        glinto_builtins::snippets::SnippetsProvider::new(&snippets),
-    ));
+    engine.register(Arc::new(glinto_builtins::snippets::SnippetsProvider::new(
+        &snippets,
+    )));
     engine.register(Arc::new(glinto_builtins::snippets::commands(
         &snippets,
         Arc::new(DesktopDialogs { app: app.clone() }),
@@ -124,6 +124,13 @@ impl SnippetHost for DesktopHost {
                 },
             },
         );
+    }
+
+    fn has_focus(&self) -> bool {
+        self.app
+            .webview_windows()
+            .values()
+            .any(|window| window.is_focused().unwrap_or(false))
     }
 }
 

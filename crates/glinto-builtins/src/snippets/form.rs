@@ -315,7 +315,64 @@ fn field_label(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::field_label;
+    use glinto_core::protocol::FormValues;
+    use glinto_core::{ActionContext, ActionOutcome, Outcome, ViewController};
+
+    use super::{SAVE, SnippetForm, field_label};
+    use crate::snippets::testing::{FakeHost, snippets_with};
+
+    fn submit(form: &mut SnippetForm, name: &str, keyword: &str, text: &str) -> ActionOutcome {
+        let context = ActionContext {
+            form: Some(
+                FormValues::new()
+                    .with("name", name)
+                    .with("keyword", keyword)
+                    .with("text", text),
+            ),
+            ..ActionContext::default()
+        };
+        match form
+            .perform("", SAVE, &context)
+            .expect("the form saves or explains")
+        {
+            Outcome::Action(outcome) => outcome,
+            _ => panic!("forms answer with an action outcome"),
+        }
+    }
+
+    #[test]
+    fn creating_and_editing() {
+        let (snippets, _host, _dir) =
+            snippets_with("form", FakeHost::default(), &[("Sig", ";sig", "Bye")]);
+        let mut create = SnippetForm::create(std::sync::Arc::clone(&snippets));
+        let ActionOutcome::Invalid { errors } = submit(&mut create, "Addr", ";sig", "Street")
+        else {
+            panic!("a taken keyword is refused");
+        };
+        assert_eq!(errors.fields[0].field, "keyword");
+        let ActionOutcome::Invalid { errors } = submit(&mut create, "Addr", "", "{date format=%Y}")
+        else {
+            panic!("a broken placeholder is refused");
+        };
+        assert_eq!(errors.fields[0].field, "text");
+        assert!(matches!(
+            submit(&mut create, "Addr", ";addr", "Street"),
+            ActionOutcome::Hud { .. }
+        ));
+        let created = snippets.store().find("Addr").expect("saved");
+        assert_eq!(created.keyword.as_deref(), Some(";addr"));
+
+        let mut edit = SnippetForm::edit(std::sync::Arc::clone(&snippets), &created);
+        assert!(matches!(
+            submit(&mut edit, "Address", ";addr", "Main Street"),
+            ActionOutcome::Pop
+        ));
+        let edited = snippets.store().get(&created.id).expect("same id");
+        assert_eq!(
+            (edited.name.as_str(), edited.text.as_str()),
+            ("Address", "Main Street")
+        );
+    }
 
     #[test]
     fn labels_read_like_titles() {

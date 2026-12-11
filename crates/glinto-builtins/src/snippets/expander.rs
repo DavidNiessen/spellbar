@@ -230,6 +230,9 @@ impl Expander {
 
 /// Replaces a typed keyword with its snippet.
 fn expand(snippets: &Arc<Snippets>, found: &Match, excluded: &[String]) {
+    if snippets.host().has_focus() {
+        return;
+    }
     let app = glinto_platform::keyboard::frontmost_app();
     if let Some(app) = &app {
         let defaults = DEFAULT_EXCLUDED_APPS.iter().copied();
@@ -402,5 +405,70 @@ mod tests {
             m.feed(&KeyEvent::Text(";é".into())).map(|m| m.delete),
             Some(2)
         );
+    }
+
+    mod expanding {
+        use super::super::*;
+        use crate::snippets::testing::{Call, FakeHost, snippets_with};
+
+        fn found(snippets: &Snippets, name: &str, delete: usize, delimiter: Option<&str>) -> Match {
+            let snippet = snippets.store().find(name).expect("the snippet exists");
+            Match {
+                snippet_id: snippet.id,
+                delete,
+                delimiter: delimiter.map(ToOwned::to_owned),
+            }
+        }
+
+        #[test]
+        fn the_keyword_is_replaced_and_the_delimiter_kept() {
+            let (snippets, host, _dir) = snippets_with(
+                "replace",
+                FakeHost::default(),
+                &[("Hi", ";hi", "Hello {cursor}there")],
+            );
+            expand(&snippets, &found(&snippets, "Hi", 3, Some(".")), &[]);
+            assert_eq!(
+                host.calls(),
+                [
+                    Call::DeleteBackwards(3),
+                    Call::Insert("Hello there.".into(), Some(6)),
+                ]
+            );
+        }
+
+        #[test]
+        fn nothing_expands_in_the_apps_own_windows() {
+            let host = FakeHost {
+                focused: true,
+                ..FakeHost::default()
+            };
+            let (snippets, host, _dir) = snippets_with("focus", host, &[("Hi", ";hi", "Hello")]);
+            expand(&snippets, &found(&snippets, "Hi", 3, None), &[]);
+            assert_eq!(host.calls(), []);
+        }
+
+        #[test]
+        fn arguments_without_defaults_are_asked_for() {
+            let (snippets, host, _dir) = snippets_with(
+                "arguments",
+                FakeHost::default(),
+                &[
+                    ("Meet", ";m", "Meeting with {argument name=\"who\"}"),
+                    ("Greet", ";g", "Hi {argument name=\"who\" default=\"all\"}"),
+                ],
+            );
+            expand(&snippets, &found(&snippets, "Meet", 2, None), &[]);
+            expand(&snippets, &found(&snippets, "Greet", 2, None), &[]);
+            assert_eq!(
+                host.calls(),
+                [
+                    Call::DeleteBackwards(2),
+                    Call::ShowView("Meet".into()),
+                    Call::DeleteBackwards(2),
+                    Call::Insert("Hi all".into(), None),
+                ]
+            );
+        }
     }
 }
