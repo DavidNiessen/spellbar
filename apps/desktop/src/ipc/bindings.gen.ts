@@ -113,6 +113,13 @@ export type ActionOutcome_Deserialize =
 { type: "close" } | 
 /**  Done; keep the bar open. */
 { type: "keepOpen" } | 
+/**
+ *  Done; close the bar and confirm with a short message in the HUD, such as
+ *  "Trash Emptied".
+ */
+{ type: "hud"; 
+/**  The message. */
+message: string } | 
 /**  Put `text` on the clipboard, then close the bar and confirm with a toast. */
 { type: "copyText"; 
 /**  The text to copy. */
@@ -151,6 +158,13 @@ export type ActionOutcome_Serialize =
 { type: "close" } | 
 /**  Done; keep the bar open. */
 { type: "keepOpen" } | 
+/**
+ *  Done; close the bar and confirm with a short message in the HUD, such as
+ *  "Trash Emptied".
+ */
+{ type: "hud"; 
+/**  The message. */
+message: string } | 
 /**  Put `text` on the clipboard, then close the bar and confirm with a toast. */
 { type: "copyText"; 
 /**  The text to copy. */

@@ -46,6 +46,11 @@ impl AppState {
         engine.register(Arc::new(CalculatorProvider::new(
             glinto_calc::Settings::default(),
         )));
+        engine.register(Arc::new(glinto_builtins::glinto_commands()));
+        engine.register(Arc::new(glinto_builtins::system::commands()));
+        engine.register(Arc::new(glinto_builtins::web::commands(
+            glinto_builtins::web::WebSearchEngine::default_engine(),
+        )));
 
         let state = Self {
             engine,
