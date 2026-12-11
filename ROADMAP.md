@@ -5,40 +5,52 @@ leave `master` working. Feature IDs refer to [the product spec](docs/spec/produc
 
 Status legend: ✅ done · 🚧 in progress · ⏳ planned
 
-## M0 · Foundations 🚧
+## M0 · Foundations ✅
 
 - ✅ Product, architecture, plugin, AI and design specifications
-- ⏳ Monorepo scaffolding: pnpm and Cargo workspaces, Tauri app shell, shared tsconfig, Biome, rustfmt, clippy
-- ⏳ CI on every pull request: lint, type check, tests, build on macOS, Windows and Linux
-- ⏳ Conventional commit checks on pull request titles
-- ⏳ Design tokens and base components in `@glinto/ui`
+- ✅ Monorepo scaffolding: pnpm and Cargo workspaces, Tauri app shell, shared tsconfig, Biome, rustfmt, clippy
+- ✅ CI on every pull request: lint, type check, tests, build on macOS, Windows and Linux
+- ✅ Conventional commit checks on pull request titles
+- ✅ Design tokens and base components in `@glinto/ui`
 
-## M1 · The bar ⏳
+## M1 · The bar 🚧
 
-- Window: pre-warmed translucent panel, show/hide animation, multi-display placement (BAR-13)
-- Global hotkey on every platform, including the Wayland portal and `glinto toggle` (BAR-1, SET-7)
-- Search core in Rust: providers, fuzzy matching, ranking with explanations, frecency (BAR-2, BAR-3)
-- Applications provider and actions (APP-1, APP-2)
-- List UI: sections, virtualisation, selection animation, footer, action panel (BAR-9)
-- Navigation stack and keyboard map (BAR-10)
+- ✅ Window: pre-warmed translucent panel, show/hide animation, multi-display placement (BAR-13)
+- 🚧 Global hotkey on every platform (done: macOS, Windows, X11 and `--toggle`; to do: Wayland portal) (BAR-1, SET-7)
+- ✅ Search core in Rust: providers, fuzzy matching, ranking with explanations, frecency (BAR-2, BAR-3)
+- 🚧 Applications provider and actions (done: APP-1 open, reveal, copy path; to do: quit, APP-2)
+- ✅ List UI: sections, selection animation, footer, action panel (BAR-9)
+- 🚧 Navigation stack and keyboard map (BAR-10)
 - Favorites, aliases, command hotkeys (BAR-5, BAR-8)
 - Settings window, first version (SET-1), TOML configuration with hot reload (SET-3)
 - Onboarding (SET-2)
 - Performance harness and budgets in CI
 
-## M2 · Built-in commands ⏳
+## M2 · Built-in commands 🚧
 
-- Calculator engine with units, dates and time zones (CALC-1, CALC-2, BAR-4)
+- ✅ Calculator engine with units, dates and time zones (CALC-1, CALC-2, BAR-4)
+- Views for built-in commands: List, Grid and Detail pushed onto the bar, using the same view protocol plugins will use
 - Clipboard history with privacy rules and encryption (CLIP-1, CLIP-2)
 - Snippets, text expansion and dynamic placeholders (SNIP-1, SNIP-2)
 - Quicklinks (LINK-1)
 - File index and file search (FILE-1, FILE-2)
 - Window management and window switcher (WIN-1, WIN-2)
-- Emoji and symbols (EMOJI-1)
-- System commands (SYS-1)
+- Emoji and symbols (EMOJI-1; data and search ✅)
+- System commands and OS settings search (SYS-1, SYS-2; OS layer ✅)
+- Recent files (FILE-8)
 - Script commands (SCRIPT-1)
 - Fallback commands and command arguments (BAR-6, BAR-7)
 - Deep links (SET-6)
+
+## M2.5 · More built-in commands ⏳
+
+- Text tools and generators (TEXT-1), timers (TIMER-1), color picker (COLOR-1)
+- Dictionary and inline definitions (DICT-1, BAR-4)
+- Contacts (CONTACT-1) and calendar with "join next meeting" (CAL-1)
+- Processes (APP-5), developer projects and SSH hosts (DEV-1)
+- Browser bookmarks, history and tabs (BROWSE-1)
+- OS automations (SYS-3), run dialog (RUN-1)
+- Scoped search (BAR-17), search operators and OS index integration (FILE-7, FILE-6)
 
 ## M3 · Plugin platform ⏳
 
@@ -78,6 +90,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - Plugin tools with capability checks (AI-5)
 - MCP client and local server (AI-6)
 - Translation (AI-9), optional external providers (AI-7)
+- Presets (AI-11)
 - Evaluation suite
 
 ## M7 · Website ⏳
@@ -101,11 +114,11 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - Notes, focus, run dialog, custom window layouts, menu item search (NOTE-1, FOCUS-1, RUN-1, WIN-3, MENU-1)
 - Workflows (FLOW-1)
 - Protocol adapters (EXT-9)
-- Sync and backups (SET-4, SET-5)
+- Sync, backups and shareable packs (SET-4, SET-5, SET-11)
 - Accessibility audit and fixes (SET-9)
 - Performance and memory audit against the 1.0 targets
 
 ## After 1.0
 
-Semantic file search, dictation, calendar, screenshot search, automations, game library,
-grid overlay, localisation.
+Semantic file search, dictation, screenshot search, automations, screen context, activity
+history with undo, file shelf, game library, grid overlay, localisation.
