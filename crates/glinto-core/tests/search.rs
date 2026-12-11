@@ -6,10 +6,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
-use glinto_core::providers::CalculatorProvider;
+use glinto_core::providers::{CalculatorProvider, Command, CommandsProvider, RUN_ACTION};
 use glinto_core::{
-    ActionContext, ActionError, ActionOutcome, Item, ItemId, ItemKind, MatchedField, Provider,
-    RankingSettings, SearchEngine, SearchResponse, SectionKind, StaticProvider,
+    ActionContext, ActionError, ActionOutcome, ArgumentKind, ArgumentSpec, DropdownOption, Item,
+    ItemId, ItemKind, MatchedField, Provider, RankingSettings, SearchEngine, SearchResponse,
+    SectionKind, StaticProvider,
 };
 use glinto_store::{ManualClock, Store, StoreOptions};
 
@@ -531,6 +532,143 @@ fn perform_checks_items_and_actions() {
             .perform(&id("apps:terminal"), "open", &ActionContext::default()),
         Err(ActionError::Unsupported { .. })
     ));
+}
+
+/// Web search and a translate command with a dropdown, both offered as fallbacks.
+fn web_commands() -> CommandsProvider {
+    let echo = |_: &str, context: &ActionContext| {
+        Ok(ActionOutcome::CopyText {
+            text: context.arguments.join("|"),
+        }
+        .into())
+    };
+    let language = ArgumentSpec::text("to", "Language").with_kind(ArgumentKind::Dropdown {
+        options: vec![
+            DropdownOption {
+                value: "de".into(),
+                title: "German".into(),
+            },
+            DropdownOption {
+                value: "fr".into(),
+                title: "French".into(),
+            },
+        ],
+    });
+    CommandsProvider::new(
+        "web",
+        SectionKind::Commands,
+        vec![
+            Command::new("search", "Search the Web", echo)
+                .with_argument(ArgumentSpec::text("query", "Query"))
+                .as_fallback(),
+            Command::new("translate", "Translate", echo)
+                .with_argument(ArgumentSpec::text("text", "Text"))
+                .with_argument(language.optional())
+                .as_fallback(),
+            Command::new("open", "Open Website", echo)
+                .with_argument(ArgumentSpec::text("url", "URL")),
+        ],
+    )
+}
+
+fn run(
+    engine: &SearchEngine,
+    item: &str,
+    arguments: &[&str],
+) -> Result<ActionOutcome, ActionError> {
+    let context = ActionContext {
+        arguments: arguments.iter().map(|a| (*a).to_owned()).collect(),
+        ..ActionContext::default()
+    };
+    engine.perform(&id(item), RUN_ACTION, &context)
+}
+
+#[test]
+fn fallbacks_follow_the_results_and_the_users_order() {
+    let f = fixture();
+    f.engine.register(Arc::new(web_commands()));
+
+    // Listed after everything else, with the query in the heading.
+    let response = f.engine.search("term", 8);
+    let last = response.sections.last().expect("sections");
+    assert_eq!(last.kind, SectionKind::Fallback);
+    assert_eq!(last.title, "Use “term” with…");
+    let fallbacks: Vec<&str> = last.items.iter().map(|r| r.item.title.as_str()).collect();
+    assert_eq!(fallbacks, ["Search the Web", "Translate"]);
+    assert_eq!(first(&f.engine, "term").as_deref(), Some("Terminal"));
+
+    // A query that matches nothing still offers them.
+    let response = f.engine.search("qqqqzz", 8);
+    assert_eq!(response.sections.len(), 1);
+    assert_eq!(response.sections[0].kind, SectionKind::Fallback);
+
+    // The user's order and choice win; unknown IDs are skipped.
+    f.engine.set_fallback_order(Some(vec![
+        id("web:translate"),
+        id("web:gone"),
+        id("web:open"),
+    ]));
+    let ids: Vec<String> = f
+        .engine
+        .fallbacks()
+        .iter()
+        .map(|item| item.id.to_string())
+        .collect();
+    assert_eq!(ids, ["web:translate"]);
+
+    // The empty state has no fallbacks.
+    assert!(
+        f.engine
+            .search("", 8)
+            .section(SectionKind::Fallback)
+            .is_none()
+    );
+}
+
+#[test]
+fn fallbacks_run_with_the_query_as_their_first_argument() {
+    let f = fixture();
+    f.engine.register(Arc::new(web_commands()));
+    f.engine.search("rust traits", 8);
+    assert_eq!(
+        run(&f.engine, "web:search", &["rust traits"]).expect("run"),
+        ActionOutcome::CopyText {
+            text: "rust traits".into()
+        }
+    );
+}
+
+#[test]
+fn arguments_are_checked_before_an_action_runs() {
+    let f = fixture();
+    f.engine.register(Arc::new(web_commands()));
+    let invalid = |result: Result<ActionOutcome, ActionError>| match result {
+        Err(ActionError::InvalidArgument { argument, .. }) => argument,
+        other => panic!("expected an invalid argument, got {other:?}"),
+    };
+
+    // Required values must be present and not blank.
+    assert_eq!(invalid(run(&f.engine, "web:open", &[])), "url");
+    assert_eq!(invalid(run(&f.engine, "web:open", &["  "])), "url");
+    // No more values than declared arguments.
+    assert_eq!(invalid(run(&f.engine, "web:open", &["a", "b"])), "#2");
+    // Dropdown values must be among the choices; optional ones may be left out.
+    assert_eq!(
+        invalid(run(&f.engine, "web:translate", &["hello", "xx"])),
+        "to"
+    );
+    assert_eq!(
+        run(&f.engine, "web:translate", &["hello", "fr"]).expect("run"),
+        ActionOutcome::CopyText {
+            text: "hello|fr".into()
+        }
+    );
+    assert_eq!(
+        run(&f.engine, "web:translate", &["hello"]).expect("run"),
+        ActionOutcome::CopyText {
+            text: "hello".into()
+        }
+    );
 }
 
 /// A provider whose snapshot can be swapped, like the applications provider after a rescan.

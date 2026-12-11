@@ -67,7 +67,11 @@ mod response;
 mod text;
 pub mod views;
 
+/// The serialisable view and argument types shared with plugins.
+pub use glinto_protocol as protocol;
+
 pub use engine::SearchEngine;
+pub use glinto_protocol::{ArgumentKind, ArgumentSpec, DropdownOption, View};
 pub use item::{Accessory, ActionSpec, ActionStyle, Icon, Item, ItemId, ItemKind};
 pub use provider::{
     ActionContext, ActionError, ActionOutcome, Confirmation, Outcome, Provider, SectionKind,

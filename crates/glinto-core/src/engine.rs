@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
+use glinto_protocol::ArgumentKind;
 use glinto_store::{FrecencyEntry, Store, decay, normalize_query};
 use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32String};
@@ -41,6 +42,8 @@ pub struct SearchEngine {
     usage: RwLock<HashMap<String, (f64, i64)>>,
     /// The answers of the latest search, so their actions can be performed.
     answers: Mutex<Vec<Item>>,
+    /// The fallbacks of the latest search, for the same reason.
+    fallbacks: Mutex<Vec<Item>>,
     /// Views opened by actions.
     views: ViewHost,
 }
@@ -60,6 +63,8 @@ impl fmt::Debug for SearchEngine {
 struct UserState {
     favorites: Vec<ItemId>,
     aliases: HashMap<ItemId, String>,
+    /// Which fallback commands to offer, in order; `None` offers every provider's.
+    fallback_order: Option<Vec<ItemId>>,
     /// Bumped on every change, so indexes built for older settings are rebuilt.
     generation: u64,
 }
@@ -359,6 +364,7 @@ impl SearchEngine {
             user: RwLock::new(UserState::default()),
             usage: RwLock::new(usage),
             answers: Mutex::new(Vec::new()),
+            fallbacks: Mutex::new(Vec::new()),
             views,
         }
     }
@@ -422,6 +428,26 @@ impl SearchEngine {
         user.generation += 1;
     }
 
+    /// Chooses the fallback commands and their order (BAR-7). `None` offers every
+    /// provider's fallbacks in registration order; IDs that no provider offers as a fallback
+    /// are ignored, so a list saved before a plugin was removed stays valid.
+    pub fn set_fallback_order(&self, ids: Option<Vec<ItemId>>) {
+        write(&self.user).fallback_order = ids;
+    }
+
+    /// The fallback commands offered for every query, in order (BAR-7).
+    pub fn fallbacks(&self) -> Vec<Item> {
+        let providers = read(&self.providers).clone();
+        let all = all_fallbacks(&providers);
+        match &read(&self.user).fallback_order {
+            None => all,
+            Some(order) => order
+                .iter()
+                .filter_map(|id| all.iter().find(|item| item.id == *id).cloned())
+                .collect(),
+        }
+    }
+
     /// Replaces all user aliases at once, for loading configuration.
     pub fn set_aliases(&self, aliases: HashMap<ItemId, String>) {
         let mut user = write(&self.user);
@@ -450,6 +476,7 @@ impl SearchEngine {
         }
         *lock(&self.answers) = answers;
         if limit_per_section == 0 {
+            lock(&self.fallbacks).clear();
             return SearchResponse { sections };
         }
 
@@ -532,6 +559,12 @@ impl SearchEngine {
                 }
             }
         });
+
+        let fallbacks = self.fallbacks();
+        if !fallbacks.is_empty() {
+            sections.push(fallback_section(&query.text, &fallbacks, limit_per_section));
+        }
+        *lock(&self.fallbacks) = fallbacks;
         SearchResponse { sections }
     }
 
@@ -643,6 +676,9 @@ impl SearchEngine {
         if let Some(answer) = lock(&self.answers).iter().find(|a| a.id == *item_id) {
             return Some(answer.clone());
         }
+        if let Some(fallback) = lock(&self.fallbacks).iter().find(|f| f.id == *item_id) {
+            return Some(fallback.clone());
+        }
         let provider = self.provider_for(item_id)?;
         let index = self.index(&provider);
         index
@@ -652,6 +688,10 @@ impl SearchEngine {
 
     /// Runs an action of an item through its provider, opening the view it pushes, if any.
     /// Does not record the selection; call [`Self::record_selection`] for the primary action.
+    ///
+    /// The context's arguments are checked against the item's: required ones must be filled
+    /// and dropdown values must be among the choices. A fallback runs with the query as its
+    /// first argument, which the caller passes like any other value.
     pub fn perform(
         &self,
         item_id: &ItemId,
@@ -667,6 +707,7 @@ impl SearchEngine {
                 action: action_id.to_owned(),
             });
         }
+        check_arguments(&item, context)?;
         let provider = self
             .provider_for(item_id)
             .ok_or_else(|| ActionError::ItemNotFound(item_id.to_string()))?;
@@ -714,6 +755,70 @@ fn answers(providers: &[Arc<Registered>], query: &str) -> Vec<Item> {
             item
         })
         .collect()
+}
+
+/// Every provider's fallbacks in registration order. A provider can only offer its own items,
+/// since actions are routed by the item ID's provider prefix.
+fn all_fallbacks(providers: &[Arc<Registered>]) -> Vec<Item> {
+    let mut seen = HashSet::new();
+    providers
+        .iter()
+        .flat_map(|p| {
+            p.provider
+                .fallbacks()
+                .into_iter()
+                .filter(move |item| item.id.provider() == p.id)
+        })
+        .filter(|item| seen.insert(item.id.clone()))
+        .collect()
+}
+
+fn fallback_section(query: &str, fallbacks: &[Item], limit: usize) -> Section {
+    Section {
+        kind: SectionKind::Fallback,
+        title: format!("Use “{query}” with…"),
+        items: fallbacks
+            .iter()
+            .take(limit)
+            .map(|item| ScoredItem {
+                item: item.clone(),
+                score: 0.0,
+                explanation: ScoreBreakdown::default(),
+                match_ranges: Vec::new(),
+            })
+            .collect(),
+    }
+}
+
+/// Checks the argument values an action runs with against the item's declared arguments.
+fn check_arguments(item: &Item, context: &ActionContext) -> Result<(), ActionError> {
+    if context.arguments.len() > item.arguments.len() {
+        return Err(ActionError::InvalidArgument {
+            argument: format!("#{}", item.arguments.len() + 1),
+            reason: format!("{} takes {} arguments", item.title, item.arguments.len()),
+        });
+    }
+    for (index, spec) in item.arguments.iter().enumerate() {
+        let value = context.arguments.get(index).map_or("", String::as_str);
+        if value.trim().is_empty() {
+            if spec.required {
+                return Err(ActionError::InvalidArgument {
+                    argument: spec.name.clone(),
+                    reason: format!("{} is required", spec.placeholder),
+                });
+            }
+            continue;
+        }
+        if let ArgumentKind::Dropdown { options } = &spec.kind
+            && !options.iter().any(|o| o.value == value)
+        {
+            return Err(ActionError::InvalidArgument {
+                argument: spec.name.clone(),
+                reason: format!("{value:?} is not one of the choices"),
+            });
+        }
+    }
+    Ok(())
 }
 
 fn answer_section(answers: &[Item]) -> Section {

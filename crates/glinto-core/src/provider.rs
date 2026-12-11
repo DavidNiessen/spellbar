@@ -39,7 +39,7 @@ pub enum SectionKind {
     Files,
     /// Items from plugin search providers.
     Plugins,
-    /// Fallback commands, shown when little or nothing matches (BAR-7).
+    /// Fallback commands that run with the query, listed after the results (BAR-7).
     Fallback,
 }
 
@@ -224,6 +224,14 @@ pub enum ActionError {
     /// The view was closed or never existed.
     #[error("no open view with ID {0}")]
     ViewNotFound(u32),
+    /// An argument value is missing or not allowed.
+    #[error("{reason}")]
+    InvalidArgument {
+        /// The argument's name.
+        argument: String,
+        /// What is wrong, for the user.
+        reason: String,
+    },
 }
 
 /// A source of items for root search.
