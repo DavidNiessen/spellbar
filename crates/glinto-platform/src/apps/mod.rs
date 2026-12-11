@@ -23,6 +23,9 @@ pub mod watcher;
 #[cfg(any(target_os = "macos", test))]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod bundle;
+#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
+mod cmdline;
 #[cfg(any(target_os = "linux", test))]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod desktop_entry;
@@ -33,17 +36,26 @@ mod exec;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
+mod shortcut_filter;
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 mod unsupported;
+#[cfg(windows)]
+mod win;
 
 #[cfg(target_os = "linux")]
 use linux as sys;
 #[cfg(target_os = "macos")]
 use macos as sys;
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 use unsupported as sys;
+#[cfg(windows)]
+use win as sys;
 
 pub use watcher::AppWatcher;
+#[cfg(windows)]
+pub(crate) use win::ComGuard;
 
 /// Stable identifier of an application, suitable as a key for aliases, hotkeys and frecency.
 ///

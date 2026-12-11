@@ -32,6 +32,7 @@ objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false }
 objc2-app-kit = { version = "0.3", default-features = false }
 block2 = "0.6"
+windows = "0.62"
 tempfile = "3"
 
 [workspace.lints.rust]
