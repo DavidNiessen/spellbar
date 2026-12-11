@@ -1,0 +1,23 @@
+[package]
+name = "glinto-platform"
+description = "Operating system integration for Glinto: applications, launching, icons"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+image.workspace = true
+log.workspace = true
+notify.workspace = true
+notify-debouncer-mini.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,15 @@
+//! Operating system integration for Glinto.
+//!
+//! Each service has one platform-independent API whose implementation is selected at compile
+//! time with `#[cfg(target_os = ...)]`. Services that a platform cannot provide return
+//! [`Error::Unsupported`] instead of failing to compile, so callers never need their own `cfg`.
+//!
+//! - [`apps`]: discover installed applications, launch them, load their icons and watch for
+//!   changes (APP-1, APP-2).
+
+#![warn(missing_docs)]
+
+pub mod apps;
+mod error;
+
+pub use error::{Error, Result};

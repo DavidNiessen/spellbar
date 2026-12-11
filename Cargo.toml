@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/desktop/src-tauri"]
+members = ["apps/desktop/src-tauri", "crates/glinto-platform"]
 
 [workspace.package]
 version = "0.0.0"
@@ -21,6 +21,11 @@ tauri = { version = "2.13", features = [] }
 tauri-build = { version = "2.8", features = [] }
 tauri-plugin-log = "2.10"
 tauri-plugin-single-instance = "2.5"
+glinto-platform = { path = "crates/glinto-platform" }
+notify = "8.2"
+notify-debouncer-mini = "0.7"
+image = { version = "0.25", default-features = false, features = ["png"] }
+tempfile = "3"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
