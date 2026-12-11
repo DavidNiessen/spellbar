@@ -10,13 +10,20 @@ authors.workspace = true
 publish = false
 
 [dependencies]
+glinto-calc.workspace = true
+glinto-config.workspace = true
 glinto-core.workspace = true
 glinto-emoji.workspace = true
+glinto-placeholders.workspace = true
 glinto-platform.workspace = true
 glinto-store.workspace = true
 image.workspace = true
 jiff.workspace = true
 log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+getrandom.workspace = true
+toml_edit.workspace = true
 
 [lints]
 workspace = true
