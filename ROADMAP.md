@@ -1,0 +1,109 @@
+# Roadmap
+
+Glinto is built in milestones. Each milestone is a series of small pull requests that each
+leave `master` working. Feature IDs refer to [the product spec](docs/spec/product.md).
+
+Status legend: ✅ done · 🚧 in progress · ⏳ planned
+
+## M0 · Foundations 🚧
+
+- ✅ Product, architecture, plugin, AI and design specifications
+- ⏳ Monorepo scaffolding: pnpm and Cargo workspaces, Tauri app shell, shared tsconfig, Biome, rustfmt, clippy
+- ⏳ CI on every pull request: lint, type check, tests, build on macOS, Windows and Linux
+- ⏳ Conventional commit checks on pull request titles
+- ⏳ Design tokens and base components in `@glinto/ui`
+
+## M1 · The bar ⏳
+
+- Window: pre-warmed translucent panel, show/hide animation, multi-display placement (BAR-13)
+- Global hotkey on every platform, including the Wayland portal and `glinto toggle` (BAR-1, SET-7)
+- Search core in Rust: providers, fuzzy matching, ranking with explanations, frecency (BAR-2, BAR-3)
+- Applications provider and actions (APP-1, APP-2)
+- List UI: sections, virtualisation, selection animation, footer, action panel (BAR-9)
+- Navigation stack and keyboard map (BAR-10)
+- Favorites, aliases, command hotkeys (BAR-5, BAR-8)
+- Settings window, first version (SET-1), TOML configuration with hot reload (SET-3)
+- Onboarding (SET-2)
+- Performance harness and budgets in CI
+
+## M2 · Built-in commands ⏳
+
+- Calculator engine with units, dates and time zones (CALC-1, CALC-2, BAR-4)
+- Clipboard history with privacy rules and encryption (CLIP-1, CLIP-2)
+- Snippets, text expansion and dynamic placeholders (SNIP-1, SNIP-2)
+- Quicklinks (LINK-1)
+- File index and file search (FILE-1, FILE-2)
+- Window management and window switcher (WIN-1, WIN-2)
+- Emoji and symbols (EMOJI-1)
+- System commands (SYS-1)
+- Script commands (SCRIPT-1)
+- Fallback commands and command arguments (BAR-6, BAR-7)
+- Deep links (SET-6)
+
+## M3 · Plugin platform ⏳
+
+- Manifest schema and validation
+- Plugin host sidecar with QuickJS, limits and crash recovery (EXT-2)
+- Capability broker and audit log (EXT-3)
+- `@glinto/api`: reconciler, components, host APIs, hooks (EXT-1)
+- Command modes: view, no-view, background, tray (EXT-4)
+- Preferences and onboarding forms
+- `@glinto/cli`: create, dev with hot reload, build, lint, test (EXT-6)
+- Privacy dashboard (EXT-11)
+
+## M4 · Widgets ⏳
+
+- Widget templates and the bar widget row (EXT-5)
+- Desktop widgets and the dock
+- Canvas widgets in sandboxed frames
+
+## M5 · Marketplace ⏳
+
+- `extensions/` and `themes/` structure, contribution guide, CODEOWNERS
+- Submission CI: validation, reproducible builds, capability diff, static checks
+- Publishing: bundles, hashes, attestations, catalogue index (EXT-7)
+- In-app store: browse, install with permission disclosure, update, uninstall
+- First-party plugins that prove the API (for example a GitHub client, a dictionary, a
+  timer, system monitor widgets)
+- Themes and the theme editor (EXT-10)
+
+## M6 · On-device AI ⏳
+
+- AI sidecar with llama.cpp and model manager (AI-1)
+- Model releases with manifest and checksums
+- Quick AI and chat window (AI-2, AI-3)
+- AI commands and built-in writing tools (AI-4)
+- Plugin tools with capability checks (AI-5)
+- MCP client and local server (AI-6)
+- Translation (AI-9), optional external providers (AI-7)
+- Evaluation suite
+
+## M7 · Website ⏳
+
+- Landing page
+- Documentation: user guide, plugin developer guide, API reference generated from the SDK
+- Marketplace pages generated from the catalogue
+- GitHub Pages deployment
+
+## M8 · Open source and release ⏳
+
+- Licence, README, contributing guide, code of conduct, security policy, issue forms
+- release-please for the app and packages
+- Signed builds for all platforms, auto-update manifest
+- Package manager manifests
+
+## M9 · 1.0 polish ⏳
+
+- Hyper key, compact mode, search history, context awareness, quick keys (BAR-11, 12, 14, 15, 16)
+- Content search and OCR (FILE-3, FILE-5, CLIP-3)
+- Notes, focus, run dialog, custom window layouts, menu item search (NOTE-1, FOCUS-1, RUN-1, WIN-3, MENU-1)
+- Workflows (FLOW-1)
+- Protocol adapters (EXT-9)
+- Sync and backups (SET-4, SET-5)
+- Accessibility audit and fixes (SET-9)
+- Performance and memory audit against the 1.0 targets
+
+## After 1.0
+
+Semantic file search, dictation, calendar, screenshot search, automations, game library,
+grid overlay, localisation.
