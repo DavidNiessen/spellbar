@@ -1,0 +1,209 @@
+# Architecture
+
+Status: draft · Last updated: 2026-12-11
+
+This document describes how Glinto is built and why. Feature IDs refer to
+[product.md](product.md).
+
+## 1. Stack
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| App shell | **Tauri 2** (Rust) | One codebase for macOS, Windows and Linux; system webview keeps installers small (target ≤ 25 MB); Rust gives us direct OS APIs, memory safety and predictable performance. |
+| UI | **React 19 + TypeScript (strict) + Vite** | Mature ecosystem, the same component model plugin authors use, fast HMR. |
+| Styling | CSS custom properties (design tokens) + CSS Modules | Themes are token sets, no runtime styling cost, works in the website too. |
+| Motion | CSS transitions and the Web Animations API; `motion` for spring and layout animations | Compositor-only animations (transform, opacity) for 60–120 fps. |
+| IPC types | `tauri-specta` | Rust types are the source of truth; TypeScript bindings are generated and checked in CI. |
+| Search | `nucleo` fuzzy matcher, own ranking | Fast, Unicode-aware, used in production editors. |
+| Storage | SQLite (`rusqlite`, bundled) with migrations | Frecency, history, clipboard and index metadata in one robust local file. |
+| File index | `ignore` + `notify` + `tantivy` | Gitignore-aware crawl, live updates, full-text index in pure Rust. |
+| Plugin runtime | **QuickJS** (`rquickjs`) in a sidecar process | About 1 MB, millisecond startup, hard memory and CPU limits, no ambient I/O. |
+| AI | `llama.cpp` (`llama-cpp-2`) in a sidecar process | Broadest hardware support (Metal, Vulkan, CUDA, CPU), GGUF models, grammar-constrained output for reliable tool calls. |
+| Secrets | OS keychain (`keyring`) | Never written to config files. |
+| Website | Astro + Starlight | Static output for GitHub Pages; docs, landing and marketplace from one build. |
+| Tooling | pnpm workspaces, Cargo workspace, Biome, rustfmt, clippy, Vitest, Playwright, cargo-nextest | Fast, few tools, one command per job. |
+
+## 2. Repository layout
+
+```
+apps/
+  desktop/                 Tauri app
+    src/                   React UI (bar, settings, chat, notes, widgets)
+    src-tauri/             Rust entry point, windows, commands, wiring
+crates/
+  glinto-core/             command registry, search providers, ranking, frecency
+  glinto-calc/             calculator: parser, evaluator, units, dates, currencies
+  glinto-index/            file crawler, watcher and full-text index
+  glinto-platform/         OS integration behind traits (one module per OS)
+  glinto-store/            SQLite schema, migrations, encryption at rest
+  glinto-config/           TOML config: schema, loading, overrides, hot reload
+  glinto-broker/           capability model, permission checks, audit log
+  glinto-plugin-host/      sidecar: QuickJS runtimes, module loader, host API
+  glinto-ai/               sidecar: inference, embeddings, model manager
+  glinto-protocol/         message types shared by the app and sidecars
+packages/
+  api/                     @glinto/api — plugin SDK (components, hooks, host APIs)
+  cli/                     @glinto/cli — create, develop, build, lint, test, submit
+  ui/                      @glinto/ui — design tokens and shared components
+extensions/                marketplace plugins, one folder per plugin
+themes/                    marketplace themes
+models/                    model manifest published with model releases
+site/                      landing page, docs and marketplace (GitHub Pages)
+docs/spec/                 specifications
+```
+
+## 3. Process model
+
+```
+┌──────────────────────────────── main process (Rust) ───────────────────────────────┐
+│ window manager · hotkeys · platform services · search core · index · config · store │
+│ capability broker · update checker · IPC router                                     │
+└───────┬───────────────────────┬─────────────────────────────┬──────────────────────┘
+        │ Tauri IPC             │ stdio, framed MessagePack   │ stdio, framed MessagePack
+┌───────▼────────┐   ┌──────────▼──────────────┐   ┌──────────▼──────────────┐
+│ webviews       │   │ plugin host (sidecar)   │   │ AI runtime (sidecar)    │
+│ bar (pre-warm) │   │ one QuickJS runtime per │   │ llama.cpp, embeddings   │
+│ settings, chat │   │ active plugin           │   │ loaded on demand,       │
+│ notes, widgets │   │ restarted on crash      │   │ unloaded when idle      │
+└────────────────┘   └─────────────────────────┘   └─────────────────────────┘
+```
+
+- **Main process** owns every privileged operation. Webviews and sidecars ask; the main
+  process decides.
+- **Webviews** only render and handle input. The bar webview is created at startup, kept
+  hidden and warm, and shown on the hotkey. Other windows are created on first use and
+  destroyed after an idle period to keep memory low.
+- **Plugin host** runs plugin JavaScript. It has no direct OS access: every host API call
+  (fetch, clipboard, files, shell, AI) is a message to the main process, checked by the broker.
+  A crash or runaway plugin takes down at most the host, which the main process restarts;
+  the bar never freezes.
+- **AI runtime** is separate because model memory is large and native inference code is the
+  most likely thing to crash. It starts on the first AI request and exits after a configurable
+  idle time (default 5 minutes).
+
+## 4. Search pipeline
+
+1. The bar sends `search(query, seq)` on every keystroke. Rust does all matching; the UI
+   never filters large lists itself.
+2. **Synchronous providers** (apps, commands, quicklinks, snippets, settings, system commands,
+   favorites, calculator) answer from in-memory snapshots, matched with `nucleo`.
+3. **Asynchronous providers** (files, plugin search providers, AI suggestions) stream results
+   for the same `seq`. Stale sequences are dropped on both sides.
+4. **Ranking** combines, in order: exact alias, alias prefix, match score, keyword and subtitle
+   matches, frecency for this query prefix, then context boosts (BAR-15). Every result carries
+   a score breakdown so the UI can explain it (BAR-3).
+5. **Stable layout**: sections have a fixed order; late results are inserted only below the
+   current selection or within a short settle window (50 ms), so the list never jumps under
+   the user's cursor.
+
+Frecency is stored per (query prefix, item) with exponential decay, so typing "te" learns
+"Terminal" separately from "Text Editor".
+
+## 5. Platform layer
+
+`glinto-platform` exposes traits; each OS module implements them. Features that need
+optional OS permissions request them lazily with a deep link to the right settings page.
+
+| Service | macOS | Windows | Linux X11 | Linux Wayland |
+| --- | --- | --- | --- | --- |
+| Global hotkey | Carbon hot keys; event tap for double-tap and Hyper | `RegisterHotKey`; low-level hook for Win-key combos and Hyper | `XGrabKey` | GlobalShortcuts desktop portal; fallback `glinto toggle` bound in the compositor |
+| Overlay window | Non-activating panel at status level, all Spaces | Tool window, topmost | Override-redirect | `wlr-layer-shell` where available; GNOME companion extension otherwise |
+| Translucency | Native vibrancy | Mica (11) / acrylic (10) | Compositor blur hint | Compositor blur via layer rules |
+| Clipboard watch | Change-count polling (250 ms) | Clipboard format listener | XFixes selection events | `ext-data-control-v1` / `wlr-data-control` |
+| Text expansion | Event tap + synthetic events or paste | Low-level keyboard hook + `SendInput` | XRecord + XTest | Opt-in evdev/uinput helper, or input-method engine |
+| Windows | Accessibility API | Win32 + virtual desktop manager | EWMH | Foreign toplevel protocols + compositor IPC backends |
+| Apps | Launch Services + `/Applications` scan | Start menu shortcuts + AppX packages | `.desktop` entries (XDG, Flatpak, Snap) | same |
+| Selected text | Accessibility API | UI Automation | Primary selection | Primary selection / portal |
+
+Clipboard monitoring honours the conventions password managers use to mark concealed and
+transient content on each platform.
+
+## 6. Plugin runtime
+
+Summarised here; the contract is in [extensions.md](extensions.md).
+
+- Plugins are bundled by `@glinto/cli` into one ES module per command, plus assets.
+- Each active plugin gets its own QuickJS runtime with a memory limit (default 64 MB) and an
+  interrupt handler that stops scripts exceeding a CPU budget per tick.
+- The SDK ships a React reconciler. Plugin components render into a serialisable tree
+  (List, Grid, Detail, Form, ActionPanel...). The host diffs successive trees and sends
+  patches to the bar, which renders them with Glinto's own components. Plugins therefore look
+  native, inherit themes and accessibility, and can't inject arbitrary HTML into the bar.
+- Custom-drawn widgets render in a sandboxed iframe on a separate origin with a strict CSP and
+  a message-port bridge to the same broker.
+- Background commands and widgets refresh on intervals scheduled by the main process, so a
+  plugin uses no CPU between runs and can be unloaded.
+
+## 7. Capability broker
+
+Every privileged request from a plugin or the AI runtime goes through `glinto-broker`:
+
+1. Look up the caller's granted capabilities (from its manifest, approved by the user).
+2. Match the request (for example `network` host `api.github.com`, `fs.read` path glob,
+   `shell` command and argument pattern).
+3. Allow, deny, or ask the user (for capabilities marked "ask each time").
+4. Append an entry to the audit log that powers the privacy dashboard (EXT-11).
+
+## 8. Data and configuration
+
+| Data | Where | Format |
+| --- | --- | --- |
+| Settings, hotkeys, aliases, quicklinks, snippets, workflows, installed plugin list | config folder | TOML, hot reloaded, per-OS sections `[os.macos]`, `[os.windows]`, `[os.linux]` |
+| Notes | notes folder | Markdown files |
+| Frecency, history, clipboard, file index metadata | data folder | SQLite |
+| Clipboard content | data folder | encrypted (XChaCha20-Poly1305) with a key in the OS keychain |
+| Plugin storage | data folder, per plugin | SQLite key-value namespace |
+| Secrets (plugin passwords, OAuth tokens, API keys) | OS keychain | — |
+| Models | cache folder | GGUF files + manifest |
+
+Folders follow each OS's conventions and can be overridden with `GLINTO_CONFIG_DIR` and
+`GLINTO_DATA_DIR`. Pointing the config folder at a synced folder or a git repository is the
+supported way to sync (SET-4).
+
+## 9. Windows and animation
+
+- The bar window is created once at the largest size it can take and never resized by the OS;
+  the visible panel inside it animates height with transforms. This avoids blank frames and
+  layout thrash on resize, a known webview problem.
+- Showing the bar: the window is already painted while hidden (kept rendered off-screen or at
+  zero opacity), so showing it is a single compositor change; the panel then plays a 120 ms
+  fade and 0.98 → 1 scale.
+- All animations respect the OS "reduce motion" setting.
+- Webview renderers are kept warm and throttling of hidden windows is disabled where the
+  platform allows it.
+
+## 10. Security
+
+- Tauri capabilities are scoped per window; the bar webview can call only the commands it needs.
+- Strict CSP in all webviews; no remote content in privileged webviews.
+- Plugins never receive OS handles; they receive results.
+- Marketplace bundles are built by CI from reviewed source, hashed and signed with build
+  attestations; the app verifies the hash and the attestation before installing.
+- App updates are signed; the updater rejects unsigned or mismatched builds.
+- Security issues follow the private disclosure process in `SECURITY.md`.
+
+## 11. Testing and quality gates
+
+| Level | Tools | Runs |
+| --- | --- | --- |
+| Rust unit and integration | cargo-nextest, insta snapshots | every PR, all three OSes |
+| TypeScript unit and component | Vitest + Testing Library | every PR |
+| UI end to end | Playwright against the UI with a mocked IPC layer | every PR |
+| App end to end | WebDriver (`tauri-driver`) on Linux and Windows | every PR touching the app |
+| Performance | criterion benchmarks for search and calculator; startup and memory harness | every PR, compared with `master` |
+| Plugin SDK contract | the same headless test runner plugin authors use | every PR |
+
+CI fails on lint warnings, type errors, coverage drops in core crates, and benchmark
+regressions beyond 10 %.
+
+## 12. Distribution and updates
+
+- Release management: release-please with conventional commits, one version for the app and
+  independent versions for the SDK and CLI packages.
+- Builds: macOS universal `.dmg` (signed and notarised when credentials are configured),
+  Windows `.msi` and `.exe` (x64, ARM64), Linux AppImage, `.deb`, `.rpm`.
+- Updates: the Tauri updater reads a signed manifest from the latest GitHub release.
+- Package managers (Homebrew, winget, Scoop, AUR, Flathub where feasible) are fed from the
+  same release assets.
+- Models and marketplace bundles are published as GitHub release assets as well; nothing
+  needs a server.
