@@ -80,7 +80,7 @@ pub enum FormField {
     Dropdown(Dropdown),
     /// Read-only text between the fields, such as a hint about the fields below.
     Description {
-        /// Label beside the text; none to use the full width.
+        /// Label in the label column, if any.
         title: Option<String>,
         /// The text.
         text: String,

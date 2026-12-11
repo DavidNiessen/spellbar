@@ -8,6 +8,8 @@ import type { Toast } from "./useBar";
 export interface FooterProps {
   platform: Platform;
   primaryAction: ActionSpec | undefined;
+  /** The keys that run the primary action: ↵, or ⌘↵ in forms, where ↵ may add a line. */
+  primaryShortcut?: string;
   hasActions: boolean;
   toast: Toast | null;
   /** The current view's title and icon, shown instead of the brand. */
@@ -21,6 +23,7 @@ export interface FooterProps {
 export function Footer({
   platform,
   primaryAction,
+  primaryShortcut = "Enter",
   hasActions,
   toast,
   location,
@@ -56,7 +59,7 @@ export function Footer({
         {primaryAction ? (
           <button type="button" className={styles.action} onClick={onRunPrimary} tabIndex={-1}>
             <span className={styles.primaryTitle}>{primaryAction.title}</span>
-            <Kbd shortcut="Enter" platform={platform} />
+            <Kbd shortcut={primaryShortcut} platform={platform} />
           </button>
         ) : null}
         {hasActions ? (

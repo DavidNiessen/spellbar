@@ -3,13 +3,14 @@ import {
   type KeyboardEvent,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
   useState,
 } from "react";
 import type { Backend } from "../ipc/backend";
-import type { ActionSpec } from "../ipc/types";
+import type { ActionSpec, ViewId } from "../ipc/types";
 import { ActionPanel } from "./ActionPanel";
 import styles from "./BarApp.module.css";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -20,6 +21,7 @@ import { optionId, ResultList } from "./ResultList";
 import { SearchField } from "./SearchField";
 import { useBar } from "./useBar";
 import { DetailPane } from "./views/DetailPane";
+import { FIELD_ATTRIBUTE, FormPane, fieldControls } from "./views/FormPane";
 import { TileGrid } from "./views/TileGrid";
 
 export interface BarAppProps {
@@ -44,32 +46,69 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
   const argumentRefs = useRef<(HTMLInputElement | HTMLSelectElement | null)[]>([]);
   const detailRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLSelectElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  /** The field each open form last had focus in, to return to after a dialog or a pop. */
+  const formFocus = useRef(new Map<ViewId, string>());
+  /** The form and rejection count last seen, to notice a new rejection of the same form. */
+  const lastRejection = useRef<{ id: ViewId | undefined; count: number }>({
+    id: undefined,
+    count: 0,
+  });
   const listId = useId();
   const [repeating, setRepeating] = useState(false);
   const [modHeld, setModHeld] = useState(false);
   const [invalidArgument, setInvalidArgument] = useState(-1);
   const { top, selection } = bar;
   const actions = selection?.actions ?? [];
+  const isForm = top?.view.type === "form";
 
   const rows = useMemo(() => {
     if (!top) return toRows(bar.response);
     return top.view.type === "list" ? listRows(top.view) : [];
   }, [top, bar.response]);
 
-  // Focus and select the query every time the bar appears.
+  /**
+   * Focuses where typing goes on the current screen: in a form, the field it last had focus
+   * in (or its first field); elsewhere the search field, optionally selecting the query.
+   */
+  const focusScreen = useEffectEvent((selectQuery: boolean) => {
+    if (top?.view.type === "form") {
+      const controls = fieldControls(formRef.current);
+      const remembered = formFocus.current.get(top.id);
+      const control =
+        controls.find((element) => element.getAttribute(FIELD_ATTRIBUTE) === remembered) ??
+        controls[0];
+      if (control) {
+        control.focus();
+        return;
+      }
+    }
+    inputRef.current?.focus();
+    if (selectQuery) inputRef.current?.select();
+  });
+
+  // Focus (and select the query) every time the bar appears.
   // biome-ignore lint/correctness/useExhaustiveDependencies: showCount is the trigger.
   useEffect(() => {
-    if (bar.phase !== "shown") return;
-    inputRef.current?.focus();
-    inputRef.current?.select();
+    if (bar.phase === "shown") focusScreen(true);
   }, [bar.showCount, bar.phase]);
 
-  // Return focus to the search field when the action panel or a question closes, and when
-  // the screen changes.
+  // Return focus to the screen when the action panel or a question closes, and when the
+  // screen changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the top view's ID is a trigger.
   useEffect(() => {
-    if (!bar.panelOpen && !bar.pending) inputRef.current?.focus();
+    if (!bar.panelOpen && !bar.pending) focusScreen(false);
   }, [bar.panelOpen, bar.pending, top?.id]);
+
+  // When a form is rejected, move to its first invalid field, whose error is then announced.
+  useEffect(() => {
+    const previous = lastRejection.current;
+    lastRejection.current = { id: top?.id, count: bar.formRejections };
+    if (previous.id !== top?.id || bar.formRejections <= previous.count) return;
+    fieldControls(formRef.current)
+      .find((control) => control.getAttribute("aria-invalid") === "true")
+      ?.focus();
+  }, [top?.id, bar.formRejections]);
 
   // A new selection starts without complaints about its arguments.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the selection changes.
@@ -137,9 +176,8 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
     detailRef.current?.scrollBy({ top: delta, behavior: "smooth" });
   };
 
-  /** Keys shared by the search field and the argument fields. */
-  const handleCommonKeys = (event: KeyboardEvent<HTMLElement>, mod: boolean): boolean => {
-    // Item-specific shortcuts first (other than the primary action on Enter).
+  /** Runs the action whose own shortcut was pressed (Enter belongs to the first two). */
+  const runShortcut = (event: KeyboardEvent<HTMLElement>): boolean => {
     for (const action of actions) {
       const shortcut = action.shortcut ? parseShortcut(action.shortcut) : null;
       if (
@@ -152,17 +190,69 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         return true;
       }
     }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      if (!event.nativeEvent.isComposing) runSelected(mod ? 1 : 0);
-      return true;
-    }
+    return false;
+  };
+
+  /** Opens or closes the action panel on mod+K. */
+  const togglePanel = (event: KeyboardEvent<HTMLElement>, mod: boolean): boolean => {
     if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
       event.preventDefault();
       if (actions.length) bar.setPanelOpen(!bar.panelOpen);
       return true;
     }
     return false;
+  };
+
+  /** Keys shared by the search field and the argument fields. */
+  const handleCommonKeys = (event: KeyboardEvent<HTMLElement>, mod: boolean): boolean => {
+    // Item-specific shortcuts first (other than the primary action on Enter).
+    if (runShortcut(event)) return true;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      // In a form, ⌘↵ submits like ↵; elsewhere it runs the second action.
+      if (!event.nativeEvent.isComposing) runSelected(mod && !isForm ? 1 : 0);
+      return true;
+    }
+    return togglePanel(event, mod);
+  };
+
+  /** Moves focus to the next or previous field of the form, wrapping around. */
+  const focusNextField = (from: Element | null, backwards: boolean) => {
+    const controls = fieldControls(formRef.current);
+    if (!controls.length) return;
+    const index = from instanceof HTMLElement ? controls.indexOf(from) : -1;
+    const next =
+      index === -1
+        ? backwards
+          ? controls.length - 1
+          : 0
+        : (index + (backwards ? -1 : 1) + controls.length) % controls.length;
+    controls[next]?.focus();
+  };
+
+  /** Keys in a form's fields. */
+  const onFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    const mod = platform === "macos" ? event.metaKey : event.ctrlKey;
+    if (runShortcut(event) || togglePanel(event, mod)) return;
+    switch (event.key) {
+      case "Enter": {
+        if (event.altKey || event.shiftKey || event.nativeEvent.isComposing) return;
+        // ↵ in a text area starts a new line; ⌘↵ submits from any field.
+        if (!mod && event.target instanceof HTMLTextAreaElement) return;
+        event.preventDefault();
+        runSelected(0);
+        return;
+      }
+      case "Tab":
+        event.preventDefault();
+        focusNextField(event.target as Element, event.shiftKey);
+        return;
+      case "Escape":
+        event.preventDefault();
+        if (event.shiftKey || mod) bar.popToRoot();
+        else bar.pop();
+        return;
+    }
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -206,6 +296,11 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         else bar.move(-PAGE);
         return;
       case "Tab":
+        if (isForm) {
+          event.preventDefault();
+          focusNextField(null, event.shiftKey);
+          return;
+        }
         if (selection?.arguments.length && !event.shiftKey) {
           event.preventDefault();
           focusArgument(0);
@@ -280,12 +375,14 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
   };
 
   const view = top?.view;
-  const searchBar = view && view.type !== "detail" ? view.search : null;
+  const searchBar = view?.type === "list" || view?.type === "grid" ? view.search : null;
+  // Detail and form views have nothing to search; the field shows their title.
+  const searchable = !view || searchBar !== null;
   const placeholder = !top
     ? `${ROOT_LABEL}…`
-    : view?.type === "detail"
-      ? top.title
-      : (searchBar?.placeholder ?? `Search ${top.title}…`);
+    : searchable
+      ? (searchBar?.placeholder ?? `Search ${top.title}…`)
+      : top.title;
   const back = top ? (bar.stackTitles.at(-2) ?? "Search") : null;
   const showRootEmpty = !top && !bar.loading && bar.count === 0 && bar.response !== null;
   const activeDescendant = bar.count ? optionId(listId, bar.selected) : undefined;
@@ -316,6 +413,20 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         layout="side"
         onOpenUrl={bar.openUrl}
         mediaUrl={backend.mediaUrl}
+      />
+    );
+  } else if (view.type === "form") {
+    const formView = top;
+    body = (
+      <FormPane
+        ref={formRef}
+        view={view}
+        label={formView.title}
+        values={bar.formValues}
+        errors={bar.formErrors}
+        onChange={bar.setFormValue}
+        onKeyDown={onFormKeyDown}
+        onFocusField={(id) => formFocus.current.set(formView.id, id)}
       />
     );
   } else if (bar.count === 0) {
@@ -385,7 +496,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
           loading={bar.loading}
           placeholder={placeholder}
           label={top ? top.title : ROOT_LABEL}
-          readOnly={view?.type === "detail"}
+          readOnly={!searchable}
           back={back}
           onBack={bar.pop}
           arguments={selection?.arguments ?? []}
@@ -415,6 +526,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         <Footer
           platform={platform}
           primaryAction={actions[0]}
+          primaryShortcut={isForm ? "mod+Enter" : "Enter"}
           hasActions={actions.length > 0}
           toast={bar.toast}
           location={top ? { title: top.title, icon: top.icon } : null}
