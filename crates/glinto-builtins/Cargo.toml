@@ -13,6 +13,9 @@ publish = false
 glinto-core.workspace = true
 glinto-emoji.workspace = true
 glinto-platform.workspace = true
+glinto-store.workspace = true
+image.workspace = true
+jiff.workspace = true
 log.workspace = true
 
 [lints]

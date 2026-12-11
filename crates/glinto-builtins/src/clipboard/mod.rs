@@ -1,0 +1,800 @@
+//! Clipboard history (CLIP-1, CLIP-2): everything the user copies, kept encrypted on disk,
+//! searchable, filterable by type, pinnable, and pasted back with one key.
+//!
+//! [`ClipboardService`] connects the pieces: the platform's clipboard [watcher](Watcher)
+//! reports copies, the service turns them into clips in the store's encrypted
+//! [`ClipboardHistory`], and keeps a decrypted copy of each clip's text in memory to search,
+//! since the store cannot search encrypted content. The "Clipboard History" command opens a
+//! [`ClipboardView`] over the service.
+//!
+//! Privacy: copies that password managers mark as concealed or transient are never read
+//! (the watcher checks the marks first), and copies made while an
+//! [excluded application](ClipboardService::set_excluded_apps) is in front are not read
+//! either. The default exclusions are common password managers.
+
+mod content;
+mod view;
+
+use std::collections::HashMap;
+use std::fmt;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard};
+
+use glinto_core::protocol::{ActionSpec as Action, Icon};
+use glinto_core::providers::{Command, CommandsProvider};
+use glinto_core::{
+    ActionContext, ActionError, ActionOutcome, Confirmation, Outcome, SectionKind, ToastStyle,
+};
+use glinto_platform::clipboard::{Change, Contents, SourceApp, Watcher};
+use glinto_store::{ClipKind, ClipMeta, ClipboardHistory, NewClip};
+
+pub use content::parse_color;
+pub use view::ClipboardView;
+
+/// Characters of a clip's text kept in memory for searching and previews. Longer copies are
+/// still kept whole and pasted whole; only search and the preview look at this much.
+const SEARCH_CHARS: usize = 16 * 1024;
+/// Size format: the image's dimensions as `"<width>x<height>"`, so listing images does not
+/// need to decrypt them.
+const IMAGE_SIZE: &str = "image/size";
+
+/// Applications whose copies are not read by default: password managers, which do not all
+/// mark their copies as concealed. Matched against the source application's identifier or
+/// name, ignoring case.
+pub const DEFAULT_EXCLUDED_APPS: &[&str] = &[
+    // macOS bundle identifiers.
+    "com.1password.1password",
+    "com.agilebits.onepassword7",
+    "com.bitwarden.desktop",
+    "org.keepassxc.keepassxc",
+    "com.apple.keychainaccess",
+    "com.apple.Passwords",
+    // Windows executables and X11 window classes.
+    "1Password",
+    "Bitwarden",
+    "KeePassXC",
+    "KeePass",
+    "Enpass",
+    "seahorse",
+];
+
+/// Puts clips back on the clipboard and into applications. The app implements it with its
+/// clipboard and paste shortcut.
+pub trait ClipboardOutput: Send + Sync {
+    /// Puts `contents` on the clipboard.
+    fn copy(&self, contents: &Contents) -> Result<(), String>;
+    /// Hides the bar, puts `contents` on the clipboard and pastes them into the frontmost
+    /// application.
+    fn paste(&self, contents: &Contents) -> Result<(), String>;
+}
+
+/// A clip as the view shows it: metadata plus what was decrypted for searching.
+#[derive(Debug, Clone)]
+pub(crate) struct Clip {
+    pub meta: ClipMeta,
+    /// The text (or file paths), at most [`SEARCH_CHARS`] characters.
+    pub text: Option<Arc<str>>,
+    /// Whether `text` was cut short.
+    pub text_truncated: bool,
+    pub title: String,
+    /// Lower-cased title, text and source application name, to search.
+    pub haystack: Arc<str>,
+    pub files: Vec<PathBuf>,
+    pub image_size: Option<(u32, u32)>,
+    /// `#rrggbb[aa]` for colors.
+    pub color: Option<String>,
+}
+
+/// The clipboard history service. Share it with an `Arc`.
+pub struct ClipboardService {
+    history: ClipboardHistory,
+    output: Arc<dyn ClipboardOutput>,
+    clips: RwLock<Vec<Clip>>,
+    /// Lower-cased identifiers and names of applications whose copies are not read.
+    excluded: RwLock<Vec<String>>,
+    /// Whether a watcher feeds the history, so the view can say when it cannot.
+    watching: AtomicBool,
+    /// Hash of the identity of what the service last put on the clipboard itself. The
+    /// watcher reports that copy like any other; it is not recorded again, so the clip keeps
+    /// its source application.
+    own_write: Mutex<Option<u64>>,
+}
+
+impl fmt::Debug for ClipboardService {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ClipboardService")
+            .field("clips", &read(&self.clips).len())
+            .field("watching", &self.watching.load(Ordering::Relaxed))
+            .finish_non_exhaustive()
+    }
+}
+
+impl ClipboardService {
+    /// A service over `history`, loaded from it.
+    pub fn new(history: ClipboardHistory, output: Arc<dyn ClipboardOutput>) -> Arc<Self> {
+        let service = Arc::new(Self {
+            history,
+            output,
+            clips: RwLock::new(Vec::new()),
+            excluded: RwLock::new(Vec::new()),
+            watching: AtomicBool::new(false),
+            own_write: Mutex::new(None),
+        });
+        service.set_excluded_apps(DEFAULT_EXCLUDED_APPS.iter().copied());
+        service.reload();
+        service
+    }
+
+    /// Starts watching the clipboard. Copies are recorded until the returned watcher is
+    /// dropped.
+    pub fn watch(self: &Arc<Self>) -> glinto_platform::Result<Watcher> {
+        let filter = Arc::clone(self);
+        let recorder = Arc::clone(self);
+        let watcher = Watcher::start(
+            move |app| !filter.is_excluded(app),
+            move |change| recorder.record(&change),
+        )?;
+        self.watching.store(true, Ordering::Relaxed);
+        Ok(watcher)
+    }
+
+    /// Replaces the applications whose copies are not read.
+    pub fn set_excluded_apps<'a>(&self, apps: impl IntoIterator<Item = &'a str>) {
+        *self
+            .excluded
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) =
+            apps.into_iter().map(str::to_lowercase).collect();
+    }
+
+    fn is_excluded(&self, app: Option<&SourceApp>) -> bool {
+        let Some(app) = app else { return false };
+        let id = app.id.to_lowercase();
+        let name = app.name.to_lowercase();
+        // On Windows the identifier is the executable's path; match its file name without
+        // the extension too. Split by hand: `Path` only knows the running system's separators.
+        let file = id.rsplit(['/', '\\']).next().unwrap_or(&id);
+        let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+        read(&self.excluded)
+            .iter()
+            .any(|excluded| *excluded == id || *excluded == name || excluded == stem)
+    }
+
+    /// Records one clipboard change.
+    pub fn record(&self, change: &Change) {
+        let Change::Copied { contents, source } = change else {
+            if let Change::Skipped { reason, .. } = change {
+                log::debug!("clipboard copy not recorded: {reason:?}");
+            }
+            return;
+        };
+        let Some(encoded) = content::encode(contents) else {
+            return;
+        };
+        let own = self
+            .own_write
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if own == Some(identity_hash(&encoded.identity)) {
+            return;
+        }
+        let mut formats: Vec<(&str, &[u8])> = encoded
+            .formats
+            .iter()
+            .map(|(name, bytes)| (*name, bytes.as_slice()))
+            .collect();
+        let size;
+        if let Some(image) = &contents.image {
+            size = format!("{}x{}", image.width, image.height);
+            formats.push((IMAGE_SIZE, size.as_bytes()));
+        }
+        let clip = NewClip {
+            kind: encoded.kind,
+            formats: &formats,
+            identity: &encoded.identity,
+            source_app_id: source.as_ref().map(|app| app.id.as_str()),
+            source_app_name: source.as_ref().map(|app| app.name.as_str()),
+        };
+        match self.history.add(&clip) {
+            Ok(_) => self.reload(),
+            Err(err) => log::warn!("could not record a copy: {err}"),
+        }
+    }
+
+    /// Reads the clips again, reusing what was already decrypted.
+    fn reload(&self) {
+        let metas = match self
+            .history
+            .list(self.history.options().max_items.saturating_add(1000))
+        {
+            Ok(metas) => metas,
+            Err(err) => {
+                log::warn!("could not read the clipboard history: {err}");
+                return;
+            }
+        };
+        let previous: HashMap<i64, Clip> = read(&self.clips)
+            .iter()
+            .map(|clip| (clip.meta.id, clip.clone()))
+            .collect();
+        let clips = metas
+            .into_iter()
+            .filter_map(|meta| match previous.get(&meta.id) {
+                Some(known) => Some(Clip {
+                    meta,
+                    ..known.clone()
+                }),
+                None => self.load(meta),
+            })
+            .collect();
+        *self.clips.write().unwrap_or_else(PoisonError::into_inner) = clips;
+    }
+
+    /// Decrypts what a clip needs for listing and searching.
+    fn load(&self, meta: ClipMeta) -> Option<Clip> {
+        let format = |name: &str| match self.history.format(meta.id, name) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                log::warn!("could not read clip {}: {err}", meta.id);
+                None
+            }
+        };
+        let mut files = Vec::new();
+        let mut image_size = None;
+        let full_text = match meta.kind {
+            ClipKind::Files => {
+                files =
+                    content::parse_uri_list(&String::from_utf8_lossy(&format(content::URI_LIST)?));
+                Some(
+                    files
+                        .iter()
+                        .map(|path| path.to_string_lossy())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                )
+            }
+            ClipKind::Image => {
+                image_size = format(IMAGE_SIZE).and_then(|size| {
+                    let size = String::from_utf8_lossy(&size).into_owned();
+                    let (width, height) = size.split_once('x')?;
+                    Some((width.parse().ok()?, height.parse().ok()?))
+                });
+                None
+            }
+            _ => format(content::TEXT).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+        };
+        let (text, text_truncated) = match full_text {
+            Some(text) => {
+                let truncated = text.chars().nth(SEARCH_CHARS).is_some();
+                let kept: String = text.chars().take(SEARCH_CHARS).collect();
+                (Some(Arc::<str>::from(kept)), truncated)
+            }
+            None => (None, false),
+        };
+        let title = content::title(meta.kind, text.as_deref(), &files, image_size);
+        let mut haystack = title.to_lowercase();
+        for part in [text.as_deref(), meta.source_app_name.as_deref()]
+            .into_iter()
+            .flatten()
+        {
+            haystack.push('\n');
+            haystack.push_str(&part.to_lowercase());
+        }
+        let color = (meta.kind == ClipKind::Color)
+            .then(|| text.as_deref().and_then(parse_color))
+            .flatten();
+        Some(Clip {
+            meta,
+            text,
+            text_truncated,
+            title,
+            haystack: haystack.into(),
+            files,
+            image_size,
+            color,
+        })
+    }
+
+    pub(crate) fn clips(&self) -> RwLockReadGuard<'_, Vec<Clip>> {
+        read(&self.clips)
+    }
+
+    pub(crate) fn is_watching(&self) -> bool {
+        self.watching.load(Ordering::Relaxed)
+    }
+
+    /// The contents to put back on the clipboard for a clip.
+    pub(crate) fn contents(&self, id: i64) -> Result<Contents, ActionError> {
+        let meta = self
+            .history
+            .get(id)
+            .map_err(failed)?
+            .ok_or_else(|| ActionError::ItemNotFound(id.to_string()))?;
+        let mut error = None;
+        let contents = content::decode(meta.kind, |name| match self.history.format(id, name) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                error = Some(err);
+                None
+            }
+        });
+        match (contents, error) {
+            (Some(contents), _) => Ok(contents),
+            (None, Some(err)) => Err(failed(err)),
+            (None, None) => Err(ActionError::Failed("This clip is empty".into())),
+        }
+    }
+
+    /// Puts a clip back on the clipboard and moves it to the top of the history.
+    pub(crate) fn copy(&self, id: i64, contents: &Contents) -> Result<(), ActionError> {
+        self.prepare_write(id, contents)?;
+        self.output.copy(contents).map_err(ActionError::Failed)
+    }
+
+    /// Pastes a clip into the frontmost application and moves it to the top of the history.
+    pub(crate) fn paste(&self, id: i64, contents: &Contents) -> Result<(), ActionError> {
+        self.prepare_write(id, contents)?;
+        self.output.paste(contents).map_err(ActionError::Failed)
+    }
+
+    fn prepare_write(&self, id: i64, contents: &Contents) -> Result<(), ActionError> {
+        *self
+            .own_write
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) =
+            content::encode(contents).map(|encoded| identity_hash(&encoded.identity));
+        self.history.touch(id).map_err(failed)?;
+        self.reload();
+        Ok(())
+    }
+
+    pub(crate) fn set_pinned(&self, id: i64, pinned: bool) -> Result<(), ActionError> {
+        self.history.set_pinned(id, pinned).map_err(failed)?;
+        self.reload();
+        Ok(())
+    }
+
+    pub(crate) fn delete(&self, id: i64) -> Result<(), ActionError> {
+        self.history.delete(id).map_err(failed)?;
+        self.reload();
+        Ok(())
+    }
+
+    /// Deletes every clip, or every unpinned one. Returns how many were deleted.
+    pub fn clear(&self, keep_pinned: bool) -> Result<usize, ActionError> {
+        let deleted = self.history.clear(keep_pinned).map_err(failed)?;
+        self.reload();
+        Ok(deleted)
+    }
+
+    /// Applies retention and the size limit; call now and then.
+    pub fn prune(&self) {
+        match self.history.prune() {
+            Ok(0) => {}
+            Ok(_) => self.reload(),
+            Err(err) => log::warn!("could not prune the clipboard history: {err}"),
+        }
+    }
+
+    /// The PNG to show for an image clip in the detail pane.
+    pub fn preview_image(&self, id: i64) -> Option<Vec<u8>> {
+        let read = |name| self.history.format(id, name).ok().flatten();
+        read(content::THUMBNAIL).or_else(|| read(content::PNG))
+    }
+}
+
+fn identity_hash(identity: &[u8]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    identity.hash(&mut hasher);
+    hasher.finish()
+}
+
+#[allow(clippy::needless_pass_by_value, reason = "used with map_err")]
+fn failed(err: glinto_store::Error) -> ActionError {
+    ActionError::Failed(err.to_string())
+}
+
+fn read<T>(lock: &RwLock<T>) -> RwLockReadGuard<'_, T> {
+    lock.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The clipboard history commands.
+pub fn commands(service: &Arc<ClipboardService>) -> CommandsProvider {
+    let open = Arc::clone(service);
+    let clear = Arc::clone(service);
+    let history = Command::new(
+        "history",
+        "Clipboard History",
+        move |_: &str, _: &ActionContext| {
+            Ok(Outcome::Push(Box::new(ClipboardView::new(Arc::clone(
+                &open,
+            )))))
+        },
+    )
+    .with_subtitle("Search, paste and pin what you copied")
+    .with_icon(Icon::Glyph {
+        name: "clipboard".into(),
+    })
+    .with_keywords(&[
+        "clipboard",
+        "copy",
+        "paste",
+        "history",
+        "pasteboard",
+        "clips",
+    ])
+    .with_action(Action::new("open", "Open Command").with_shortcut("Enter"));
+    let clear = Command::new(
+        "clear",
+        "Clear Clipboard History",
+        move |_: &str, context: &ActionContext| {
+            if !context.confirmed {
+                return Ok(ActionOutcome::Confirm {
+                    confirmation: Confirmation {
+                        title: "Clear Clipboard History?".into(),
+                        message: Some(
+                            "Everything you copied is deleted, except pinned clips. This cannot \
+                             be undone."
+                                .into(),
+                        ),
+                        confirm_title: "Clear History".into(),
+                        destructive: true,
+                    },
+                }
+                .into());
+            }
+            let deleted = clear.clear(true)?;
+            Ok(ActionOutcome::Toast {
+                style: ToastStyle::Success,
+                message: match deleted {
+                    0 => "The clipboard history is already empty".into(),
+                    1 => "Deleted 1 clip".into(),
+                    n => format!("Deleted {n} clips"),
+                },
+            }
+            .into())
+        },
+    )
+    .with_subtitle("Delete everything you copied, except pinned clips")
+    .with_icon(Icon::Glyph {
+        name: "trash".into(),
+    })
+    .with_keywords(&["clipboard", "clear", "delete", "history", "erase"]);
+    CommandsProvider::new("clipboard", SectionKind::Commands, vec![history, clear])
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    use glinto_core::ViewController;
+    use glinto_core::protocol::{Icon, ListView, View};
+    use glinto_platform::clipboard::{Image, Skipped};
+    use glinto_store::{ClipboardKey, ClipboardOptions, ManualClock, Store, StoreOptions};
+
+    use super::*;
+
+    #[derive(Default)]
+    struct Recorder {
+        copied: Mutex<Vec<Contents>>,
+        pasted: Mutex<Vec<Contents>>,
+    }
+
+    impl ClipboardOutput for Recorder {
+        fn copy(&self, contents: &Contents) -> Result<(), String> {
+            self.copied
+                .lock()
+                .expect("not poisoned")
+                .push(contents.clone());
+            Ok(())
+        }
+
+        fn paste(&self, contents: &Contents) -> Result<(), String> {
+            self.pasted
+                .lock()
+                .expect("not poisoned")
+                .push(contents.clone());
+            Ok(())
+        }
+    }
+
+    /// The test clock; copies are a second apart so their order is clear.
+    fn clock() -> Arc<ManualClock> {
+        thread_local!(static CLOCK: Arc<ManualClock> = Arc::new(ManualClock::new(1_800_000_000_000)));
+        CLOCK.with(Arc::clone)
+    }
+
+    fn service() -> (Arc<ClipboardService>, Arc<Recorder>) {
+        let store = Store::open_in_memory_with(StoreOptions::default(), clock()).expect("works");
+        let history = store
+            .clipboard(
+                ClipboardKey::generate().expect("works"),
+                ClipboardOptions::default(),
+            )
+            .expect("works");
+        let output = Arc::new(Recorder::default());
+        (ClipboardService::new(history, output.clone()), output)
+    }
+
+    fn app(name: &str) -> SourceApp {
+        SourceApp {
+            id: format!("org.example.{name}"),
+            name: name.into(),
+        }
+    }
+
+    fn copy(service: &ClipboardService, contents: Contents, source: &str) {
+        clock().advance(Duration::from_secs(1));
+        service.record(&Change::Copied {
+            contents,
+            source: Some(app(source)),
+        });
+    }
+
+    fn list(view: &mut ClipboardView, query: &str) -> ListView {
+        match view.render(query) {
+            View::List(list) => *list,
+            other => panic!("expected a list, got {other:?}"),
+        }
+    }
+
+    fn titles(list: &ListView) -> Vec<(Option<&str>, Vec<&str>)> {
+        list.sections
+            .iter()
+            .map(|section| {
+                (
+                    section.title.as_deref(),
+                    section
+                        .items
+                        .iter()
+                        .map(|item| item.title.as_str())
+                        .collect(),
+                )
+            })
+            .collect()
+    }
+
+    fn ctx() -> ActionContext {
+        ActionContext::with_query("")
+    }
+
+    #[test]
+    fn copies_are_recorded_newest_first_and_deduplicated() {
+        let (service, _) = service();
+        copy(&service, Contents::text("first"), "Editor");
+        copy(&service, Contents::text("second"), "Browser");
+        copy(&service, Contents::text("first"), "Terminal");
+        let clips = service.clips();
+        assert_eq!(clips.len(), 2);
+        assert_eq!(clips[0].title, "first");
+        assert_eq!(clips[0].meta.copy_count, 2);
+        assert_eq!(clips[0].meta.source_app_name.as_deref(), Some("Terminal"));
+        assert_eq!(clips[1].title, "second");
+    }
+
+    #[test]
+    fn skipped_and_empty_copies_are_not_recorded() {
+        let (service, _) = service();
+        service.record(&Change::Skipped {
+            reason: Skipped::Concealed,
+            source: Some(app("Vault")),
+        });
+        copy(&service, Contents::text("   \n "), "Editor");
+        assert!(service.clips().is_empty());
+    }
+
+    #[test]
+    fn excluded_apps_match_id_name_or_executable() {
+        let (service, _) = service();
+        service.set_excluded_apps(["org.example.vault", "Keeper", "secrets"]);
+        let excluded = |id: &str, name: &str| {
+            service.is_excluded(Some(&SourceApp {
+                id: id.into(),
+                name: name.into(),
+            }))
+        };
+        assert!(excluded("org.example.Vault", "Vault"));
+        assert!(excluded("x", "keeper"));
+        assert!(excluded(r"C:\Programs\Secrets.exe", "Secrets Manager"));
+        assert!(!excluded("org.example.editor", "Editor"));
+        assert!(!service.is_excluded(None));
+        assert!(DEFAULT_EXCLUDED_APPS.iter().all(|app| !app.is_empty()));
+    }
+
+    #[test]
+    fn the_view_searches_filters_and_groups_pinned_clips() {
+        let (service, _) = service();
+        copy(&service, Contents::text("hello world"), "Editor");
+        copy(
+            &service,
+            Contents::text("https://example.com/docs"),
+            "Browser",
+        );
+        copy(&service, Contents::text("#ff8800"), "Design");
+        copy(
+            &service,
+            Contents {
+                image: Some(Image {
+                    width: 2,
+                    height: 1,
+                    rgba: vec![255; 8],
+                }),
+                ..Contents::default()
+            },
+            "Screenshots",
+        );
+        let mut view = ClipboardView::new(Arc::clone(&service));
+
+        let all = list(&mut view, "");
+        assert_eq!(
+            titles(&all),
+            [(
+                Some("Recent"),
+                vec![
+                    "Image (2×1)",
+                    "#ff8800",
+                    "https://example.com/docs",
+                    "hello world"
+                ]
+            )]
+        );
+        let color = &all.sections[0].items[1];
+        assert_eq!(
+            color.icon,
+            Icon::Color {
+                color: "#ff8800".into()
+            }
+        );
+        assert!(
+            color
+                .detail
+                .as_ref()
+                .expect("works")
+                .markdown
+                .as_deref()
+                .expect("works")
+                .starts_with("![#ff8800](media:color/ff8800)")
+        );
+
+        // Every word must match the text, title or source application.
+        assert_eq!(
+            titles(&list(&mut view, "WORLD hel")),
+            [(Some("Recent"), vec!["hello world"])]
+        );
+        assert_eq!(
+            titles(&list(&mut view, "browser")),
+            [(Some("Recent"), vec!["https://example.com/docs"])]
+        );
+        assert!(list(&mut view, "nothing like this").sections.is_empty());
+
+        view.set_dropdown("links");
+        assert_eq!(
+            titles(&list(&mut view, "")),
+            [(Some("Recent"), vec!["https://example.com/docs"])]
+        );
+        view.set_dropdown("all");
+
+        let id = all.sections[0].items[3].id.clone();
+        assert!(matches!(
+            view.perform(&id, "pin", &ctx()),
+            Ok(Outcome::Refresh)
+        ));
+        let pinned = list(&mut view, "");
+        assert_eq!(pinned.sections[0].title.as_deref(), Some("Pinned"));
+        assert_eq!(pinned.sections[0].items[0].title, "hello world");
+        assert!(
+            pinned.sections[0].items[0]
+                .actions
+                .iter()
+                .any(|a| a.id == "unpin")
+        );
+    }
+
+    #[test]
+    fn pasting_moves_a_clip_up_without_recording_the_echo() {
+        let (service, output) = service();
+        copy(&service, Contents::text("older"), "Editor");
+        copy(&service, Contents::text("newer"), "Browser");
+        let mut view = ClipboardView::new(Arc::clone(&service));
+        let older = list(&mut view, "older").sections[0].items[0].id.clone();
+
+        clock().advance(Duration::from_secs(1));
+        let outcome = view.perform(&older, "paste", &ctx()).expect("works");
+        assert!(matches!(outcome, Outcome::Action(ActionOutcome::Close)));
+        assert_eq!(
+            output.pasted.lock().expect("not poisoned").as_slice(),
+            [Contents::text("older")]
+        );
+
+        // The watcher then reports the app's own write, with the target app in front.
+        copy(&service, Contents::text("older"), "Terminal");
+        let clips = service.clips();
+        assert_eq!(clips[0].title, "older");
+        assert_eq!(clips[0].meta.copy_count, 2);
+        assert_eq!(clips[0].meta.source_app_name.as_deref(), Some("Editor"));
+        drop(clips);
+
+        // A real copy of the same text later is recorded again.
+        copy(&service, Contents::text("older"), "Terminal");
+        assert_eq!(service.clips()[0].meta.copy_count, 3);
+    }
+
+    #[test]
+    fn rich_text_pastes_as_plain_text_on_request() {
+        let (service, output) = service();
+        copy(
+            &service,
+            Contents {
+                text: Some("bold".into()),
+                html: Some("<b>bold</b>".into()),
+                ..Contents::default()
+            },
+            "Browser",
+        );
+        let mut view = ClipboardView::new(Arc::clone(&service));
+        let id = list(&mut view, "").sections[0].items[0].id.clone();
+        view.perform(&id, "copy", &ctx()).expect("works");
+        view.perform(&id, "paste-plain", &ctx()).expect("works");
+        assert_eq!(
+            output.copied.lock().expect("not poisoned")[0]
+                .html
+                .as_deref(),
+            Some("<b>bold</b>")
+        );
+        assert_eq!(
+            output.pasted.lock().expect("not poisoned").as_slice(),
+            [Contents::text("bold")]
+        );
+    }
+
+    #[test]
+    fn deleting_all_asks_first_and_keeps_pinned_clips() {
+        let (service, _) = service();
+        copy(&service, Contents::text("keep"), "Editor");
+        copy(&service, Contents::text("drop"), "Editor");
+        let mut view = ClipboardView::new(Arc::clone(&service));
+        let keep = list(&mut view, "keep").sections[0].items[0].id.clone();
+        view.perform(&keep, "pin", &ctx()).expect("works");
+
+        let asked = view.perform(&keep, "delete-all", &ctx()).expect("works");
+        assert!(matches!(
+            asked,
+            Outcome::Action(ActionOutcome::Confirm { .. })
+        ));
+        assert_eq!(service.clips().len(), 2);
+
+        let confirmed = ActionContext {
+            confirmed: true,
+            ..ctx()
+        };
+        view.perform(&keep, "delete-all", &confirmed)
+            .expect("works");
+        let clips = service.clips();
+        assert_eq!(clips.len(), 1);
+        assert_eq!(clips[0].title, "keep");
+    }
+
+    #[test]
+    fn unknown_rows_and_actions_are_errors() {
+        let (service, _) = service();
+        copy(&service, Contents::text("x"), "Editor");
+        let mut view = ClipboardView::new(Arc::clone(&service));
+        let id = list(&mut view, "").sections[0].items[0].id.clone();
+        assert!(matches!(
+            view.perform("clip-999", "paste", &ctx()),
+            Err(ActionError::ItemNotFound(_))
+        ));
+        assert!(matches!(
+            view.perform("other", "paste", &ctx()),
+            Err(ActionError::ItemNotFound(_))
+        ));
+        assert!(matches!(
+            view.perform(&id, "fly", &ctx()),
+            Err(ActionError::Unsupported { .. })
+        ));
+    }
+}

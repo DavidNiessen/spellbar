@@ -7,10 +7,12 @@
 //!
 //! | Provider ID | Section | Commands |
 //! | --- | --- | --- |
+//! | `clipboard` | Commands | Clipboard History, Clear Clipboard History ([`clipboard`]) |
 //! | `glinto` | Commands | Search Emoji & Symbols ([`emoji`]) |
 //! | `system` | System | Lock, sleep, restart, shut down, log out, trash, appearance, eject ([`system`]) |
 //! | `web` | Commands | Search the Web, also a fallback ([`web`]) |
 
+pub mod clipboard;
 pub mod emoji;
 pub mod system;
 pub mod web;
