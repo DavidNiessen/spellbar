@@ -17,6 +17,7 @@ mod parser;
 mod rates;
 mod settings;
 mod units;
+mod zones;
 
 pub use jiff;
 
