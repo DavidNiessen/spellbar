@@ -20,7 +20,9 @@ thiserror.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 libc.workspace = true
 resvg.workspace = true
-x11rb.workspace = true
+x11rb = { workspace = true, features = ["record", "xkb", "xtest"] }
+xkbcommon.workspace = true
+xkeysym.workspace = true
 zbus.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -38,6 +40,14 @@ objc2-app-kit = { workspace = true, features = [
     "NSPasteboard",
     "NSRunningApplication",
     "NSWorkspace",
+] }
+objc2-core-foundation = { workspace = true, features = ["std", "CFDate", "CFMachPort", "CFRunLoop"] }
+objc2-core-graphics = { workspace = true, features = [
+    "std",
+    "CGEvent",
+    "CGEventSource",
+    "CGEventTypes",
+    "CGRemoteOperation",
 ] }
 objc2-core-services = { workspace = true, features = [
     "std",
@@ -66,6 +76,7 @@ objc2-foundation = { workspace = true, features = [
 plist.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+unicode-normalization.workspace = true
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
@@ -76,6 +87,7 @@ windows = { workspace = true, features = [
     "Win32_System_DataExchange",
     "Win32_System_IO",
     "Win32_System_Ioctl",
+    "Win32_System_LibraryLoader",
     "Win32_System_Memory",
     "Win32_System_Power",
     "Win32_System_Registry",
@@ -84,6 +96,7 @@ windows = { workspace = true, features = [
     "Win32_System_Threading",
     "Win32_System_Variant",
     "Win32_System_WindowsProgramming",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
     "Win32_UI_Shell_PropertiesSystem",
@@ -93,6 +106,7 @@ windows = { workspace = true, features = [
 [dev-dependencies]
 plist.workspace = true
 tempfile.workspace = true
+unicode-normalization.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 flate2.workspace = true

@@ -112,7 +112,7 @@ impl fmt::Debug for Contents {
     }
 }
 
-/// The application that was in front when something was copied.
+/// The application that was in front when something was copied or typed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceApp {
     /// A stable identifier: the bundle identifier on macOS, the executable's path on Windows,

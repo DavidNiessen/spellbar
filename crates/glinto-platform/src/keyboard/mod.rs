@@ -1,0 +1,352 @@
+//! What the user types in any application, and keystrokes sent back to it: the OS layer of
+//! snippet expansion (SNIP-1) and paste sequentially (CLIP-1).
+//!
+//! [`KeyMonitor`] watches the keyboard system-wide and reports [`KeyEvent`]s: the text that
+//! key presses produce after the active layout, Shift, AltGr and dead keys, a few editing keys,
+//! and [`KeyEvent::Reset`] whenever the caret may have moved or the context changed. A keyword
+//! matcher can work on these alone, without knowing about key codes or layouts. [`Injector`]
+//! sends the keystrokes an expansion needs: backspaces to remove the keyword, the paste
+//! shortcut, and left arrows to place the caret.
+//!
+//! Events do not say which application they went to; looking that up for every key press
+//! would cost more than typing does. A switch to another window is reported as
+//! [`ResetCause::Focus`] before the next key, and [`frontmost_app`] tells, once a keyword
+//! matched, whether the application in front is excluded from expansion.
+//!
+//! | | Monitoring | Translation | Injection | Own events |
+//! | --- | --- | --- | --- | --- |
+//! | macOS | listen-only `CGEventTap` on a run loop thread | the event's own Unicode string; dead keys arrive as accent and letter | `CGEventPost` | `kCGEventSourceUserData` on our event source |
+//! | Windows | `WH_KEYBOARD_LL` and `WH_MOUSE_LL` hooks on a message loop thread | `ToUnicodeEx` without touching the keyboard state; dead keys combined by the hook | `SendInput` | `LLKHF_INJECTED` with our `dwExtraInfo` |
+//! | Linux (X11) | XRecord on a second connection | the server's XKB keymap, compose sequences from the locale | XTest | expected key presses, see below |
+//! | Wayland | not yet: [`Error::Unsupported`] | | | |
+//!
+//! # Own events
+//!
+//! Keystrokes sent through [`Injector`] never come back as [`KeyEvent`]s. Windows and macOS
+//! label synthetic events, and the monitor skips the ones that carry this crate's label while
+//! still reporting input that other tools synthesise, such as on-screen keyboards.
+//!
+//! X11 has no such label: XRecord reports XTest input exactly like real key presses. Before
+//! the injector sends a key press it registers the key code as expected, and the monitor
+//! swallows the first matching press it sees within [`SUPPRESSION_WINDOW`]. Matching keeps the
+//! order in which keys were sent, so real typing in between is still reported. The trade-off:
+//! when the user presses the very key the injector is about to send while it is sending, the
+//! press that is swallowed may be the user's and the injected one is reported instead, which
+//! leaves the count of reported presses right. Expected presses that never show up expire
+//! after the window, so a lost event cannot swallow real input later.
+//!
+//! # Privacy
+//!
+//! Key events hold what the user typed, passwords included. This module never logs them, and
+//! the `Debug` output of a [`KeyEvent`] shows only how many characters it holds. Password
+//! fields are skipped where the platform can tell:
+//!
+//! - macOS: while an application has secure event input enabled (password fields, terminals
+//!   with "Secure Keyboard Entry"), the system does not deliver keys to the monitor at all.
+//!   The monitor notices the switch and reports [`ResetCause::SecureInput`].
+//! - Windows: keys typed into standard edit controls with the `ES_PASSWORD` style are not
+//!   reported; the monitor reports [`ResetCause::SecureInput`] instead. Password fields drawn
+//!   by browsers or other toolkits cannot be detected from a keyboard hook. Input on the
+//!   secure desktop (sign-in, elevation prompts) never reaches the hook.
+//! - X11: the protocol has no notion of secure input, so the monitor cannot tell a password
+//!   field from any other. Callers should keep typed text in memory only, as briefly as
+//!   matching needs, and let users exclude applications such as password managers through
+//!   [`frontmost_app`].
+//!
+//! # Permissions
+//!
+//! On macOS the monitor needs the Input Monitoring permission and the injector needs
+//! Accessibility. Check them with [`permission_granted`], ask with [`request_permission`];
+//! without them [`KeyMonitor::start`] and the injector return [`Error::PermissionDenied`].
+//! Windows needs no permission, but neither hooks nor `SendInput` reach windows of elevated
+//! applications unless Glinto runs elevated too. X11 needs none.
+
+use std::fmt;
+use std::sync::mpsc;
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use crate::{Error, Permission, Result};
+
+pub use crate::clipboard::{SourceApp, frontmost_app};
+
+#[cfg(any(windows, test))]
+mod dead_key;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+mod unsupported;
+#[cfg(windows)]
+mod win;
+
+#[cfg(target_os = "linux")]
+use linux as sys;
+#[cfg(target_os = "macos")]
+use macos as sys;
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+use unsupported as sys;
+#[cfg(windows)]
+use win as sys;
+
+/// How long an injected key press stays expected on X11, where the monitor cannot tell
+/// injected input from real input by itself. The X server reports XTest input within
+/// milliseconds; the margin covers a busy system. Windows and macOS label injected input
+/// instead and need no window.
+pub const SUPPRESSION_WINDOW: Duration = Duration::from_secs(2);
+
+/// Something the user typed, as a keyword matcher needs it.
+#[derive(Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum KeyEvent {
+    /// Text that a key press produced, after the keyboard layout, Shift, AltGr and dead keys
+    /// or compose sequences. Usually one character.
+    Text(String),
+    /// Backspace, which removes the character before the caret.
+    Backspace,
+    /// Enter or Return, including the one on the keypad.
+    Enter,
+    /// Tab, with or without Shift.
+    Tab,
+    /// Escape.
+    Escape,
+    /// The caret may have moved or the context changed: whatever was typed before no longer
+    /// ends at the caret.
+    Reset(ResetCause),
+}
+
+/// Typed text may hold passwords, so it is never printed: only its length in characters.
+impl fmt::Debug for KeyEvent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Text(text) => f
+                .debug_struct("Text")
+                .field("chars", &text.chars().count())
+                .finish(),
+            Self::Backspace => f.write_str("Backspace"),
+            Self::Enter => f.write_str("Enter"),
+            Self::Tab => f.write_str("Tab"),
+            Self::Escape => f.write_str("Escape"),
+            Self::Reset(cause) => f.debug_tuple("Reset").field(cause).finish(),
+        }
+    }
+}
+
+/// Why a [`KeyEvent::Reset`] was reported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ResetCause {
+    /// A key that produces no text: arrows, Home and End, Page Up and Down, Delete, function
+    /// keys, or a dead key sequence that produced nothing.
+    Key,
+    /// A key pressed while Control, Command, Alt (not AltGr) or Super was held.
+    Shortcut,
+    /// A mouse button was pressed.
+    Click,
+    /// Another window or application came to the front.
+    Focus,
+    /// Typing went into a password field, whose keys are not reported.
+    SecureInput,
+}
+
+/// What a pressed key is, before held modifiers are taken into account. Each backend maps its
+/// native events to this and [`classify`] turns it into a [`KeyEvent`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos", windows)),
+    allow(dead_code, reason = "no backend on this platform")
+)]
+enum Key {
+    /// The key produced this text.
+    Text(String),
+    Backspace,
+    Enter,
+    Tab,
+    Escape,
+    /// Any other key that does something. Backends leave out modifier and lock keys, which
+    /// do nothing on their own.
+    Other,
+}
+
+/// The event a key press becomes. `shortcut` tells whether a modifier that turns keys into
+/// shortcuts was held; AltGr and Option, which select characters, do not count.
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos", windows)),
+    allow(dead_code, reason = "no backend on this platform")
+)]
+fn classify(key: Key, shortcut: bool) -> KeyEvent {
+    match key {
+        _ if shortcut => KeyEvent::Reset(ResetCause::Shortcut),
+        Key::Text(text) if !text.is_empty() && !text.chars().any(char::is_control) => {
+            KeyEvent::Text(text)
+        }
+        Key::Text(_) | Key::Other => KeyEvent::Reset(ResetCause::Key),
+        Key::Backspace => KeyEvent::Backspace,
+        Key::Enter => KeyEvent::Enter,
+        Key::Tab => KeyEvent::Tab,
+        Key::Escape => KeyEvent::Escape,
+    }
+}
+
+/// Watches the keyboard and mouse system-wide until dropped.
+pub struct KeyMonitor {
+    backend: Option<sys::Monitor>,
+    dispatcher: Option<JoinHandle<()>>,
+}
+
+impl fmt::Debug for KeyMonitor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("KeyMonitor").finish_non_exhaustive()
+    }
+}
+
+impl KeyMonitor {
+    /// Starts watching and calls `on_event` for every [`KeyEvent`], in order, on a thread of
+    /// its own. The platform's input thread only queues events, so a slow callback never
+    /// delays the user's typing.
+    ///
+    /// Fails with [`Error::PermissionDenied`] on macOS without Input Monitoring, and with
+    /// [`Error::Unsupported`] on Wayland and platforms without a backend.
+    pub fn start(mut on_event: impl FnMut(KeyEvent) + Send + 'static) -> Result<Self> {
+        let (sender, receiver) = mpsc::channel();
+        let backend = sys::Monitor::start(sender)?;
+        let dispatcher = std::thread::Builder::new()
+            .name("key-monitor-events".into())
+            .spawn(move || {
+                for event in receiver {
+                    on_event(event);
+                }
+            })
+            .map_err(|err| Error::os("start the key monitor", err))?;
+        Ok(Self {
+            backend: Some(backend),
+            dispatcher: Some(dispatcher),
+        })
+    }
+}
+
+impl Drop for KeyMonitor {
+    fn drop(&mut self) {
+        // Stopping the backend drops its sender, which ends the dispatcher's loop once the
+        // events already queued are delivered.
+        drop(self.backend.take());
+        if let Some(dispatcher) = self.dispatcher.take()
+            && dispatcher.join().is_err()
+        {
+            log::warn!("a key monitor callback panicked");
+        }
+    }
+}
+
+/// Sends keystrokes to the application in front, labelled so that a [`KeyMonitor`] does not
+/// report them as typing.
+///
+/// Each method sends its keystrokes back to back and returns once the system has taken them.
+/// Only Windows takes them atomically; elsewhere a key the user presses at the same moment
+/// can land between them.
+pub struct Injector {
+    inner: sys::Injector,
+}
+
+impl fmt::Debug for Injector {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Injector").finish_non_exhaustive()
+    }
+}
+
+impl Injector {
+    /// Prepares to send keystrokes: connects to the display server on X11.
+    ///
+    /// Fails with [`Error::Unsupported`] on Wayland and platforms without a backend.
+    pub fn new() -> Result<Self> {
+        Ok(Self {
+            inner: sys::Injector::new()?,
+        })
+    }
+
+    /// Presses Backspace `count` times, to remove a typed keyword.
+    pub fn send_backspaces(&self, count: usize) -> Result<()> {
+        if count == 0 {
+            return Ok(());
+        }
+        self.inner.send_backspaces(count)
+    }
+
+    /// Presses the left arrow `count` times, to move the caret back into pasted text.
+    pub fn send_left(&self, count: usize) -> Result<()> {
+        if count == 0 {
+            return Ok(());
+        }
+        self.inner.send_left(count)
+    }
+
+    /// Presses the platform's paste shortcut: Command-V on macOS, Control-V elsewhere.
+    pub fn send_paste_shortcut(&self) -> Result<()> {
+        self.inner.send_paste_shortcut()
+    }
+}
+
+/// Whether the user has granted `permission`. Always true outside macOS.
+pub fn permission_granted(permission: Permission) -> bool {
+    sys::permission_granted(permission)
+}
+
+/// Asks the user for `permission` and tells whether it is granted now. On macOS the system
+/// shows its prompt once; after that the user can only change the setting in System Settings
+/// (see [`Permission::settings_url`]), and a grant may only take effect after a restart of
+/// the app. Always true outside macOS.
+pub fn request_permission(permission: Permission) -> bool {
+    sys::request_permission(permission)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_become_events() {
+        assert_eq!(
+            classify(Key::Text("é".into()), false),
+            KeyEvent::Text("é".into())
+        );
+        assert_eq!(classify(Key::Backspace, false), KeyEvent::Backspace);
+        assert_eq!(classify(Key::Enter, false), KeyEvent::Enter);
+        assert_eq!(classify(Key::Tab, false), KeyEvent::Tab);
+        assert_eq!(classify(Key::Escape, false), KeyEvent::Escape);
+        assert_eq!(
+            classify(Key::Other, false),
+            KeyEvent::Reset(ResetCause::Key)
+        );
+    }
+
+    #[test]
+    fn keys_pressed_with_shortcut_modifiers_reset() {
+        for key in [
+            Key::Text("c".into()),
+            Key::Backspace,
+            Key::Enter,
+            Key::Other,
+        ] {
+            assert_eq!(classify(key, true), KeyEvent::Reset(ResetCause::Shortcut));
+        }
+    }
+
+    #[test]
+    fn control_characters_are_not_text() {
+        for text in ["", "\u{8}", "\r", "\u{1b}", "\u{7f}", "a\u{0}"] {
+            assert_eq!(
+                classify(Key::Text(text.into()), false),
+                KeyEvent::Reset(ResetCause::Key),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn debug_output_never_shows_typed_text() {
+        let debug = format!("{:?}", KeyEvent::Text("hunter2".into()));
+        assert!(!debug.contains("hunter2"), "{debug}");
+        assert!(debug.contains('7'), "{debug}");
+    }
+}
