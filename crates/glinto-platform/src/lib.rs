@@ -14,6 +14,7 @@
 //! - [`secrets`]: secrets in the OS credential store.
 //! - [`selection`]: the text selected in the application in front, for the `{selection}`
 //!   placeholder and AI commands (AI-4).
+//! - [`settings`]: the operating system's settings pages, and opening them (SYS-2).
 //! - [`shell`]: opening URLs and files with their default application, revealing files.
 //! - [`system`]: system commands such as lock, sleep, empty trash and dark mode (SYS-1).
 
@@ -28,6 +29,7 @@ pub mod keyboard;
 mod process;
 pub mod secrets;
 pub mod selection;
+pub mod settings;
 pub mod shell;
 pub mod system;
 
