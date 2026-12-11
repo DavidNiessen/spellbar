@@ -315,7 +315,7 @@ FDFC ; ; rial, riyal                         # ﷼
 29C9 ; ; open in new window, external, copy  # ⧉
 
 @subgroup keyboard
-2318 ; command key ; command, cmd, mac, apple, place of interest # ⌘
+2318 ; command key ; command, cmd, mac, place of interest  # ⌘
 2325 ; option key ; option, alt, opt, mac    # ⌥
 2303 ; control key ; control, ctrl, caret, up arrowhead # ⌃
 21E7 ; shift key ; shift, keyboard, up arrow # ⇧
