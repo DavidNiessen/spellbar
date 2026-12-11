@@ -426,9 +426,9 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
       view.query = query;
       return view.render(query);
     },
-    async viewAction({ viewId, itemId, actionId }) {
+    async viewAction({ viewId, itemId, actionId, form }) {
       await delay();
-      return carryOut(viewOf(viewId).perform(itemId, actionId));
+      return carryOut(viewOf(viewId).perform(itemId, actionId, form ?? null));
     },
     async viewDropdown(viewId, value) {
       await delay();
