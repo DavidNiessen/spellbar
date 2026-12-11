@@ -45,6 +45,7 @@ notify = "8.2"
 toml_edit = "0.25"
 image = { version = "0.25", default-features = false, features = ["png"] }
 plist = "1.8"
+quick-xml = "0.42"
 resvg = { version = "0.50", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "svgz"] }
 zbus = "5"
 objc2 = "0.6"

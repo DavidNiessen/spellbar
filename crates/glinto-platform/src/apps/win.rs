@@ -135,14 +135,14 @@ fn collect_shortcuts(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 }
 
 /// The parts of a shortcut needed for listing and launching.
-struct Shortcut {
-    target: String,
+pub(crate) struct Shortcut {
+    pub(crate) target: String,
     arguments: String,
     working_dir: String,
     description: String,
 }
 
-fn resolve_shortcut(path: &Path) -> Result<Shortcut> {
+pub(crate) fn resolve_shortcut(path: &Path) -> Result<Shortcut> {
     let os_error = |err: windows::core::Error| Error::os("IShellLinkW", err);
     // SAFETY: standard COM calls on interfaces created here; buffers outlive the calls.
     unsafe {
