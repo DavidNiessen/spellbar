@@ -2,7 +2,7 @@
 
 use glinto_emoji::MatchKind;
 
-use crate::{glyphs, index};
+use crate::{glyphs, index, position};
 
 fn kinds(query: &str, limit: usize) -> Vec<MatchKind> {
     index()
@@ -23,16 +23,13 @@ fn results_are_ordered_by_kind() {
 }
 
 #[test]
-fn exact_name_beats_name_prefix_beats_keyword() {
+fn exact_name_beats_whole_words_beats_prefixes() {
     let cat = index().search("cat", 10);
     assert_eq!(cat[0].emoji.glyph(), "🐈");
     assert_eq!(cat[0].kind, MatchKind::Name);
-    assert_eq!(cat[1].kind, MatchKind::NamePrefix);
-    assert_eq!(cat[1].emoji.glyph(), "🐱", "cat face: two words");
-    assert!(
-        cat.iter()
-            .any(|m| m.kind == MatchKind::Keyword && m.emoji.glyph() == "😺")
-    );
+    assert!(cat[1..].iter().all(|m| m.kind == MatchKind::WholeWords));
+    assert!(cat.iter().any(|m| m.emoji.glyph() == "🐱"));
+    assert!(cat.iter().any(|m| m.emoji.glyph() == "😺"));
 
     let euro = index().search("euro", 5);
     assert_eq!(
@@ -41,19 +38,48 @@ fn exact_name_beats_name_prefix_beats_keyword() {
             .collect::<Vec<_>>()[..3],
         [
             ("€", MatchKind::Name),
-            ("💶", MatchKind::NamePrefix),
-            ("🪙", MatchKind::Keyword)
-        ]
+            ("💶", MatchKind::WholeWords),
+            ("🪙", MatchKind::WholeWords)
+        ],
+        "the banknote has euro in its name, the coin only in its keywords"
+    );
+
+    // A whole word beats a name that merely starts with the query.
+    let sun = index().search("sun", 10);
+    let sun_with_face = position("sun", "🌞", 10).expect("sun with face");
+    let sunset = position("sun", "🌇", 10).unwrap_or(usize::MAX);
+    assert!(sun_with_face < sunset, "{sun:?}");
+}
+
+#[test]
+fn commonly_used_emoji_come_first_among_equal_matches() {
+    assert_eq!(index().search("heart", 1)[0].emoji.glyph(), "❤️");
+    assert_eq!(index().search("car", 1)[0].emoji.glyph(), "🚗");
+    assert_eq!(index().search("thumbs", 1)[0].emoji.glyph(), "👍");
+    assert_eq!(index().search("laugh", 1)[0].emoji.glyph(), "😂");
+    assert_eq!(index().search("party", 1)[0].emoji.glyph(), "🎉");
+    assert_eq!(index().search("check", 1)[0].emoji.glyph(), "✅");
+}
+
+#[test]
+fn matches_in_the_name_beat_matches_only_in_keywords() {
+    // Both are whole-word matches; only the flag has "japan" in a two-word name.
+    let japan = index().search("japan", 3);
+    assert_eq!(japan[0].emoji.glyph(), "🇯🇵");
+    assert_eq!(japan[1].emoji.glyph(), "🗾");
+    assert!(
+        japan[2].kind > MatchKind::WholeWords,
+        "Japanese … only start with the query"
     );
 }
 
 #[test]
-fn keyword_matches_beat_word_and_prefix_matches() {
+fn whole_word_matches_beat_word_and_prefix_matches() {
     // "thumb" is a keyword of 👍 and 👎 and starts words of other names.
     let results = index().search("thumb", 30);
     let first_prefix = results
         .iter()
-        .position(|m| m.kind > MatchKind::Keyword)
+        .position(|m| m.kind > MatchKind::WholeWords)
         .unwrap_or(results.len());
     assert!(
         results[..first_prefix]
@@ -79,10 +105,12 @@ fn whole_word_prefixes_come_before_partial_ones() {
 
 #[test]
 fn ties_follow_cldr_order() {
-    // All five are keyword matches for "smile"; CLDR order puts 😀 first.
-    assert_eq!(glyphs("smile", 3), ["😀", "😃", "😄"]);
-    // Prefix matches with the same number of words keep CLDR order: thumbs up first.
-    assert_eq!(glyphs("thumbs", 2), ["👍", "👎"]);
+    // Not commonly used, same number of name words and the same name length: CLDR order.
+    assert_eq!(glyphs("flag chad", 1), ["🇹🇩"]);
+    let tram = glyphs("car", 8);
+    let police = tram.iter().position(|g| *g == "🚓").expect("police car");
+    let racing = tram.iter().position(|g| *g == "🏎️").expect("racing car");
+    assert!(police < racing, "same words, shorter name first: {tram:?}");
 }
 
 #[test]

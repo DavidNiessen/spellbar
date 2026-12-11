@@ -57,14 +57,14 @@ fn queries_ignore_case_accents_punctuation_and_width() {
 fn finds_emoji_by_keyword() {
     let plus_one = top("+1");
     assert_eq!(plus_one.emoji.glyph(), "👍");
-    assert_eq!(plus_one.kind, MatchKind::Keyword);
+    assert_eq!(plus_one.kind, MatchKind::WholeWords);
     assert_eq!(plus_one.keyword, Some("+1"));
     assert_eq!(top("-1").emoji.glyph(), "👎");
     assert_eq!(top("coder").emoji.glyph(), "🧑‍💻");
-    assert!(position("smile", "😀", 10).is_some());
+    assert!(position("smile", "😀", 20).is_some());
     assert!(position("smile", "🙂", 10).is_some());
     assert!(position("laugh", "😂", 10).is_some());
-    assert!(position("happy", "😀", 5).is_some());
+    assert!(position("happy", "😀", 20).is_some());
 }
 
 #[test]
@@ -72,7 +72,11 @@ fn smile_finds_smiling_faces() {
     let results = index().search("smile", 20);
     assert_eq!(results.len(), 20);
     for m in &results[..5] {
-        assert_eq!(m.emoji.subgroup(), "face-smiling", "{}", m.emoji.name());
+        assert!(
+            m.emoji.subgroup().starts_with("face-"),
+            "{}",
+            m.emoji.name()
+        );
         assert_eq!(m.keyword, Some("smile"));
     }
 }
@@ -81,7 +85,11 @@ fn smile_finds_smiling_faces() {
 fn heart_finds_hearts() {
     let results = index().search("heart", 50);
     assert!(results.len() >= 30);
-    assert!(results[0].emoji.name().starts_with("heart"));
+    assert_eq!(
+        results[0].emoji.glyph(),
+        "❤️",
+        "the commonly used heart first"
+    );
     assert!(results.iter().any(|m| m.emoji.glyph() == "❤️"));
     assert!(results.iter().any(|m| m.emoji.glyph() == "♥️"));
     assert!(

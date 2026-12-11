@@ -49,11 +49,13 @@ pub enum MatchKind {
     Glyph,
     /// The query is the name ("thumbs up", "flag germany").
     Name,
-    /// The name starts with the query ("thumbs" finds "thumbs up" and "thumbs down").
+    /// The query is one of the keywords, or every word of the query is a whole word of the
+    /// name or keywords, in any order ("+1" finds 👍, "car" finds 🚗, "japan" finds
+    /// "flag: Japan", "heart red" finds ❤️).
+    WholeWords,
+    /// The name starts with the query, ending inside a word ("sun" finds "sunset").
     NamePrefix,
-    /// The query is one of the keywords ("+1" finds 👍).
-    Keyword,
-    /// Every word of the query starts a word of the name, in any order ("germany" finds
+    /// Every word of the query starts a word of the name, in any order ("germ" finds
     /// "flag: Germany", "tech wom" finds "woman technologist").
     NameWords,
     /// Every word of the query starts a word of the name or keywords, at least one of them
@@ -82,7 +84,7 @@ pub struct Match<'a> {
     pub glyph: &'static str,
     /// How it matched.
     pub kind: MatchKind,
-    /// The keyword that matched, for [`MatchKind::Keyword`] and [`MatchKind::KeywordPrefix`].
+    /// The keyword that matched, for [`MatchKind::WholeWords`] and [`MatchKind::KeywordPrefix`].
     pub keyword: Option<&'static str>,
 }
 
@@ -99,10 +101,15 @@ struct Prepared {
     words: Box<[Word]>,
     /// [`char_mask`] of name and keywords together.
     mask: u64,
+    /// Position in [`crate::popular::POPULAR`], or [`UNPOPULAR`].
+    popularity: u8,
 }
 
+/// [`Prepared::popularity`] of emoji outside the list of commonly used ones.
+const UNPOPULAR: u8 = u8::MAX;
+
 impl Prepared {
-    fn new(emoji: &Emoji) -> Self {
+    fn new(emoji: &Emoji, popularity: u8) -> Self {
         let name = fold(emoji.name());
         let keywords: Box<[Box<str>]> = emoji
             .keywords()
@@ -131,6 +138,7 @@ impl Prepared {
             words: words.into_boxed_slice(),
             name: name.into_boxed_str(),
             keywords,
+            popularity,
         }
     }
 
@@ -140,14 +148,20 @@ impl Prepared {
         if *self.name == *query {
             return Some((MatchKind::Name, 0, None));
         }
-        if let Some(rest) = self.name.strip_prefix(query) {
-            // Prefixes that end at a word boundary ("sun" in "sun with face") before those
-            // that end inside a word ("sun" in "sunset").
-            let partial = if rest.starts_with(' ') { 0 } else { 1 << 16 };
-            return Some((MatchKind::NamePrefix, partial | self.name_words, None));
-        }
         if let Some(k) = self.keywords.iter().position(|k| **k == *query) {
-            return Some((MatchKind::Keyword, 0, Some(k)));
+            let in_name = self.name.split(' ').any(|word| word == query);
+            return Some((MatchKind::WholeWords, self.rank(in_name), Some(k)));
+        }
+        let whole = words
+            .iter()
+            .map(|query_word| self.words.iter().find(|w| *w.text == **query_word))
+            .collect::<Option<Vec<_>>>();
+        if let Some(found) = whole {
+            let keyword = found.iter().find_map(|w| w.keyword).map(usize::from);
+            return Some((MatchKind::WholeWords, self.rank(keyword.is_none()), keyword));
+        }
+        if self.name.starts_with(query) {
+            return Some((MatchKind::NamePrefix, self.rank(true), None));
         }
         // Name words come first, so a word found in the name is not credited to a keyword.
         let mut keyword = None;
@@ -158,9 +172,22 @@ impl Prepared {
             }
         }
         Some(match keyword {
-            None => (MatchKind::NameWords, self.name_words, None),
-            Some(k) => (MatchKind::KeywordPrefix, self.name_words, Some(k)),
+            None => (MatchKind::NameWords, self.rank(true), None),
+            Some(k) => (MatchKind::KeywordPrefix, self.rank(false), Some(k)),
         })
+    }
+
+    /// Rank within a kind, lower first: commonly used emoji, then matches in the name before
+    /// matches only in the keywords, then fewer name words, then shorter names, so the emoji
+    /// most people mean comes first ("heart" finds ❤️ before 🏠).
+    fn rank(&self, in_name: bool) -> u32 {
+        let length = u32::try_from(self.name.len())
+            .unwrap_or(u32::MAX)
+            .min(0xFFFF);
+        (u32::from(self.popularity) << 24)
+            | (u32::from(!in_name) << 23)
+            | (self.name_words.min(0x7F) << 16)
+            | length
     }
 }
 
@@ -231,7 +258,19 @@ impl EmojiIndex {
     /// Builds a new index from the embedded data. Prefer [`EmojiIndex::global`].
     pub fn new() -> Self {
         let data = data::decode();
-        let prepared = data.emoji.iter().map(Prepared::new).collect();
+        let popular: HashMap<&str, u8> = crate::popular::POPULAR
+            .iter()
+            .zip(0..UNPOPULAR)
+            .map(|(glyph, rank)| (*glyph, rank))
+            .collect();
+        let prepared = data
+            .emoji
+            .iter()
+            .map(|emoji| {
+                let popularity = popular.get(emoji.glyph()).copied().unwrap_or(UNPOPULAR);
+                Prepared::new(emoji, popularity)
+            })
+            .collect();
         let mut glyphs = HashMap::with_capacity(data.emoji.len() * 3);
         for (index, emoji) in data.emoji.iter().enumerate() {
             for sequence in emoji.sequences() {

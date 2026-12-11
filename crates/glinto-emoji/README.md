@@ -59,21 +59,23 @@ matched (`MatchKind`, best first):
 
 1. `Glyph`: the query is the emoji or symbol, or one of its skin tone variants.
 2. `Name`: the whole name (`thumbs up`, `flag germany`).
-3. `NamePrefix`: the name starts with the query (`thumbs` finds `thumbs up`); prefixes that
-   end at a word boundary come before those that end inside a word (`sun with face` before
+3. `WholeWords`: the query is a CLDR keyword (`+1` finds 👍, `car` finds 🚗), or every query
+   word is a whole word of the name or keywords, in any order (`japan`, `heart red`).
+4. `NamePrefix`: the name starts with the query but the match ends inside a word (`sun` finds
    `sunset`).
-4. `Keyword`: a whole CLDR keyword (`+1` finds 👍).
-5. `NameWords`: every query word starts a word of the name, in any order (`germany`,
-   `tech woman`).
+5. `NameWords`: every query word starts a word of the name, in any order (`germ`,
+   `tech wom`).
 6. `KeywordPrefix`: every query word starts a word of the name or keywords.
 7. `Fuzzy`: every query word of two or more characters matches one word of the name or
    keywords as a close subsequence, scored with `nucleo-matcher` (`thmbs`, `germny`,
    `wmn tech`). Only tried while the better kinds leave room below the limit.
 
-Within a kind, names with fewer words come first for prefix and word matches, higher scores
-for fuzzy ones, and then CLDR order, which puts common emoji first and keeps related emoji
-together. There is no popularity data; the app's own history (frecency, pins) is expected to
-reorder results for each user.
+Within a kind, commonly used emoji come first (a short curated list in `src/popular.rs`,
+informed by the emoji frequency data the Unicode Consortium publishes), then matches in the
+name before matches only in the keywords, then names with fewer words, then shorter names;
+fuzzy matches rank by score. Remaining ties follow CLDR order. This makes `heart` find ❤️
+first rather than every emoji with "heart" among its keywords. The app's own history
+(frecency, pins) then reorders results for each user.
 
 ### Skin tones
 

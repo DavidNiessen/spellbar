@@ -49,6 +49,7 @@ mod data;
 mod emoji;
 mod fold;
 mod index;
+mod popular;
 
 pub use emoji::{Emoji, EmojiVersion, Group, SkinTone, SkinToneSupport};
 pub use index::{EmojiIndex, MAX_QUERY_LEN, Match, MatchKind};
