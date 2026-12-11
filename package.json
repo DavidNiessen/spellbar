@@ -1,0 +1,24 @@
+{
+  "name": "glinto-monorepo",
+  "private": true,
+  "description": "Glinto: a fast, local-first keyboard launcher for macOS, Windows and Linux.",
+  "license": "MIT",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @glinto/desktop tauri dev",
+    "build": "pnpm -r --if-present build",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "node --test scripts/*.test.mjs && pnpm -r --if-present test",
+    "rename-brand": "node scripts/rename-brand.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "typescript": "7.0.2"
+  }
+}
