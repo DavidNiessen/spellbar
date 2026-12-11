@@ -6,6 +6,7 @@
 //!
 //! - [`apps`]: discover installed applications, launch them, load their icons and watch for
 //!   changes (APP-1, APP-2).
+//! - [`shell`]: file manager integration such as revealing a file.
 
 #![warn(missing_docs)]
 
@@ -13,5 +14,6 @@ pub mod apps;
 mod error;
 #[cfg(target_os = "linux")]
 mod process;
+pub mod shell;
 
 pub use error::{Error, Result};

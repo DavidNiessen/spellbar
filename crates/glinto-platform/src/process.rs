@@ -1,5 +1,6 @@
 //! Starting helper programs and applications detached from Glinto (Unix).
 
+use std::ffi::OsStr;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -49,6 +50,19 @@ pub(crate) fn spawn_detached(command: &Detached<'_>, target: &str) -> Result<()>
     let child = cmd
         .spawn()
         .map_err(|err| Error::launch(target, format!("cannot run {program}: {err}")))?;
+    reap(child);
+    Ok(())
+}
+
+/// Runs a helper program detached, with no extra environment.
+pub(crate) fn spawn_helper(program: &str, args: &[&OsStr]) -> Result<()> {
+    let mut cmd = Command::new(program);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0);
+    let child = cmd.spawn().map_err(|err| Error::launch(program, err))?;
     reap(child);
     Ok(())
 }
