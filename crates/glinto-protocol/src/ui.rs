@@ -41,6 +41,11 @@ pub enum Icon {
         /// The path.
         path: String,
     },
+    /// A swatch of a color.
+    Color {
+        /// The color as `#rrggbb` or `#rrggbbaa`.
+        color: String,
+    },
 }
 
 /// Extra information shown at the right edge of a row.
