@@ -17,7 +17,6 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build.workspace = true
 
 [dependencies]
-enigo.workspace = true
 glinto-calc.workspace = true
 glinto-core = { workspace = true, features = ["specta"] }
 glinto-builtins.workspace = true

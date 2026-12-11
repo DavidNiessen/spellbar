@@ -283,6 +283,34 @@ impl Clipboard {
             .set_text(text)
             .map_err(|err| os("write the clipboard", &err))
     }
+
+    /// Puts plain text on the PRIMARY selection of X11, the text selected last, which some
+    /// terminals paste instead of the clipboard (see
+    /// [`PasteChord::pastes_primary`](crate::keyboard::PasteChord::pastes_primary)). It stays
+    /// there until another application selects something. Other platforms have no such
+    /// selection and return [`Error::Unsupported`].
+    pub fn write_primary_text(&mut self, text: &str) -> Result<()> {
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        ))]
+        {
+            use arboard::{LinuxClipboardKind, SetExtLinux as _};
+            self.inner
+                .set()
+                .clipboard(LinuxClipboardKind::Primary)
+                .text(text)
+                .map_err(|err| os("write the primary selection", &err))
+        }
+        #[cfg(not(all(
+            unix,
+            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+        )))]
+        {
+            let _ = (&self.inner, text);
+            Err(Error::unsupported("the primary selection on this platform"))
+        }
+    }
 }
 
 fn os(api: &'static str, err: &arboard::Error) -> Error {
