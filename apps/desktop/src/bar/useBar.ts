@@ -5,17 +5,22 @@ import type {
   ActionSpec,
   ArgumentSpec,
   Confirmation,
+  FormValue,
+  FormValues,
   Icon,
   SearchResponse,
   View,
   ViewId,
 } from "../ipc/types";
 import {
+  fieldErrors,
   flatResults,
+  formValues,
   gridItems,
   gridMove,
   indexOfId,
   listItems,
+  missingRequired,
   type Result,
   responseSizes,
   sectionJump,
@@ -38,7 +43,22 @@ export interface Toast {
   message: string;
 }
 
-/** A view on the navigation stack, with its own search text and selection. */
+/** What the user did in a form view; kept on the stack, so it survives re-renders and pushes. */
+export interface FormState {
+  /**
+   * Values the user changed, by field ID. The other fields show their default, also when the
+   * view is rendered again with new defaults.
+   */
+  edited: Record<string, FormValue>;
+  /** Messages under fields, by field ID, from the last submission. */
+  errors: Record<string, string>;
+  /** Counts rejected submissions, so the bar can move focus to the first invalid field. */
+  rejections: number;
+}
+
+const EMPTY_FORM: FormState = { edited: {}, errors: {}, rejections: 0 };
+
+/** A view on the navigation stack, with its own search text, selection and form input. */
 export interface ViewEntry {
   id: ViewId;
   title: string;
@@ -47,11 +67,12 @@ export interface ViewEntry {
   view: View;
   query: string;
   selected: number;
+  form: FormState;
 }
 
 /** What is selected on the current screen and can run actions. */
 export interface Selection {
-  /** Row ID in a view, item ID at the root; `""` for a detail view. */
+  /** Row ID in a view, item ID at the root; `""` for a detail or form view. */
   id: string;
   title: string;
   actions: ActionSpec[];
@@ -106,13 +127,22 @@ export interface BarModel {
   pop(): void;
   popToRoot(): void;
   setDropdown(value: string): void;
+  /** The values of the form on top, by field ID; empty for other screens. */
+  formValues: FormValues;
+  /** Messages under the fields of the form on top, by field ID. */
+  formErrors: Readonly<Record<string, string>>;
+  /** Counts rejected submissions of the form on top. */
+  formRejections: number;
+  /** Changes a field of the form on top and clears its error. */
+  setFormValue(id: string, value: FormValue): void;
   openUrl(url: string): void;
   requestHide(): void;
   /** Increases every time the bar is shown, so views can refocus and reset. */
   showCount: number;
 }
 
-const DETAIL_SELECTION_ID = "";
+/** The item ID of a detail or form view's actions, which belong to no row. */
+const VIEW_SELECTION_ID = "";
 
 /** All state and behaviour of the bar, independent of rendering. */
 export function useBar(backend: Backend, { startShown }: { startShown: boolean }): BarModel {
@@ -130,6 +160,8 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     null,
   );
   const sequence = useRef(0);
+  /** A form submission is on its way; a second one would, for example, create twice. */
+  const submitting = useRef(false);
   const hiddenAt = useRef<number | null>(null);
   const loadingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -191,7 +223,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       if (!entry || entry.id !== id) return current;
       const ids = viewIds(view);
       let selected: number;
-      const requested = view.type === "detail" ? null : view.selected;
+      const requested = selectedId(view);
       if (requested != null) selected = indexOfId(ids, requested);
       else if (keepSelection) {
         const previous = viewIds(entry.view)[entry.selected];
@@ -302,7 +334,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     () => (top ? viewIds(top.view) : results.map(({ result }) => result.item.id)),
     [top, results],
   );
-  const count = top?.view.type === "detail" ? 0 : ids.length;
+  const count = ids.length;
   const selected = top ? top.selected : rootSelected;
 
   const selection = useMemo((): Selection | undefined => {
@@ -321,8 +353,8 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     }
     const { view } = top;
     const base = { arguments: [], fallback: false };
-    if (view.type === "detail") {
-      return { ...base, id: DETAIL_SELECTION_ID, title: top.title, actions: view.actions };
+    if (view.type === "detail" || view.type === "form") {
+      return { ...base, id: VIEW_SELECTION_ID, title: top.title, actions: view.actions };
     }
     const item =
       view.type === "list" ? listItems(view)[top.selected] : gridItems(view)[top.selected];
@@ -432,16 +464,28 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     (direction: 1 | -1) => {
       let sizes: number[];
       if (!top) sizes = responseSizes(response);
-      else if (top.view.type === "detail") return;
-      else sizes = top.view.sections.map((section) => section.items.length);
+      else if (top.view.type === "list" || top.view.type === "grid")
+        sizes = top.view.sections.map((section) => section.items.length);
+      else return;
       setSelected((current) => sectionJump(sizes, current, direction));
     },
     [top, response, setSelected],
   );
 
+  /** Shows errors under the fields of a form; focus moves to the first of them. */
+  const rejectForm = useCallback((id: ViewId, errors: Record<string, string>) => {
+    setStack((current) =>
+      current.map((entry) =>
+        entry.id === id
+          ? { ...entry, form: { ...entry.form, errors, rejections: entry.form.rejections + 1 } }
+          : entry,
+      ),
+    );
+  }, []);
+
   /** Applies what an action led to. */
   const apply = useCallback(
-    (outcome: ActionOutcome, from: ViewId | null, icon: Icon) => {
+    (outcome: ActionOutcome, from: ViewEntry | null, icon: Icon) => {
       switch (outcome.type) {
         case "close":
         case "hud":
@@ -461,10 +505,8 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
               icon,
               view: outcome.view.view,
               query: "",
-              selected:
-                outcome.view.view.type === "detail"
-                  ? 0
-                  : indexOfId(viewIds(outcome.view.view), outcome.view.view.selected),
+              selected: indexOfId(viewIds(outcome.view.view), selectedId(outcome.view.view)),
+              form: EMPTY_FORM,
             },
           ]);
           return;
@@ -472,7 +514,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
           pop();
           return;
         case "update":
-          if (from !== null) replaceTop(from, outcome.view, true);
+          if (from !== null) replaceTop(from.id, outcome.view, true);
           return;
         case "toast":
           setToast({ style: outcome.style, message: outcome.message });
@@ -480,18 +522,42 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
         case "confirm":
           // Handled by the caller, which knows how to run the action again.
           return;
+        case "invalid": {
+          const { errors } = outcome;
+          const form = from?.view.type === "form" ? from : null;
+          if (form) rejectForm(form.id, fieldErrors(errors.fields));
+          // A form shows field errors in place; elsewhere they need a toast to be seen.
+          const message =
+            errors.message ?? (form ? null : (errors.fields[0]?.message ?? "Invalid input"));
+          if (message) setToast({ style: "failure", message });
+          return;
+        }
       }
     },
-    [finishSession, pop, replaceTop],
+    [finishSession, pop, rejectForm, replaceTop],
   );
 
   const run = useCallback(
     async (action: ActionSpec, index: number = selected): Promise<number | null> => {
       setPanelOpen(false);
       const entry = top;
-      const itemId = entry?.view.type === "detail" ? DETAIL_SELECTION_ID : ids[index];
+      const rowless = entry?.view.type === "detail" || entry?.view.type === "form";
+      const itemId = rowless ? VIEW_SELECTION_ID : ids[index];
       if (itemId === undefined) return null;
       let values: string[] = [];
+      let form: FormValues | null = null;
+      if (entry?.view.type === "form") {
+        if (submitting.current) return null;
+        form = formValues(entry.view, entry.form.edited);
+        // The first action submits: check the required fields before asking the backend.
+        if (action.id === entry.view.actions[0]?.id) {
+          const missing = missingRequired(entry.view, form);
+          if (Object.keys(missing).length) {
+            rejectForm(entry.id, missing);
+            return null;
+          }
+        }
+      }
       let icon: Icon = entry?.icon ?? { type: "none" };
       if (entry?.view.type === "list") {
         const row = listItems(entry.view)[index];
@@ -525,6 +591,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
               itemId,
               actionId: action.id,
               confirmed,
+              form,
             })
           : await backend.runAction({
               query: rootQuery,
@@ -550,13 +617,16 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
           });
           return;
         }
-        apply(outcome, entry?.id ?? null, icon);
+        apply(outcome, entry ?? null, icon);
       };
 
+      if (form) submitting.current = true;
       try {
         await execute(false);
       } catch (error) {
         setToast({ style: "failure", message: errorMessage(error) });
+      } finally {
+        if (form) submitting.current = false;
       }
       return null;
     },
@@ -566,6 +636,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       backend,
       ids,
       missingArgument,
+      rejectForm,
       results,
       rootQuery,
       select,
@@ -580,6 +651,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       const { view } = top;
       if (view.type === "list") return listItems(view)[index]?.actions ?? [];
       if (view.type === "grid") return gridItems(view)[index]?.actions ?? [];
+      // Detail and form views: the view's own actions.
       return view.actions;
     },
     [top, results],
@@ -595,6 +667,32 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       );
     },
     [backend, replaceTop, top, track],
+  );
+
+  const currentForm = top?.view.type === "form" ? top.view : null;
+  const currentEdits = top?.form.edited;
+  const values = useMemo(
+    () => (currentForm ? formValues(currentForm, currentEdits ?? {}) : {}),
+    [currentForm, currentEdits],
+  );
+
+  const setFormValue = useCallback(
+    (id: string, value: FormValue) => {
+      if (!top) return;
+      const viewId = top.id;
+      setToast(null);
+      setStack((current) =>
+        current.map((entry) => {
+          if (entry.id !== viewId) return entry;
+          const { [id]: _cleared, ...errors } = entry.form.errors;
+          return {
+            ...entry,
+            form: { ...entry.form, edited: { ...entry.form.edited, [id]: value }, errors },
+          };
+        }),
+      );
+    },
+    [top],
   );
 
   const openUrl = useCallback(
@@ -644,15 +742,24 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     pop,
     popToRoot,
     setDropdown,
+    formValues: values,
+    formErrors: top?.form.errors ?? EMPTY_FORM.errors,
+    formRejections: top?.form.rejections ?? 0,
+    setFormValue,
     openUrl,
     requestHide,
     showCount,
   };
 }
 
-/** IDs of a view's selectable entries in display order. */
+/** IDs of a view's selectable entries in display order; none for detail and form views. */
 function viewIds(view: View): string[] {
   if (view.type === "list") return listItems(view).map((item) => item.id);
   if (view.type === "grid") return gridItems(view).map((item) => item.id);
   return [];
+}
+
+/** The entry a view asks to select, by ID. */
+function selectedId(view: View): string | null {
+  return view.type === "list" || view.type === "grid" ? view.selected : null;
 }

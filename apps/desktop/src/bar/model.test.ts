@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type { ListView, ScoredItem, SearchResponse } from "../ipc/types";
+import type { FormView, ListView, ScoredItem, SearchResponse } from "../ipc/types";
 import {
+  defaultFormValue,
+  type FormInput,
+  fieldErrors,
   flatResults,
+  formInputs,
+  formValues,
   gridMove,
   indexOfId,
   listRows,
+  missingRequired,
   responseSizes,
   sectionJump,
   toRows,
@@ -137,5 +143,71 @@ describe("indexOfId", () => {
     expect(indexOfId(["a", "b"], "b")).toBe(1);
     expect(indexOfId(["a", "b"], "z")).toBe(0);
     expect(indexOfId(["a", "b"], null)).toBe(0);
+  });
+});
+
+describe("forms", () => {
+  const dropdown = (placeholder: string | null, defaultValue: string | null): FormInput => ({
+    type: "dropdown",
+    id: "pick",
+    title: "Pick",
+    placeholder,
+    info: null,
+    defaultValue,
+    required: true,
+    sections: [
+      { title: null, options: [{ value: "a", title: "A" }] },
+      { title: "More", options: [{ value: "b", title: "B" }] },
+    ],
+  });
+  const form: FormView = {
+    description: null,
+    fields: [
+      {
+        type: "textField",
+        id: "name",
+        title: "Name",
+        placeholder: null,
+        info: null,
+        defaultValue: "",
+        required: true,
+      },
+      { type: "separator" },
+      { type: "checkbox", id: "on", title: "", label: "On", info: null, defaultValue: true },
+      { type: "description", title: null, text: "Read me" },
+      dropdown("None", null),
+    ],
+    actions: [],
+    loading: false,
+  };
+
+  it("lists the input fields and starts dropdowns like the main process", () => {
+    expect(formInputs(form).map((field) => field.id)).toEqual(["name", "on", "pick"]);
+    expect(defaultFormValue(dropdown(null, null))).toBe("a");
+    expect(defaultFormValue(dropdown(null, "b"))).toBe("b");
+    expect(defaultFormValue(dropdown(null, "zzz"))).toBe("a");
+    expect(defaultFormValue(dropdown("None", null))).toBe("");
+    expect(defaultFormValue(dropdown("None", "b"))).toBe("b");
+  });
+
+  it("merges edits over defaults and finds empty required fields", () => {
+    expect(formValues(form, {})).toEqual({ name: "", on: true, pick: "" });
+    const values = formValues(form, { name: "  ", on: false, gone: "x" });
+    expect(values).toEqual({ name: "  ", on: false, pick: "" });
+    expect(missingRequired(form, values)).toEqual({
+      name: "Name is required",
+      pick: "Pick is required",
+    });
+    expect(missingRequired(form, { ...values, name: "Ada", pick: "b" })).toEqual({});
+  });
+
+  it("keeps the first error of each field", () => {
+    expect(
+      fieldErrors([
+        { field: "a", message: "first" },
+        { field: "a", message: "second" },
+        { field: "b", message: "other" },
+      ]),
+    ).toEqual({ a: "first", b: "other" });
   });
 });

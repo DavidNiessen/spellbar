@@ -31,6 +31,7 @@ translucent, soft-cornered, sharp type, and motion that confirms rather than dec
 | Corner radius | 14 px panel, 8 px rows and controls |
 | List / detail split | 40 % / 60 % when a detail pane is shown |
 | Row content | 24 px icon, title (14 px, medium), subtitle (14 px, secondary), right-aligned accessories |
+| Form | Two columns: right-aligned labels (13 px, medium, secondary) in the left 28 %, controls 32 px high (text areas from 112 px) on the right; hints (12 px, tertiary) and errors (12 px, danger, with an alert icon) under the control; required fields carry a faint asterisk |
 
 ## 3. Tokens
 
@@ -82,7 +83,8 @@ above 100 items, and no animation may delay input handling.
 | ↑ / ↓, Ctrl+N / Ctrl+P, Ctrl+J / Ctrl+K (optional) | Move selection |
 | ⌘↑ / ⌘↓ | Previous / next section |
 | Page Up / Page Down | Page through the list |
-| Tab | Next argument field; on a plain query, ask AI |
+| Tab | Next argument field; on a plain query, ask AI; in a form, next field (Shift+Tab: previous) |
+| ⌘↵ in a form | Submit the form (↵ too in single-line fields; in a text area ↵ starts a new line) |
 | ⌘1 … ⌘9 | Run the nth result / favorite |
 | ⌘, | Settings for the selected command |
 | ⌘F | Add to or remove from favorites |

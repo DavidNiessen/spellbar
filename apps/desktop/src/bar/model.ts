@@ -1,6 +1,11 @@
 import type {
   Accessory,
   ActionSpec,
+  FieldError,
+  FormField,
+  FormValue,
+  FormValues,
+  FormView,
   GridItem,
   GridView,
   Icon,
@@ -188,4 +193,72 @@ export function gridMove(
 export function indexOfId(ids: string[], id: string | null | undefined): number {
   if (id == null) return 0;
   return Math.max(0, ids.indexOf(id));
+}
+
+/** A form field that takes input (not a description or separator). */
+export type FormInput = Exclude<FormField, { type: "description" } | { type: "separator" }>;
+
+/** The fields of a form that take input, in order. */
+export function formInputs(view: FormView): FormInput[] {
+  return view.fields.filter(
+    (field): field is FormInput => field.type !== "description" && field.type !== "separator",
+  );
+}
+
+/** Options of a dropdown field, in display order. */
+function dropdownOptions(field: Extract<FormField, { type: "dropdown" }>) {
+  return field.sections.flatMap((section) => section.options);
+}
+
+/**
+ * The value a field starts with. A dropdown starts with its default value if that is one of
+ * its options, otherwise empty when it has a placeholder, otherwise its first option.
+ */
+export function defaultFormValue(field: FormInput): FormValue {
+  if (field.type !== "dropdown") return field.defaultValue;
+  const options = dropdownOptions(field);
+  if (field.defaultValue != null && options.some((option) => option.value === field.defaultValue))
+    return field.defaultValue;
+  if (field.placeholder != null) return "";
+  return options[0]?.value ?? "";
+}
+
+/**
+ * The values of a form: what the user changed, and the default for every other field. Edits
+ * are kept by field ID, so they survive the view being rendered again.
+ */
+export function formValues(
+  view: FormView,
+  edited: Readonly<Record<string, FormValue>>,
+): FormValues {
+  const values: FormValues = {};
+  for (const field of formInputs(view)) {
+    values[field.id] = Object.hasOwn(edited, field.id)
+      ? (edited[field.id] as FormValue)
+      : defaultFormValue(field);
+  }
+  return values;
+}
+
+/** The message for an empty required field; the main process words it the same way. */
+export function requiredMessage(title: string): string {
+  return title.trim() ? `${title} is required` : "This field is required";
+}
+
+/** Messages for the required fields that are empty, by field ID. */
+export function missingRequired(view: FormView, values: FormValues): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const field of formInputs(view)) {
+    if (field.type === "checkbox" || !field.required) continue;
+    const value = values[field.id];
+    if (typeof value !== "string" || !value.trim()) errors[field.id] = requiredMessage(field.title);
+  }
+  return errors;
+}
+
+/** Field errors from the main process, by field ID; the first message for a field wins. */
+export function fieldErrors(errors: FieldError[]): Record<string, string> {
+  const byField: Record<string, string> = {};
+  for (const error of errors) byField[error.field] ??= error.message;
+  return byField;
 }

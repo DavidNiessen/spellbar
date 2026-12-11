@@ -1,5 +1,6 @@
 // Friendly names for the generated wire types. The `_Serialize` variants are what the main
-// process sends; the UI only ever receives those. Requests the UI sends use the plain names.
+// process sends; the UI only ever receives those. Requests the UI sends use the plain names,
+// or the `_Deserialize` variant (what the main process accepts) where the two differ.
 export type {
   Accessory,
   ActionOutcome_Serialize as ActionOutcome,
@@ -12,6 +13,12 @@ export type {
   DropdownOption,
   EmojiProbe,
   EmptyView_Serialize as EmptyView,
+  FieldError,
+  FormErrors_Serialize as FormErrors,
+  FormField_Serialize as FormField,
+  FormValue,
+  FormValues,
+  FormView_Serialize as FormView,
   GridContent,
   GridItem_Serialize as GridItem,
   GridSection_Serialize as GridSection,
@@ -35,7 +42,7 @@ export type {
   TextRange,
   ToastStyle,
   View_Serialize as View,
-  ViewAction,
+  ViewAction_Deserialize as ViewAction,
   ViewHandle_Serialize as ViewHandle,
   ViewId,
 } from "./bindings.gen";

@@ -2,14 +2,21 @@
 //!
 //! - [`ui`]: icons, accessories, actions and command arguments, shared by search results and
 //!   views.
-//! - [`view`]: the List, Grid and Detail screens a command pushes onto the bar.
+//! - [`view`]: the List, Grid, Detail and Form screens a command pushes onto the bar.
+//! - [`form`]: the fields of a Form view, the values it submits and the errors a command
+//!   answers with.
 //!
 //! Everything here is plain data that serialises to camelCase JSON. With the `specta` feature
 //! every type also derives `specta::Type`, so the UI gets generated TypeScript bindings.
 
+pub mod form;
 pub mod ui;
 pub mod view;
 
+pub use form::{
+    Checkbox, Dropdown, DropdownSection, FieldError, FormErrors, FormField, FormValue, FormValues,
+    FormView, TextArea, TextField,
+};
 pub use ui::{
     Accessory, ActionSpec, ActionStyle, ArgumentKind, ArgumentSpec, DropdownOption, Icon,
 };
@@ -99,6 +106,148 @@ mod tests {
         assert!(detail.search().is_none());
     }
 
+    fn snippet_form() -> FormView {
+        FormView::new(
+            vec![
+                TextField::new("name", "Name")
+                    .with_placeholder("Signature")
+                    .required()
+                    .text(),
+                TextField::new("token", "Token").password(),
+                TextArea::new("text", "Snippet")
+                    .with_value("Best regards")
+                    .monospace()
+                    .required()
+                    .into(),
+                FormField::Separator,
+                Checkbox::new("expand", "Options", "Expand while typing")
+                    .checked(true)
+                    .into(),
+                Dropdown::new("folder", "Folder", vec![])
+                    .with_sections(vec![DropdownSection {
+                        title: Some("Personal".into()),
+                        options: vec![
+                            DropdownOption::new("mail", "Mail"),
+                            DropdownOption::new("code", "Code"),
+                        ],
+                    }])
+                    .with_info("Where the snippet is listed")
+                    .into(),
+                FormField::Description {
+                    title: None,
+                    text: "Snippets expand anywhere.".into(),
+                },
+            ],
+            vec![ActionSpec::new("save", "Create Snippet")],
+        )
+        .with_description("Text you use often, one keyword away.")
+    }
+
+    #[test]
+    fn forms_round_trip_with_tagged_fields() {
+        let form = View::from(snippet_form());
+        let value = serde_json::to_value(&form).expect("serialize");
+        assert_eq!(value["type"], "form");
+        assert_eq!(
+            value["description"],
+            "Text you use often, one keyword away."
+        );
+        let fields = &value["fields"];
+        assert_eq!(
+            fields[0],
+            json!({
+                "type": "textField",
+                "id": "name",
+                "title": "Name",
+                "placeholder": "Signature",
+                "info": null,
+                "defaultValue": "",
+                "required": true,
+            })
+        );
+        assert_eq!(fields[1]["type"], "passwordField");
+        assert_eq!(fields[2]["monospace"], true);
+        assert_eq!(fields[3], json!({ "type": "separator" }));
+        assert_eq!(fields[4]["label"], "Expand while typing");
+        assert_eq!(fields[4]["defaultValue"], true);
+        assert_eq!(fields[5]["sections"][0]["options"][1]["value"], "code");
+        assert_eq!(
+            fields[6],
+            json!({ "type": "description", "title": null, "text": "Snippets expand anywhere." })
+        );
+        assert!(form.search().is_none());
+        assert_eq!(
+            serde_json::from_value::<View>(value).expect("deserialize"),
+            form
+        );
+    }
+
+    #[test]
+    fn form_fields_know_their_ids_and_defaults() {
+        let form = snippet_form();
+        let ids: Vec<_> = form.inputs().filter_map(FormField::id).collect();
+        assert_eq!(ids, ["name", "token", "text", "expand", "folder"]);
+        assert_eq!(form.submit_action().map(|a| a.id.as_str()), Some("save"));
+        let defaults: Vec<_> = form.inputs().filter_map(FormField::default_value).collect();
+        assert_eq!(
+            defaults,
+            [
+                FormValue::from(""),
+                FormValue::from(""),
+                FormValue::from("Best regards"),
+                FormValue::from(true),
+                FormValue::from("mail"),
+            ]
+        );
+        assert!(form.fields[0].is_required());
+        assert!(!form.fields[4].is_required());
+    }
+
+    #[test]
+    fn dropdowns_start_with_a_known_option_or_the_placeholder() {
+        let options = vec![DropdownOption::new("a", "A"), DropdownOption::new("b", "B")];
+        let dropdown = Dropdown::new("pick", "Pick", options);
+        assert_eq!(dropdown.initial_value(), "a");
+        assert_eq!(dropdown.clone().with_value("b").initial_value(), "b");
+        assert_eq!(dropdown.clone().with_value("zzz").initial_value(), "a");
+        let empty = dropdown.with_placeholder("Choose…");
+        assert_eq!(empty.initial_value(), "");
+        assert_eq!(empty.clone().with_value("b").initial_value(), "b");
+        assert!(empty.has_option("b") && !empty.has_option(""));
+    }
+
+    #[test]
+    fn form_values_are_plain_json() {
+        let values = FormValues::new()
+            .with("name", "Signature")
+            .with("expand", true);
+        let value = serde_json::to_value(&values).expect("serialize");
+        assert_eq!(value, json!({ "expand": true, "name": "Signature" }));
+        let back: FormValues = serde_json::from_value(value).expect("deserialize");
+        assert_eq!(back.text("name"), Some("Signature"));
+        assert_eq!(back.bool("expand"), Some(true));
+        assert_eq!(back.text("expand"), None);
+        assert_eq!(back.len(), 2);
+        assert!(serde_json::from_value::<FormValues>(json!({ "n": 1 })).is_err());
+
+        let errors = FormErrors::new()
+            .with_message("Could not save")
+            .with_field("keyword", "Keywords can't contain spaces");
+        let value = serde_json::to_value(&errors).expect("serialize");
+        assert_eq!(
+            value,
+            json!({
+                "message": "Could not save",
+                "fields": [{ "field": "keyword", "message": "Keywords can't contain spaces" }],
+            })
+        );
+        assert_eq!(
+            errors.field("keyword"),
+            Some("Keywords can't contain spaces")
+        );
+        assert!(!errors.is_empty() && FormErrors::new().is_empty());
+    }
+
     #[test]
     fn arguments_serialize_their_kind() {
         let argument =
@@ -120,6 +269,8 @@ mod specta_tests {
     #[test]
     fn every_type_has_a_typescript_type() {
         assert_type::<super::View>();
+        assert_type::<super::FormValues>();
+        assert_type::<super::FormErrors>();
         assert_type::<super::ArgumentSpec>();
         assert_type::<super::ActionSpec>();
     }

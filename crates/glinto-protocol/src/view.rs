@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::form::FormView;
 use crate::ui::{Accessory, ActionSpec, DropdownOption, Icon};
 
 /// A screen of the bar.
@@ -20,6 +21,8 @@ pub enum View {
     Grid(Box<GridView>),
     /// A full Markdown document with metadata.
     Detail(Box<DetailView>),
+    /// Input fields, submitted with the form's first action.
+    Form(Box<FormView>),
 }
 
 // The variants are boxed so that a `View` stays one pointer wide wherever it is passed around
@@ -42,13 +45,19 @@ impl From<DetailView> for View {
     }
 }
 
+impl From<FormView> for View {
+    fn from(view: FormView) -> Self {
+        Self::Form(Box::new(view))
+    }
+}
+
 impl View {
     /// The search bar settings, for views that have a search bar.
     pub fn search(&self) -> Option<&SearchBar> {
         match self {
             Self::List(list) => Some(&list.search),
             Self::Grid(grid) => Some(&grid.search),
-            Self::Detail(_) => None,
+            Self::Detail(_) | Self::Form(_) => None,
         }
     }
 }

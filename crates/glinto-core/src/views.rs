@@ -4,15 +4,25 @@
 //! [`ViewHost`] keeps the open controllers, filters their rows with the root search scorer
 //! when they ask for it (the UI never filters), runs their actions and turns what those
 //! actions lead to into [`ActionOutcome`]s for the app.
+//!
+//! # Forms
+//!
+//! A form's actions run like a detail view's, with an empty item ID, and carry the values
+//! the user entered in [`ActionContext::form`]. The host checks them against the form's
+//! latest rendering before the controller sees them (see that field for what is
+//! guaranteed); a submission with empty required fields never reaches the controller. To
+//! reject values, a controller answers [`ActionOutcome::Invalid`] with a message per field;
+//! the bar shows them under the fields and the form stays open with the user's input.
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use glinto_protocol::{GridItem, ListItem, TextRange, View};
+use glinto_protocol::{FormView, GridItem, ListItem, TextRange, View};
 use serde::{Deserialize, Serialize};
 
+use crate::form;
 use crate::item::Item;
 use crate::matching::PreparedItems;
 use crate::provider::{ActionContext, ActionError, ActionOutcome, Outcome};
@@ -57,8 +67,9 @@ pub trait ViewController: Send {
     /// rendered again for every query.
     fn render(&mut self, query: &str) -> View;
 
-    /// Runs an action of a row (or of the view itself for detail views, whose actions have
-    /// no row: `item_id` is then empty).
+    /// Runs an action of a row, or of the view itself for detail and form views, whose
+    /// actions have no row: `item_id` is then empty. A form's values are in
+    /// [`ActionContext::form`].
     fn perform(
         &mut self,
         item_id: &str,
@@ -80,6 +91,8 @@ struct Slot {
     /// The latest unfiltered rendering of a filtering view, with its rows prepared for
     /// ranking.
     filter: Option<Filter>,
+    /// The latest rendering of a form view, to check submitted values against.
+    form: Option<Box<FormView>>,
 }
 
 struct Filter {
@@ -143,6 +156,7 @@ impl ViewHost {
             controller,
             query: String::new(),
             filter: None,
+            form: None,
         };
         let view = Self::present(&mut slot, view);
         let mut views = lock(&self.views);
@@ -174,7 +188,10 @@ impl ViewHost {
         Ok(self.current(&mut slot))
     }
 
-    /// Runs an action of a row of a view.
+    /// Runs an action of a row of a view, or of a form. A form's values are checked first
+    /// (see [`ActionContext::form`]); values that do not pass come back as
+    /// [`ActionOutcome::Invalid`] without running the action. Values sent to other views
+    /// are dropped.
     pub fn perform(
         &self,
         id: ViewId,
@@ -185,6 +202,21 @@ impl ViewHost {
         let slot = self.slot(id)?;
         let outcome = {
             let mut slot = lock(&slot);
+            let checked = match &slot.form {
+                Some(form) => match form::check(form, context.form.as_ref(), action_id) {
+                    Ok(values) => Some(ActionContext {
+                        form: Some(values),
+                        ..context.clone()
+                    }),
+                    Err(errors) => return Ok(ActionOutcome::Invalid { errors }),
+                },
+                None if context.form.is_some() => Some(ActionContext {
+                    form: None,
+                    ..context.clone()
+                }),
+                None => None,
+            };
+            let context = checked.as_ref().unwrap_or(context);
             let outcome = slot.controller.perform(item_id, action_id, context)?;
             if matches!(outcome, Outcome::Refresh) {
                 slot.filter = None;
@@ -232,10 +264,12 @@ impl ViewHost {
             controller,
             query,
             filter,
+            form,
         } = slot;
         if filter.is_none() {
             let view = controller.render(query);
             if !filters(&view) {
+                *form = form_of(&view);
                 return view;
             }
             // Filtering views are rendered for an empty query and filtered here.
@@ -257,6 +291,7 @@ impl ViewHost {
 
     /// Keeps the first rendering of a newly opened view (its query is empty).
     fn present(slot: &mut Slot, view: View) -> View {
+        slot.form = form_of(&view);
         if filters(&view) {
             slot.filter = Some(Filter {
                 view: view.clone(),
@@ -264,6 +299,14 @@ impl ViewHost {
             });
         }
         view
+    }
+}
+
+/// The form of a form view, kept to check submissions against.
+fn form_of(view: &View) -> Option<Box<FormView>> {
+    match view {
+        View::Form(form) => Some(form.clone()),
+        _ => None,
     }
 }
 
@@ -315,7 +358,7 @@ fn filter_view(filter: &mut Filter, query: &str, weights: &Weights) -> View {
             grid.sections.retain(|section| !section.items.is_empty());
             grid.selected = None;
         }
-        // Detail views have no search bar, so they never filter.
+        // Detail and form views have no search bar, so they never filter.
         _ => {}
     }
     view
@@ -364,7 +407,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests {
     use glinto_protocol::{
-        ActionSpec, GridContent, GridSection, GridView, ListSection, ListView, SearchBar,
+        ActionSpec, Dropdown, DropdownOption, FormErrors, FormValues, GridContent, GridSection,
+        GridView, ListSection, ListView, SearchBar, TextArea, TextField,
     };
 
     use super::*;
@@ -617,7 +661,13 @@ mod tests {
             })
         }
 
-        fn perform(&mut self, _: &str, _: &str, _: &ActionContext) -> Result<Outcome, ActionError> {
+        fn perform(
+            &mut self,
+            _: &str,
+            _: &str,
+            context: &ActionContext,
+        ) -> Result<Outcome, ActionError> {
+            assert!(context.form.is_none(), "grids take no form values");
             Ok(Outcome::Refresh)
         }
     }
@@ -630,6 +680,235 @@ mod tests {
         assert_eq!(titles(&view), [vec!["Navy"]]);
         let view = host.search(handle.id, "zzz").expect("search");
         assert!(titles(&view).is_empty());
+    }
+
+    /// A "Create Snippet" form that remembers what it was asked to do.
+    #[derive(Default)]
+    struct SnippetForm {
+        /// The contexts the controller saw, by action.
+        seen: Arc<Mutex<Vec<(String, ActionContext)>>>,
+        /// Show a "folder" dropdown after the first refresh.
+        with_folder: bool,
+    }
+
+    impl ViewController for SnippetForm {
+        fn title(&self) -> String {
+            "Create Snippet".into()
+        }
+
+        fn render(&mut self, _query: &str) -> View {
+            let mut fields = vec![
+                TextField::new("name", "Name").required().text(),
+                TextField::new("keyword", "Keyword").text(),
+                TextArea::new("text", "Snippet")
+                    .monospace()
+                    .required()
+                    .into(),
+            ];
+            if self.with_folder {
+                fields.push(
+                    Dropdown::new(
+                        "folder",
+                        "Folder",
+                        vec![DropdownOption::new("mail", "Mail")],
+                    )
+                    .into(),
+                );
+            }
+            View::from(FormView::new(
+                fields,
+                vec![
+                    ActionSpec::new("save", "Create Snippet"),
+                    ActionSpec::new("more", "Add Folder"),
+                    ActionSpec::new("delete", "Delete Draft").destructive(),
+                ],
+            ))
+        }
+
+        fn perform(
+            &mut self,
+            item_id: &str,
+            action_id: &str,
+            context: &ActionContext,
+        ) -> Result<Outcome, ActionError> {
+            assert_eq!(item_id, "");
+            lock(&self.seen).push((action_id.to_owned(), context.clone()));
+            let values = context.form.as_ref().expect("forms always get values");
+            match action_id {
+                "save" => {
+                    let keyword = values.text("keyword").expect("checked");
+                    if keyword.contains(' ') {
+                        return Ok(ActionOutcome::Invalid {
+                            errors: FormErrors::new()
+                                .with_message("Could not create the snippet")
+                                .with_field("keyword", "Keywords can't contain spaces"),
+                        }
+                        .into());
+                    }
+                    Ok(ActionOutcome::Pop.into())
+                }
+                "more" => {
+                    self.with_folder = true;
+                    Ok(Outcome::Refresh)
+                }
+                "delete" if !context.confirmed => Ok(ActionOutcome::Confirm {
+                    confirmation: crate::provider::Confirmation {
+                        title: "Delete the draft?".into(),
+                        message: None,
+                        confirm_title: "Delete".into(),
+                        destructive: true,
+                    },
+                }
+                .into()),
+                _ => Ok(ActionOutcome::Close.into()),
+            }
+        }
+    }
+
+    fn submit(values: FormValues) -> ActionContext {
+        ActionContext {
+            form: Some(values),
+            ..ActionContext::default()
+        }
+    }
+
+    #[test]
+    fn forms_reject_missing_required_values_before_the_controller_runs() {
+        let host = ViewHost::default();
+        let form = SnippetForm::default();
+        let seen = Arc::clone(&form.seen);
+        let handle = host.open(Box::new(form));
+        assert!(matches!(handle.view, View::Form(_)));
+
+        let outcome = host
+            .perform(
+                handle.id,
+                "",
+                "save",
+                &submit(FormValues::new().with("name", "Sig")),
+            )
+            .expect("checked");
+        let ActionOutcome::Invalid { errors } = outcome else {
+            panic!("expected errors, got {outcome:?}")
+        };
+        assert_eq!(errors.field("text"), Some("Snippet is required"));
+        assert_eq!(errors.field("name"), None);
+        assert!(lock(&seen).is_empty(), "the controller never saw it");
+        assert_eq!(host.len(), 1, "the form stays open");
+    }
+
+    #[test]
+    fn controllers_reject_values_with_field_errors() {
+        let host = ViewHost::default();
+        let form = SnippetForm::default();
+        let seen = Arc::clone(&form.seen);
+        let handle = host.open(Box::new(form));
+        let values = FormValues::new()
+            .with("name", "Signature")
+            .with("keyword", "my sig")
+            .with("text", "Best regards");
+
+        let ActionOutcome::Invalid { errors } = host
+            .perform(handle.id, "", "save", &submit(values.clone()))
+            .expect("performed")
+        else {
+            panic!("expected errors")
+        };
+        assert_eq!(
+            errors.message.as_deref(),
+            Some("Could not create the snippet")
+        );
+        assert_eq!(
+            errors.field("keyword"),
+            Some("Keywords can't contain spaces")
+        );
+        assert_eq!(lock(&seen).len(), 1);
+
+        let fixed = values.with("keyword", "sig");
+        assert_eq!(
+            host.perform(handle.id, "", "save", &submit(fixed.clone()))
+                .expect("saved"),
+            ActionOutcome::Pop
+        );
+        let (_, context) = lock(&seen).pop().expect("seen");
+        assert_eq!(context.form, Some(fixed));
+    }
+
+    #[test]
+    fn other_form_actions_get_unchecked_values_and_keep_them_through_confirmation() {
+        let host = ViewHost::default();
+        let form = SnippetForm::default();
+        let seen = Arc::clone(&form.seen);
+        let handle = host.open(Box::new(form));
+
+        // Nothing is filled in, but deleting a draft needs no name.
+        let ActionOutcome::Confirm { .. } = host
+            .perform(handle.id, "", "delete", &submit(FormValues::new()))
+            .expect("asks")
+        else {
+            panic!("expected a question")
+        };
+        let confirmed = ActionContext {
+            confirmed: true,
+            ..submit(FormValues::new().with("keyword", "x"))
+        };
+        assert_eq!(
+            host.perform(handle.id, "", "delete", &confirmed)
+                .expect("deleted"),
+            ActionOutcome::Close
+        );
+        let seen = lock(&seen);
+        let (_, context) = seen.last().expect("seen");
+        let values = context.form.as_ref().expect("values");
+        assert!(context.confirmed);
+        // Every field has a value, defaults where the bar sent none.
+        assert_eq!(values.text("keyword"), Some("x"));
+        assert_eq!(values.text("name"), Some(""));
+        assert_eq!(values.len(), 3);
+    }
+
+    #[test]
+    fn submissions_are_checked_against_the_latest_rendering() {
+        let host = ViewHost::default();
+        let handle = host.open(Box::<SnippetForm>::default());
+        let ActionOutcome::Update { view } = host
+            .perform(handle.id, "", "more", &submit(FormValues::new()))
+            .expect("refreshed")
+        else {
+            panic!("expected an update")
+        };
+        let View::Form(form) = &view else {
+            panic!("expected a form")
+        };
+        assert_eq!(form.fields.len(), 4);
+
+        let values = FormValues::new()
+            .with("name", "Sig")
+            .with("text", "Hi")
+            .with("folder", "music");
+        let ActionOutcome::Invalid { errors } = host
+            .perform(handle.id, "", "save", &submit(values))
+            .expect("checked")
+        else {
+            panic!("expected errors")
+        };
+        assert_eq!(errors.field("folder"), Some("Choose one of the options"));
+    }
+
+    #[test]
+    fn values_sent_to_other_views_are_dropped() {
+        let host = ViewHost::default();
+        let handle = host.open(Box::new(Colors));
+        // Colors refreshes on any action; it must not see form values.
+        let outcome = host
+            .perform(
+                handle.id,
+                "navy",
+                "pick",
+                &submit(FormValues::new().with("a", "b")),
+            )
+            .expect("performed");
+        assert!(matches!(outcome, ActionOutcome::Update { .. }));
     }
 
     #[test]

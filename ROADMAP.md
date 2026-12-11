@@ -29,7 +29,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 ## M2 · Built-in commands 🚧
 
 - ✅ Calculator engine with units, dates and time zones (CALC-1, CALC-2, BAR-4)
-- ✅ Views for built-in commands: List, Grid and Detail pushed onto the bar, using the same view protocol plugins will use (BAR-10)
+- ✅ Views for built-in commands: List, Grid, Detail and Form pushed onto the bar, using the same view protocol plugins will use (BAR-10)
 - ✅ Clipboard history with privacy rules and encryption (CLIP-1, CLIP-2)
 - Paste clips sequentially, with the keyboard hook text expansion uses (CLIP-1)
 - Clipboard exclusions and retention in settings, with the settings window (CLIP-2, SET-1)

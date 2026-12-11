@@ -1,6 +1,6 @@
 //! Commands the UI can invoke. Every command is typed end to end through `tauri-specta`.
 
-use glinto_core::{ActionContext, ActionOutcome, ItemId, SearchResponse, View, ViewId};
+use glinto_core::{ActionContext, ActionOutcome, FormValues, ItemId, SearchResponse, View, ViewId};
 use serde::Deserialize;
 use tauri::{AppHandle, State};
 
@@ -55,14 +55,17 @@ pub async fn run_action(
         query: request.query,
         arguments: request.arguments,
         confirmed: request.confirmed,
+        form: None,
     };
     let outcome = state
         .engine
         .perform(&item_id, &request.action_id, &context)?;
 
-    // A question is not a choice yet; learn once the user has confirmed and the action ran.
-    if !matches!(outcome, ActionOutcome::Confirm { .. })
-        && let Err(error) = state.engine.record_selection(&context.query, &item_id)
+    // A question or rejected input is not a choice yet; learn once the action went through.
+    if !matches!(
+        outcome,
+        ActionOutcome::Confirm { .. } | ActionOutcome::Invalid { .. }
+    ) && let Err(error) = state.engine.record_selection(&context.query, &item_id)
     {
         // Learning is best effort; the action itself succeeded.
         log::warn!("could not record the selection of {item_id}: {error}");
@@ -80,7 +83,7 @@ pub async fn remembered_arguments(
     Ok(state.engine.remembered_arguments(&ItemId::from(item_id)))
 }
 
-/// An action to run on a row of an open view.
+/// An action to run on a row of an open view, or on a detail or form view itself.
 #[derive(Debug, Clone, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ViewAction {
@@ -88,15 +91,18 @@ pub struct ViewAction {
     pub view_id: ViewId,
     /// The view's search text.
     pub query: String,
-    /// The row; for a detail view, the empty string.
+    /// The row; for a detail or form view, the empty string.
     pub item_id: String,
     /// One of the row's actions.
     pub action_id: String,
     /// The user agreed to the confirmation the action asked for.
     pub confirmed: bool,
+    /// For a form view: the values of its fields, by field ID. `None` for other views.
+    pub form: Option<FormValues>,
 }
 
-/// Runs an action of a row of an open view and carries out what it asks for.
+/// Runs an action of a row of an open view, or of a form with its values, and carries out
+/// what it asks for. Rejected form values come back as [`ActionOutcome::Invalid`].
 #[tauri::command]
 pub async fn view_action(
     app: AppHandle,
@@ -107,6 +113,7 @@ pub async fn view_action(
         query: request.query,
         arguments: Vec::new(),
         confirmed: request.confirmed,
+        form: request.form,
     };
     let outcome = state.engine.views().perform(
         request.view_id,

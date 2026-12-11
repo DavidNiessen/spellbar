@@ -1,6 +1,8 @@
 import type {
   ActionOutcome,
   ActionSpec,
+  FieldError,
+  FormValues,
   GridSection,
   Icon,
   Item,
@@ -13,8 +15,8 @@ import type {
 
 /**
  * Commands and views of the in-memory backend. They mirror the built-in commands of the app
- * (emoji picker, clipboard history, system commands, web search) closely enough to exercise
- * every UI state.
+ * (emoji picker, clipboard history, system commands, web search, a snippet form) closely
+ * enough to exercise every UI state.
  */
 
 /** What a command does when run, given the argument values and confirmation. */
@@ -24,11 +26,12 @@ export type MockRun = (context: {
   openView(view: MockView): ViewHandle;
 }) => ActionOutcome;
 
-/** A view of the mock: renders for a query and runs actions on its rows. */
+/** A view of the mock: renders for a query and runs actions on its rows or its form. */
 export interface MockView {
   title: string;
   render(query: string): View;
-  perform(itemId: string, actionId: string): ActionOutcome;
+  /** Runs an action; `form` holds a form view's values, `null` for other views. */
+  perform(itemId: string, actionId: string, form: FormValues | null): ActionOutcome;
   setDropdown?(value: string): void;
 }
 
@@ -358,6 +361,112 @@ export function clipboardView(): MockView {
   return view;
 }
 
+/** Snippets that already exist, so the form has something to clash with. */
+const SNIPPETS = [{ name: "Signature", keyword: "sig" }];
+
+/**
+ * "Create Snippet": a form with every kind of field. It rejects keywords with spaces and
+ * names or keywords that are taken, with a message under the field and one for the form.
+ */
+export function snippetFormView(): MockView {
+  return {
+    title: "Create Snippet",
+    render: () => ({
+      type: "form",
+      description: "Save text you type often and paste it with a keyword.",
+      fields: [
+        {
+          type: "textField",
+          id: "name",
+          title: "Name",
+          placeholder: "Meeting Link",
+          info: null,
+          defaultValue: "",
+          required: true,
+        },
+        {
+          type: "textArea",
+          id: "text",
+          title: "Snippet",
+          placeholder: "Join the call at https://meet.example.com/team",
+          info: "Use {clipboard}, {date} or {cursor} to fill in text when the snippet is pasted.",
+          defaultValue: "",
+          required: true,
+          monospace: true,
+        },
+        {
+          type: "textField",
+          id: "keyword",
+          title: "Keyword",
+          placeholder: ";meet",
+          info: "Typing the keyword in any app replaces it with the snippet.",
+          defaultValue: "",
+          required: false,
+        },
+        {
+          type: "dropdown",
+          id: "collection",
+          title: "Collection",
+          placeholder: null,
+          info: null,
+          defaultValue: null,
+          required: false,
+          sections: [
+            { title: null, options: [{ value: "general", title: "General" }] },
+            {
+              title: "Work",
+              options: [
+                { value: "support", title: "Support Replies" },
+                { value: "reviews", title: "Code Reviews" },
+              ],
+            },
+          ],
+        },
+        { type: "separator" },
+        {
+          type: "checkbox",
+          id: "expand",
+          title: "Expansion",
+          label: "Expand the keyword while typing",
+          info: null,
+          defaultValue: true,
+        },
+        { type: "description", title: null, text: "Snippets are stored on this device only." },
+      ],
+      actions: [
+        { id: "create", title: "Create Snippet", shortcut: "mod+Enter", style: "regular" },
+        { id: "copy", title: "Copy Snippet Text", shortcut: "mod+shift+c", style: "regular" },
+      ],
+      loading: false,
+    }),
+    perform(_itemId, actionId, form) {
+      const text = (id: string) => {
+        const value = form?.[id];
+        return typeof value === "string" ? value : "";
+      };
+      if (actionId === "copy") return { type: "copyText", text: text("text") };
+      const fields: FieldError[] = [];
+      let message: string | null = null;
+      const name = text("name").trim();
+      const keyword = text("keyword");
+      const taken = SNIPPETS.find((snippet) => snippet.name.toLowerCase() === name.toLowerCase());
+      if (taken) {
+        message = `A snippet named “${taken.name}” already exists`;
+        fields.push({ field: "name", message: "Choose another name" });
+      }
+      if (/\s/.test(keyword)) {
+        fields.push({ field: "keyword", message: "Keywords can't contain spaces" });
+      } else {
+        const clash = SNIPPETS.find((snippet) => snippet.keyword === keyword);
+        if (clash)
+          fields.push({ field: "keyword", message: `“${keyword}” is used by ${clash.name}` });
+      }
+      if (message || fields.length) return { type: "invalid", errors: { message, fields } };
+      return { type: "hud", message: "Snippet Created" };
+    },
+  };
+}
+
 /** Built-in commands of the mock, in registration order. */
 export function mockCommands(): MockCommand[] {
   return [
@@ -378,6 +487,15 @@ export function mockCommands(): MockCommand[] {
       }),
       section: "commands",
       run: ({ openView }) => ({ type: "push", view: openView(clipboardView()) }),
+    },
+    {
+      item: commandItem("snippets:create", "Create Snippet", {
+        glyph: "text",
+        keywords: ["snippet", "text", "expand"],
+        actions: [{ id: "run", title: "Open Command", shortcut: "Enter", style: "regular" }],
+      }),
+      section: "commands",
+      run: ({ openView }) => ({ type: "push", view: openView(snippetFormView()) }),
     },
     {
       item: commandItem("web:search", "Search the Web", {

@@ -21,8 +21,11 @@ export const commands = {
 	rememberedArguments: (itemId: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("remembered_arguments", { itemId }, options),
 	/** Renders an open view for its search text. */
 	viewSearch: (viewId: ViewId, query: string, options?: InvokeOptions) => __TAURI_INVOKE<View_Serialize>("view_search", { viewId, query }, options),
-	/** Runs an action of a row of an open view and carries out what it asks for. */
-	viewAction: (request: ViewAction, options?: InvokeOptions) => __TAURI_INVOKE<ActionOutcome_Serialize>("view_action", { request }, options),
+	/**
+	 * Runs an action of a row of an open view, or of a form with its values, and carries out
+	 * what it asks for. Rejected form values come back as [`ActionOutcome::Invalid`].
+	 */
+	viewAction: (request: ViewAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ActionOutcome_Serialize>("view_action", { request }, options),
 	/** Chooses a value in an open view's search bar dropdown and renders the view again. */
 	viewDropdown: (viewId: ViewId, value: string, options?: InvokeOptions) => __TAURI_INVOKE<View_Serialize>("view_dropdown", { viewId, value }, options),
 	/** Closes a view the user navigated away from. Unknown IDs are ignored. */
@@ -160,7 +163,15 @@ message: string } |
  */
 { type: "confirm"; 
 /**  What to ask. */
-confirmation: Confirmation_Deserialize };
+confirmation: Confirmation_Deserialize } | 
+/**
+ *  The values of a form were not accepted: keep the form open with what the user entered
+ *  and show the messages under their fields. Outside a form, the bar shows the general
+ *  message (or the first field's) as a failure toast.
+ */
+{ type: "invalid"; 
+/**  What is wrong. */
+errors: FormErrors_Deserialize };
 
 /**  What the app should do after an action ran. */
 export type ActionOutcome_Serialize = 
@@ -205,7 +216,15 @@ message: string } |
  */
 { type: "confirm"; 
 /**  What to ask. */
-confirmation: Confirmation_Serialize };
+confirmation: Confirmation_Serialize } | 
+/**
+ *  The values of a form were not accepted: keep the form open with what the user entered
+ *  and show the messages under their fields. Outside a form, the bar shows the general
+ *  message (or the first field's) as a failure toast.
+ */
+{ type: "invalid"; 
+/**  What is wrong. */
+errors: FormErrors_Serialize };
 
 /**
  *  An action offered for an item or a view row. The first action of an item runs on ↵, the
@@ -288,6 +307,37 @@ export type BarHidden = null;
 /**  The bar became visible. The UI resets its state and plays the show animation. */
 export type BarShown = null;
 
+/**  An on/off choice with a label of its own. */
+export type Checkbox = Checkbox_Serialize | Checkbox_Deserialize;
+
+/**  An on/off choice with a label of its own. */
+export type Checkbox_Deserialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label in the label column, naming a group of checkboxes; may be empty. */
+	title: string,
+	/**  Text beside the box, which also toggles it. */
+	label: string,
+	/**  A hint shown under the checkbox. */
+	info?: string | null,
+	/**  Whether the box starts checked. */
+	defaultValue: boolean,
+};
+
+/**  An on/off choice with a label of its own. */
+export type Checkbox_Serialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label in the label column, naming a group of checkboxes; may be empty. */
+	title: string,
+	/**  Text beside the box, which also toggles it. */
+	label: string,
+	/**  A hint shown under the checkbox. */
+	info: string | null,
+	/**  Whether the box starts checked. */
+	defaultValue: boolean,
+};
+
 /**
  *  An error a command returns to the UI. Serialised as `{ kind, message }` so the UI can
  *  choose how to present it and always has a human-readable message.
@@ -356,12 +406,88 @@ export type DetailView_Serialize = {
 	loading: boolean,
 };
 
+/**  A choice of one option, optionally in titled sections. */
+export type Dropdown = Dropdown_Serialize | Dropdown_Deserialize;
+
 /**  One option of a dropdown. */
 export type DropdownOption = {
 	/**  The value passed to the command. */
 	value: string,
 	/**  What the user sees. */
 	title: string,
+};
+
+/**  A group of dropdown options. */
+export type DropdownSection = DropdownSection_Serialize | DropdownSection_Deserialize;
+
+/**  A group of dropdown options. */
+export type DropdownSection_Deserialize = {
+	/**  Heading. */
+	title?: string | null,
+	/**  The options. */
+	options: DropdownOption[],
+};
+
+/**  A group of dropdown options. */
+export type DropdownSection_Serialize = {
+	/**  Heading. */
+	title: string | null,
+	/**  The options. */
+	options: DropdownOption[],
+};
+
+/**  A choice of one option, optionally in titled sections. */
+export type Dropdown_Deserialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label. */
+	title: string,
+	/**
+	 *  With a placeholder the dropdown can be left empty (its value is then the empty
+	 *  text); without one, an option is always chosen.
+	 */
+	placeholder?: string | null,
+	/**  A hint shown under the field. */
+	info?: string | null,
+	/**
+	 *  Value of the option chosen at first. When absent or unknown: nothing if there is a
+	 *  placeholder, otherwise the first option.
+	 */
+	defaultValue?: string | null,
+	/**
+	 *  Whether the form can only be submitted once an option is chosen. Only matters with a
+	 *  placeholder.
+	 */
+	required: boolean,
+	/**  The options. Sections without a title are shown without a heading. */
+	sections: DropdownSection_Deserialize[],
+};
+
+/**  A choice of one option, optionally in titled sections. */
+export type Dropdown_Serialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label. */
+	title: string,
+	/**
+	 *  With a placeholder the dropdown can be left empty (its value is then the empty
+	 *  text); without one, an option is always chosen.
+	 */
+	placeholder: string | null,
+	/**  A hint shown under the field. */
+	info: string | null,
+	/**
+	 *  Value of the option chosen at first. When absent or unknown: nothing if there is a
+	 *  placeholder, otherwise the first option.
+	 */
+	defaultValue: string | null,
+	/**
+	 *  Whether the form can only be submitted once an option is chosen. Only matters with a
+	 *  placeholder.
+	 */
+	required: boolean,
+	/**  The options. Sections without a title are shown without a heading. */
+	sections: DropdownSection_Serialize[],
 };
 
 /**  An emoji to test the emoji font with, see [`emoji_probes`]. */
@@ -393,6 +519,157 @@ export type EmptyView_Serialize = {
 	description: string | null,
 	/**  Icon above the headline. */
 	icon: Icon,
+};
+
+/**  What is wrong with one field. */
+export type FieldError = {
+	/**  The field's ID. */
+	field: string,
+	/**  What is wrong, for the user, such as "Keywords can't contain spaces". */
+	message: string,
+};
+
+/**
+ *  Why a form's values were not accepted. The bar shows each message under its field and
+ *  keeps the form open with the user's values.
+ */
+export type FormErrors = FormErrors_Serialize | FormErrors_Deserialize;
+
+/**
+ *  Why a form's values were not accepted. The bar shows each message under its field and
+ *  keeps the form open with the user's values.
+ */
+export type FormErrors_Deserialize = {
+	/**  A message about the form as a whole, such as "Could not save the snippet". */
+	message?: string | null,
+	/**  Messages for single fields, in form order. */
+	fields: FieldError[],
+};
+
+/**
+ *  Why a form's values were not accepted. The bar shows each message under its field and
+ *  keeps the form open with the user's values.
+ */
+export type FormErrors_Serialize = {
+	/**  A message about the form as a whole, such as "Could not save the snippet". */
+	message: string | null,
+	/**  Messages for single fields, in form order. */
+	fields: FieldError[],
+};
+
+/**  One entry of a form. */
+export type FormField = FormField_Serialize | FormField_Deserialize;
+
+/**  One entry of a form. */
+export type FormField_Deserialize = 
+/**  A single line of text. */
+{
+	type: "textField",
+} & TextField_Deserialize | 
+/**  A single line of text that is masked while typing. */
+{
+	type: "passwordField",
+} & TextField_Deserialize | 
+/**  Several lines of text; ↵ starts a new line. */
+{
+	type: "textArea",
+} & TextArea_Deserialize | 
+/**  An on/off choice. */
+{
+	type: "checkbox",
+} & Checkbox_Deserialize | 
+/**  One of a fixed list of options. */
+{
+	type: "dropdown",
+} & Dropdown_Deserialize | 
+/**  Read-only text between the fields, such as a hint about the fields below. */
+{ type: "description"; 
+/**  Label in the label column, if any. */
+title?: string | null; 
+/**  The text. */
+text: string } | 
+/**  A thin line between groups of fields. */
+({ type: "separator" }) & { text?: never; title?: never };
+
+/**  One entry of a form. */
+export type FormField_Serialize = 
+/**  A single line of text. */
+{
+	type: "textField",
+} & TextField_Serialize | 
+/**  A single line of text that is masked while typing. */
+{
+	type: "passwordField",
+} & TextField_Serialize | 
+/**  Several lines of text; ↵ starts a new line. */
+{
+	type: "textArea",
+} & TextArea_Serialize | 
+/**  An on/off choice. */
+{
+	type: "checkbox",
+} & Checkbox_Serialize | 
+/**  One of a fixed list of options. */
+{
+	type: "dropdown",
+} & Dropdown_Serialize | 
+/**  Read-only text between the fields, such as a hint about the fields below. */
+{ type: "description"; 
+/**  Label in the label column, if any. */
+title: string | null; 
+/**  The text. */
+text: string } | 
+/**  A thin line between groups of fields. */
+({ type: "separator" }) & { text?: never; title?: never };
+
+/**
+ *  The value of one field: text for text fields, text areas and dropdowns (the chosen
+ *  option's value), a boolean for checkboxes.
+ * 
+ *  Serialised as a plain JSON string or boolean, so values read naturally on both sides.
+ */
+export type FormValue = 
+/**  Text. */
+string | 
+/**  On or off. */
+boolean;
+
+/**  The values of a form's fields, by field ID. */
+export type FormValues = { [key in string]: FormValue };
+
+/**  A screen of input fields. */
+export type FormView = FormView_Serialize | FormView_Deserialize;
+
+/**  A screen of input fields. */
+export type FormView_Deserialize = {
+	/**  Text above the fields saying what the form is for. */
+	description?: string | null,
+	/**  The fields, top to bottom. IDs of input fields must be unique within the form. */
+	fields: FormField_Deserialize[],
+	/**
+	 *  Actions. The first submits the form: it runs on ⌘↵ in any field and on ↵ in a
+	 *  single-line field, and the bar checks required fields before it runs. The others are
+	 *  listed in the action panel; they receive the values too, but unchecked.
+	 */
+	actions: ActionSpec_Deserialize[],
+	/**  Whether more content is on its way; shows the progress indicator. */
+	loading: boolean,
+};
+
+/**  A screen of input fields. */
+export type FormView_Serialize = {
+	/**  Text above the fields saying what the form is for. */
+	description: string | null,
+	/**  The fields, top to bottom. IDs of input fields must be unique within the form. */
+	fields: FormField_Serialize[],
+	/**
+	 *  Actions. The first submits the form: it runs on ⌘↵ in any field and on ↵ in a
+	 *  single-line field, and the bar checks required fields before it runs. The others are
+	 *  listed in the action panel; they receive the values too, but unchecked.
+	 */
+	actions: ActionSpec_Serialize[],
+	/**  Whether more content is on its way; shows the progress indicator. */
+	loading: boolean,
 };
 
 /**  What a grid tile shows. */
@@ -1001,6 +1278,92 @@ export type Section_Serialize = {
 	items: ScoredItem_Serialize[],
 };
 
+/**  A multi-line text field. */
+export type TextArea = TextArea_Serialize | TextArea_Deserialize;
+
+/**  A multi-line text field. */
+export type TextArea_Deserialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label. */
+	title: string,
+	/**  Shown in the empty field. */
+	placeholder?: string | null,
+	/**  A hint shown under the field. */
+	info?: string | null,
+	/**  The text the field starts with. */
+	defaultValue: string,
+	/**
+	 *  Whether the form can only be submitted once the field has a value (other than
+	 *  whitespace).
+	 */
+	required: boolean,
+	/**  Use a monospace font, for code and snippets whose spacing matters. */
+	monospace: boolean,
+};
+
+/**  A multi-line text field. */
+export type TextArea_Serialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label. */
+	title: string,
+	/**  Shown in the empty field. */
+	placeholder: string | null,
+	/**  A hint shown under the field. */
+	info: string | null,
+	/**  The text the field starts with. */
+	defaultValue: string,
+	/**
+	 *  Whether the form can only be submitted once the field has a value (other than
+	 *  whitespace).
+	 */
+	required: boolean,
+	/**  Use a monospace font, for code and snippets whose spacing matters. */
+	monospace: boolean,
+};
+
+/**  A single-line text or password field. */
+export type TextField = TextField_Serialize | TextField_Deserialize;
+
+/**  A single-line text or password field. */
+export type TextField_Deserialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label. */
+	title: string,
+	/**  Shown in the empty field. */
+	placeholder?: string | null,
+	/**  A hint shown under the field. */
+	info?: string | null,
+	/**  The text the field starts with. */
+	defaultValue: string,
+	/**
+	 *  Whether the form can only be submitted once the field has a value (other than
+	 *  spaces).
+	 */
+	required: boolean,
+};
+
+/**  A single-line text or password field. */
+export type TextField_Serialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label. */
+	title: string,
+	/**  Shown in the empty field. */
+	placeholder: string | null,
+	/**  A hint shown under the field. */
+	info: string | null,
+	/**  The text the field starts with. */
+	defaultValue: string,
+	/**
+	 *  Whether the form can only be submitted once the field has a value (other than
+	 *  spaces).
+	 */
+	required: boolean,
+};
+
 /**  A half-open range of characters (Unicode scalar values) in a text. */
 export type TextRange = {
 	/**  First character. */
@@ -1019,18 +1382,39 @@ export type ToastStyle =
 /**  A screen of the bar. */
 export type View = View_Serialize | View_Deserialize;
 
-/**  An action to run on a row of an open view. */
-export type ViewAction = {
+/**  An action to run on a row of an open view, or on a detail or form view itself. */
+export type ViewAction = ViewAction_Serialize | ViewAction_Deserialize;
+
+/**  An action to run on a row of an open view, or on a detail or form view itself. */
+export type ViewAction_Deserialize = {
 	/**  The view. */
 	viewId: ViewId,
 	/**  The view's search text. */
 	query: string,
-	/**  The row; for a detail view, the empty string. */
+	/**  The row; for a detail or form view, the empty string. */
 	itemId: string,
 	/**  One of the row's actions. */
 	actionId: string,
 	/**  The user agreed to the confirmation the action asked for. */
 	confirmed: boolean,
+	/**  For a form view: the values of its fields, by field ID. `None` for other views. */
+	form?: FormValues | null,
+};
+
+/**  An action to run on a row of an open view, or on a detail or form view itself. */
+export type ViewAction_Serialize = {
+	/**  The view. */
+	viewId: ViewId,
+	/**  The view's search text. */
+	query: string,
+	/**  The row; for a detail or form view, the empty string. */
+	itemId: string,
+	/**  One of the row's actions. */
+	actionId: string,
+	/**  The user agreed to the confirmation the action asked for. */
+	confirmed: boolean,
+	/**  For a form view: the values of its fields, by field ID. `None` for other views. */
+	form: FormValues | null,
 };
 
 /**  A newly opened view, for the app to show. */
@@ -1072,7 +1456,11 @@ export type View_Deserialize =
 /**  A full Markdown document with metadata. */
 {
 	type: "detail",
-} & DetailView_Deserialize;
+} & DetailView_Deserialize | 
+/**  Input fields, submitted with the form's first action. */
+{
+	type: "form",
+} & FormView_Deserialize;
 
 /**  A screen of the bar. */
 export type View_Serialize = 
@@ -1087,7 +1475,11 @@ export type View_Serialize =
 /**  A full Markdown document with metadata. */
 {
 	type: "detail",
-} & DetailView_Serialize;
+} & DetailView_Serialize | 
+/**  Input fields, submitted with the form's first action. */
+{
+	type: "form",
+} & FormView_Serialize;
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;
