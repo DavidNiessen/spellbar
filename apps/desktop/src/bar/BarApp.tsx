@@ -43,6 +43,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
   const inputRef = useRef<HTMLInputElement>(null);
   const argumentRefs = useRef<(HTMLInputElement | HTMLSelectElement | null)[]>([]);
   const detailRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLSelectElement>(null);
   const listId = useId();
   const [repeating, setRepeating] = useState(false);
   const [modHeld, setModHeld] = useState(false);
@@ -236,6 +237,12 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
     }
 
     if (mod && !event.altKey && !event.shiftKey) {
+      if (event.key.toLowerCase() === "p" && dropdownRef.current) {
+        // The view's dropdown, like a filter menu: arrows choose, Enter or Escape return.
+        event.preventDefault();
+        dropdownRef.current.focus();
+        return;
+      }
       const digit = Number(event.key);
       if (Number.isInteger(digit) && digit >= 1 && digit <= 9) {
         event.preventDefault();
@@ -391,7 +398,14 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
           }}
           onArgumentKeyDown={onArgumentKeyDown}
           dropdown={searchBar?.dropdown ?? null}
+          dropdownRef={dropdownRef}
           onDropdownChange={bar.setDropdown}
+          onDropdownKeyDown={(event) => {
+            if (event.key === "Escape" || event.key === "Enter") {
+              event.preventDefault();
+              inputRef.current?.focus();
+            }
+          }}
         />
         <div className={styles.body} key={top?.id ?? "root"} data-depth={bar.stackTitles.length}>
           {body}

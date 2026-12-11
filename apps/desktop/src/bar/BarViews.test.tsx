@@ -192,6 +192,12 @@ describe("views", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "Category" }), "food");
     await waitFor(() => expect(options()).toHaveLength(3));
     expect(screen.getByRole("region", { name: "Food & Drink" })).toBeTruthy();
+
+    // mod+P reaches the dropdown from the keyboard; Escape returns to the search field.
+    await user.keyboard("{Control>}p{/Control}");
+    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Category" }));
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(field());
   });
 
   it("shows a list view with a detail pane and opens its links", async () => {

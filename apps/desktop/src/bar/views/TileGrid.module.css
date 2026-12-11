@@ -25,6 +25,11 @@
   gap: var(--g-space-2);
 }
 
+.section:first-child > .tiles:first-child {
+  /* Results without a heading need air under the search field. */
+  padding-top: var(--g-space-3);
+}
+
 .tile {
   display: flex;
   flex-direction: column;

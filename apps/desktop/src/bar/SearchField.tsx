@@ -29,7 +29,10 @@ export interface SearchFieldProps {
   onArgumentKeyDown(index: number, event: KeyboardEvent<HTMLElement>): void;
   /** A view's dropdown next to the field. */
   dropdown: SearchDropdown | null;
+  dropdownRef: Ref<HTMLSelectElement>;
   onDropdownChange(value: string): void;
+  /** Keys in the dropdown; Escape and Enter return to the search field. */
+  onDropdownKeyDown(event: KeyboardEvent<HTMLSelectElement>): void;
 }
 
 /** The bar's search input: a combobox that controls the list, with inline argument fields. */
@@ -54,7 +57,9 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
     onArgumentChange,
     onArgumentKeyDown,
     dropdown,
+    dropdownRef,
     onDropdownChange,
+    onDropdownKeyDown,
   },
   ref,
 ) {
@@ -148,12 +153,15 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
       {dropdown ? (
         <span className={styles.selectWrap} data-dropdown>
           <select
+            ref={dropdownRef}
             className={styles.dropdown}
             aria-label={dropdown.tooltip}
+            aria-keyshortcuts="Control+P Meta+P"
             title={dropdown.tooltip}
             value={dropdown.value}
             tabIndex={-1}
             onChange={(event) => onDropdownChange(event.target.value)}
+            onKeyDown={onDropdownKeyDown}
           >
             {dropdown.options.map((option) => (
               <option key={option.value} value={option.value}>
