@@ -81,7 +81,7 @@ pub struct StoreOptions {
 impl Default for StoreOptions {
     fn default() -> Self {
         Self {
-            half_life: Duration::from_secs(7 * 24 * 60 * 60),
+            half_life: Duration::from_hours(7 * 24),
             history_limit: 500,
         }
     }

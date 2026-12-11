@@ -301,7 +301,7 @@ mod tests {
     use super::*;
     use crate::{Clock, ManualClock, StoreOptions};
 
-    const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+    const DAY: Duration = Duration::from_hours(24);
 
     fn store() -> (Store, Arc<ManualClock>) {
         let clock = Arc::new(ManualClock::new(1_000_000));
