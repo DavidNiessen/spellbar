@@ -3,7 +3,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use glinto_protocol::View;
+use glinto_protocol::{FormErrors, FormValues, View};
 use serde::{Deserialize, Serialize};
 
 use crate::item::Item;
@@ -119,6 +119,13 @@ pub enum ActionOutcome {
         /// What to ask.
         confirmation: Confirmation,
     },
+    /// The values of a form were not accepted: keep the form open with what the user entered
+    /// and show the messages under their fields. Outside a form, the bar shows the general
+    /// message (or the first field's) as a failure toast.
+    Invalid {
+        /// What is wrong.
+        errors: FormErrors,
+    },
 }
 
 /// The look of a toast.
@@ -157,6 +164,12 @@ pub struct ActionContext {
     pub arguments: Vec<String>,
     /// The user confirmed a [`ActionOutcome::Confirm`] question for this action.
     pub confirmed: bool,
+    /// Inside a form view: the values of its fields, checked by the
+    /// [`ViewHost`](crate::ViewHost) against the form's latest rendering. There is exactly one
+    /// value per input field, of the field's kind (text, or a boolean for checkboxes), and
+    /// dropdown values are among the options or empty. For the form's submit action (its
+    /// first), required fields are filled. `None` outside form views.
+    pub form: Option<FormValues>,
 }
 
 impl ActionContext {

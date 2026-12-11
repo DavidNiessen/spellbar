@@ -60,6 +60,7 @@
 //! their results into later responses.
 
 mod engine;
+mod form;
 mod item;
 mod matching;
 mod provider;
@@ -73,7 +74,9 @@ pub mod views;
 pub use glinto_protocol as protocol;
 
 pub use engine::SearchEngine;
-pub use glinto_protocol::{ArgumentKind, ArgumentSpec, DropdownOption, View};
+pub use glinto_protocol::{
+    ArgumentKind, ArgumentSpec, DropdownOption, FormErrors, FormValue, FormValues, View,
+};
 pub use item::{Accessory, ActionSpec, ActionStyle, Icon, Item, ItemId, ItemKind};
 pub use provider::{
     ActionContext, ActionError, ActionOutcome, Confirmation, Outcome, Provider, SectionKind,
