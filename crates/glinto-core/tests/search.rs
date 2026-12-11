@@ -974,3 +974,63 @@ fn concurrent_searches() {
         handle.join().expect("thread");
     }
 }
+
+/// A provider that only shows good matches for queries of two or more characters.
+struct Picky(StaticProvider);
+
+impl Provider for Picky {
+    fn id(&self) -> &str {
+        self.0.id()
+    }
+
+    fn section(&self) -> SectionKind {
+        SectionKind::Files
+    }
+
+    fn items(&self) -> Arc<[Item]> {
+        self.0.items()
+    }
+
+    fn min_score(&self) -> f64 {
+        60.0
+    }
+
+    fn min_query_chars(&self) -> usize {
+        2
+    }
+}
+
+#[test]
+fn providers_can_ask_for_good_matches_only() {
+    let fixture = fixture();
+    let file = |key: &str, title: &str| {
+        Item::new(ItemId::new("files", key), title)
+            .with_kind(ItemKind::File)
+            .with_subtitle("~/Documents/Taxes")
+    };
+    fixture.engine.register(Arc::new(Picky(StaticProvider::new(
+        "files",
+        SectionKind::Files,
+        vec![
+            file("report", "report.pdf"),
+            file("notes", "meeting notes.txt"),
+        ],
+    ))));
+    let files = |query: &str| -> Vec<String> {
+        fixture
+            .engine
+            .search(query, 10)
+            .sections
+            .iter()
+            .filter(|section| section.kind == SectionKind::Files)
+            .flat_map(|section| section.items.iter().map(|r| r.item.title.clone()))
+            .collect()
+    };
+    assert!(files("r").is_empty(), "one letter is too short");
+    assert_eq!(files("rep"), ["report.pdf"]);
+    assert_eq!(files("notes"), ["meeting notes.txt"]);
+    assert!(
+        files("taxes").is_empty(),
+        "a subtitle match alone is not good enough"
+    );
+}
