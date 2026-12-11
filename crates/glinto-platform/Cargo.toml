@@ -12,6 +12,7 @@ publish = false
 [dependencies]
 arboard = { workspace = true, features = ["image-data", "wayland-data-control"] }
 image.workspace = true
+keyring.workspace = true
 log.workspace = true
 notify.workspace = true
 thiserror.workspace = true
