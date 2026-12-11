@@ -1551,6 +1551,7 @@ dependencies = [
 name = "glinto-core"
 version = "0.0.0"
 dependencies = [
+ "criterion",
  "glinto-calc",
  "glinto-platform",
  "glinto-store",
