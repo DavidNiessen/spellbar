@@ -352,7 +352,7 @@ pub(crate) fn launch(app: &AppEntry, options: &LaunchOptions) -> Result<()> {
     )
 }
 
-fn shell_execute(
+pub(crate) fn shell_execute(
     name: &str,
     file: &OsStr,
     verb: Option<&str>,

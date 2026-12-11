@@ -6,7 +6,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use glinto_platform::apps::{self, AppEntry, AppKind, AppWatcher, LaunchOptions};
 
 use crate::item::{Accessory, ActionSpec, Icon, Item, ItemId, ItemKind};
-use crate::provider::{ActionError, ActionOutcome, Provider, SectionKind};
+use crate::provider::{ActionContext, ActionError, ActionOutcome, Outcome, Provider, SectionKind};
 
 /// Provider ID and item ID prefix.
 pub const PROVIDER_ID: &str = "apps";
@@ -166,22 +166,28 @@ impl Provider for ApplicationsProvider {
         Arc::clone(&self.state().items)
     }
 
-    fn perform(&self, item: &Item, action_id: &str) -> Result<ActionOutcome, ActionError> {
+    fn perform(
+        &self,
+        item: &Item,
+        action_id: &str,
+        _context: &ActionContext,
+    ) -> Result<Outcome, ActionError> {
         let entry = self
             .entry(&item.id)
             .ok_or_else(|| ActionError::ItemNotFound(item.id.to_string()))?;
         match action_id {
             "open" => {
                 apps::launch(&entry, &LaunchOptions::default())?;
-                Ok(ActionOutcome::Close)
+                Ok(ActionOutcome::Close.into())
             }
             "reveal" => {
                 glinto_platform::shell::reveal(&entry.path)?;
-                Ok(ActionOutcome::Close)
+                Ok(ActionOutcome::Close.into())
             }
             "copy-path" => Ok(ActionOutcome::CopyText {
                 text: entry.path.display().to_string(),
-            }),
+            }
+            .into()),
             _ => Err(ActionError::Unsupported {
                 item: item.id.to_string(),
                 action: action_id.to_owned(),
@@ -257,10 +263,13 @@ mod tests {
         )]);
         let item = provider.items()[0].clone();
         assert_eq!(
-            provider.perform(&item, "copy-path").expect("copy"),
-            ActionOutcome::CopyText {
+            provider
+                .perform(&item, "copy-path", &ActionContext::default())
+                .expect("copy")
+                .into_action(),
+            Some(ActionOutcome::CopyText {
                 text: "/usr/share/applications/term.desktop".into()
-            }
+            })
         );
         assert!(provider.entry(&item.id).is_some());
         assert!(
@@ -269,7 +278,7 @@ mod tests {
                 .is_none()
         );
         assert!(matches!(
-            provider.perform(&item, "fly"),
+            provider.perform(&item, "fly", &ActionContext::default()),
             Err(ActionError::Unsupported { .. })
         ));
     }

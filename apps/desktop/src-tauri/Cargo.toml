@@ -21,6 +21,8 @@ arboard.workspace = true
 enigo.workspace = true
 glinto-calc.workspace = true
 glinto-core = { workspace = true, features = ["specta"] }
+glinto-builtins.workspace = true
+glinto-emoji.workspace = true
 glinto-platform.workspace = true
 glinto-store.workspace = true
 log.workspace = true

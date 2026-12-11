@@ -13,6 +13,9 @@ pub enum CommandError {
     /// The operation isn't available on this platform or for this item.
     #[error("{0}")]
     Unsupported(String),
+    /// An argument value is missing or not allowed; the message says which and why.
+    #[error("{0}")]
+    InvalidArgument(String),
     /// Anything else.
     #[error("{0}")]
     Failed(String),
@@ -22,8 +25,11 @@ impl From<glinto_core::ActionError> for CommandError {
     fn from(error: glinto_core::ActionError) -> Self {
         use glinto_core::ActionError;
         match error {
-            ActionError::ItemNotFound(_) => Self::NotFound(error.to_string()),
+            ActionError::ItemNotFound(_) | ActionError::ViewNotFound(_) => {
+                Self::NotFound(error.to_string())
+            }
             ActionError::Unsupported { .. } => Self::Unsupported(error.to_string()),
+            ActionError::InvalidArgument { .. } => Self::InvalidArgument(error.to_string()),
             _ => Self::Failed(error.to_string()),
         }
     }

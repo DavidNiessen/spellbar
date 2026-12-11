@@ -2,6 +2,7 @@ import { applyAppearance } from "@glinto/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BarApp } from "./bar/BarApp";
+import { reportEmojiSupport } from "./emoji/support";
 import { readEnv } from "./env";
 import { HudApp } from "./hud/HudApp";
 import type { Backend } from "./ipc/backend";
@@ -14,6 +15,20 @@ applyAppearance("system");
 
 const backend: Backend =
   env.host === "tauri" ? createTauriBackend(env.platform) : createMockBackend({ latencyMs: 20 });
+
+if (env.view !== "hud") {
+  // After the first paint, so measuring fonts never delays the bar. Not every webview has
+  // requestIdleCallback.
+  const later: (task: () => void) => void =
+    "requestIdleCallback" in window
+      ? (task) => requestIdleCallback(task)
+      : (task) => setTimeout(task, 300);
+  later(() => {
+    reportEmojiSupport(backend).catch((error: unknown) =>
+      console.warn("could not measure the emoji font", error),
+    );
+  });
+}
 
 const container = document.getElementById("root");
 if (!container) throw new Error("Root element #root is missing from index.html");

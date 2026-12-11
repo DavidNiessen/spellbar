@@ -11,6 +11,8 @@ export interface ResultListProps {
   selected: number;
   platform: Platform;
   showQuickKeys: boolean;
+  /** Accessible name of the list. */
+  label?: string;
   /** True while an arrow key auto-repeats: the highlight jumps instead of sliding. */
   instant: boolean;
   appIconUrl(appId: string, size: number): string;
@@ -31,6 +33,7 @@ export function ResultList({
   platform,
   showQuickKeys,
   instant,
+  label = "Results",
   appIconUrl,
   onSelect,
   onRun,
@@ -67,7 +70,7 @@ export function ResultList({
       ref={listRef}
       id={id}
       role="listbox"
-      aria-label="Results"
+      aria-label={label}
       className={styles.list}
       onPointerMove={() => {
         pointerArmed.current = true;
@@ -93,12 +96,12 @@ export function ResultList({
           );
         }
         const rowId = optionId(id, row.index);
-        if (row.section.kind === "answer") {
+        if (row.section === "answer") {
           return (
             <div key={row.key} className={styles.answer} role="presentation">
               <AnswerCard
                 id={rowId}
-                result={row.result}
+                entry={row.entry}
                 index={row.index}
                 selected={row.index === selected}
                 onHover={hover}
@@ -112,7 +115,7 @@ export function ResultList({
           <ResultRow
             key={row.key}
             id={rowId}
-            result={row.result}
+            entry={row.entry}
             index={row.index}
             selected={row.index === selected}
             quickKey={quickKey <= 9 ? quickKey : null}

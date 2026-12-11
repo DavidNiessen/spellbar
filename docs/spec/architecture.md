@@ -31,7 +31,8 @@ apps/
     src/                   React UI (bar, settings, chat, notes, widgets)
     src-tauri/             Rust entry point, windows, commands, wiring
 crates/
-  glinto-core/             command registry, search providers, ranking, frecency
+  glinto-core/             command registry, search providers, ranking, frecency, view host
+  glinto-builtins/         built-in commands (emoji picker, system commands, web search…)
   glinto-calc/             calculator: parser, evaluator, units, dates, currencies
   glinto-emoji/            emoji and symbol data (Unicode, CLDR), search, skin tones
   glinto-index/            file crawler, watcher and full-text index
@@ -41,7 +42,7 @@ crates/
   glinto-broker/           capability model, permission checks, audit log
   glinto-plugin-host/      sidecar: QuickJS runtimes, module loader, host API
   glinto-ai/               sidecar: inference, embeddings, model manager
-  glinto-protocol/         message types shared by the app and sidecars
+  glinto-protocol/         items, arguments and views shared by the app, built-ins and plugins
 packages/
   api/                     @glinto/api — plugin SDK (components, hooks, host APIs)
   cli/                     @glinto/cli — create, develop, build, lint, test, submit
@@ -99,6 +100,34 @@ docs/spec/                 specifications
 
 Frecency is stored per (query prefix, item) with exponential decay, so typing "te" learns
 "Terminal" separately from "Text Editor".
+
+6. **Fallbacks** (BAR-7) are listed after the results of every query under "Use “…” with"
+   and run with the query as their argument. The user chooses and orders them.
+
+### 4.1 Actions, arguments and views
+
+Running an action returns an outcome: close the bar, copy or paste text, show a HUD message,
+show a toast, ask for confirmation (the bar asks, then runs the action again with
+`confirmed`), or open a **view**.
+
+Commands may declare up to three inline **arguments** (text, password or dropdown, BAR-6).
+The bar shows them as fields in the search bar, prefilled with the values the command last
+ran with; the core checks required values and dropdown choices before the action runs and
+remembers the values afterwards (never passwords).
+
+A **view** is a serialisable screen (`glinto-protocol`): a List (rows in sections, optional
+detail pane), a Grid (tiles: text, icon or color) or a Detail (Markdown and metadata). Built-in
+commands produce views in Rust; plugins will produce the same types from the plugin host, so
+the bar has a single renderer and no command can inject markup. The core's view host keeps
+each open view's state behind a `ViewController`, renders it for the current search text and,
+for views that ask for it, filters and ranks rows with the root search scorer, so every list
+searches the same way. The bar keeps the navigation stack (BAR-10): Escape or Backspace on an
+empty search goes back, Shift+Escape returns to root search, and closing the bar after an
+action closes all views.
+
+Markdown in views is rendered without raw HTML, links open in the default browser (web and
+mail links only) and only embedded `data:` images load, so a view never makes network
+requests on its own.
 
 ## 5. Platform layer
 

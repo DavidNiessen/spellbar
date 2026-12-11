@@ -1,8 +1,8 @@
 //! Local state for Glinto, kept in one SQLite file in the data folder.
 //!
 //! The store holds what Glinto learns while it is used: frecency per query prefix (BAR-3),
-//! global item usage for the "recent" section of the empty state (BAR-5) and search history
-//! (BAR-12). Settings, aliases and favorites are configuration and live in TOML files, not here.
+//! global item usage for the "recent" section of the empty state (BAR-5), search history
+//! (BAR-12) and the last values of command arguments (BAR-6). Settings, aliases and favorites are configuration and live in TOML files, not here.
 //!
 //! ```
 //! use glinto_store::{ManualClock, Store, StoreOptions};
@@ -48,6 +48,7 @@
 //! normalised by [`normalize_query`]: trimmed, lowercased, inner whitespace collapsed, and cut
 //! to [`MAX_PREFIX_CHARS`] characters.
 
+mod arguments;
 mod clock;
 mod error;
 mod frecency;

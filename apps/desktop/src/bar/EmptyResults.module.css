@@ -28,3 +28,8 @@
     opacity: 0;
   }
 }
+
+.emoji {
+  font-size: 28px;
+  line-height: 1;
+}

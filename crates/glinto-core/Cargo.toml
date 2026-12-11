@@ -12,11 +12,12 @@ publish = false
 [features]
 default = []
 ## Derive `specta::Type` for the response types, for generated TypeScript bindings.
-specta = ["dep:specta"]
+specta = ["dep:specta", "glinto-protocol/specta"]
 
 [dependencies]
 glinto-calc.workspace = true
 glinto-platform.workspace = true
+glinto-protocol.workspace = true
 glinto-store.workspace = true
 log.workspace = true
 nucleo-matcher.workspace = true

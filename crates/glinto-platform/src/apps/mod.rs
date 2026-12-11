@@ -55,7 +55,7 @@ use win as sys;
 
 pub use watcher::AppWatcher;
 #[cfg(windows)]
-pub(crate) use win::ComGuard;
+pub(crate) use win::{ComGuard, shell_execute};
 
 /// Stable identifier of an application, suitable as a key for aliases, hotkeys and frecency.
 ///

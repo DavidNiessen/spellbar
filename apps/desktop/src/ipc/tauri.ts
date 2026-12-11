@@ -11,7 +11,20 @@ export function createTauriBackend(platform: Platform): Backend {
   return {
     search: (query) => commands.search(query),
     emptyState: () => commands.emptyState(),
-    runAction: (query, itemId, actionId) => commands.runAction(query, itemId, actionId),
+    runAction: (request) => commands.runAction(request),
+    rememberedArguments: (itemId) => commands.rememberedArguments(itemId),
+    viewSearch: (viewId, query) => commands.viewSearch(viewId, query),
+    viewAction: (request) => commands.viewAction(request),
+    viewDropdown: (viewId, value) => commands.viewDropdown(viewId, value),
+    closeView: (viewId) => commands.closeView(viewId),
+    closeAllViews: () => commands.closeAllViews(),
+    emojiProbes: () => commands.emojiProbes(),
+    setEmojiSupport: async (version) => {
+      await commands.setEmojiSupport(version);
+    },
+    openUrl: async (url) => {
+      await commands.openUrl(url);
+    },
     resetRanking: async (itemId) => {
       await commands.resetRanking(itemId);
     },

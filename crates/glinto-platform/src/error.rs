@@ -39,6 +39,9 @@ pub enum Error {
     /// The file system watcher failed.
     #[error("file watcher error: {0}")]
     Watch(#[from] notify::Error),
+    /// A URL is malformed or not absolute.
+    #[error("invalid URL: {0}")]
+    InvalidUrl(String),
     /// An operating system API failed.
     #[error("{api} failed: {message}")]
     Os {

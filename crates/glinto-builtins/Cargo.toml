@@ -1,0 +1,19 @@
+[package]
+name = "glinto-builtins"
+description = "Glinto's built-in commands: emoji picker, system commands, web search"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+glinto-core.workspace = true
+glinto-emoji.workspace = true
+glinto-platform.workspace = true
+log.workspace = true
+
+[lints]
+workspace = true

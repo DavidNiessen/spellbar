@@ -1,5 +1,28 @@
+import { Glyph } from "@glinto/ui";
 import { SearchX, Sparkles } from "lucide-react";
+import type { EmptyView } from "../ipc/types";
 import styles from "./EmptyResults.module.css";
+
+/** What a view shows when it has nothing to list: its own empty view, or a generic one. */
+export function ViewEmpty({ query, empty }: { query: string; empty: EmptyView | null }) {
+  const trimmed = query.trim();
+  const glyph = empty?.icon.type === "glyph" ? empty.icon.name : trimmed ? "search" : "sparkles";
+  return (
+    <div className={styles.empty} role="status">
+      {empty?.icon.type === "emoji" ? (
+        <span className={styles.emoji} aria-hidden="true">
+          {empty.icon.emoji}
+        </span>
+      ) : (
+        <Glyph name={glyph} size={28} />
+      )}
+      <p className={styles.title}>
+        {empty?.title ?? (trimmed ? `No results for “${trimmed}”` : "Nothing here yet")}
+      </p>
+      {empty?.description ? <p className={styles.hint}>{empty.description}</p> : null}
+    </div>
+  );
+}
 
 /**
  * Shown when there is nothing to list: a query without results, or the bar before anything

@@ -1,8 +1,8 @@
 import { Kbd, type Platform, Tag } from "@glinto/ui";
 import { memo } from "react";
-import type { ScoredItem } from "../ipc/types";
 import { Highlight } from "./Highlight";
 import { ItemIcon } from "./ItemIcon";
+import type { Entry } from "./model";
 import styles from "./ResultRow.module.css";
 
 const KIND_LABELS: Partial<Record<string, string>> = {
@@ -18,7 +18,7 @@ const KIND_LABELS: Partial<Record<string, string>> = {
 
 export interface ResultRowProps {
   id: string;
-  result: ScoredItem;
+  entry: Entry;
   index: number;
   selected: boolean;
   /** ⌘1…⌘9 hint, shown while the modifier is held, for the first nine results. */
@@ -33,7 +33,7 @@ export interface ResultRowProps {
 /** One result in the list. */
 export const ResultRow = memo(function ResultRow({
   id,
-  result,
+  entry,
   index,
   selected,
   quickKey,
@@ -43,7 +43,8 @@ export const ResultRow = memo(function ResultRow({
   onHover,
   onRun,
 }: ResultRowProps) {
-  const { item, matchRanges } = result;
+  const { matchRanges } = entry;
+  const item = entry;
   const kindLabel = KIND_LABELS[item.kind];
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard input is handled by the combobox that owns this listbox (aria-activedescendant pattern).

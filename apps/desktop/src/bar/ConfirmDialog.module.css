@@ -1,0 +1,114 @@
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.28);
+  animation: fade-in var(--g-duration-fast) var(--g-ease-out);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(360px, 80%);
+  padding: var(--g-space-5) var(--g-space-5) var(--g-space-4);
+  border-radius: var(--g-radius-lg);
+  background: var(--g-surface-raised);
+  box-shadow:
+    var(--g-shadow-popover),
+    inset 0 0 0 1px var(--g-panel-border);
+  text-align: center;
+  animation: dialog-in var(--g-duration-normal) var(--g-ease-out);
+}
+
+.icon {
+  margin-bottom: var(--g-space-3);
+  color: var(--g-warning);
+}
+
+.icon[data-destructive] {
+  color: var(--g-danger);
+}
+
+.title {
+  margin: 0;
+  color: var(--g-text-primary);
+  font-size: var(--g-text-lg);
+  font-weight: var(--g-weight-semibold);
+}
+
+.message {
+  margin: var(--g-space-2) 0 0;
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+  line-height: 1.45;
+}
+
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--g-space-2);
+  width: 100%;
+  margin-top: var(--g-space-5);
+}
+
+.button {
+  display: inline-flex;
+  gap: var(--g-space-2);
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  border: 0;
+  border-radius: var(--g-radius-md);
+  outline: none;
+  background: var(--g-row-hover);
+  color: var(--g-text-primary);
+  font: inherit;
+  font-size: var(--g-text-sm);
+  font-weight: var(--g-weight-medium);
+  cursor: default;
+}
+
+.button:hover {
+  background: var(--g-row-selected);
+}
+
+.button:focus-visible {
+  box-shadow: 0 0 0 3px var(--g-accent-soft);
+}
+
+.button[data-primary] {
+  background: var(--g-accent);
+  color: var(--g-accent-contrast);
+}
+
+.button[data-destructive] {
+  background: var(--g-danger);
+  color: white;
+}
+
+.button[data-primary]:hover {
+  filter: brightness(1.08);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .dialog {
+    animation: none;
+  }
+}

@@ -1647,6 +1647,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "glinto-builtins"
+version = "0.0.0"
+dependencies = [
+ "glinto-core",
+ "glinto-emoji",
+ "glinto-platform",
+ "log",
+]
+
+[[package]]
 name = "glinto-calc"
 version = "0.0.0"
 dependencies = [
@@ -1662,6 +1672,7 @@ dependencies = [
  "criterion",
  "glinto-calc",
  "glinto-platform",
+ "glinto-protocol",
  "glinto-store",
  "log",
  "nucleo-matcher",
@@ -1679,8 +1690,10 @@ version = "0.0.0"
 dependencies = [
  "arboard",
  "enigo",
+ "glinto-builtins",
  "glinto-calc",
  "glinto-core",
+ "glinto-emoji",
  "glinto-platform",
  "glinto-store",
  "log",
@@ -1732,6 +1745,15 @@ dependencies = [
  "thiserror 2.0.21",
  "windows 0.62.2",
  "zbus",
+]
+
+[[package]]
+name = "glinto-protocol"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "specta",
 ]
 
 [[package]]

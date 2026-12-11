@@ -1,0 +1,107 @@
+.grid {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 var(--g-space-3) var(--g-space-3);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--g-separator) transparent;
+}
+
+.header {
+  display: flex;
+  align-items: flex-end;
+  height: var(--g-bar-section-height);
+  padding: 0 var(--g-space-1) 6px;
+  box-sizing: border-box;
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-xs);
+  font-weight: var(--g-weight-semibold);
+  user-select: none;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: var(--g-space-2);
+}
+
+.section:first-child > .tiles:first-child {
+  /* Results without a heading need air under the search field. */
+  padding-top: var(--g-space-3);
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+  outline: none;
+  cursor: default;
+}
+
+.content {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--g-radius-md);
+  background: var(--g-surface);
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    background var(--g-duration-instant) var(--g-ease-standard),
+    box-shadow var(--g-duration-instant) var(--g-ease-standard),
+    transform var(--g-duration-fast) var(--g-ease-out);
+}
+
+.tile:hover .content {
+  background: var(--g-row-hover);
+}
+
+.tile[data-selected] .content {
+  background: var(--g-row-selected);
+  box-shadow: inset 0 0 0 2px var(--g-accent);
+}
+
+.tile:active .content {
+  transform: scale(0.96);
+}
+
+.text {
+  font-size: 34px;
+  line-height: 1;
+  /* Emoji fonts first, so symbols that have an emoji form use it. */
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", var(--g-font-sans);
+}
+
+.swatch {
+  width: 70%;
+  height: 70%;
+  border-radius: var(--g-radius-sm);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+}
+
+.title {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--g-text-tertiary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile[data-selected] .title {
+  color: var(--g-text-secondary);
+}
+
+@media (forced-colors: active) {
+  .tile[data-selected] .content {
+    outline: 2px solid Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content {
+    transition: none;
+  }
+}

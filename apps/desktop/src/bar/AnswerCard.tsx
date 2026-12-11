@@ -1,11 +1,11 @@
 import { Glyph, Tag } from "@glinto/ui";
 import { ArrowRight } from "lucide-react";
-import type { ScoredItem } from "../ipc/types";
 import styles from "./AnswerCard.module.css";
+import type { Entry } from "./model";
 
 export interface AnswerCardProps {
   id: string;
-  result: ScoredItem;
+  entry: Entry;
   index: number;
   selected: boolean;
   onHover(index: number): void;
@@ -13,8 +13,7 @@ export interface AnswerCardProps {
 }
 
 /** An inline answer (calculator, conversions): the question on the left, the answer on the right. */
-export function AnswerCard({ id, result, index, selected, onHover, onRun }: AnswerCardProps) {
-  const { item } = result;
+export function AnswerCard({ id, entry: item, index, selected, onHover, onRun }: AnswerCardProps) {
   const kind = item.accessories.find((accessory) => accessory.type === "tag")?.text;
   const glyph = item.icon.type === "glyph" ? item.icon.name : "calculator";
   return (

@@ -43,3 +43,49 @@
     opacity 90ms var(--g-ease-in),
     transform 90ms var(--g-ease-in);
 }
+
+/* The screen under the search field; it slides in when a view opens or closes. */
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  animation: screen-in var(--g-duration-normal) var(--g-ease-out);
+}
+
+.fill {
+  flex: 1;
+}
+
+.split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.splitList {
+  display: flex;
+  flex: 0 0 42%;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--g-separator);
+}
+
+.splitDetail {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .body {
+    animation: none;
+  }
+}

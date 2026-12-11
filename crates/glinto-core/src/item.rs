@@ -3,6 +3,8 @@
 use std::fmt;
 use std::sync::Arc;
 
+pub use glinto_protocol::{Accessory, ActionSpec, ActionStyle, ArgumentSpec, Icon};
+
 use serde::{Deserialize, Serialize};
 
 /// Stable identifier of an item: `"<provider>:<key>"`, for example `"apps:org.gnome.Terminal"`.
@@ -93,119 +95,6 @@ pub enum ItemKind {
     Other,
 }
 
-/// How to draw an item's icon. The UI resolves each variant to an image.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(
-    tag = "type",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[non_exhaustive]
-pub enum Icon {
-    /// No icon; the UI shows the default for the item's kind.
-    None,
-    /// An application icon, loaded on demand through the applications provider by app ID.
-    App {
-        /// The platform app ID (`glinto_platform::apps::AppId`).
-        app_id: String,
-    },
-    /// A named glyph from Glinto's icon set, such as `"calculator"`.
-    Glyph {
-        /// Glyph name.
-        name: String,
-    },
-    /// An emoji or other short text. A string, not a `char`: many emoji are several code
-    /// points.
-    Emoji {
-        /// The emoji.
-        emoji: String,
-    },
-    /// The favicon of a URL.
-    Url {
-        /// The URL.
-        url: String,
-    },
-    /// The file manager icon of a path.
-    File {
-        /// The path.
-        path: String,
-    },
-}
-
-/// Extra information shown at the right edge of a row.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[non_exhaustive]
-pub enum Accessory {
-    /// Plain secondary text.
-    Text {
-        /// The text.
-        text: String,
-    },
-    /// A small pill, for example `"Flatpak"`.
-    Tag {
-        /// The text.
-        text: String,
-    },
-}
-
-/// How an action is presented.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-pub enum ActionStyle {
-    /// A regular action.
-    #[default]
-    Regular,
-    /// Deletes or otherwise destroys something; shown in red and may ask for confirmation.
-    Destructive,
-}
-
-/// An action offered for an item, run with
-/// [`SearchEngine::perform`](crate::SearchEngine::perform).
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct ActionSpec {
-    /// Identifier, unique within the item, passed back to the provider: `"open"`.
-    pub id: String,
-    /// Label: `"Open"`.
-    pub title: String,
-    /// Default shortcut in Glinto's notation (`"mod+Enter"`, `"mod+shift+c"`), if any.
-    /// `mod` is ⌘ on macOS and Ctrl elsewhere.
-    pub shortcut: Option<String>,
-    /// Presentation.
-    pub style: ActionStyle,
-}
-
-impl ActionSpec {
-    /// A regular action without shortcut.
-    pub fn new(id: impl Into<String>, title: impl Into<String>) -> Self {
-        Self {
-            id: id.into(),
-            title: title.into(),
-            shortcut: None,
-            style: ActionStyle::Regular,
-        }
-    }
-
-    /// Sets the default shortcut.
-    #[must_use]
-    pub fn with_shortcut(mut self, shortcut: impl Into<String>) -> Self {
-        self.shortcut = Some(shortcut.into());
-        self
-    }
-
-    /// Marks the action destructive.
-    #[must_use]
-    pub fn destructive(mut self) -> Self {
-        self.style = ActionStyle::Destructive;
-        self
-    }
-}
-
 /// One searchable thing: an app, a command, a file, an answer...
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -230,6 +119,8 @@ pub struct Item {
     pub accessories: Vec<Accessory>,
     /// Available actions; the first is the primary action (↵).
     pub actions: Vec<ActionSpec>,
+    /// Inline fields the user fills in the search bar before the item runs (BAR-6).
+    pub arguments: Vec<ArgumentSpec>,
     /// Data for the provider's own use when performing actions. Never sent to the UI.
     #[serde(skip)]
     #[cfg_attr(feature = "specta", specta(skip))]
@@ -250,6 +141,7 @@ impl Item {
             alias: None,
             accessories: Vec::new(),
             actions: Vec::new(),
+            arguments: Vec::new(),
             payload: None,
         }
     }
@@ -297,6 +189,13 @@ impl Item {
     #[must_use]
     pub fn with_action(mut self, action: ActionSpec) -> Self {
         self.actions.push(action);
+        self
+    }
+
+    /// Adds an inline argument.
+    #[must_use]
+    pub fn with_argument(mut self, argument: ArgumentSpec) -> Self {
+        self.arguments.push(argument);
         self
     }
 

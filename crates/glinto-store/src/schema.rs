@@ -36,6 +36,19 @@
 //! );
 //! ```
 //!
+//! # Version 2
+//!
+//! ```sql
+//! -- The last values a command's inline arguments ran with (BAR-6), one row per position.
+//! -- Password arguments are never stored.
+//! CREATE TABLE argument_values (
+//!     item_id  TEXT    NOT NULL,
+//!     position INTEGER NOT NULL,  -- 0-based argument index
+//!     value    TEXT    NOT NULL,
+//!     PRIMARY KEY (item_id, position)
+//! ) WITHOUT ROWID;
+//! ```
+//!
 //! Design notes:
 //!
 //! - `frecency` is keyed by prefix first, so the one lookup per keystroke
@@ -77,6 +90,15 @@ const MIGRATIONS: &[&str] = &[
         query   TEXT    NOT NULL UNIQUE,
         used_at INTEGER NOT NULL
     );
+    ",
+    // 2: remembered argument values.
+    "
+    CREATE TABLE argument_values (
+        item_id  TEXT    NOT NULL,
+        position INTEGER NOT NULL,
+        value    TEXT    NOT NULL,
+        PRIMARY KEY (item_id, position)
+    ) WITHOUT ROWID;
     ",
 ];
 

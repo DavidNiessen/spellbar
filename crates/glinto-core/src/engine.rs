@@ -6,16 +6,18 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
+use glinto_protocol::ArgumentKind;
 use glinto_store::{FrecencyEntry, Store, decay, normalize_query};
 use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32String};
 
 use crate::Result;
 use crate::item::{Item, ItemId, ItemKind};
-use crate::provider::{ActionError, ActionOutcome, Provider, SectionKind};
+use crate::provider::{ActionContext, ActionError, ActionOutcome, Provider, SectionKind};
 use crate::ranking::{MatchedField, RankingSettings, ScoreBreakdown, Weights};
 use crate::response::{ScoredItem, SearchResponse, Section};
 use crate::text::{PreparedQuery, PreparedTitle, char_mask, fold, nfc};
+use crate::views::ViewHost;
 
 thread_local! {
     /// The matcher keeps scratch memory between calls; one per thread avoids both
@@ -40,6 +42,10 @@ pub struct SearchEngine {
     usage: RwLock<HashMap<String, (f64, i64)>>,
     /// The answers of the latest search, so their actions can be performed.
     answers: Mutex<Vec<Item>>,
+    /// The fallbacks of the latest search, for the same reason.
+    fallbacks: Mutex<Vec<Item>>,
+    /// Views opened by actions.
+    views: ViewHost,
 }
 
 impl fmt::Debug for SearchEngine {
@@ -57,6 +63,8 @@ impl fmt::Debug for SearchEngine {
 struct UserState {
     favorites: Vec<ItemId>,
     aliases: HashMap<ItemId, String>,
+    /// Which fallback commands to offer, in order; `None` offers every provider's.
+    fallback_order: Option<Vec<ItemId>>,
     /// Bumped on every change, so indexes built for older settings are rebuilt.
     generation: u64,
 }
@@ -348,6 +356,7 @@ impl SearchEngine {
                 HashMap::new()
             }
         };
+        let views = ViewHost::new(settings.weights.clone());
         Self {
             store,
             settings: RwLock::new(settings),
@@ -355,6 +364,8 @@ impl SearchEngine {
             user: RwLock::new(UserState::default()),
             usage: RwLock::new(usage),
             answers: Mutex::new(Vec::new()),
+            fallbacks: Mutex::new(Vec::new()),
+            views,
         }
     }
 
@@ -417,6 +428,26 @@ impl SearchEngine {
         user.generation += 1;
     }
 
+    /// Chooses the fallback commands and their order (BAR-7). `None` offers every
+    /// provider's fallbacks in registration order; IDs that no provider offers as a fallback
+    /// are ignored, so a list saved before a plugin was removed stays valid.
+    pub fn set_fallback_order(&self, ids: Option<Vec<ItemId>>) {
+        write(&self.user).fallback_order = ids;
+    }
+
+    /// The fallback commands offered for every query, in order (BAR-7).
+    pub fn fallbacks(&self) -> Vec<Item> {
+        let providers = read(&self.providers).clone();
+        let all = all_fallbacks(&providers);
+        match &read(&self.user).fallback_order {
+            None => all,
+            Some(order) => order
+                .iter()
+                .filter_map(|id| all.iter().find(|item| item.id == *id).cloned())
+                .collect(),
+        }
+    }
+
     /// Replaces all user aliases at once, for loading configuration.
     pub fn set_aliases(&self, aliases: HashMap<ItemId, String>) {
         let mut user = write(&self.user);
@@ -445,6 +476,7 @@ impl SearchEngine {
         }
         *lock(&self.answers) = answers;
         if limit_per_section == 0 {
+            lock(&self.fallbacks).clear();
             return SearchResponse { sections };
         }
 
@@ -527,6 +559,12 @@ impl SearchEngine {
                 }
             }
         });
+
+        let fallbacks = self.fallbacks();
+        if !fallbacks.is_empty() {
+            sections.push(fallback_section(&query.text, &fallbacks, limit_per_section));
+        }
+        *lock(&self.fallbacks) = fallbacks;
         SearchResponse { sections }
     }
 
@@ -638,6 +676,9 @@ impl SearchEngine {
         if let Some(answer) = lock(&self.answers).iter().find(|a| a.id == *item_id) {
             return Some(answer.clone());
         }
+        if let Some(fallback) = lock(&self.fallbacks).iter().find(|f| f.id == *item_id) {
+            return Some(fallback.clone());
+        }
         let provider = self.provider_for(item_id)?;
         let index = self.index(&provider);
         index
@@ -645,9 +686,18 @@ impl SearchEngine {
             .map(|(item, entry)| result(item, entry, ScoreBreakdown::default(), Vec::new()).item)
     }
 
-    /// Runs an action of an item through its provider. Does not record the selection; call
-    /// [`Self::record_selection`] for the primary action.
-    pub fn perform(&self, item_id: &ItemId, action_id: &str) -> Result<ActionOutcome, ActionError> {
+    /// Runs an action of an item through its provider, opening the view it pushes, if any.
+    /// Does not record the selection; call [`Self::record_selection`] for the primary action.
+    ///
+    /// The context's arguments are checked against the item's: required ones must be filled
+    /// and dropdown values must be among the choices. A fallback runs with the query as its
+    /// first argument, which the caller passes like any other value.
+    pub fn perform(
+        &self,
+        item_id: &ItemId,
+        action_id: &str,
+        context: &ActionContext,
+    ) -> Result<ActionOutcome, ActionError> {
         let item = self
             .item(item_id)
             .ok_or_else(|| ActionError::ItemNotFound(item_id.to_string()))?;
@@ -657,10 +707,46 @@ impl SearchEngine {
                 action: action_id.to_owned(),
             });
         }
+        check_arguments(&item, context)?;
         let provider = self
             .provider_for(item_id)
             .ok_or_else(|| ActionError::ItemNotFound(item_id.to_string()))?;
-        provider.provider.perform(&item, action_id)
+        let outcome = self
+            .views
+            .resolve(provider.provider.perform(&item, action_id, context)?);
+        if !item.arguments.is_empty() && !matches!(outcome, ActionOutcome::Confirm { .. }) {
+            self.remember_arguments(&item, &context.arguments);
+        }
+        Ok(outcome)
+    }
+
+    /// The values an item's arguments last ran with, by position (`""` where there is none),
+    /// to prefill its fields (BAR-6). Password arguments are never remembered.
+    pub fn remembered_arguments(&self, item_id: &ItemId) -> Vec<String> {
+        self.store
+            .remembered_arguments(item_id.as_str())
+            .unwrap_or_else(|err| {
+                log::warn!("cannot read the arguments of {item_id}: {err}");
+                Vec::new()
+            })
+    }
+
+    fn remember_arguments(&self, item: &Item, values: &[String]) {
+        let values: Vec<Option<&str>> = item
+            .arguments
+            .iter()
+            .zip(values)
+            .map(|(spec, value)| (spec.kind != ArgumentKind::Password).then_some(value.as_str()))
+            .collect();
+        if let Err(err) = self.store.remember_arguments(item.id.as_str(), &values) {
+            // Remembering is a convenience; the action itself ran.
+            log::warn!("cannot remember the arguments of {}: {err}", item.id);
+        }
+    }
+
+    /// The views opened by actions.
+    pub fn views(&self) -> &ViewHost {
+        &self.views
     }
 
     fn provider_for(&self, item_id: &ItemId) -> Option<Arc<Registered>> {
@@ -700,6 +786,70 @@ fn answers(providers: &[Arc<Registered>], query: &str) -> Vec<Item> {
         .collect()
 }
 
+/// Every provider's fallbacks in registration order. A provider can only offer its own items,
+/// since actions are routed by the item ID's provider prefix.
+fn all_fallbacks(providers: &[Arc<Registered>]) -> Vec<Item> {
+    let mut seen = HashSet::new();
+    providers
+        .iter()
+        .flat_map(|p| {
+            p.provider
+                .fallbacks()
+                .into_iter()
+                .filter(move |item| item.id.provider() == p.id)
+        })
+        .filter(|item| seen.insert(item.id.clone()))
+        .collect()
+}
+
+fn fallback_section(query: &str, fallbacks: &[Item], limit: usize) -> Section {
+    Section {
+        kind: SectionKind::Fallback,
+        title: format!("Use “{query}” with…"),
+        items: fallbacks
+            .iter()
+            .take(limit)
+            .map(|item| ScoredItem {
+                item: item.clone(),
+                score: 0.0,
+                explanation: ScoreBreakdown::default(),
+                match_ranges: Vec::new(),
+            })
+            .collect(),
+    }
+}
+
+/// Checks the argument values an action runs with against the item's declared arguments.
+fn check_arguments(item: &Item, context: &ActionContext) -> Result<(), ActionError> {
+    if context.arguments.len() > item.arguments.len() {
+        return Err(ActionError::InvalidArgument {
+            argument: format!("#{}", item.arguments.len() + 1),
+            reason: format!("{} takes {} arguments", item.title, item.arguments.len()),
+        });
+    }
+    for (index, spec) in item.arguments.iter().enumerate() {
+        let value = context.arguments.get(index).map_or("", String::as_str);
+        if value.trim().is_empty() {
+            if spec.required {
+                return Err(ActionError::InvalidArgument {
+                    argument: spec.name.clone(),
+                    reason: format!("{} is required", spec.placeholder),
+                });
+            }
+            continue;
+        }
+        if let ArgumentKind::Dropdown { options } = &spec.kind
+            && !options.iter().any(|o| o.value == value)
+        {
+            return Err(ActionError::InvalidArgument {
+                argument: spec.name.clone(),
+                reason: format!("{value:?} is not one of the choices"),
+            });
+        }
+    }
+    Ok(())
+}
+
 fn answer_section(answers: &[Item]) -> Section {
     Section {
         kind: SectionKind::Answer,
@@ -713,6 +863,82 @@ fn answer_section(answers: &[Item]) -> Section {
                 match_ranges: Vec::new(),
             })
             .collect(),
+    }
+}
+
+/// Items prepared once for repeated ranking with the root search scorer, without learned
+/// data: views use it to filter their rows as the user types.
+pub(crate) struct PreparedItems {
+    index: Index,
+}
+
+impl PreparedItems {
+    pub(crate) fn new(items: Vec<Item>) -> Self {
+        Self {
+            index: Index::build(items.into(), &UserState::default()),
+        }
+    }
+
+    /// The items matching `query`, best first, as (position in the input, title match
+    /// ranges). An empty query keeps every item in its original order.
+    pub(crate) fn rank(
+        &self,
+        query: &str,
+        weights: &Weights,
+    ) -> Vec<(usize, Vec<std::ops::Range<u32>>)> {
+        let query = PreparedQuery::new(query);
+        if query.text.is_empty() {
+            return (0..self.index.items.len())
+                .map(|i| (i, Vec::new()))
+                .collect();
+        }
+        let pattern = Pattern::new(
+            &query.text,
+            CaseMatching::Smart,
+            Normalization::Smart,
+            AtomKind::Fuzzy,
+        );
+        let frecency = HashMap::new();
+        let usage = HashMap::new();
+        MATCHER.with_borrow_mut(|matcher| {
+            let self_score = pattern
+                .score(Utf32String::from(query.text.as_str()).slice(..), matcher)
+                .map_or(1.0, f64::from)
+                .max(1.0);
+            let ctx = Ctx {
+                weights,
+                query: &query,
+                pattern: &pattern,
+                self_score,
+                frecency: &frecency,
+                usage: &usage,
+                now: 0,
+                half_life_ms: 1.0,
+            };
+            let mut matches: Vec<(usize, ScoreBreakdown)> = self
+                .index
+                .items
+                .iter()
+                .zip(&*self.index.entries)
+                .enumerate()
+                .filter_map(|(i, (item, entry))| Some((i, ctx.evaluate(item, entry, matcher)?)))
+                .collect();
+            matches.sort_by(|(ia, a), (ib, b)| {
+                let (ea, eb) = (&self.index.entries[*ia], &self.index.entries[*ib]);
+                b.total()
+                    .total_cmp(&a.total())
+                    .then_with(|| ea.title.len.cmp(&eb.title.len))
+                    .then_with(|| ia.cmp(ib))
+            });
+            matches
+                .into_iter()
+                .map(|(i, b)| {
+                    let entry = &self.index.entries[i];
+                    let indices = ctx.title_indices(entry, &b, matcher);
+                    (i, entry.title.ranges(&indices))
+                })
+                .collect()
+        })
     }
 }
 
