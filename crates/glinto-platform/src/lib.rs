@@ -7,6 +7,8 @@
 //! - [`apps`]: discover installed applications, launch them, load their icons and watch for
 //!   changes (APP-1, APP-2).
 //! - [`clipboard`]: reading, writing and watching the clipboard (CLIP-1, CLIP-2).
+//! - [`keyboard`]: watching what the user types in any application and sending keystrokes,
+//!   for snippet expansion (SNIP-1).
 //! - [`secrets`]: secrets in the OS credential store.
 //! - [`shell`]: opening URLs and files with their default application, revealing files.
 //! - [`system`]: system commands such as lock, sleep, empty trash and dark mode (SYS-1).
@@ -16,10 +18,11 @@
 pub mod apps;
 pub mod clipboard;
 mod error;
+pub mod keyboard;
 #[cfg(target_os = "linux")]
 mod process;
 pub mod secrets;
 pub mod shell;
 pub mod system;
 
-pub use error::{Error, Result};
+pub use error::{Error, Permission, Result};

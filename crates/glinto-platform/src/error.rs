@@ -42,6 +42,10 @@ pub enum Error {
     /// A URL is malformed or not absolute.
     #[error("invalid URL: {0}")]
     InvalidUrl(String),
+    /// The user has not granted a permission that the operation needs. Ask for it with the
+    /// owning module's request function, or send the user to [`Permission::settings_url`].
+    #[error("the {0} permission is not granted")]
+    PermissionDenied(Permission),
     /// An operating system API failed.
     #[error("{api} failed: {message}")]
     Os {
@@ -50,6 +54,42 @@ pub enum Error {
         /// The error reported by the operating system.
         message: String,
     },
+}
+
+/// A privacy permission that the user grants to the app in the system settings.
+///
+/// Only macOS asks for these; on other platforms they count as granted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Permission {
+    /// Observing keyboard input meant for other applications (macOS: Input Monitoring).
+    InputMonitoring,
+    /// Controlling the computer, which includes sending synthetic input (macOS:
+    /// Accessibility).
+    Accessibility,
+}
+
+impl Permission {
+    /// The deep link that opens this permission's page in macOS System Settings.
+    pub fn settings_url(self) -> &'static str {
+        match self {
+            Self::InputMonitoring => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+            }
+            Self::Accessibility => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for Permission {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::InputMonitoring => "Input Monitoring",
+            Self::Accessibility => "Accessibility",
+        })
+    }
 }
 
 /// Result type used throughout this crate.
