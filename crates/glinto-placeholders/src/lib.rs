@@ -67,7 +67,7 @@
 //! - `\{` in front of a known placeholder writes it literally: `\{date}` renders `{date}`.
 //!   Backslashes before such a brace pair up, so `\\{date}` renders a backslash and the date,
 //!   and `C:\Users\\{argument}` puts the argument after `C:\Users\`. Backslashes anywhere else
-//!   are plain text.
+//!   are plain text. [`escape`] makes any text render unchanged.
 //!
 //! | Placeholder | Options | Inserts |
 //! |---|---|---|
@@ -182,6 +182,20 @@ pub use render::{RenderError, Rendered};
 
 use parse::{Kind, Segment};
 use render::{Renderer, Resolver};
+
+/// Escapes `text` so that a template made from it renders exactly `text`, for example when
+/// the user saves copied text as a snippet. Only braces that start a known placeholder get a
+/// backslash (and backslashes right before them are doubled), so code stays readable.
+///
+/// ```
+/// use glinto_placeholders::{Template, escape};
+///
+/// assert_eq!(escape(r"{date} \{uuid} { date }"), r"\{date} \\\{uuid} { date }");
+/// assert!(Template::parse(&escape("{clipboard | trim}")).is_static());
+/// ```
+pub fn escape(text: &str) -> String {
+    parse::escape(text)
+}
 
 /// A parsed template, ready to render any number of times.
 #[derive(Debug, Clone, PartialEq, Eq)]

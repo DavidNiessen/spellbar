@@ -586,6 +586,32 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// Escapes `text` so that it parses as plain text and renders unchanged: a backslash goes
+/// before every `{` that starts a known placeholder, and backslashes already in front of such
+/// a brace are doubled.
+pub(crate) fn escape(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    let mut copied = 0;
+    let mut search = 0;
+    while let Some(found) = text[search..].find('{') {
+        let open = search + found;
+        search = open + 1;
+        if known_name_end(text, open).is_none() {
+            continue;
+        }
+        let backslashes = text[copied..open]
+            .bytes()
+            .rev()
+            .take_while(|&byte| byte == b'\\')
+            .count();
+        escaped.push_str(&text[copied..open]);
+        escaped.extend(std::iter::repeat_n('\\', backslashes + 1));
+        copied = open;
+    }
+    escaped.push_str(&text[copied..]);
+    escaped
+}
+
 /// If a known placeholder starts at the `{` at `open`, where its name ends. The name must
 /// follow the brace directly and be followed by `}`, a space, a tab or `|`, so that code such
 /// as `{ date }` or `{date: 1}` is never touched.
