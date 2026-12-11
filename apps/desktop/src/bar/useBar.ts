@@ -8,8 +8,10 @@ import type {
   FormValue,
   FormValues,
   Icon,
+  PresentedView,
   SearchResponse,
   View,
+  ViewHandle,
   ViewId,
 } from "../ipc/types";
 import {
@@ -296,9 +298,20 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     searchRoot("");
   }, [backend, searchRoot]);
 
-  const onShown = useEffectEvent(() => {
+  const onShown = useEffectEvent((presented: PresentedView | null) => {
     const stale = hiddenAt.current !== null && Date.now() - hiddenAt.current > POP_TO_ROOT_MS;
-    if (stale) {
+    if (presented) {
+      // The main process opened a view for the bar; it replaces whatever was showing, and
+      // leaving it returns to an empty root search. The same view can be reported twice
+      // when the bar was shown while the page loaded.
+      const { id } = presented.view;
+      if (top?.id !== id) {
+        for (const entry of stack) if (entry.id !== id) void backend.closeView(entry.id);
+        setStack([openedEntry(presented.view, presented.icon)]);
+        setRootQuery("");
+        searchRoot("");
+      }
+    } else if (stale) {
       if (stack.length) void backend.closeAllViews();
       setStack([]);
       setRootQuery("");
@@ -316,7 +329,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
 
   // Subscribe once per backend: re-subscribing while typing could miss an event.
   useEffect(() => {
-    const unlistenShown = backend.onBarShown(() => onShown());
+    const unlistenShown = backend.onBarShown((presented) => onShown(presented));
     const unlistenHidden = backend.onBarHidden(() => {
       hiddenAt.current = Date.now();
       setPhase("hidden");
@@ -497,18 +510,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
         case "keepOpen":
           return;
         case "push":
-          setStack((current) => [
-            ...current,
-            {
-              id: outcome.view.id,
-              title: outcome.view.title,
-              icon,
-              view: outcome.view.view,
-              query: "",
-              selected: indexOfId(viewIds(outcome.view.view), selectedId(outcome.view.view)),
-              form: EMPTY_FORM,
-            },
-          ]);
+          setStack((current) => [...current, openedEntry(outcome.view, icon)]);
           return;
         case "pop":
           pop();
@@ -762,4 +764,17 @@ function viewIds(view: View): string[] {
 /** The entry a view asks to select, by ID. */
 function selectedId(view: View): string | null {
   return view.type === "list" || view.type === "grid" ? view.selected : null;
+}
+
+/** A view the bar just opened, with nothing typed and its first row selected. */
+function openedEntry(handle: ViewHandle, icon: Icon): ViewEntry {
+  return {
+    id: handle.id,
+    title: handle.title,
+    icon,
+    view: handle.view,
+    query: "",
+    selected: indexOfId(viewIds(handle.view), selectedId(handle.view)),
+    form: EMPTY_FORM,
+  };
 }

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockBackend } from "../ipc/mock";
@@ -251,5 +251,34 @@ describe("forms", () => {
     await user.keyboard("{Enter}");
     expect(await screen.findByText("Too short")).toBeTruthy();
     expect(screen.getByRole("main").dataset.phase).toBe("shown");
+  });
+});
+
+describe("views the main process presents", () => {
+  const icon = { type: "glyph", name: "text" } as const;
+
+  it("opens the presented view in place of root search", async () => {
+    const { backend, user } = setup();
+    await user.type(field(), "cal");
+    await act(() => backend.present(snippetFormView(), icon));
+
+    expect(await screen.findByRole("form", { name: "Create Snippet" })).toBeTruthy();
+    expect(backend.openViews()).toBe(1);
+
+    // Leaving it goes back to an empty root search.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("form")).toBeNull());
+    expect(field().value).toBe("");
+    expect(backend.openViews()).toBe(0);
+  });
+
+  it("replaces the views that were open", async () => {
+    const { backend, user } = setup();
+    await openForm(user);
+    expect(backend.openViews()).toBe(1);
+    await act(() => backend.present(snippetFormView(), icon));
+    await waitFor(() => expect(backend.openViews()).toBe(1));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("form")).toBeNull());
   });
 });

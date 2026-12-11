@@ -53,11 +53,11 @@ export const commands = {
 	/** Hides the bar. The UI calls this after its hide animation. */
 	hideBar: (options?: InvokeOptions) => __TAURI_INVOKE<void>("hide_bar", undefined, options),
 	/**
-	 * Whether the bar is showing. The UI asks once it listens for [`crate::ipc::BarShown`],
-	 * because the bar can be shown (by `--toggle` or an early hotkey press) before its page has
-	 * loaded, and that event would be lost.
+	 * How the bar is showing: `None` while it is hidden. The UI asks once it listens for
+	 * [`crate::ipc::BarShown`], because the bar can be shown (by `--toggle`, an early hotkey
+	 * press or a typed snippet keyword) before its page has loaded, and that event would be lost.
 	 */
-	barVisible: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("bar_visible", undefined, options),
+	barState: (options?: InvokeOptions) => __TAURI_INVOKE<BarShown_Serialize | null>("bar_state", undefined, options),
 	/** The HUD finished its fade-out and can be hidden. */
 	hudDone: (options?: InvokeOptions) => __TAURI_INVOKE<void>("hud_done", undefined, options),
 };
@@ -65,7 +65,7 @@ export const commands = {
 /** Events */
 export const events = {
 	barHidden: makeEvent<BarHidden, BarHidden>("bar-hidden"),
-	barShown: makeEvent<BarShown, BarShown>("bar-shown"),
+	barShown: makeEvent<BarShown_Serialize, BarShown_Deserialize>("bar-shown"),
 	hudMessage: makeEvent<HudMessage, HudMessage>("hud-message"),
 };
 
@@ -305,7 +305,25 @@ export type ArgumentSpec = {
 export type BarHidden = null;
 
 /**  The bar became visible. The UI resets its state and plays the show animation. */
-export type BarShown = null;
+export type BarShown = BarShown_Serialize | BarShown_Deserialize;
+
+/**  The bar became visible. The UI resets its state and plays the show animation. */
+export type BarShown_Deserialize = {
+	/**
+	 *  A view the bar opens with instead of root search, such as the arguments of a snippet
+	 *  whose keyword was typed in another application.
+	 */
+	view?: PresentedView_Deserialize | null,
+};
+
+/**  The bar became visible. The UI resets its state and plays the show animation. */
+export type BarShown_Serialize = {
+	/**
+	 *  A view the bar opens with instead of root search, such as the arguments of a snippet
+	 *  whose keyword was typed in another application.
+	 */
+	view: PresentedView_Serialize | null,
+};
 
 /**  An on/off choice with a label of its own. */
 export type Checkbox = Checkbox_Serialize | Checkbox_Deserialize;
@@ -1065,6 +1083,25 @@ title: string;
 tags: string[] } | 
 /**  A thin line between groups of entries. */
 { type: "separator" };
+
+/**  A view the main process opened for the bar to show on its own. */
+export type PresentedView = PresentedView_Serialize | PresentedView_Deserialize;
+
+/**  A view the main process opened for the bar to show on its own. */
+export type PresentedView_Deserialize = {
+	/**  The open view. */
+	view: ViewHandle_Deserialize,
+	/**  Icon shown next to its title. */
+	icon: Icon,
+};
+
+/**  A view the main process opened for the bar to show on its own. */
+export type PresentedView_Serialize = {
+	/**  The open view. */
+	view: ViewHandle_Serialize,
+	/**  Icon shown next to its title. */
+	icon: Icon,
+};
 
 export type Range<T> = {
 	start: T,

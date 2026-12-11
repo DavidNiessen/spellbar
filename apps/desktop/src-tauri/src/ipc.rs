@@ -4,6 +4,7 @@
 //! bindings in `src/ipc/bindings.gen.ts`. Debug builds regenerate the file on start; the
 //! `bindings_are_up_to_date` test fails when it is stale.
 
+use glinto_core::{Icon, ViewHandle};
 use serde::{Deserialize, Serialize};
 use tauri_specta::{Builder, Event, collect_commands, collect_events};
 
@@ -11,7 +12,20 @@ use crate::commands;
 
 /// The bar became visible. The UI resets its state and plays the show animation.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, Event)]
-pub struct BarShown;
+pub struct BarShown {
+    /// A view the bar opens with instead of root search, such as the arguments of a snippet
+    /// whose keyword was typed in another application.
+    pub view: Option<PresentedView>,
+}
+
+/// A view the main process opened for the bar to show on its own.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+pub struct PresentedView {
+    /// The open view.
+    pub view: ViewHandle,
+    /// Icon shown next to its title.
+    pub icon: Icon,
+}
 
 /// The bar was hidden, by the user or because it lost focus.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, Event)]
@@ -45,7 +59,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::set_emoji_support,
             commands::reset_ranking,
             commands::hide_bar,
-            commands::bar_visible,
+            commands::bar_state,
             commands::hud_done,
         ])
         .events(collect_events![BarShown, BarHidden, HudMessage]);
