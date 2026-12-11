@@ -6,7 +6,7 @@ use std::fmt;
 use std::sync::OnceLock;
 
 use nucleo_matcher::pattern::{Atom, AtomKind, CaseMatching, Normalization};
-use nucleo_matcher::{Config, Matcher, Utf32String};
+use nucleo_matcher::{Config, Matcher, Utf32Str, Utf32String};
 
 use crate::data::{self, Data};
 use crate::emoji::{Emoji, Group};
@@ -95,10 +95,8 @@ struct Prepared {
     name_words: u32,
     /// Folded keywords, in the order of [`Emoji::keywords`].
     keywords: Box<[Box<str>]>,
-    /// The distinct words of name and keywords for the fuzzy matcher, each with its
-    /// [`char_mask`] and whether it is in the name. A query word must match within one word,
-    /// so its characters cannot be gathered from all over the text.
-    words: Box<[(Utf32String, u64, bool)]>,
+    /// The distinct words of the name, then of the keywords in order.
+    words: Box<[Word]>,
     /// [`char_mask`] of name and keywords together.
     mask: u64,
 }
@@ -111,22 +109,25 @@ impl Prepared {
             .iter()
             .map(|keyword| fold(keyword).into_boxed_str())
             .collect();
-        let mut seen: Vec<&str> = Vec::new();
-        let mut words = Vec::new();
-        let name_words = name.split(' ').map(|word| (word, true));
+        let mut words: Vec<Word> = Vec::new();
+        let name_words = name.split(' ').map(|word| (word, None));
         let keyword_words = keywords
             .iter()
-            .flat_map(|k| k.split(' '))
-            .map(|word| (word, false));
-        for (word, in_name) in name_words.chain(keyword_words) {
-            if !word.is_empty() && !seen.contains(&word) {
-                seen.push(word);
-                words.push((Utf32String::from(word), char_mask(word), in_name));
+            .enumerate()
+            .filter_map(|(k, keyword)| Some((u16::try_from(k).ok()?, keyword)))
+            .flat_map(|(k, keyword)| keyword.split(' ').map(move |word| (word, Some(k))));
+        for (word, keyword) in name_words.chain(keyword_words) {
+            if !word.is_empty() && !words.iter().any(|w| *w.text == *word) {
+                words.push(Word {
+                    text: word.into(),
+                    mask: char_mask(word),
+                    keyword,
+                });
             }
         }
         Self {
             name_words: u32::try_from(name.split(' ').count()).unwrap_or(u32::MAX),
-            mask: words.iter().fold(0, |mask, (_, m, _)| mask | m),
+            mask: words.iter().fold(0, |mask, word| mask | word.mask),
             words: words.into_boxed_slice(),
             name: name.into_boxed_str(),
             keywords,
@@ -148,22 +149,31 @@ impl Prepared {
         if let Some(k) = self.keywords.iter().position(|k| **k == *query) {
             return Some((MatchKind::Keyword, 0, Some(k)));
         }
+        // Name words come first, so a word found in the name is not credited to a keyword.
         let mut keyword = None;
-        for word in words {
-            if self.name.split(' ').any(|w| w.starts_with(word)) {
-                continue;
+        for query_word in words {
+            let word = self.words.iter().find(|w| w.text.starts_with(query_word))?;
+            if let Some(k) = word.keyword {
+                keyword.get_or_insert(usize::from(k));
             }
-            let k = self
-                .keywords
-                .iter()
-                .position(|k| k.split(' ').any(|w| w.starts_with(word)))?;
-            keyword.get_or_insert(k);
         }
         Some(match keyword {
             None => (MatchKind::NameWords, self.name_words, None),
             Some(k) => (MatchKind::KeywordPrefix, self.name_words, Some(k)),
         })
     }
+}
+
+/// A word of an emoji's folded name or keywords.
+///
+/// The fuzzy matcher also works word by word: a fuzzy query word must match within one
+/// word, so its characters cannot be gathered from all over the name and keywords.
+struct Word {
+    text: Box<str>,
+    /// [`char_mask`] of `text`.
+    mask: u64,
+    /// The keyword it comes from, `None` for words of the name.
+    keyword: Option<u16>,
 }
 
 /// A match before ranking.
@@ -399,6 +409,8 @@ impl EmojiIndex {
             return;
         }
         MATCHER.with_borrow_mut(|matcher| {
+            // Conversion buffer for words that are not ASCII.
+            let mut chars = Vec::new();
             // Each word with its mask and the lowest score that counts. Words too short to
             // match fuzzily must still be in the text, which the record mask checks.
             let atoms: Vec<(Atom, u64, u16)> = words
@@ -433,11 +445,12 @@ impl EmojiIndex {
                         let best = prepared
                             .words
                             .iter()
-                            .filter(|(_, word_mask, _)| atom_mask & !word_mask == 0)
-                            .filter_map(|(word, _, in_name)| {
-                                let score = atom.score(word.slice(..), matcher)?;
-                                (score >= *min)
-                                    .then_some(u32::from(score) * 2 + u32::from(*in_name))
+                            .filter(|word| atom_mask & !word.mask == 0)
+                            .filter_map(|word| {
+                                let text = Utf32Str::new(&word.text, &mut chars);
+                                let score = atom.score(text, matcher)?;
+                                let in_name = u32::from(word.keyword.is_none());
+                                (score >= *min).then_some(u32::from(score) * 2 + in_name)
                             })
                             .max()?;
                         Some(total + best)
