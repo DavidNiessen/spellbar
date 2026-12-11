@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
+use glinto_platform::clipboard::{Clipboard, Contents};
 
 /// How long to wait after hiding the bar before sending the paste shortcut, so the
 /// previously focused application is active again.
@@ -16,7 +17,7 @@ const FOCUS_RETURN_DELAY: Duration = Duration::from_millis(80);
 /// was copied unless a clipboard manager took it over in time.
 #[derive(Default)]
 pub struct Output {
-    clipboard: Mutex<Option<arboard::Clipboard>>,
+    clipboard: Mutex<Option<Clipboard>>,
 }
 
 impl std::fmt::Debug for Output {
@@ -28,6 +29,11 @@ impl std::fmt::Debug for Output {
 impl Output {
     /// Puts plain text on the system clipboard.
     pub fn copy_text(&self, text: &str) -> Result<(), String> {
+        self.copy(&Contents::text(text))
+    }
+
+    /// Puts `contents` on the system clipboard.
+    pub fn copy(&self, contents: &Contents) -> Result<(), String> {
         let mut slot = self
             .clipboard
             .lock()
@@ -35,11 +41,11 @@ impl Output {
         let clipboard = match slot.as_mut() {
             Some(clipboard) => clipboard,
             None => slot.insert(
-                arboard::Clipboard::new()
+                Clipboard::new()
                     .map_err(|error| format!("could not open the clipboard: {error}"))?,
             ),
         };
-        clipboard.set_text(text).map_err(|error| {
+        clipboard.write(contents).map_err(|error| {
             // Reopen next time, in case the connection to the display server was lost.
             *slot = None;
             format!("could not copy to the clipboard: {error}")
@@ -52,7 +58,13 @@ impl Output {
     /// On macOS this needs the Accessibility permission; without it the text stays on the
     /// clipboard, which is still useful.
     pub fn paste_text(&self, text: &str) -> Result<(), String> {
-        self.copy_text(text)?;
+        self.paste(&Contents::text(text))
+    }
+
+    /// Copies `contents` and pastes them into the frontmost application, like
+    /// [`paste_text`](Self::paste_text).
+    pub fn paste(&self, contents: &Contents) -> Result<(), String> {
+        self.copy(contents)?;
         std::thread::Builder::new()
             .name("paste".into())
             .spawn(|| {

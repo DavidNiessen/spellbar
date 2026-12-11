@@ -2,12 +2,16 @@
 
 use std::sync::{Arc, Mutex};
 
+use glinto_builtins::clipboard::ClipboardService;
 use glinto_core::providers::{ApplicationsProvider, CalculatorProvider};
 use glinto_core::{RankingSettings, SearchEngine};
 use glinto_platform::apps::AppWatcher;
+use glinto_platform::clipboard::Watcher as ClipboardWatcher;
+use glinto_platform::secrets::Secrets;
 use glinto_store::Store;
 use tauri::{AppHandle, Manager};
 
+use crate::clipboard::{self, DesktopOutput};
 use crate::output::Output;
 
 /// File name of the local database inside the app data folder.
@@ -20,9 +24,17 @@ pub struct AppState {
     /// Installed applications; also used to resolve app icons.
     pub apps: Arc<ApplicationsProvider>,
     /// The clipboard and paste output, kept open for the app's lifetime.
-    pub output: Output,
+    pub output: Arc<Output>,
+    /// Clipboard history; `None` when it could not be opened.
+    pub clipboard: Option<Arc<ClipboardService>>,
     /// Keeps the application folder watcher alive.
     watcher: Mutex<Option<AppWatcher>>,
+    /// Keeps the clipboard watcher alive; dropping it stops watching.
+    #[expect(
+        dead_code,
+        reason = "only held, so the watcher runs as long as the app"
+    )]
+    clipboard_watcher: Option<ClipboardWatcher>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -52,11 +64,31 @@ impl AppState {
             glinto_builtins::web::WebSearchEngine::default_engine(),
         )));
 
+        let output = Arc::new(Output::default());
+        let secrets = Secrets::new(app.config().identifier.clone());
+        let clipboard =
+            clipboard::open_history(engine.store(), &secrets, &data_dir).map(|history| {
+                ClipboardService::new(
+                    history,
+                    Arc::new(DesktopOutput::new(app.clone(), Arc::clone(&output))),
+                )
+            });
+        let clipboard_watcher = clipboard.as_ref().and_then(|service| {
+            engine.register(Arc::new(glinto_builtins::clipboard::commands(service)));
+            clipboard::prune_periodically(service);
+            service
+                .watch()
+                .inspect_err(|error| log::warn!("not watching the clipboard: {error}"))
+                .ok()
+        });
+
         let state = Self {
             engine,
             apps,
-            output: Output::default(),
+            output,
+            clipboard,
             watcher: Mutex::new(None),
+            clipboard_watcher,
         };
         state.load_applications_in_background(app.clone());
         Ok(state)

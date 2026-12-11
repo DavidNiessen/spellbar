@@ -26,6 +26,8 @@ tauri-specta = { version = "2.0.0-rc.30", features = ["derive", "typescript"] }
 specta-typescript = "0.0.16"
 window-vibrancy = "0.8"
 arboard = { version = "3.7", default-features = false }
+x11rb = { version = "0.13", features = ["xfixes"] }
+keyring = "4.2"
 lru = "0.19"
 enigo = "0.6"
 glinto-calc = { path = "crates/glinto-calc" }
@@ -57,6 +59,10 @@ unicode-normalization = "0.1.24"
 unicode-segmentation = "1.12"
 specta = { version = "2.0.0-rc.29", features = ["derive"] }
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
+blake3 = "1.8"
+zeroize = "1.9"
+getrandom = "0.4"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

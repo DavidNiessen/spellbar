@@ -2,7 +2,9 @@
 //!
 //! The store holds what Glinto learns while it is used: frecency per query prefix (BAR-3),
 //! global item usage for the "recent" section of the empty state (BAR-5), search history
-//! (BAR-12) and the last values of command arguments (BAR-6). Settings, aliases and favorites are configuration and live in TOML files, not here.
+//! (BAR-12), the last values of command arguments (BAR-6) and the clipboard history (CLIP-1,
+//! CLIP-2), whose content is encrypted. Settings, aliases and favorites are configuration and
+//! live in TOML files, not here.
 //!
 //! ```
 //! use glinto_store::{ManualClock, Store, StoreOptions};
@@ -26,12 +28,39 @@
 //!
 //! The database runs in WAL mode with `synchronous = NORMAL`: a crash can lose the last
 //! selection but never corrupts the file, and readers in other processes (a future CLI) do not
-//! block the app.
+//! block the app. Foreign keys are enforced, so deleting a row removes the rows that belong to
+//! it.
+//!
+//! # Deleting
+//!
+//! When SQLite deletes a row it normally only marks the space as free, and the old bytes stay
+//! in the file until something else is written over them. The store turns on
+//! `secure_delete`, so deleted content is overwritten with zeros as part of the delete: what
+//! the user removes (a history entry, a clipboard item) is gone from the database file, not
+//! just hidden. Older copies of a page can remain in the write-ahead log until a checkpoint
+//! has copied the change into the file and the log is written over, which is why content that
+//! must never be readable (clipboard content) is also encrypted before it reaches SQLite. The cost is one extra page
+//! write per freed page, which the store's small, infrequent writes do not notice.
 //!
 //! # Schema
 //!
 //! Migrations are forward only and tracked with the `user_version` pragma; see [`schema`].
 //! Timestamps are Unix milliseconds (UTC).
+//!
+//! # Clipboard history
+//!
+//! [`Store::clipboard`] opens the history with a [`ClipboardKey`] that the app keeps in the
+//! OS keychain; the store never sees the keychain and never writes the key. Each clip has
+//! plaintext metadata for listing ([`ClipMeta`]: kind, times, copy count, pin, source app,
+//! size, format names) and its content in one or more formats, each encrypted with
+//! XChaCha20-Poly1305. Copied content is never written unencrypted, and the metadata holds
+//! none of it; de-duplication compares keyed hashes. There is no text search in the store:
+//! the app decrypts text into memory and searches it there.
+//!
+//! A key check value stored with the history detects a different key (for example after the
+//! keychain entry was lost) and reports [`Error::ClipboardKeyMismatch`];
+//! [`Store::reset_clipboard`] then deletes the unreadable history so it can start over.
+//! Pinned clips are kept; the others are pruned by age and count ([`ClipboardOptions`]).
 //!
 //! # Frecency model
 //!
@@ -49,6 +78,7 @@
 //! to [`MAX_PREFIX_CHARS`] characters.
 
 mod arguments;
+mod clipboard;
 mod clock;
 mod error;
 mod frecency;
@@ -62,6 +92,10 @@ use std::time::Duration;
 
 use rusqlite::Connection;
 
+pub use clipboard::{
+    ClipKind, ClipMeta, ClipboardHistory, ClipboardKey, ClipboardOptions, MAX_FORMAT_NAME_BYTES,
+    NewClip, TEXT_FORMAT,
+};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use error::{Error, Result};
 pub use frecency::{
@@ -163,7 +197,11 @@ impl Store {
         conn.busy_timeout(Duration::from_secs(5))?;
         // In-memory databases report "memory" and ignore WAL; that is fine.
         let _mode: String = conn.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
-        conn.execute_batch("PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;")?;
+        // `secure_delete` overwrites deleted content with zeros; see "Deleting" in the crate
+        // docs.
+        conn.execute_batch(
+            "PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;",
+        )?;
         schema::migrate(&mut conn)?;
         Ok(Self {
             inner: Arc::new(Inner {
@@ -231,6 +269,19 @@ mod tests {
             schema::version(&store.conn()).expect("version"),
             schema::latest_version()
         );
+    }
+
+    #[test]
+    fn connection_enforces_foreign_keys_and_overwrites_deleted_content() {
+        let store = Store::open_in_memory().expect("open");
+        let conn = store.conn();
+        let foreign_keys: i64 = conn
+            .query_row("PRAGMA foreign_keys", [], |row| row.get(0))
+            .expect("pragma");
+        let secure_delete: i64 = conn
+            .query_row("PRAGMA secure_delete", [], |row| row.get(0))
+            .expect("pragma");
+        assert_eq!((foreign_keys, secure_delete), (1, 1));
     }
 
     #[test]

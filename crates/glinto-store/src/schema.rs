@@ -49,6 +49,42 @@
 //! ) WITHOUT ROWID;
 //! ```
 //!
+//! # Version 3
+//!
+//! ```sql
+//! -- Clipboard history (CLIP-1, CLIP-2): one row per distinct copy. Plaintext metadata only;
+//! -- nothing in this table is copied content.
+//! CREATE TABLE clipboard_clips (
+//!     id              INTEGER PRIMARY KEY,
+//!     kind            TEXT    NOT NULL,         -- text, link, color, html, image, files
+//!     identity_hash   BLOB    NOT NULL UNIQUE,  -- keyed BLAKE3 of the copy's identity
+//!     created_at      INTEGER NOT NULL,         -- Unix ms
+//!     last_copied_at  INTEGER NOT NULL,         -- Unix ms
+//!     copy_count      INTEGER NOT NULL,
+//!     pinned_at       INTEGER,                  -- Unix ms, NULL = not pinned
+//!     source_app_id   TEXT,
+//!     source_app_name TEXT,
+//!     byte_size       INTEGER NOT NULL          -- plaintext bytes of all formats
+//! );
+//! CREATE INDEX clipboard_clips_by_last_copied ON clipboard_clips (last_copied_at);
+//!
+//! -- The content of a clip: one encrypted row per format, in the copy's order.
+//! CREATE TABLE clipboard_formats (
+//!     id         INTEGER PRIMARY KEY,
+//!     clip_id    INTEGER NOT NULL REFERENCES clipboard_clips (id) ON DELETE CASCADE,
+//!     format     TEXT    NOT NULL,  -- "text/plain", "image/png", ...
+//!     nonce      BLOB    NOT NULL,  -- 24 random bytes
+//!     ciphertext BLOB    NOT NULL,  -- XChaCha20-Poly1305, tag included
+//!     UNIQUE (clip_id, format)
+//! );
+//!
+//! -- A value derived from the clipboard key, to tell a wrong key from damaged data.
+//! CREATE TABLE clipboard_key_check (
+//!     id    INTEGER PRIMARY KEY CHECK (id = 1),
+//!     value BLOB    NOT NULL
+//! );
+//! ```
+//!
 //! Design notes:
 //!
 //! - `frecency` is keyed by prefix first, so the one lookup per keystroke
@@ -59,6 +95,14 @@
 //!   single upsert; no event log is needed.
 //! - `search_history.query` is unique: running a query again moves it to the end instead of
 //!   adding a duplicate, which is what ↑ navigation wants.
+//! - Clipboard content lives in `clipboard_formats`, apart from the metadata, so listing the
+//!   history never reads blobs. The unique index on `(clip_id, format)` also carries the
+//!   rowid, so the format names of a clip are read from the index alone. Format rows are
+//!   deleted with their clip by the foreign key.
+//! - `clipboard_clips.identity_hash` is keyed with a secret derived from the clipboard key: a
+//!   plain hash would let anyone with the file confirm a guess of what was copied.
+//! - There is no full-text index over clipboard content: it would store the content in
+//!   plaintext. The app searches decrypted text in memory instead.
 
 use rusqlite::{Connection, Transaction};
 
@@ -99,6 +143,36 @@ const MIGRATIONS: &[&str] = &[
         value    TEXT    NOT NULL,
         PRIMARY KEY (item_id, position)
     ) WITHOUT ROWID;
+    ",
+    // 3: clipboard history.
+    "
+    CREATE TABLE clipboard_clips (
+        id              INTEGER PRIMARY KEY,
+        kind            TEXT    NOT NULL,
+        identity_hash   BLOB    NOT NULL UNIQUE,
+        created_at      INTEGER NOT NULL,
+        last_copied_at  INTEGER NOT NULL,
+        copy_count      INTEGER NOT NULL,
+        pinned_at       INTEGER,
+        source_app_id   TEXT,
+        source_app_name TEXT,
+        byte_size       INTEGER NOT NULL
+    );
+    CREATE INDEX clipboard_clips_by_last_copied ON clipboard_clips (last_copied_at);
+
+    CREATE TABLE clipboard_formats (
+        id         INTEGER PRIMARY KEY,
+        clip_id    INTEGER NOT NULL REFERENCES clipboard_clips (id) ON DELETE CASCADE,
+        format     TEXT    NOT NULL,
+        nonce      BLOB    NOT NULL,
+        ciphertext BLOB    NOT NULL,
+        UNIQUE (clip_id, format)
+    );
+
+    CREATE TABLE clipboard_key_check (
+        id    INTEGER PRIMARY KEY CHECK (id = 1),
+        value BLOB    NOT NULL
+    );
     ",
 ];
 

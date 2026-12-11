@@ -5,11 +5,13 @@
 //! typed commands in [`commands`].
 
 mod bar;
+mod clipboard;
 mod commands;
 mod error;
 mod hud;
 mod icons;
 mod ipc;
+mod media;
 mod output;
 mod state;
 mod tray;
@@ -48,6 +50,7 @@ pub fn run() {
         )
         .plugin(bar::hotkey_plugin())
         .register_asynchronous_uri_scheme_protocol(icons::SCHEME, icons::handle)
+        .register_asynchronous_uri_scheme_protocol(media::SCHEME, media::handle)
         .invoke_handler(ipc.invoke_handler())
         .setup(move |app| {
             ipc.mount_events(app)?;

@@ -6,15 +6,19 @@
 //!
 //! - [`apps`]: discover installed applications, launch them, load their icons and watch for
 //!   changes (APP-1, APP-2).
+//! - [`clipboard`]: reading, writing and watching the clipboard (CLIP-1, CLIP-2).
+//! - [`secrets`]: secrets in the OS credential store.
 //! - [`shell`]: opening URLs and files with their default application, revealing files.
 //! - [`system`]: system commands such as lock, sleep, empty trash and dark mode (SYS-1).
 
 #![warn(missing_docs)]
 
 pub mod apps;
+pub mod clipboard;
 mod error;
 #[cfg(target_os = "linux")]
 mod process;
+pub mod secrets;
 pub mod shell;
 pub mod system;
 

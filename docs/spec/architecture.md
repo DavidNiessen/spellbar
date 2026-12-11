@@ -143,7 +143,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Global hotkey | Carbon hot keys; event tap for double-tap and Hyper | `RegisterHotKey`; low-level hook for Win-key combos and Hyper | `XGrabKey` | GlobalShortcuts desktop portal; fallback `glinto toggle` bound in the compositor |
 | Overlay window | Non-activating panel at status level, all Spaces | Tool window, topmost | Override-redirect | `wlr-layer-shell` where available; GNOME companion extension otherwise |
 | Translucency | Native vibrancy | Mica (11) / acrylic (10) | Compositor blur hint | Compositor blur via layer rules |
-| Clipboard watch | Change-count polling (250 ms) | Clipboard format listener | XFixes selection events | `ext-data-control-v1` / `wlr-data-control` |
+| Clipboard watch | Change-count polling (250 ms) | Sequence-number polling (250 ms) | XFixes selection events | Through Xwayland for now; `ext-data-control-v1` / `wlr-data-control` next |
 | Text expansion | Event tap + synthetic events or paste | Low-level keyboard hook + `SendInput` | XRecord + XTest | Opt-in evdev/uinput helper, or input-method engine |
 | Windows | Accessibility API | Win32 + virtual desktop manager | EWMH | Foreign toplevel protocols + compositor IPC backends |
 | Apps | Launch Services + `/Applications` scan | Start menu shortcuts + AppX packages | `.desktop` entries (XDG, Flatpak, Snap) | same |
@@ -151,7 +151,12 @@ optional OS permissions request them lazily with a deep link to the right settin
 | System commands | Apple Events to loginwindow, Finder and System Events; `NSWorkspace` | Win32 power, session and shell APIs; registry for dark mode | logind and the desktop session manager over D-Bus, freedesktop trash, UDisks2; dark mode on GNOME and KDE Plasma only | same |
 
 Clipboard monitoring honours the conventions password managers use to mark concealed and
-transient content on each platform.
+transient content on each platform: the `org.nspasteboard` types on macOS,
+`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` and
+`Clipboard Viewer Ignore` on Windows, and `x-kde-passwordManagerHint` on Linux. Marked copies
+are never read. Copies made while an excluded application is in front (password managers by
+default) are not read either. Polling on macOS and Windows reads nothing until the change
+counter moves, so it costs one cheap system call per interval.
 
 ## 6. Plugin runtime
 
@@ -186,7 +191,7 @@ Every privileged request from a plugin or the AI runtime goes through `glinto-br
 | Settings, hotkeys, aliases, quicklinks, snippets, workflows, installed plugin list | config folder | TOML, hot reloaded, per-OS sections `[os.macos]`, `[os.windows]`, `[os.linux]` |
 | Notes | notes folder | Markdown files |
 | Frecency, history, clipboard, file index metadata | data folder | SQLite |
-| Clipboard content | data folder | encrypted (XChaCha20-Poly1305) with a key in the OS keychain |
+| Clipboard content | data folder | encrypted (XChaCha20-Poly1305) with a key in the OS credential store; where there is none, in a key file only the user can read |
 | Plugin storage | data folder, per plugin | SQLite key-value namespace |
 | Secrets (plugin passwords, OAuth tokens, API keys) | OS keychain | — |
 | Models | cache folder | GGUF files + manifest |

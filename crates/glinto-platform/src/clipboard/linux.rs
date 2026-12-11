@@ -1,0 +1,271 @@
+//! Linux: the X11 clipboard selection, watched with `XFixes`. On Wayland this is the Xwayland
+//! selection, which compositors keep in sync with the Wayland clipboard.
+
+use std::os::fd::AsRawFd;
+use std::time::{Duration, Instant};
+
+use x11rb::connection::Connection;
+use x11rb::protocol::Event;
+use x11rb::protocol::xfixes::{ConnectionExt as _, SelectionEventMask};
+use x11rb::protocol::xproto::{
+    Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, Window, WindowClass,
+};
+use x11rb::rust_connection::RustConnection;
+
+use super::{ChangeSource, Marks, SourceApp};
+use crate::{Error, Result};
+
+/// Target that password managers offer, with the value `secret`, to keep a copy out of
+/// clipboard histories. Its presence is enough: nothing else offers it.
+const PASSWORD_HINT: &[u8] = b"x-kde-passwordManagerHint";
+
+/// How long the selection owner gets to answer which targets it offers.
+const TARGETS_TIMEOUT: Duration = Duration::from_millis(500);
+
+struct Atoms {
+    clipboard: Atom,
+    targets: Atom,
+    property: Atom,
+    password_hint: Atom,
+    active_window: Atom,
+}
+
+pub(super) struct X11Source {
+    conn: RustConnection,
+    window: Window,
+    root: Window,
+    atoms: Atoms,
+}
+
+pub(super) fn change_source() -> Result<Box<dyn ChangeSource>> {
+    Ok(Box::new(X11Source::connect()?))
+}
+
+pub(super) fn frontmost_app() -> Option<SourceApp> {
+    let (conn, screen) = x11rb::connect(None).ok()?;
+    let root = conn.setup().roots.get(screen)?.root;
+    let active = intern(&conn, b"_NET_ACTIVE_WINDOW").ok()?;
+    active_app(&conn, root, active)
+}
+
+impl X11Source {
+    fn connect() -> Result<Self> {
+        let (conn, screen) = x11rb::connect(None).map_err(|err| {
+            Error::unsupported(format!("watching the clipboard needs an X display: {err}"))
+        })?;
+        let root = conn
+            .setup()
+            .roots
+            .get(screen)
+            .ok_or_else(|| x11("find the screen", "no such screen"))?
+            .root;
+        conn.xfixes_query_version(5, 0)
+            .map_err(|err| x11("query XFixes", err))?
+            .reply()
+            .map_err(|err| Error::unsupported(format!("the XFixes extension: {err}")))?;
+        let window = conn
+            .generate_id()
+            .map_err(|err| x11("create a window", err))?;
+        conn.create_window(
+            x11rb::COPY_DEPTH_FROM_PARENT,
+            window,
+            root,
+            0,
+            0,
+            1,
+            1,
+            0,
+            WindowClass::INPUT_ONLY,
+            x11rb::COPY_FROM_PARENT,
+            &CreateWindowAux::new(),
+        )
+        .map_err(|err| x11("create a window", err))?;
+        let atoms = Atoms {
+            clipboard: intern(&conn, b"CLIPBOARD")?,
+            targets: intern(&conn, b"TARGETS")?,
+            property: intern(&conn, b"GLINTO_CLIPBOARD_TARGETS")?,
+            password_hint: intern(&conn, PASSWORD_HINT)?,
+            active_window: intern(&conn, b"_NET_ACTIVE_WINDOW")?,
+        };
+        conn.xfixes_select_selection_input(
+            window,
+            atoms.clipboard,
+            SelectionEventMask::SET_SELECTION_OWNER,
+        )
+        .map_err(|err| x11("watch the clipboard", err))?;
+        conn.flush()
+            .map_err(|err| x11("watch the clipboard", err))?;
+        Ok(Self {
+            conn,
+            window,
+            root,
+            atoms,
+        })
+    }
+
+    /// The next event, waiting until `deadline`.
+    fn next_event(&self, deadline: Instant) -> Result<Option<Event>> {
+        loop {
+            if let Some(event) = self
+                .conn
+                .poll_for_event()
+                .map_err(|err| x11("read events", err))?
+            {
+                return Ok(Some(event));
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(None);
+            }
+            let mut fd = libc::pollfd {
+                fd: self.conn.stream().as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            let timeout = i32::try_from(left.as_millis()).unwrap_or(i32::MAX).max(1);
+            // SAFETY: `fd` is one valid, initialised pollfd that lives across the call.
+            let ready = unsafe { libc::poll(&raw mut fd, 1, timeout) };
+            if ready < 0 {
+                let err = std::io::Error::last_os_error();
+                if err.kind() != std::io::ErrorKind::Interrupted {
+                    return Err(x11("wait for events", err));
+                }
+            }
+        }
+    }
+
+    /// Asks the new owner which targets it offers and looks for the password hint.
+    fn marks(&self, time: u32) -> Result<Marks> {
+        self.conn
+            .convert_selection(
+                self.window,
+                self.atoms.clipboard,
+                self.atoms.targets,
+                self.atoms.property,
+                time,
+            )
+            .map_err(|err| x11("ask for targets", err))?;
+        self.conn
+            .flush()
+            .map_err(|err| x11("ask for targets", err))?;
+        let deadline = Instant::now() + TARGETS_TIMEOUT;
+        while let Some(event) = self.next_event(deadline)? {
+            let Event::SelectionNotify(notify) = event else {
+                continue;
+            };
+            if notify.requestor != self.window || notify.selection != self.atoms.clipboard {
+                continue;
+            }
+            if notify.property == u32::from(AtomEnum::NONE) {
+                return Ok(Marks::default());
+            }
+            let reply = self
+                .conn
+                .get_property(true, self.window, notify.property, AtomEnum::ATOM, 0, 4096)
+                .map_err(|err| x11("read targets", err))?
+                .reply()
+                .map_err(|err| x11("read targets", err))?;
+            let concealed = reply
+                .value32()
+                .is_some_and(|mut targets| targets.any(|t| t == self.atoms.password_hint));
+            return Ok(Marks {
+                concealed,
+                transient: false,
+            });
+        }
+        // No answer in time: the copy is read like any other, as other clipboard tools do.
+        log::debug!("the clipboard owner did not list its targets in time");
+        Ok(Marks::default())
+    }
+}
+
+impl ChangeSource for X11Source {
+    fn next_change(&mut self, timeout: Duration) -> Result<Option<Marks>> {
+        let deadline = Instant::now() + timeout;
+        while let Some(event) = self.next_event(deadline)? {
+            if let Event::XfixesSelectionNotify(notify) = event
+                && notify.selection == self.atoms.clipboard
+                && notify.owner != x11rb::NONE
+            {
+                return self.marks(notify.timestamp).map(Some);
+            }
+        }
+        Ok(None)
+    }
+
+    fn frontmost_app(&mut self) -> Option<SourceApp> {
+        active_app(&self.conn, self.root, self.atoms.active_window)
+    }
+}
+
+impl Drop for X11Source {
+    fn drop(&mut self) {
+        let _ = self.conn.destroy_window(self.window);
+        let _ = self.conn.flush();
+    }
+}
+
+/// The class of the active window, from `_NET_ACTIVE_WINDOW` and `WM_CLASS`.
+fn active_app(conn: &RustConnection, root: Window, active_window: Atom) -> Option<SourceApp> {
+    let active = conn
+        .get_property(false, root, active_window, AtomEnum::WINDOW, 0, 1)
+        .ok()?
+        .reply()
+        .ok()?
+        .value32()?
+        .next()
+        .filter(|&window| window != x11rb::NONE)?;
+    let class = conn
+        .get_property(false, active, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
+        .ok()?
+        .reply()
+        .ok()?;
+    let (instance, class) = parse_wm_class(&class.value)?;
+    let class = if class.is_empty() { instance } else { class };
+    Some(SourceApp {
+        id: class.clone(),
+        name: class,
+    })
+}
+
+/// `WM_CLASS` is the instance name and the class name, each terminated by a NUL.
+fn parse_wm_class(value: &[u8]) -> Option<(String, String)> {
+    let mut parts = value.split(|&b| b == 0);
+    let instance = String::from_utf8_lossy(parts.next()?).into_owned();
+    let class = String::from_utf8_lossy(parts.next().unwrap_or_default()).into_owned();
+    (!instance.is_empty() || !class.is_empty()).then_some((instance, class))
+}
+
+fn intern(conn: &RustConnection, name: &[u8]) -> Result<Atom> {
+    Ok(conn
+        .intern_atom(false, name)
+        .map_err(|err| x11("intern an atom", err))?
+        .reply()
+        .map_err(|err| x11("intern an atom", err))?
+        .atom)
+}
+
+fn x11(what: &str, err: impl std::fmt::Display) -> Error {
+    Error::Os {
+        api: "X11",
+        message: format!("{what}: {err}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wm_class_is_split_at_nul() {
+        assert_eq!(
+            parse_wm_class(b"gnome-terminal-server\0Gnome-terminal\0"),
+            Some(("gnome-terminal-server".into(), "Gnome-terminal".into()))
+        );
+        assert_eq!(
+            parse_wm_class(b"xterm\0"),
+            Some(("xterm".into(), String::new()))
+        );
+        assert_eq!(parse_wm_class(b""), None);
+    }
+}

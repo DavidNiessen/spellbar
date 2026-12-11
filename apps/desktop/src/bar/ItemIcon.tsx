@@ -1,5 +1,6 @@
 import { Glyph } from "@glinto/ui";
 import { useState } from "react";
+import { isHexColor } from "../ipc/media";
 import type { Icon, ItemKind } from "../ipc/types";
 import styles from "./ItemIcon.module.css";
 
@@ -50,6 +51,13 @@ export function ItemIcon({ icon, kind, appIconUrl, size = 24 }: ItemIconProps) {
         aria-hidden="true"
       >
         {icon.emoji}
+      </span>
+    );
+  }
+  if (icon.type === "color" && isHexColor(icon.color)) {
+    return (
+      <span className={styles.swatch} style={{ width: size, height: size }} aria-hidden="true">
+        <span style={{ background: icon.color }} />
       </span>
     );
   }

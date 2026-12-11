@@ -315,6 +315,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         metadata={view.metadata}
         layout="side"
         onOpenUrl={bar.openUrl}
+        mediaUrl={backend.mediaUrl}
       />
     );
   } else if (bar.count === 0) {
@@ -360,6 +361,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
               metadata={detail.metadata}
               layout="below"
               onOpenUrl={bar.openUrl}
+              mediaUrl={backend.mediaUrl}
             />
           ) : null}
         </div>

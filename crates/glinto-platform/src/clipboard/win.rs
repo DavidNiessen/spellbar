@@ -1,0 +1,155 @@
+//! Windows: the clipboard sequence number, polled, and the formats applications register to
+//! keep copies out of clipboard histories.
+
+use std::path::Path;
+use std::time::Duration;
+
+use windows::Win32::Foundation::{CloseHandle, HGLOBAL};
+use windows::Win32::System::DataExchange::{
+    CloseClipboard, GetClipboardData, GetClipboardSequenceNumber, IsClipboardFormatAvailable,
+    OpenClipboard, RegisterClipboardFormatW,
+};
+use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+use windows::Win32::System::Threading::{
+    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+};
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+use windows::core::{PWSTR, w};
+
+use super::{ChangeSource, Marks, SourceApp};
+use crate::Result;
+
+/// How often to try opening the clipboard when another application holds it open.
+const OPEN_ATTEMPTS: u32 = 5;
+const OPEN_RETRY: Duration = Duration::from_millis(20);
+
+struct WinSource {
+    last: u32,
+    /// Present on copies that must not be kept by clipboard monitors, such as passwords.
+    exclude: u32,
+    /// Holds a DWORD: 0 asks clipboard histories not to keep the copy.
+    can_include: u32,
+    /// Present on content that clipboard viewers should ignore, such as intermediate data.
+    viewer_ignore: u32,
+}
+
+#[allow(
+    clippy::unnecessary_wraps,
+    reason = "the same signature on every platform"
+)]
+pub(super) fn change_source() -> Result<Box<dyn ChangeSource>> {
+    // SAFETY: plain Win32 calls with static, NUL-terminated wide strings.
+    let source = unsafe {
+        WinSource {
+            last: GetClipboardSequenceNumber(),
+            exclude: RegisterClipboardFormatW(w!("ExcludeClipboardContentFromMonitorProcessing")),
+            can_include: RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory")),
+            viewer_ignore: RegisterClipboardFormatW(w!("Clipboard Viewer Ignore")),
+        }
+    };
+    Ok(Box::new(source))
+}
+
+impl WinSource {
+    fn available(format: u32) -> bool {
+        // SAFETY: a query of a registered format id; 0 (registration failed) is never present.
+        format != 0 && unsafe { IsClipboardFormatAvailable(format) }.is_ok()
+    }
+
+    /// Whether the copy carries `CanIncludeInClipboardHistory` with the value 0.
+    fn history_disallowed(&self) -> bool {
+        if !Self::available(self.can_include) {
+            return false;
+        }
+        let Some(_open) = OpenGuard::open() else {
+            // Cannot check: err on the side of privacy for a copy that asked about history.
+            return true;
+        };
+        // SAFETY: the clipboard is open for this thread; the handle belongs to the clipboard
+        // and is only read between GlobalLock and GlobalUnlock, within its reported size.
+        unsafe {
+            let Ok(handle) = GetClipboardData(self.can_include) else {
+                return true;
+            };
+            let memory = HGLOBAL(handle.0);
+            let data = GlobalLock(memory);
+            if data.is_null() {
+                return true;
+            }
+            let value = (GlobalSize(memory) >= 4).then(|| data.cast::<u32>().read_unaligned());
+            let _ = GlobalUnlock(memory);
+            value.is_none_or(|v| v == 0)
+        }
+    }
+}
+
+impl ChangeSource for WinSource {
+    fn next_change(&mut self, timeout: Duration) -> Result<Option<Marks>> {
+        std::thread::sleep(timeout);
+        // SAFETY: takes no arguments and only reads a counter.
+        let sequence = unsafe { GetClipboardSequenceNumber() };
+        if sequence == self.last {
+            return Ok(None);
+        }
+        self.last = sequence;
+        Ok(Some(Marks {
+            concealed: Self::available(self.exclude) || self.history_disallowed(),
+            transient: Self::available(self.viewer_ignore),
+        }))
+    }
+}
+
+/// Closes the clipboard when dropped.
+struct OpenGuard;
+
+impl OpenGuard {
+    fn open() -> Option<Self> {
+        for _ in 0..OPEN_ATTEMPTS {
+            // SAFETY: opening without an owner window is allowed for reading.
+            if unsafe { OpenClipboard(None) }.is_ok() {
+                return Some(Self);
+            }
+            std::thread::sleep(OPEN_RETRY);
+        }
+        None
+    }
+}
+
+impl Drop for OpenGuard {
+    fn drop(&mut self) {
+        // SAFETY: this thread opened the clipboard in `open`.
+        let _ = unsafe { CloseClipboard() };
+    }
+}
+
+pub(super) fn frontmost_app() -> Option<SourceApp> {
+    // SAFETY: standard Win32 calls; the process handle is closed before returning and the
+    // buffer outlives the call that fills it, with its length passed in.
+    let path = unsafe {
+        let window = GetForegroundWindow();
+        if window.is_invalid() {
+            return None;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(window, Some(&raw mut pid));
+        if pid == 0 {
+            return None;
+        }
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buffer = vec![0u16; 32 * 1024];
+        let mut len = u32::try_from(buffer.len()).unwrap_or(u32::MAX);
+        let queried = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buffer.as_mut_ptr()),
+            &raw mut len,
+        );
+        let _ = CloseHandle(process);
+        queried.ok()?;
+        String::from_utf16_lossy(&buffer[..len as usize])
+    };
+    let name = Path::new(&path)
+        .file_stem()
+        .map_or_else(|| path.clone(), |stem| stem.to_string_lossy().into_owned());
+    Some(SourceApp { id: path, name })
+}

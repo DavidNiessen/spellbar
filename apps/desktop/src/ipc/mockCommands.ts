@@ -2,15 +2,19 @@ import type {
   ActionOutcome,
   ActionSpec,
   GridSection,
+  Icon,
   Item,
   ItemKind,
+  ListItem,
+  ListSection,
   View,
   ViewHandle,
 } from "./types";
 
 /**
  * Commands and views of the in-memory backend. They mirror the built-in commands of the app
- * (emoji picker, system commands, web search) closely enough to exercise every UI state.
+ * (emoji picker, clipboard history, system commands, web search) closely enough to exercise
+ * every UI state.
  */
 
 /** What a command does when run, given the argument values and confirmation. */
@@ -193,6 +197,167 @@ export function emojiView(): MockView {
   };
 }
 
+interface MockClip {
+  id: number;
+  kind: "text" | "link" | "color" | "image";
+  title: string;
+  text: string;
+  app: string;
+  ago: string;
+  pinned?: boolean;
+}
+
+const CLIPS: MockClip[] = [
+  {
+    id: 4,
+    kind: "text",
+    title: "Meeting notes: ship the clipboard history on Friday",
+    text: "Meeting notes: ship the clipboard history on Friday\n- screenshots for David\n- docs",
+    app: "Notes",
+    ago: "Now",
+  },
+  {
+    id: 3,
+    kind: "link",
+    title: "https://github.com/DavidNiessen/project-spotlight",
+    text: "https://github.com/DavidNiessen/project-spotlight",
+    app: "Browser",
+    ago: "5m",
+  },
+  { id: 2, kind: "color", title: "#7c5cff", text: "#7c5cff", app: "Design", ago: "1h" },
+  { id: 1, kind: "image", title: "Image (1280×720)", text: "", app: "Screenshots", ago: "2d" },
+  {
+    id: 5,
+    kind: "text",
+    title: "cargo test -p glinto-builtins",
+    text: "cargo test -p glinto-builtins",
+    app: "Terminal",
+    ago: "3d",
+    pinned: true,
+  },
+];
+
+const CLIP_GLYPHS: Record<MockClip["kind"], string> = {
+  text: "text-lines",
+  link: "link",
+  color: "palette",
+  image: "image",
+};
+
+function clipRow(clip: MockClip): ListItem {
+  const icon: Icon =
+    clip.kind === "color"
+      ? { type: "color", color: clip.text }
+      : { type: "glyph", name: CLIP_GLYPHS[clip.kind] };
+  const markdown =
+    clip.kind === "image"
+      ? `![${clip.title}](media:clipboard/${clip.id})`
+      : clip.kind === "color"
+        ? `![${clip.text}](media:color/${clip.text.slice(1)})\n\n\`${clip.text}\``
+        : clip.kind === "link"
+          ? `[${clip.text}](${clip.text})`
+          : `\`\`\`text\n${clip.text}\n\`\`\``;
+  return {
+    id: `clip-${clip.id}`,
+    title: clip.title,
+    subtitle: null,
+    icon,
+    keywords: [],
+    accessories: [{ type: "text", text: clip.ago }],
+    actions: [
+      { id: "paste", title: "Paste to Active App", shortcut: "Enter", style: "regular" },
+      { id: "copy", title: "Copy to Clipboard", shortcut: "mod+Enter", style: "regular" },
+      clip.pinned
+        ? { id: "unpin", title: "Unpin Clip", shortcut: "mod+shift+p", style: "regular" }
+        : { id: "pin", title: "Pin Clip", shortcut: "mod+shift+p", style: "regular" },
+      { id: "delete", title: "Delete Clip", shortcut: "ctrl+x", style: "destructive" },
+    ],
+    detail: {
+      markdown,
+      metadata: [
+        { type: "label", title: "Application", text: clip.app },
+        {
+          type: "label",
+          title: "Content Type",
+          text: clip.kind.charAt(0).toUpperCase() + clip.kind.slice(1),
+        },
+        { type: "label", title: "Times Copied", text: "1" },
+      ],
+    },
+    matchRanges: [],
+  };
+}
+
+/** Clipboard history: a list with a preview, a type dropdown, and pinned clips on top. */
+export function clipboardView(): MockView {
+  let filter = "all";
+  let lastQuery = "";
+  let clips = CLIPS.map((clip) => ({ ...clip }));
+  const view: MockView = {
+    title: "Clipboard History",
+    render(query) {
+      lastQuery = query;
+      const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+      const shown = clips.filter(
+        (clip) =>
+          (filter === "all" || clip.kind === filter.replace(/s$/, "")) &&
+          words.every((word) =>
+            `${clip.title}\n${clip.text}\n${clip.app}`.toLowerCase().includes(word),
+          ),
+      );
+      const sections: ListSection[] = [
+        { title: "Pinned", items: shown.filter((clip) => clip.pinned).map(clipRow) },
+        { title: "Recent", items: shown.filter((clip) => !clip.pinned).map(clipRow) },
+      ].filter((section) => section.items.length > 0);
+      return {
+        type: "list",
+        search: {
+          placeholder: "Search clipboard history…",
+          filtering: false,
+          dropdown: {
+            tooltip: "Type",
+            value: filter,
+            options: [
+              { value: "all", title: "All Types" },
+              { value: "texts", title: "Text" },
+              { value: "links", title: "Links" },
+              { value: "colors", title: "Colors" },
+              { value: "images", title: "Images" },
+            ],
+          },
+        },
+        sections,
+        empty: {
+          title: "No Clipboard History",
+          description: "Copy something and it shows up here.",
+          icon: { type: "glyph", name: "clipboard" },
+        },
+        showDetail: true,
+        loading: false,
+        selected: null,
+      };
+    },
+    perform(itemId, actionId) {
+      const clip = clips.find((c) => `clip-${c.id}` === itemId);
+      if (!clip) throw { kind: "notFound", message: `No clip ${itemId}` };
+      if (actionId === "pin" || actionId === "unpin") {
+        clip.pinned = actionId === "pin";
+        return { type: "update", view: view.render(lastQuery) };
+      }
+      if (actionId === "delete") {
+        clips = clips.filter((c) => c !== clip);
+        return { type: "update", view: view.render(lastQuery) };
+      }
+      if (actionId === "paste") return { type: "pasteText", text: clip.text };
+      return { type: "copyText", text: clip.text };
+    },
+    setDropdown(value) {
+      filter = value;
+    },
+  };
+  return view;
+}
+
 /** Built-in commands of the mock, in registration order. */
 export function mockCommands(): MockCommand[] {
   return [
@@ -204,6 +369,15 @@ export function mockCommands(): MockCommand[] {
       }),
       section: "commands",
       run: ({ openView }) => ({ type: "push", view: openView(emojiView()) }),
+    },
+    {
+      item: commandItem("clipboard:history", "Clipboard History", {
+        glyph: "clipboard",
+        keywords: ["clipboard", "copy", "paste", "history"],
+        actions: [{ id: "run", title: "Open Command", shortcut: "Enter", style: "regular" }],
+      }),
+      section: "commands",
+      run: ({ openView }) => ({ type: "push", view: openView(clipboardView()) }),
     },
     {
       item: commandItem("web:search", "Search the Web", {

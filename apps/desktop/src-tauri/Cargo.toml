@@ -17,7 +17,6 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build.workspace = true
 
 [dependencies]
-arboard.workspace = true
 enigo.workspace = true
 glinto-calc.workspace = true
 glinto-core = { workspace = true, features = ["specta"] }
@@ -38,6 +37,7 @@ tauri-plugin-single-instance.workspace = true
 tauri-specta.workspace = true
 thiserror.workspace = true
 window-vibrancy.workspace = true
+zeroize.workspace = true
 
 [lints]
 workspace = true
