@@ -163,6 +163,7 @@ fn own_keystrokes_are_not_reported() {
     injector.send_backspaces(3).expect("backspaces");
     injector.send_left(2).expect("left arrows");
     injector.send_paste_shortcut().expect("paste shortcut");
+    injector.send_copy_shortcut().expect("copy shortcut");
     typist.chord(&[key::b]);
     // Nothing the injector sent comes before the next real key.
     assert_eq!(next(&events), text("b"));

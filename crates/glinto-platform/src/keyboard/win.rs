@@ -18,9 +18,9 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, GetKeyboardLayout, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput,
-    ToUnicodeEx, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_INSERT, VK_LCONTROL,
-    VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_NUMLOCK, VK_PACKET, VK_RCONTROL, VK_RETURN,
-    VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SCROLL, VK_SHIFT, VK_TAB, VK_V,
+    ToUnicodeEx, VIRTUAL_KEY, VK_BACK, VK_C, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_INSERT,
+    VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_NUMLOCK, VK_PACKET,
+    VK_RCONTROL, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SCROLL, VK_SHIFT, VK_TAB, VK_V,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, ES_PASSWORD, GUITHREADINFO, GWL_STYLE, GetClassNameW, GetForegroundWindow,
@@ -444,13 +444,22 @@ impl Injector {
     }
 
     pub(super) fn send_paste_shortcut(&self) -> Result<()> {
-        send(&[
-            input(VK_CONTROL, false),
-            input(VK_V, false),
-            input(VK_V, true),
-            input(VK_CONTROL, true),
-        ])
+        send(&control(VK_V))
     }
+
+    pub(super) fn send_copy_shortcut(&self) -> Result<()> {
+        send(&control(VK_C))
+    }
+}
+
+/// Control pressed with `vk`.
+fn control(vk: VIRTUAL_KEY) -> [INPUT; 4] {
+    [
+        input(VK_CONTROL, false),
+        input(vk, false),
+        input(vk, true),
+        input(VK_CONTROL, true),
+    ]
 }
 
 fn taps(vk: VIRTUAL_KEY, count: usize) -> Vec<INPUT> {

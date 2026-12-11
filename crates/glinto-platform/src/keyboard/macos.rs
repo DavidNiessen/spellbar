@@ -36,6 +36,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(250);
 
 /// Virtual key codes of the ANSI keyboard (`kVK_*` in Carbon's `Events.h`).
 mod vk {
+    pub(super) const ANSI_C: u16 = 0x08;
     pub(super) const ANSI_V: u16 = 0x09;
     pub(super) const RETURN: u16 = 0x24;
     pub(super) const TAB: u16 = 0x30;
@@ -325,15 +326,25 @@ impl Injector {
     }
 
     pub(super) fn send_paste_shortcut(&self) -> Result<()> {
-        let source = own_source()?;
-        let v = keycode_for(Some(&source), "v").unwrap_or(vk::ANSI_V);
-        let command = CGEventFlags::MaskCommand;
-        key_event(&source, vk::COMMAND, true, command)?;
-        let pasted = post(&source, v, command);
-        // Always release Command, even if the V key failed, so that it never sticks.
-        let released = key_event(&source, vk::COMMAND, false, CGEventFlags::empty());
-        pasted.and(released)
+        send_command("v", vk::ANSI_V)
     }
+
+    pub(super) fn send_copy_shortcut(&self) -> Result<()> {
+        send_command("c", vk::ANSI_C)
+    }
+}
+
+/// Presses Command with the key that types `letter`, or with `fallback` where no key does
+/// (non-Latin input sources, whose shortcuts use the ANSI positions).
+fn send_command(letter: &str, fallback: CGKeyCode) -> Result<()> {
+    let source = own_source()?;
+    let key = keycode_for(Some(&source), letter, fallback).unwrap_or(fallback);
+    let command = CGEventFlags::MaskCommand;
+    key_event(&source, vk::COMMAND, true, command)?;
+    let pressed = post(&source, key, command);
+    // Always release Command, even if the letter failed, so that it never sticks.
+    let released = key_event(&source, vk::COMMAND, false, CGEventFlags::empty());
+    pressed.and(released)
 }
 
 /// An event source with private state, whose events carry [`OWN_EVENT`].
@@ -367,22 +378,21 @@ fn key_event(
 }
 
 /// The key that types `text` in the current input source, found by asking the system what
-/// each key would type. Shortcuts follow the characters, not the key positions, so Command-V
-/// must use the key that types "v" (another key on Dvorak, for example).
-fn keycode_for(source: Option<&CGEventSource>, text: &str) -> Option<CGKeyCode> {
-    std::iter::once(vk::ANSI_V)
-        .chain(0..=vk::LAST)
-        .find(|&keycode| {
-            CGEvent::new_keyboard_event(source, keycode, true)
-                .is_some_and(|event| unicode_string(Some(&event)) == text)
-        })
+/// each key would type, starting with the likely key `first`. Shortcuts follow the
+/// characters, not the key positions, so Command-V must use the key that types "v" (another
+/// key on Dvorak, for example).
+fn keycode_for(source: Option<&CGEventSource>, text: &str, first: CGKeyCode) -> Option<CGKeyCode> {
+    std::iter::once(first).chain(0..=vk::LAST).find(|&keycode| {
+        CGEvent::new_keyboard_event(source, keycode, true)
+            .is_some_and(|event| unicode_string(Some(&event)) == text)
+    })
 }
 
 /// Whether `keycode` is the key that Command-V uses: the one that types "v" in the current
 /// input source, or the ANSI V key where no key does (non-Latin input sources). Looked up
 /// on every press with Command held, so that a switch of the input source is followed.
 fn is_v_key(keycode: CGKeyCode) -> bool {
-    keycode == keycode_for(None, "v").unwrap_or(vk::ANSI_V)
+    keycode == keycode_for(None, "v", vk::ANSI_V).unwrap_or(vk::ANSI_V)
 }
 
 pub(super) fn permission_granted(permission: Permission) -> bool {

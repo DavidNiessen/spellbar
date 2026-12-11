@@ -6,7 +6,8 @@
 //! and [`KeyEvent::Reset`] whenever the caret may have moved or the context changed. A keyword
 //! matcher can work on these alone, without knowing about key codes or layouts. [`Injector`]
 //! sends the keystrokes an expansion needs: backspaces to remove the keyword, the paste
-//! shortcut, and left arrows to place the caret.
+//! shortcut, and left arrows to place the caret; and the copy shortcut that reading the
+//! selection falls back to.
 //!
 //! Events do not say which application they went to; looking that up for every key press
 //! would cost more than typing does. A switch to another window is reported as
@@ -371,6 +372,16 @@ impl Injector {
     /// Presses the platform's paste shortcut: Command-V on macOS, Control-V elsewhere.
     pub fn send_paste_shortcut(&self) -> Result<()> {
         self.inner.send_paste_shortcut()
+    }
+
+    /// Presses the platform's copy shortcut: Command-C on macOS, Control-C elsewhere. Used to
+    /// read the selection of applications that do not expose it otherwise, see
+    /// [`crate::selection`].
+    ///
+    /// Terminals on Windows and Linux take Control-C as an interrupt for the program running
+    /// in them when nothing is selected, so only send it where a copy is expected.
+    pub fn send_copy_shortcut(&self) -> Result<()> {
+        self.inner.send_copy_shortcut()
     }
 }
 

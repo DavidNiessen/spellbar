@@ -31,6 +31,10 @@ impl Injector {
     pub(super) fn send_paste_shortcut(&self) -> Result<()> {
         match *self {}
     }
+
+    pub(super) fn send_copy_shortcut(&self) -> Result<()> {
+        match *self {}
+    }
 }
 
 pub(super) fn permission_granted(_: Permission) -> bool {
