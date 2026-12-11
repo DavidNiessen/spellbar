@@ -34,7 +34,7 @@ my-plugin/
 
 ```jsonc
 {
-  "$schema": "https://davidniessen.github.io/glinto/schemas/plugin-manifest.v1.json",
+  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
   "id": "acme.issues",                 // reverse-DNS style, unique in the marketplace
   "name": "Issues",
   "version": "1.2.0",
