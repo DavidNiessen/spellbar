@@ -503,6 +503,16 @@ mod tests {
         assert_eq!(Appearance::Dark.toggled(), Appearance::Light);
     }
 
+    #[cfg(any(target_os = "linux", windows))]
+    #[test]
+    fn reads_the_trash_without_error() {
+        // Read-only: counts the items, never empties anything.
+        let info = trash_info().expect("trash info");
+        if cfg!(target_os = "linux") {
+            assert!(info.bytes.is_some(), "{info:?}");
+        }
+    }
+
     #[test]
     fn available_commands_are_sorted_and_unique() {
         // Only reads the system: availability probes never run a command.
