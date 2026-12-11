@@ -47,6 +47,7 @@ import {
   Timer,
   Trash,
   Trash2,
+  TriangleAlert,
   Zap,
 } from "lucide-react";
 
@@ -101,6 +102,7 @@ const GLYPHS = {
   "text-lines": TextAlignStart,
   timer: Timer,
   trash: Trash,
+  warning: TriangleAlert,
   "trash-2": Trash2,
   zap: Zap,
 } satisfies Record<string, LucideIcon>;
