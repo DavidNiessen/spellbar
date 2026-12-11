@@ -60,6 +60,7 @@
 
 mod engine;
 mod item;
+mod matching;
 mod provider;
 pub mod providers;
 pub mod ranking;
