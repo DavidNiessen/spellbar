@@ -29,12 +29,13 @@
 //!    matcher) and reuses the index until the provider returns a different `Arc` or
 //!    favorites and aliases change.
 //! 2. [`SearchEngine::search`] asks every provider for an inline answer, then matches every
-//!    indexed item with [`nucleo_matcher`] using smart case (case-insensitive unless the
-//!    query has capitals) and smart normalisation (`cafe` finds `Café`; `café` only accented
-//!    text). The matcher is kept per thread and every per-item buffer is built at indexing
-//!    time, so the loop over items does no allocation besides growing the match list. A
-//!    64-bit letter/digit mask skips texts that lack a query character before the matcher
-//!    runs.
+//!    indexed item's title with [`nucleo_matcher`] using smart case (case-insensitive unless
+//!    the query has capitals) and smart normalisation (`cafe` finds `Café`; `café` only
+//!    accented text). Title matches must be coherent, and keywords and subtitles match by
+//!    word prefixes; see [`ranking`] for the rules. The matcher and its scratch buffers are
+//!    kept per thread and every per-item buffer is built at indexing time, so the loop over
+//!    items does no allocation besides growing the match list. A 64-bit letter/digit mask
+//!    skips texts that lack a query character before the matcher runs.
 //! 3. Each match gets a combined score and a [`ScoreBreakdown`]; see [`ranking`] for the
 //!    components and weights.
 //! 4. Results are grouped into sections in [`SectionKind`] order, best first, with title
@@ -52,7 +53,7 @@
 //!
 //! `cargo bench -p glinto-core` searches 10,000 synthetic items in four providers with
 //! queries of one to six characters. On a shared 4-core Linux container p95 latency is
-//! 0.2–1.9 ms (worst for one- and two-letter queries, which match most items), and indexing
+//! 0.2–2.5 ms (worst for one- to three-letter queries, which match most items), and indexing
 //! 10,000 items takes about 15 ms.
 //!
 //! Asynchronous providers (files, plugins) are not part of this crate yet; the app merges

@@ -88,7 +88,11 @@ docs/spec/                 specifications
 1. The bar sends `search(query, seq)` on every keystroke. Rust does all matching; the UI
    never filters large lists itself.
 2. **Synchronous providers** (apps, commands, quicklinks, snippets, settings, system commands,
-   favorites, calculator) answer from in-memory snapshots, matched with `nucleo`.
+   favorites, calculator) answer from in-memory snapshots. Titles are matched fuzzily with
+   `nucleo`, but only coherently: the matched letters start words or stay in the word they
+   started ("chrm" finds "Chrome"), or form one run of three or more letters ("set" finds
+   "Reset"). Keywords and subtitles match only by word prefixes, in order, so letters spread
+   over a sentence never produce a result.
 3. **Asynchronous providers** (files, plugin search providers, AI suggestions) stream results
    for the same `seq`. Stale sequences are dropped on both sides.
 4. **Ranking** combines, in order: exact alias, alias prefix, match score, keyword and subtitle
