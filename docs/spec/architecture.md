@@ -165,6 +165,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Text expansion | Listen-only event tap; synthetic key events, paste with Command-V | Low-level keyboard and mouse hooks; `SendInput`, paste with Control-V | XRecord with the server's XKB keymap and the locale's compose table; XTest | Not yet: opt-in evdev/uinput helper, or input-method engine |
 | Windows | Accessibility API | Win32 + virtual desktop manager | EWMH | Foreign toplevel protocols + compositor IPC backends |
 | Apps | Launch Services + `/Applications` scan | Start menu shortcuts + AppX packages | `.desktop` entries (XDG, Flatpak, Snap) | same |
+| Text insertion | Pasteboard saved item by item, text marked `TransientType`, Command-V, restored after 250 ms | Clipboard saved format by format, text excluded from history and monitors, Control-V, restored after 250 ms | Clipboard saved target by target; a process-wide owner thread serves the text, sees the paste request and then serves the saved targets verbatim | Not yet |
 | Selected text | Accessibility API (`AXSelectedText`); Command-C fallback that restores the pasteboard | UI Automation text pattern; Control-C fallback that restores the clipboard | Primary selection, when its owner is the active application | Not yet: primary selection protocol / portal |
 | System commands | Apple Events to loginwindow, Finder and System Events; `NSWorkspace` | Win32 power, session and shell APIs; registry for dark mode | logind and the desktop session manager over D-Bus, freedesktop trash, UDisks2; dark mode on GNOME and KDE Plasma only | same |
 
@@ -184,6 +185,18 @@ read, and the saved contents are put back. The clipboard watcher treats both cha
 Glinto's own and does not record them. On X11 the primary selection holds the selection
 without any copying; since it outlives focus changes, it is only trusted when its owner is the
 client of the active window.
+
+Snippets are inserted by pasting: the clipboard is saved exactly, the text is put on it
+with each platform's marker for content that histories should skip, the paste shortcut is
+sent, the saved contents are put back and the caret is moved back with the left arrow, one
+press per grapheme cluster, for `{cursor}`. When the clipboard cannot be saved nothing is
+inserted. macOS and Windows cannot tell when the application has read the clipboard and wait
+a fixed delay. On X11 Glinto owns the clipboard itself: an owner thread answers the target
+application's request for the text, so the clipboard is put back as soon as it has pasted,
+and afterwards serves the saved targets byte for byte (password-manager markers included)
+until another application takes the clipboard; an empty clipboard is given up again. The
+clipboard watcher ignores all of these changes: during the insertion, and on X11 by the
+timestamps Glinto took the clipboard with.
 
 Text expansion watches typing system-wide and reports it as text after the keyboard layout,
 dead keys and compose sequences, plus resets whenever the caret may have moved (navigation
