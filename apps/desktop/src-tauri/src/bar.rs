@@ -1,5 +1,8 @@
 //! The bar window: creation, placement, showing and hiding, and the global hotkey.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
+
 use tauri::{
     AppHandle, Manager, Monitor, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
@@ -7,7 +10,7 @@ use tauri::{
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_specta::Event;
 
-use crate::ipc::{BarHidden, BarShown};
+use crate::ipc::{BarHidden, BarShown, PresentedView};
 
 /// Window label of the bar.
 pub const LABEL: &str = "bar";
@@ -20,6 +23,13 @@ const TOP_OFFSET: f64 = 0.22;
 const DEFAULT_HOTKEY: &str = "Alt+Space";
 /// Set to keep the bar open when it loses focus, which helps when inspecting the UI.
 const KEEP_OPEN_ENV: &str = "GLINTO_KEEP_OPEN";
+
+/// How many reasons there are to keep the bar open when it loses focus, such as a file
+/// dialog it opened.
+static HELD_OPEN: AtomicUsize = AtomicUsize::new(0);
+
+/// The view the bar was last shown with, until it hides; see [`present`].
+static PRESENTED: Mutex<Option<PresentedView>> = Mutex::new(None);
 
 /// Facts the UI needs before its first paint, injected as `window.__GLINTO__`.
 pub fn initialization_script(view: &str) -> String {
@@ -62,6 +72,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let handle = app.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::Focused(false) = event
+            && HELD_OPEN.load(Ordering::SeqCst) == 0
             && std::env::var_os(KEEP_OPEN_ENV).is_none()
         {
             hide(&handle);
@@ -128,19 +139,67 @@ pub fn is_visible(app: &AppHandle) -> bool {
         .unwrap_or(false)
 }
 
-/// Shows and focuses the bar.
+/// Shows and focuses the bar at root search, or where the user left it.
 pub fn show(app: &AppHandle) {
+    show_with(app, None);
+}
+
+/// Shows and focuses the bar with `view` open, replacing whatever the bar showed. Used when
+/// something outside the bar needs input, such as a typed snippet keyword with arguments.
+pub fn present(app: &AppHandle, view: PresentedView) {
+    show_with(app, Some(view));
+}
+
+fn show_with(app: &AppHandle, view: Option<PresentedView>) {
     let Some(window) = app.get_webview_window(LABEL) else {
         return;
     };
     crate::hud::hide(app);
     position(app, &window);
+    PRESENTED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone_from(&view);
     if let Err(error) = window.show().and_then(|()| window.set_focus()) {
         log::error!("could not show the bar: {error}");
         return;
     }
-    if let Err(error) = BarShown.emit_to(app, LABEL) {
+    if let Err(error) = (BarShown { view }).emit_to(app, LABEL) {
         log::warn!("could not notify the bar: {error}");
+    }
+}
+
+/// How the bar is showing; `None` while it is hidden.
+pub fn shown_state(app: &AppHandle) -> Option<BarShown> {
+    is_visible(app).then(|| BarShown {
+        view: PRESENTED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone(),
+    })
+}
+
+/// Keeps the bar open when it loses focus until the guard is dropped, then focuses it
+/// again. Hold it while a window the bar opened, such as a file dialog, is in front.
+pub fn hold_open(app: &AppHandle) -> HeldOpen {
+    HELD_OPEN.fetch_add(1, Ordering::SeqCst);
+    HeldOpen { app: app.clone() }
+}
+
+/// Returned by [`hold_open`].
+#[must_use = "the bar may hide as soon as this is dropped"]
+pub struct HeldOpen {
+    app: AppHandle,
+}
+
+impl Drop for HeldOpen {
+    fn drop(&mut self) {
+        HELD_OPEN.fetch_sub(1, Ordering::SeqCst);
+        if let Some(window) = self.app.get_webview_window(LABEL)
+            && window.is_visible().unwrap_or(false)
+        {
+            let _ = window.set_focus();
+        }
     }
 }
 
@@ -153,6 +212,10 @@ pub fn hide(app: &AppHandle) {
         return;
     }
     let _ = window.hide();
+    PRESENTED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
     // An accessory app keeps focus after hiding its window; hiding the app returns it.
     #[cfg(target_os = "macos")]
     let _ = app.hide();

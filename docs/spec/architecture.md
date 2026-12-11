@@ -39,7 +39,7 @@ crates/
   glinto-index/            file crawler, watcher and full-text index
   glinto-platform/         OS integration behind traits (one module per OS)
   glinto-store/            SQLite schema, migrations, encryption at rest
-  glinto-config/           TOML config: schema, loading, overrides, hot reload
+  glinto-config/           user-editable files: atomic writes, hot reload (settings schema later)
   glinto-broker/           capability model, permission checks, audit log
   glinto-plugin-host/      sidecar: QuickJS runtimes, module loader, host API
   glinto-ai/               sidecar: inference, embeddings, model manager
@@ -130,6 +130,13 @@ for views that ask for it, filters and ranks rows with the root search scorer, s
 searches the same way. The bar keeps the navigation stack (BAR-10): Escape or Backspace on an
 empty search goes back, Shift+Escape returns to root search, and closing the bar after an
 action closes all views.
+
+The main process can also open a view on its own and show the bar with it, for work that
+starts outside the bar and needs input, such as a typed snippet keyword whose snippet has
+arguments. The `BarShown` event then carries the view, which replaces whatever the bar showed;
+leaving it returns to an empty root search. `bar_state` reports the same view to a page that
+loads after the bar was shown. Native dialogs a command opens (import and export file
+pickers) are attached to the bar, which stays open while they are in front.
 
 Markdown in views is rendered without raw HTML, links open in the default browser (web and
 mail links only) and only embedded `data:` images load, so a view never makes network
@@ -248,6 +255,35 @@ Every privileged request from a plugin or the AI runtime goes through `glinto-br
 | Plugin storage | data folder, per plugin | SQLite key-value namespace |
 | Secrets (plugin passwords, OAuth tokens, API keys) | OS keychain | — |
 | Models | cache folder | GGUF files + manifest |
+
+### 8.1 Files the user edits
+
+`glinto-config` reads and writes files the user may also edit by hand. Writes go to a
+temporary file that is synced and renamed over the original, so an editor or sync tool never
+sees half a file, and the file's permissions are kept. A watcher on the folder reports
+changes made by others after a short debounce and skips the app's own writes by their
+content hash, so saving from the app never reloads.
+
+**Snippets** live in `snippets.toml` in the config folder, a list of `[[snippets]]` tables
+with `name`, `text` and optionally `keyword`, `id` (derived from the name when missing),
+`expand = false` and `trigger`, plus an `[expansion]` table (`enabled`, `trigger`,
+`exclude-apps`). Edits from the app go through `toml_edit`, so comments, ordering and unknown
+keys survive; multi-line texts are written as literal strings. A file that does not parse is
+never overwritten: edits are refused with the parser's message until it is fixed. Problems in
+single entries (a missing text, a keyword with spaces or used twice, an unknown trigger) leave
+that entry out or drop the bad setting, and are listed in Search Snippets and in the
+snippet's detail. Import reads JSON (`[{"name", "text", "keyword"}]`) or a snippets file,
+skips exact duplicates and drops keywords already in use; export writes the JSON form.
+
+Keywords expand as soon as they are typed (`trigger = "immediately"`) or when a space,
+punctuation, Enter or Tab follows (`"after-delimiter"`, which keeps the delimiter). The longest
+matching keyword wins, and a keyword that starts with a letter or digit only matches at the
+start of a word, so `addr` does not fire inside `mailaddr`. Nothing expands in Glinto's own
+windows (the user may be typing a keyword into the snippet form), in password managers, or
+in the apps the user excludes. The typed keyword is removed with backspaces, then the
+rendered snippet is inserted as described in section 5; a snippet with arguments that have no
+default opens the bar with a form asking for them, then inserts into the app the user typed
+in.
 
 Folders follow each OS's conventions and can be overridden with `GLINTO_CONFIG_DIR` and
 `GLINTO_DATA_DIR`. Pointing the config folder at a synced folder or a git repository is the

@@ -150,16 +150,31 @@ impl ClipboardService {
     }
 
     fn is_excluded(&self, app: Option<&SourceApp>) -> bool {
-        let Some(app) = app else { return false };
-        let id = app.id.to_lowercase();
-        let name = app.name.to_lowercase();
-        // On Windows the identifier is the executable's path; match its file name without
-        // the extension too. Split by hand: `Path` only knows the running system's separators.
-        let file = id.rsplit(['/', '\\']).next().unwrap_or(&id);
-        let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
-        read(&self.excluded)
+        app.is_some_and(|app| app_matches(app, read(&self.excluded).iter().map(String::as_str)))
+    }
+
+    /// The plain text of the `offset`-th most recently copied clip that has text: 0 is the
+    /// latest copy. Pinned clips count by when they were last copied, like any other.
+    pub fn recent_text(&self, offset: usize) -> Option<String> {
+        let mut recent: Vec<(i64, i64)> = read(&self.clips)
             .iter()
-            .any(|excluded| *excluded == id || *excluded == name || excluded == stem)
+            .filter(|clip| {
+                matches!(
+                    clip.meta.kind,
+                    ClipKind::Text | ClipKind::Link | ClipKind::Color | ClipKind::Html
+                )
+            })
+            .map(|clip| (clip.meta.last_copied_at, clip.meta.id))
+            .collect();
+        recent.sort_unstable_by(|a, b| b.cmp(a));
+        let (_, id) = *recent.get(offset)?;
+        match self.history.text(id) {
+            Ok(text) => text,
+            Err(err) => {
+                log::warn!("could not read clip {id}: {err}");
+                None
+            }
+        }
     }
 
     /// Records one clipboard change.
@@ -384,6 +399,21 @@ impl ClipboardService {
         let read = |name| self.history.format(id, name).ok().flatten();
         read(content::THUMBNAIL).or_else(|| read(content::PNG))
     }
+}
+
+/// Whether `app` is one of `list`: an identifier, a display name or, for an executable path,
+/// its file name without the extension. Comparison ignores case.
+pub(crate) fn app_matches<'a>(app: &SourceApp, list: impl IntoIterator<Item = &'a str>) -> bool {
+    let id = app.id.to_lowercase();
+    let name = app.name.to_lowercase();
+    // On Windows the identifier is the executable's path; match its file name without the
+    // extension too. Split by hand: `Path` only knows the running system's separators.
+    let file = id.rsplit(['/', '\\']).next().unwrap_or(&id);
+    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    list.into_iter().any(|entry| {
+        let entry = entry.to_lowercase();
+        entry == id || entry == name || entry == stem
+    })
 }
 
 fn identity_hash(identity: &[u8]) -> u64 {

@@ -3,7 +3,9 @@ import { isHexColor, isMediaPath } from "./media";
 import { type MockCommand, type MockView, mockCommands } from "./mockCommands";
 import type {
   ActionOutcome,
+  Icon,
   Item,
+  PresentedView,
   ScoredItem,
   SearchResponse,
   Section,
@@ -287,10 +289,15 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
   openViews(): number;
   /** Simulates the main process showing the bar (as the hotkey would). */
   show(): void;
+  /**
+   * Simulates the main process showing the bar with a view it opened, as a typed snippet
+   * keyword with arguments does.
+   */
+  present(view: MockView, icon: Icon): void;
   /** Simulates the main process sending a HUD message. */
   hud(message: string): void;
 } {
-  const shown = new Set<() => void>();
+  const shown = new Set<(view: PresentedView | null) => void>();
   const hidden = new Set<() => void>();
   const hudListeners = new Set<(message: string) => void>();
   const recent: string[] = [];
@@ -298,8 +305,10 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
   const views = new Map<number, MockView & { query: string }>();
   let nextViewId = 1;
   let visible = false;
+  let presented: PresentedView | null = null;
   const hideWindow = () => {
     visible = false;
+    presented = null;
     for (const listener of hidden) listener();
   };
   const delay = () => new Promise((resolve) => setTimeout(resolve, latencyMs));
@@ -456,7 +465,7 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
     async hudDone() {},
     onBarShown(listener) {
       const unlisten = listen(shown, listener);
-      if (visible) queueMicrotask(() => shown.has(listener) && listener());
+      if (visible) queueMicrotask(() => shown.has(listener) && listener(presented));
       return unlisten;
     },
     onBarHidden: (listener) => listen(hidden, listener),
@@ -466,7 +475,13 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
     openViews: () => views.size,
     show() {
       visible = true;
-      for (const listener of shown) listener();
+      presented = null;
+      for (const listener of shown) listener(null);
+    },
+    present(view, icon) {
+      visible = true;
+      presented = { view: openView(view), icon };
+      for (const listener of shown) listener(presented);
     },
     hud(message) {
       for (const listener of hudListeners) listener(message);

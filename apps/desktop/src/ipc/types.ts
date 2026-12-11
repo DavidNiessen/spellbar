@@ -31,6 +31,7 @@ export type {
   ListSection_Serialize as ListSection,
   ListView_Serialize as ListView,
   Metadata,
+  PresentedView_Serialize as PresentedView,
   RunAction,
   ScoreBreakdown,
   ScoredItem_Serialize as ScoredItem,

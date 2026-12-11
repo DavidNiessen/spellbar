@@ -21,6 +21,7 @@ tauri = { version = "2.13", features = [] }
 tauri-build = { version = "2.8", features = [] }
 tauri-plugin-log = "2.10"
 tauri-plugin-single-instance = "2.5"
+tauri-plugin-dialog = "2.9"
 tauri-plugin-global-shortcut = "2.4"
 tauri-specta = { version = "2.0.0-rc.30", features = ["derive", "typescript"] }
 specta-typescript = "0.0.16"
@@ -35,12 +36,14 @@ enigo = "0.6"
 glinto-calc = { path = "crates/glinto-calc" }
 glinto-platform = { path = "crates/glinto-platform" }
 glinto-store = { path = "crates/glinto-store" }
+glinto-config = { path = "crates/glinto-config" }
 glinto-core = { path = "crates/glinto-core" }
 glinto-protocol = { path = "crates/glinto-protocol" }
 glinto-emoji = { path = "crates/glinto-emoji" }
 glinto-builtins = { path = "crates/glinto-builtins" }
 glinto-placeholders = { path = "crates/glinto-placeholders" }
 notify = "8.2"
+toml_edit = "0.25"
 image = { version = "0.25", default-features = false, features = ["png"] }
 plist = "1.8"
 resvg = { version = "0.50", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "svgz"] }
