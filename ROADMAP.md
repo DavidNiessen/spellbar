@@ -33,7 +33,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Clipboard history with privacy rules and encryption (CLIP-1, CLIP-2)
 - Paste clips sequentially, with the keyboard hook text expansion uses (CLIP-1)
 - Clipboard exclusions and retention in settings, with the settings window (CLIP-2, SET-1)
-- Snippets, text expansion and dynamic placeholders (SNIP-1, SNIP-2)
+- ✅ Snippets, text expansion and dynamic placeholders (SNIP-1, SNIP-2)
 - Quicklinks (LINK-1)
 - File index and file search (FILE-1, FILE-2)
 - Window management and window switcher (WIN-1, WIN-2)
