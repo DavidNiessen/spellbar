@@ -8,6 +8,7 @@
 //! | Provider ID | Section | Commands |
 //! | --- | --- | --- |
 //! | `clipboard` | Commands | Clipboard History, Clear Clipboard History ([`clipboard`]) |
+//! | `recent`, `recent-files` | Files, Commands | Recent files and folders, Recent Files ([`recent`]) |
 //! | `snippets`, `snippet-commands` | Snippets, Commands | Saved snippets, search, create, import, export ([`snippets`]) |
 //! | `glinto` | Commands | Search Emoji & Symbols ([`emoji`]) |
 //! | `system` | System | Lock, sleep, restart, shut down, log out, trash, appearance, eject ([`system`]) |
@@ -15,7 +16,9 @@
 
 pub mod clipboard;
 pub mod emoji;
+mod format;
 pub mod keyboard;
+pub mod recent;
 pub mod snippets;
 pub mod system;
 pub mod web;
