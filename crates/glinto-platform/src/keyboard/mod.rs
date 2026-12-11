@@ -5,9 +5,9 @@
 //! key presses produce after the active layout, Shift, AltGr and dead keys, a few editing keys,
 //! and [`KeyEvent::Reset`] whenever the caret may have moved or the context changed. A keyword
 //! matcher can work on these alone, without knowing about key codes or layouts. [`Injector`]
-//! sends the keystrokes an expansion needs: backspaces to remove the keyword, the paste
-//! shortcut, and left arrows to place the caret; and the copy shortcut that reading the
-//! selection falls back to.
+//! sends the keystrokes an expansion needs: backspaces to remove the keyword, a paste chord,
+//! and left arrows to place the caret; and the copy chord that reading the selection falls
+//! back to. [`Shortcuts`] tells which paste and copy chords the application in front takes.
 //!
 //! Events do not say which application they went to; looking that up for every key press
 //! would cost more than typing does. A switch to another window is reported as
@@ -44,7 +44,7 @@
 //!
 //! - macOS: Command-V, with or without Shift and Option (paste and match style), but not with
 //!   Control. V is the key that types "v" in the current input source, looked up the same way
-//!   as for [`Injector::send_paste_shortcut`], so Dvorak and other layouts work.
+//!   as for [`Injector::send_paste`], so Dvorak and other layouts work.
 //! - Windows: Control-V and Control-Shift-V by virtual key `V`, which is what applications
 //!   match their shortcuts against, and Shift-Insert. Control with Alt is AltGr and does not
 //!   count.
@@ -53,7 +53,32 @@
 //!   the first group that does decides, as toolkits match shortcuts across groups.
 //!
 //! Pastes that applications offer elsewhere (menus, the middle mouse button on X11, custom
-//! shortcuts) are not reported. The injector's own paste never is, like all its keystrokes.
+//! shortcuts) are not reported. The injector's own paste never is, like all its keystrokes:
+//! whichever chord it sends, its presses carry the label on macOS and Windows and are
+//! announced to the X11 monitor key by key, modifiers included.
+//!
+//! # Paste and copy chords
+//!
+//! Applications paste with Control-V and copy with Control-C on Windows and Linux, and with
+//! Command-V and Command-C on macOS, but terminals on Windows and Linux cannot: Control-V and
+//! Control-C are control characters for the program running in them, and Control-C
+//! interrupts it. [`Shortcuts::for_app`] looks the application up in one table of known
+//! terminals, by the identifier and name of its [`SourceApp`] and, for a Windows executable
+//! path, the file name without its extension, ignoring case:
+//!
+//! | | Paste | Copy |
+//! | --- | --- | --- |
+//! | X11: GNOME Terminal, Konsole, xfce4-terminal, Tilix, Terminator, kitty, Alacritty, `WezTerm`, foot, st, Ptyxis, Ghostty and others | Control-Shift-V | Control-Shift-C |
+//! | X11: xterm, urxvt | Shift-Insert, which pastes PRIMARY ([`PasteChord::pastes_primary`]) | none |
+//! | Windows: Windows Terminal, the console host | Control-V | Control-Insert |
+//! | Windows: mintty | Shift-Insert | Control-Insert |
+//! | Windows: `PuTTY` | Shift-Insert | none |
+//! | Windows: Alacritty, `WezTerm`, Hyper, Tabby | Control-Shift-V | Control-Shift-C |
+//! | everything else, and every application on macOS | Control-V (Command-V) | Control-C (Command-C) |
+//!
+//! A terminal with no copy chord copies by selecting; nothing is sent to read its selection.
+//! Terminals embedded in other applications (editors, IDEs) cannot be told apart from their
+//! host and get its chords.
 //!
 //! # Privacy
 //!

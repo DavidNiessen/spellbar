@@ -7,8 +7,9 @@
 //!
 //! 1. Save everything on the clipboard, exactly (see below).
 //! 2. Put the text on the clipboard, marked so that clipboard histories skip it.
-//! 3. Send the paste shortcut through the [`Injector`](crate::keyboard::Injector), whose
-//!    keystrokes a [`KeyMonitor`](crate::keyboard::KeyMonitor) does not report.
+//! 3. Send the paste chord of the application in front (see [below](#paste-chords))
+//!    through the [`Injector`](crate::keyboard::Injector), whose keystrokes a
+//!    [`KeyMonitor`](crate::keyboard::KeyMonitor) does not report.
 //! 4. Wait until the application has read the text, as far as the platform can tell.
 //! 5. Put the saved clipboard back.
 //! 6. Move the caret back with the left arrow key, for a `{cursor}` placeholder.
@@ -17,7 +18,7 @@
 //! | --- | --- | --- | --- |
 //! | macOS | every pasteboard item with all its types | `org.nspasteboard.TransientType` | [`PASTE_DELAY`] |
 //! | Windows | every format held as global memory | `CanIncludeInClipboardHistory` = 0, `ExcludeClipboardContentFromMonitorProcessing` | [`PASTE_DELAY`] |
-//! | Linux (X11) | the data of every target the owner offers | `x-kde-passwordManagerHint` | the application's request for the text, at most [`PASTE_TIMEOUT`] |
+//! | Linux (X11) | the data of every target the owner offers; PRIMARY too for terminals that paste it | `x-kde-passwordManagerHint` | the application's request for the text, at most [`PASTE_TIMEOUT`] |
 //! | Wayland | not yet: [`Error::Unsupported`] | | |
 //!
 //! # Calling it
@@ -27,9 +28,26 @@
 //! expansion, remove the typed keyword with
 //! [`Injector::send_backspaces`](crate::keyboard::Injector::send_backspaces) first. Call it
 //! once the user has let go of the keys of the shortcut that started the command: keys still
-//! held combine with the paste shortcut (macOS sets the modifiers of injected keys itself).
+//! held combine with the paste chord (macOS sets the modifiers of injected keys itself).
 //! It blocks for about [`PASTE_DELAY`], or on X11 until the application has pasted, so call
 //! it off the UI thread. Insertions from several threads take turns.
+//!
+//! # Paste chords
+//!
+//! The chord is chosen once the focus is back, by
+//! [`Shortcuts::for_frontmost_app`](crate::keyboard::Shortcuts::for_frontmost_app): Command-V
+//! on macOS, where terminals take it too; elsewhere Control-V, except in the terminals that
+//! the [`keyboard`](crate::keyboard#paste-and-copy-chords) module knows, which take
+//! Control-V as a control character for the program running in them. Most terminals on
+//! Linux paste with Control-Shift-V, mintty and `PuTTY` on Windows with Shift-Insert.
+//!
+//! xterm and urxvt paste only with Shift-Insert, and from the PRIMARY selection rather than
+//! the clipboard. For them the X11 insertion offers the text on PRIMARY as well, from the
+//! same owner thread, and counts the application's request on whichever selection it asks.
+//! PRIMARY is saved before and put back afterwards exactly like the clipboard; when its
+//! owner does not hand out its data, PRIMARY is given up afterwards instead, since it holds
+//! a selection rather than something the user copied, and the insertion goes ahead.
+//! Taking PRIMARY clears the highlighted selection in the application that had it.
 //!
 //! # What the clipboard and other tools see
 //!
@@ -69,7 +87,8 @@
 //!
 //! # The X11 owner
 //!
-//! On X11 the restored copy is served by this process too: it takes the clipboard again and
+//! On X11 the restored copy is served by this process too (and the restored PRIMARY
+//! selection, when it was taken): it takes the clipboard again and
 //! answers every target with the data the previous owner sent, byte for byte, until another
 //! application takes the clipboard. One thread serves the whole process; it starts with the
 //! first insertion and stays for the life of the process. It answers `TARGETS` and

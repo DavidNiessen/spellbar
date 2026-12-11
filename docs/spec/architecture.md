@@ -169,11 +169,11 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Overlay window | Non-activating panel at status level, all Spaces | Tool window, topmost | Override-redirect | `wlr-layer-shell` where available; GNOME companion extension otherwise |
 | Translucency | Native vibrancy | Mica (11) / acrylic (10) | Compositor blur hint | Compositor blur via layer rules |
 | Clipboard watch | Change-count polling (250 ms) | Sequence-number polling (250 ms) | XFixes selection events | Through Xwayland for now; `ext-data-control-v1` / `wlr-data-control` next |
-| Text expansion | Listen-only event tap; synthetic key events, paste with Command-V | Low-level keyboard and mouse hooks; `SendInput`, paste with Control-V | XRecord with the server's XKB keymap and the locale's compose table; XTest | Not yet: opt-in evdev/uinput helper, or input-method engine |
+| Text expansion | Listen-only event tap; synthetic key events, paste with Command-V | Low-level keyboard and mouse hooks; `SendInput`, paste with Control-V or the terminal's chord | XRecord with the server's XKB keymap and the locale's compose table; XTest, paste with Control-V or the terminal's chord | Not yet: opt-in evdev/uinput helper, or input-method engine |
 | Windows | Accessibility API | Win32 + virtual desktop manager | EWMH | Foreign toplevel protocols + compositor IPC backends |
 | Apps | Launch Services + `/Applications` scan | Start menu shortcuts + AppX packages | `.desktop` entries (XDG, Flatpak, Snap) | same |
-| Text insertion | Pasteboard saved item by item, text marked `TransientType`, Command-V, restored after 250 ms | Clipboard saved format by format, text excluded from history and monitors, Control-V, restored after 250 ms | Clipboard saved target by target; a process-wide owner thread serves the text, sees the paste request and then serves the saved targets verbatim | Not yet |
-| Selected text | Accessibility API (`AXSelectedText`); Command-C fallback that restores the pasteboard | UI Automation text pattern; Control-C fallback that restores the clipboard | Primary selection, when its owner is the active application | Not yet: primary selection protocol / portal |
+| Text insertion | Pasteboard saved item by item, text marked `TransientType`, Command-V, restored after 250 ms | Clipboard saved format by format, text excluded from history and monitors, the application's paste chord, restored after 250 ms | Clipboard saved target by target; a process-wide owner thread serves the text (on PRIMARY too for xterm and urxvt), sees the paste request and then serves the saved targets verbatim | Not yet |
+| Selected text | Accessibility API (`AXSelectedText`); Command-C fallback that restores the pasteboard | UI Automation text pattern; copy-chord fallback (Control-C, Control-Insert in consoles) that restores the clipboard | Primary selection, when its owner is the active application | Not yet: primary selection protocol / portal |
 | System commands | Apple Events to loginwindow, Finder and System Events; `NSWorkspace` | Win32 power, session and shell APIs; registry for dark mode | logind and the desktop session manager over D-Bus, freedesktop trash, UDisks2; dark mode on GNOME and KDE Plasma only | same |
 
 Clipboard monitoring honours the conventions password managers use to mark concealed and
@@ -188,7 +188,9 @@ Reading the selected text asks the accessibility layer first and never touches t
 clipboard that way. Applications that do not expose their selection (many Electron apps) can
 be read with the copy shortcut, but only when the caller allows it, for commands the user runs
 on the selection: the clipboard is saved in every format the platform can copy, the copy is
-read, and the saved contents are put back. The clipboard watcher treats both changes as
+read, and the saved contents are put back. The copy chord is the one of the application in
+front (see below), so a terminal never gets a Control-C that would interrupt its program;
+terminals without a copy chord are sent nothing. The clipboard watcher treats both changes as
 Glinto's own and does not record them. On X11 the primary selection holds the selection
 without any copying; since it outlives focus changes, it is only trusted when its owner is the
 client of the active window.
@@ -205,11 +207,24 @@ until another application takes the clipboard; an empty clipboard is given up ag
 clipboard watcher ignores all of these changes: during the insertion, and on X11 by the
 timestamps Glinto took the clipboard with.
 
+The paste and copy chords depend on the application in front. Terminals on Linux and Windows
+take Control-V and Control-C as control characters for the program running in them, and
+Control-C interrupts it, so one table of known terminals, matched case-insensitively by
+`WM_CLASS` on X11 and by executable name on Windows, gives their chords: Control-Shift-V and
+Control-Shift-C for most Linux terminals (GNOME Terminal, Konsole, kitty, Alacritty, WezTerm,
+foot, Ghostty and others); Control-V and Control-Insert for Windows Terminal and the console
+host; Shift-Insert and Control-Insert for mintty. xterm and urxvt paste only with
+Shift-Insert, which reads the PRIMARY selection: for them the X11 owner thread offers the text
+on PRIMARY as well, saves and restores PRIMARY like the clipboard (or gives it up when its
+owner does not answer), and counts the paste request on either selection. macOS terminals
+take Command-V and Command-C like every other application. Pasting a clip to the active
+application uses the same chords.
+
 Text expansion watches typing system-wide and reports it as text after the keyboard layout,
 dead keys and compose sequences, plus resets whenever the caret may have moved (navigation
 keys, shortcuts, clicks, another window in front). The paste shortcut (Command-V; Control-V,
-Control-Shift-V and Shift-Insert elsewhere) is reported as a reset of its own, so paste
-sequentially can put the next clip on the clipboard. Keystrokes Glinto sends itself never come
+Control-Shift-V and Shift-Insert elsewhere, which covers the terminals' chords) is reported as
+a reset of its own, so paste sequentially can put the next clip on the clipboard. Keystrokes Glinto sends itself never come
 back as typing: macOS and Windows label them (event source user data, `dwExtraInfo`) and the
 monitor skips the label; on X11, where XRecord cannot tell XTest input from real input, the
 injector announces each key press it sends and the monitor swallows the matching press within

@@ -66,7 +66,8 @@ impl Shortcuts {
         copy: Some(CopyChord::CommandC),
     };
 
-    /// The chords of `app` on this platform: the ones [`TERMINALS`] lists for it, or else the
+    /// The chords of `app` on this platform: the ones the
+    /// [table of terminals](crate::keyboard#paste-and-copy-chords) lists for it, or else the
     /// platform's own (Command-V and Command-C on macOS, Control-V and Control-C elsewhere).
     /// `None`, an application that is not known, gets the platform's own.
     pub fn for_app(app: Option<&SourceApp>) -> Self {
