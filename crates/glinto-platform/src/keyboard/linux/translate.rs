@@ -5,7 +5,7 @@ use xkbcommon::xkb::{self, compose};
 use xkeysym::{Keysym, key};
 
 use super::keymap::Keymap;
-use crate::keyboard::{Key, KeyEvent, ResetCause, classify};
+use crate::keyboard::{Chord, Key, KeyEvent, PasteKey, ResetCause, classify, pc_chord};
 
 /// Turns key presses into events, keeping the state of a started compose sequence.
 pub(super) struct Translator {
@@ -37,10 +37,15 @@ impl Translator {
     pub(super) fn press(&mut self, keycode: u8, state: u16) -> Option<KeyEvent> {
         let sym = self.keymap.keysym(keycode, state);
         let key = key_for(sym)?;
-        let shortcut = self.keymap.is_shortcut(state);
-        if shortcut || !matches!(key, Key::Text(_) | Key::Other) {
+        let paste_key = match self.keymap.shortcut_keysym(keycode, state).raw() {
+            key::v => PasteKey::V,
+            key::Insert | key::KP_Insert => PasteKey::Insert,
+            _ => PasteKey::Other,
+        };
+        let chord = pc_chord(paste_key, self.keymap.modifiers(state));
+        if chord != Chord::Plain || !matches!(key, Key::Text(_) | Key::Other) {
             self.reset();
-            return Some(classify(key, shortcut));
+            return Some(classify(key, chord));
         }
         if let Some(compose) = &mut self.compose
             && compose.feed(sym) == compose::FeedResult::Accepted
@@ -53,7 +58,7 @@ impl Translator {
                         .or_else(|| compose.keysym().and_then(text_of))
                         .unwrap_or_default();
                     compose.reset();
-                    return Some(classify(Key::Text(text), false));
+                    return Some(classify(Key::Text(text), Chord::Plain));
                 }
                 compose::Status::Cancelled => {
                     // Input methods drop the key that breaks a sequence.
@@ -63,7 +68,7 @@ impl Translator {
                 compose::Status::Nothing => {}
             }
         }
-        Some(classify(key, false))
+        Some(classify(key, Chord::Plain))
     }
 }
 
@@ -107,7 +112,7 @@ fn locale_compose() -> Option<compose::State> {
 mod tests {
     use super::super::keymap::tests::{
         KEY_1, KEY_A, KEY_ALT, KEY_ALTGR, KEY_BACKSPACE, KEY_COMPOSE, KEY_CONTROL, KEY_DEAD_ACUTE,
-        KEY_E, KEY_LEFT, us,
+        KEY_E, KEY_INSERT, KEY_LEFT, KEY_V, us,
     };
     use super::*;
 
@@ -178,6 +183,34 @@ mod tests {
             t.press(KEY_A, CONTROL | SHIFT),
             Some(KeyEvent::Reset(ResetCause::Shortcut))
         );
+    }
+
+    #[test]
+    fn paste_shortcuts() {
+        let mut t = translator();
+        let paste = Some(KeyEvent::Reset(ResetCause::Paste));
+        assert_eq!(t.press(KEY_V, CONTROL), paste);
+        assert_eq!(t.press(KEY_V, CONTROL | SHIFT), paste);
+        assert_eq!(t.press(KEY_INSERT, SHIFT), paste);
+        // The Russian group's key at the V position still pastes.
+        assert_eq!(t.press(KEY_V, CONTROL | 1 << 13), paste);
+        assert_eq!(
+            t.press(KEY_V, CONTROL | MOD1),
+            Some(KeyEvent::Reset(ResetCause::Shortcut))
+        );
+        assert_eq!(
+            t.press(KEY_INSERT, CONTROL),
+            Some(KeyEvent::Reset(ResetCause::Shortcut))
+        );
+        assert_eq!(
+            t.press(KEY_INSERT, 0),
+            Some(KeyEvent::Reset(ResetCause::Key))
+        );
+        assert_eq!(t.press(KEY_V, SHIFT), Some(text("V")));
+        // A paste interrupts a started dead key sequence.
+        assert_eq!(t.press(KEY_DEAD_ACUTE, 0), None);
+        assert_eq!(t.press(KEY_V, CONTROL), paste);
+        assert_eq!(t.press(KEY_E, 0), Some(text("e")));
     }
 
     #[test]

@@ -103,37 +103,6 @@ impl X11Source {
         })
     }
 
-    /// The next event, waiting until `deadline`.
-    fn next_event(&self, deadline: Instant) -> Result<Option<Event>> {
-        loop {
-            if let Some(event) = self
-                .conn
-                .poll_for_event()
-                .map_err(|err| x11("read events", err))?
-            {
-                return Ok(Some(event));
-            }
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return Ok(None);
-            }
-            let mut fd = libc::pollfd {
-                fd: self.conn.stream().as_raw_fd(),
-                events: libc::POLLIN,
-                revents: 0,
-            };
-            let timeout = i32::try_from(left.as_millis()).unwrap_or(i32::MAX).max(1);
-            // SAFETY: `fd` is one valid, initialised pollfd that lives across the call.
-            let ready = unsafe { libc::poll(&raw mut fd, 1, timeout) };
-            if ready < 0 {
-                let err = std::io::Error::last_os_error();
-                if err.kind() != std::io::ErrorKind::Interrupted {
-                    return Err(x11("wait for events", err));
-                }
-            }
-        }
-    }
-
     /// Asks the new owner which targets it offers and looks for the password hint.
     fn marks(&self, time: u32) -> Result<Marks> {
         self.conn
@@ -149,7 +118,7 @@ impl X11Source {
             .flush()
             .map_err(|err| x11("ask for targets", err))?;
         let deadline = Instant::now() + TARGETS_TIMEOUT;
-        while let Some(event) = self.next_event(deadline)? {
+        while let Some(event) = next_event(&self.conn, deadline)? {
             let Event::SelectionNotify(notify) = event else {
                 continue;
             };
@@ -157,7 +126,7 @@ impl X11Source {
                 continue;
             }
             if notify.property == u32::from(AtomEnum::NONE) {
-                return Ok(Marks::default());
+                return Ok(own_marks());
             }
             let reply = self
                 .conn
@@ -170,19 +139,27 @@ impl X11Source {
                 .is_some_and(|mut targets| targets.any(|t| t == self.atoms.password_hint));
             return Ok(Marks {
                 concealed,
-                transient: false,
+                ..own_marks()
             });
         }
         // No answer in time: the copy is read like any other, as other clipboard tools do.
         log::debug!("the clipboard owner did not list its targets in time");
-        Ok(Marks::default())
+        Ok(own_marks())
+    }
+}
+
+/// Marks without concealed or transient content: only whether this process made the change.
+fn own_marks() -> Marks {
+    Marks {
+        own: super::own::is_own(None),
+        ..Marks::default()
     }
 }
 
 impl ChangeSource for X11Source {
     fn next_change(&mut self, timeout: Duration) -> Result<Option<Marks>> {
         let deadline = Instant::now() + timeout;
-        while let Some(event) = self.next_event(deadline)? {
+        while let Some(event) = next_event(&self.conn, deadline)? {
             if let Event::XfixesSelectionNotify(notify) = event
                 && notify.selection == self.atoms.clipboard
                 && notify.owner != x11rb::NONE
@@ -202,6 +179,36 @@ impl Drop for X11Source {
     fn drop(&mut self) {
         let _ = self.conn.destroy_window(self.window);
         let _ = self.conn.flush();
+    }
+}
+
+/// The next event on `conn`, waiting until `deadline`.
+pub(crate) fn next_event(conn: &RustConnection, deadline: Instant) -> Result<Option<Event>> {
+    loop {
+        if let Some(event) = conn
+            .poll_for_event()
+            .map_err(|err| x11("read events", err))?
+        {
+            return Ok(Some(event));
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Ok(None);
+        }
+        let mut fd = libc::pollfd {
+            fd: conn.stream().as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let timeout = i32::try_from(left.as_millis()).unwrap_or(i32::MAX).max(1);
+        // SAFETY: `fd` is one valid, initialised pollfd that lives across the call.
+        let ready = unsafe { libc::poll(&raw mut fd, 1, timeout) };
+        if ready < 0 {
+            let err = std::io::Error::last_os_error();
+            if err.kind() != std::io::ErrorKind::Interrupted {
+                return Err(x11("wait for events", err));
+            }
+        }
     }
 }
 
@@ -236,7 +243,7 @@ fn parse_wm_class(value: &[u8]) -> Option<(String, String)> {
     (!instance.is_empty() || !class.is_empty()).then_some((instance, class))
 }
 
-fn intern(conn: &RustConnection, name: &[u8]) -> Result<Atom> {
+pub(crate) fn intern(conn: &RustConnection, name: &[u8]) -> Result<Atom> {
     Ok(conn
         .intern_atom(false, name)
         .map_err(|err| x11("intern an atom", err))?
@@ -245,7 +252,7 @@ fn intern(conn: &RustConnection, name: &[u8]) -> Result<Atom> {
         .atom)
 }
 
-fn x11(what: &str, err: impl std::fmt::Display) -> Error {
+pub(crate) fn x11(what: &str, err: impl std::fmt::Display) -> Error {
     Error::Os {
         api: "X11",
         message: format!("{what}: {err}"),

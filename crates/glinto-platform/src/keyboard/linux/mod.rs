@@ -324,11 +324,25 @@ impl Injector {
     }
 
     pub(super) fn send_paste_shortcut(&self) -> Result<()> {
+        self.send_control(Keysym::v)
+    }
+
+    pub(super) fn send_copy_shortcut(&self) -> Result<()> {
+        self.send_control(Keysym::c)
+    }
+
+    /// Presses Control with the key that types `letter`.
+    fn send_control(&self, letter: Keysym) -> Result<()> {
         let keymap = Keymap::load(&self.conn)?;
         let control =
             key(&keymap, Keysym::Control_L).or_else(|_| key(&keymap, Keysym::Control_R))?;
-        let v = key(&keymap, Keysym::v)?;
-        self.send(&[(control, true), (v, true), (v, false), (control, false)])
+        let letter = key(&keymap, letter)?;
+        self.send(&[
+            (control, true),
+            (letter, true),
+            (letter, false),
+            (control, false),
+        ])
     }
 
     /// Presses (`true`) and releases keys in order and waits until the server has handled

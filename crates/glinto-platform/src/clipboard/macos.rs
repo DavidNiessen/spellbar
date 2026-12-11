@@ -2,11 +2,15 @@
 
 use std::time::Duration;
 
-use objc2::rc::autoreleasepool;
-use objc2_app_kit::{NSPasteboard, NSWorkspace};
+use objc2::rc::{Retained, autoreleasepool};
+use objc2::runtime::ProtocolObject;
+use objc2_app_kit::{
+    NSPasteboard, NSPasteboardItem, NSPasteboardType, NSPasteboardWriting, NSWorkspace,
+};
+use objc2_foundation::{NSArray, NSData, NSString};
 
 use super::{ChangeSource, Marks, SourceApp};
-use crate::Result;
+use crate::{Error, Result};
 
 /// Pasteboard types that applications add to keep a copy out of clipboard histories, as
 /// agreed at nspasteboard.org: concealed content such as passwords, and transient or
@@ -48,8 +52,82 @@ impl ChangeSource for MacSource {
             Some(Marks {
                 concealed: has(CONCEALED),
                 transient: has(TRANSIENT),
+                own: super::own::is_own(u64::try_from(count).ok()),
             })
         }))
+    }
+}
+
+/// The general pasteboard's change count.
+pub(crate) fn change_count() -> Option<u64> {
+    autoreleasepool(|_| u64::try_from(NSPasteboard::generalPasteboard().changeCount()).ok())
+}
+
+/// Everything on the general pasteboard: every item with the data of every type it offers,
+/// private types and the markers for concealed content included.
+pub(crate) struct Snapshot {
+    items: Vec<Vec<(String, Vec<u8>)>>,
+}
+
+impl Snapshot {
+    /// Copies the pasteboard. Data that an application only promised is produced now.
+    #[allow(
+        clippy::unnecessary_wraps,
+        reason = "the same signature on every platform"
+    )]
+    pub(crate) fn take() -> Result<Self> {
+        let items = autoreleasepool(|_| {
+            let pasteboard = NSPasteboard::generalPasteboard();
+            pasteboard
+                .pasteboardItems()
+                .map(|items| {
+                    items
+                        .iter()
+                        .map(|item| {
+                            item.types()
+                                .iter()
+                                .filter_map(|kind| {
+                                    let data = item.dataForType(&kind)?;
+                                    Some((kind.to_string(), data.to_vec()))
+                                })
+                                .collect()
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        });
+        Ok(Self { items })
+    }
+
+    /// Replaces the pasteboard's contents with the snapshot.
+    pub(crate) fn restore(&self) -> Result<()> {
+        autoreleasepool(|_| {
+            let pasteboard = NSPasteboard::generalPasteboard();
+            pasteboard.clearContents();
+            if self.items.is_empty() {
+                return Ok(());
+            }
+            let items: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = self
+                .items
+                .iter()
+                .map(|types| {
+                    let item = NSPasteboardItem::new();
+                    for (kind, data) in types {
+                        let kind: Retained<NSPasteboardType> = NSString::from_str(kind);
+                        item.setData_forType(&NSData::with_bytes(data), &kind);
+                    }
+                    ProtocolObject::from_retained(item)
+                })
+                .collect();
+            if pasteboard.writeObjects(&NSArray::from_retained_slice(&items)) {
+                Ok(())
+            } else {
+                Err(Error::os(
+                    "NSPasteboard",
+                    "could not restore the pasteboard",
+                ))
+            }
+        })
     }
 }
 

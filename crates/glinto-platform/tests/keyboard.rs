@@ -132,6 +132,14 @@ fn typing_is_reported() {
     assert_eq!(next(&events), KeyEvent::Reset(ResetCause::Key));
     typist.chord(&[key::Control_L, key::c]);
     assert_eq!(next(&events), KeyEvent::Reset(ResetCause::Shortcut));
+    typist.chord(&[key::Control_L, key::v]);
+    assert_eq!(next(&events), KeyEvent::Reset(ResetCause::Paste));
+    typist.chord(&[key::Control_L, key::Shift_L, key::v]);
+    assert_eq!(next(&events), KeyEvent::Reset(ResetCause::Paste));
+    typist.chord(&[key::Shift_L, key::Insert]);
+    assert_eq!(next(&events), KeyEvent::Reset(ResetCause::Paste));
+    typist.chord(&[key::Control_L, key::Alt_L, key::v]);
+    assert_eq!(next(&events), KeyEvent::Reset(ResetCause::Shortcut));
     typist.click(1);
     assert_eq!(next(&events), KeyEvent::Reset(ResetCause::Click));
 
@@ -155,6 +163,7 @@ fn own_keystrokes_are_not_reported() {
     injector.send_backspaces(3).expect("backspaces");
     injector.send_left(2).expect("left arrows");
     injector.send_paste_shortcut().expect("paste shortcut");
+    injector.send_copy_shortcut().expect("copy shortcut");
     typist.chord(&[key::b]);
     // Nothing the injector sent comes before the next real key.
     assert_eq!(next(&events), text("b"));

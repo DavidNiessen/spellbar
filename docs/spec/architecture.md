@@ -165,7 +165,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Text expansion | Listen-only event tap; synthetic key events, paste with Command-V | Low-level keyboard and mouse hooks; `SendInput`, paste with Control-V | XRecord with the server's XKB keymap and the locale's compose table; XTest | Not yet: opt-in evdev/uinput helper, or input-method engine |
 | Windows | Accessibility API | Win32 + virtual desktop manager | EWMH | Foreign toplevel protocols + compositor IPC backends |
 | Apps | Launch Services + `/Applications` scan | Start menu shortcuts + AppX packages | `.desktop` entries (XDG, Flatpak, Snap) | same |
-| Selected text | Accessibility API | UI Automation | Primary selection | Primary selection / portal |
+| Selected text | Accessibility API (`AXSelectedText`); Command-C fallback that restores the pasteboard | UI Automation text pattern; Control-C fallback that restores the clipboard | Primary selection, when its owner is the active application | Not yet: primary selection protocol / portal |
 | System commands | Apple Events to loginwindow, Finder and System Events; `NSWorkspace` | Win32 power, session and shell APIs; registry for dark mode | logind and the desktop session manager over D-Bus, freedesktop trash, UDisks2; dark mode on GNOME and KDE Plasma only | same |
 
 Clipboard monitoring honours the conventions password managers use to mark concealed and
@@ -176,9 +176,20 @@ are never read. Copies made while an excluded application is in front (password 
 default) are not read either. Polling on macOS and Windows reads nothing until the change
 counter moves, so it costs one cheap system call per interval.
 
+Reading the selected text asks the accessibility layer first and never touches the
+clipboard that way. Applications that do not expose their selection (many Electron apps) can
+be read with the copy shortcut, but only when the caller allows it, for commands the user runs
+on the selection: the clipboard is saved in every format the platform can copy, the copy is
+read, and the saved contents are put back. The clipboard watcher treats both changes as
+Glinto's own and does not record them. On X11 the primary selection holds the selection
+without any copying; since it outlives focus changes, it is only trusted when its owner is the
+client of the active window.
+
 Text expansion watches typing system-wide and reports it as text after the keyboard layout,
 dead keys and compose sequences, plus resets whenever the caret may have moved (navigation
-keys, shortcuts, clicks, another window in front). Keystrokes Glinto sends itself never come
+keys, shortcuts, clicks, another window in front). The paste shortcut (Command-V; Control-V,
+Control-Shift-V and Shift-Insert elsewhere) is reported as a reset of its own, so paste
+sequentially can put the next clip on the clipboard. Keystrokes Glinto sends itself never come
 back as typing: macOS and Windows label them (event source user data, `dwExtraInfo`) and the
 monitor skips the label; on X11, where XRecord cannot tell XTest input from real input, the
 injector announces each key press it sends and the monitor swallows the matching press within

@@ -16,6 +16,11 @@
 //! no window or message loop. On Wayland the watcher uses the X11 clipboard through Xwayland,
 //! which compositors keep in sync with the Wayland clipboard; a native data-control backend
 //! is planned. Without an X display, [`Watcher::start`] returns [`Error::Unsupported`].
+//!
+//! Reading the selection with the copy shortcut (see [`crate::selection`]) changes the
+//! clipboard twice: the application copies, then the previous contents are put back. The
+//! watcher knows these changes as this process's own and does not report them, so a
+//! clipboard history records neither the selection nor the restored copy again.
 
 use std::fmt;
 use std::path::PathBuf;
@@ -30,6 +35,7 @@ use crate::{Error, Result};
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+pub(crate) mod own;
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 mod unsupported;
 #[cfg(windows)]
@@ -43,6 +49,11 @@ use macos as sys;
 use unsupported as sys;
 #[cfg(windows)]
 use win as sys;
+
+#[cfg(target_os = "linux")]
+pub(crate) use linux::{intern, next_event, x11};
+#[cfg(any(target_os = "macos", windows))]
+pub(crate) use sys::{Snapshot, change_count};
 
 /// How often the watcher checks for a new copy where the platform offers no notification.
 pub const POLL_INTERVAL: Duration = Duration::from_millis(250);
@@ -159,6 +170,8 @@ pub enum Change {
 pub(crate) struct Marks {
     pub concealed: bool,
     pub transient: bool,
+    /// This process made the change, see [`own::OwnChanges`].
+    pub own: bool,
 }
 
 /// The system clipboard.
@@ -203,6 +216,11 @@ impl Clipboard {
             image,
             files,
         }
+    }
+
+    /// Reads only the plain text, `None` when there is none.
+    pub fn read_text(&mut self) -> Option<String> {
+        self.inner.get().text().ok()
     }
 
     /// Puts `contents` on the clipboard, replacing what was there.
@@ -281,7 +299,8 @@ impl Watcher {
     /// copy, or the reason it was skipped. Both run on the watcher's thread.
     ///
     /// Copies marked as concealed or transient are never read. Changes that leave the
-    /// clipboard empty are not reported.
+    /// clipboard empty are not reported, and neither are the changes this process makes to
+    /// read the selection.
     pub fn start(
         accept: impl Fn(Option<&SourceApp>) -> bool + Send + 'static,
         mut on_change: impl FnMut(Change) + Send + 'static,
@@ -338,6 +357,9 @@ fn classify(
     accept: impl Fn(Option<&SourceApp>) -> bool,
     read: impl FnOnce() -> Contents,
 ) -> Option<Change> {
+    if marks.own {
+        return None;
+    }
     let skipped = if marks.concealed {
         Some(Skipped::Concealed)
     } else if marks.transient {
@@ -376,6 +398,7 @@ mod tests {
         let concealed = Marks {
             concealed: true,
             transient: true,
+            own: false,
         };
         let change = classify(concealed, Some(app("x")), |_| true, read).expect("reported");
         assert!(matches!(
@@ -406,6 +429,21 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn own_changes_are_neither_read_nor_reported() {
+        let read = || panic!("must not read");
+        let own = Marks {
+            own: true,
+            ..Marks::default()
+        };
+        assert!(classify(own, Some(app("editor")), |_| true, read).is_none());
+        let concealed = Marks {
+            concealed: true,
+            ..own
+        };
+        assert!(classify(concealed, None, |_| true, read).is_none());
     }
 
     #[test]

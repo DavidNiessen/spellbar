@@ -38,10 +38,23 @@ objc2-app-kit = { workspace = true, features = [
     "NSImage",
     "NSImageRep",
     "NSPasteboard",
+    "NSPasteboardItem",
     "NSRunningApplication",
     "NSWorkspace",
 ] }
-objc2-core-foundation = { workspace = true, features = ["std", "CFDate", "CFMachPort", "CFRunLoop"] }
+objc2-application-services = { workspace = true, features = [
+    "std",
+    "AXError",
+    "AXUIElement",
+    "HIServices",
+] }
+objc2-core-foundation = { workspace = true, features = [
+    "std",
+    "CFDate",
+    "CFMachPort",
+    "CFRunLoop",
+    "CFString",
+] }
 objc2-core-graphics = { workspace = true, features = [
     "std",
     "CGEvent",
@@ -95,6 +108,7 @@ windows = { workspace = true, features = [
     "Win32_System_SystemServices",
     "Win32_System_Threading",
     "Win32_System_Variant",
+    "Win32_UI_Accessibility",
     "Win32_System_WindowsProgramming",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
