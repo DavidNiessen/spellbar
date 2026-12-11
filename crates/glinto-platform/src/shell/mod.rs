@@ -6,9 +6,13 @@ use crate::{Error, Result};
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 
 #[cfg(target_os = "linux")]
 use linux as sys;
+#[cfg(target_os = "macos")]
+use macos as sys;
 
 /// Opens the file manager at the folder containing `path`, with the item selected.
 ///
@@ -24,12 +28,12 @@ pub fn reveal(path: &Path) -> Result<()> {
     reveal_impl(&path)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn reveal_impl(path: &Path) -> Result<()> {
     sys::reveal(path)
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn reveal_impl(_path: &Path) -> Result<()> {
     Err(Error::unsupported("revealing files on this platform"))
 }

@@ -20,7 +20,36 @@ thiserror.workspace = true
 resvg.workspace = true
 zbus.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = [
+    "std",
+    "block2",
+    "objc2-core-graphics",
+    "NSBitmapImageRep",
+    "NSGraphicsContext",
+    "NSImage",
+    "NSImageRep",
+    "NSRunningApplication",
+    "NSWorkspace",
+] }
+objc2-foundation = { workspace = true, features = [
+    "std",
+    "NSArray",
+    "NSData",
+    "NSDictionary",
+    "NSError",
+    "NSGeometry",
+    "NSLocale",
+    "NSObject",
+    "NSString",
+    "NSURL",
+] }
+plist.workspace = true
+
 [dev-dependencies]
+plist.workspace = true
 tempfile.workspace = true
 
 [lints]
