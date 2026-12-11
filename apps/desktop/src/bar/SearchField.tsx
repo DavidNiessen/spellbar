@@ -1,5 +1,6 @@
-import { Search } from "lucide-react";
-import { forwardRef, type KeyboardEvent } from "react";
+import { ArrowLeft, ChevronDown, Search } from "lucide-react";
+import { forwardRef, type KeyboardEvent, type Ref } from "react";
+import type { ArgumentSpec, SearchDropdown } from "../ipc/types";
 import styles from "./SearchField.module.css";
 
 export interface SearchFieldProps {
@@ -10,28 +11,82 @@ export interface SearchFieldProps {
   activeDescendant: string | undefined;
   expanded: boolean;
   loading: boolean;
+  placeholder: string;
+  /** Accessible name; stays the same while placeholders change. */
+  label: string;
+  /** Detail views have nothing to search; the field only takes keys. */
+  readOnly?: boolean;
+  /** Title of the view to go back to, shown on the back button; `null` at the root. */
+  back: string | null;
+  onBack(): void;
+  /** Inline arguments of the selected command. */
+  arguments: ArgumentSpec[];
+  argumentValues: string[];
+  /** Arguments without a value that the last run attempt needed. */
+  invalidArgument: number;
+  argumentRef(index: number): Ref<HTMLInputElement & HTMLSelectElement>;
+  onArgumentChange(index: number, value: string): void;
+  onArgumentKeyDown(index: number, event: KeyboardEvent<HTMLElement>): void;
+  /** A view's dropdown next to the field. */
+  dropdown: SearchDropdown | null;
+  onDropdownChange(value: string): void;
 }
 
-/** The bar's search input: a combobox that controls the result list. */
+/** The bar's search input: a combobox that controls the list, with inline argument fields. */
 export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(function SearchField(
-  { value, onChange, onKeyDown, listId, activeDescendant, expanded, loading },
+  {
+    value,
+    onChange,
+    onKeyDown,
+    listId,
+    activeDescendant,
+    expanded,
+    loading,
+    placeholder,
+    label,
+    readOnly = false,
+    back,
+    onBack,
+    arguments: specs,
+    argumentValues,
+    invalidArgument,
+    argumentRef,
+    onArgumentChange,
+    onArgumentKeyDown,
+    dropdown,
+    onDropdownChange,
+  },
   ref,
 ) {
   return (
     <div className={styles.field}>
-      <Search className={styles.icon} size={20} strokeWidth={1.75} aria-hidden="true" />
+      {back === null ? (
+        <Search className={styles.icon} size={20} strokeWidth={1.75} aria-hidden="true" />
+      ) : (
+        <button
+          type="button"
+          className={styles.back}
+          onClick={onBack}
+          tabIndex={-1}
+          aria-label={`Back to ${back}`}
+          title={`Back to ${back}`}
+        >
+          <ArrowLeft size={16} strokeWidth={2} aria-hidden="true" />
+        </button>
+      )}
       <input
         ref={ref}
         className={styles.input}
         type="text"
         role="combobox"
-        aria-label="Search for apps and commands"
+        aria-label={label}
         aria-autocomplete="list"
         aria-controls={listId}
         aria-expanded={expanded}
         aria-activedescendant={activeDescendant}
-        placeholder="Search for apps and commands…"
+        placeholder={placeholder}
         value={value}
+        readOnly={readOnly}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
         autoComplete="off"
@@ -39,6 +94,76 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
         autoCapitalize="off"
         spellCheck={false}
       />
+      {specs.length ? (
+        <div className={styles.arguments}>
+          {specs.map((spec, index) => {
+            const common = {
+              className: styles.argument,
+              "aria-label": spec.placeholder,
+              "aria-required": spec.required,
+              "aria-invalid": invalidArgument === index || undefined,
+              "data-invalid": invalidArgument === index || undefined,
+              value: argumentValues[index] ?? "",
+              onKeyDown: (event: KeyboardEvent<HTMLElement>) => onArgumentKeyDown(index, event),
+            };
+            if (spec.kind.type === "dropdown") {
+              return (
+                <span key={spec.name} className={styles.selectWrap}>
+                  <select
+                    {...common}
+                    ref={argumentRef(index)}
+                    data-empty={!argumentValues[index] || undefined}
+                    onChange={(event) => onArgumentChange(index, event.target.value)}
+                  >
+                    <option value="">{spec.placeholder}</option>
+                    {spec.kind.options.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.title}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={12} strokeWidth={2} aria-hidden="true" />
+                </span>
+              );
+            }
+            return (
+              <input
+                key={spec.name}
+                {...common}
+                ref={argumentRef(index)}
+                type={spec.kind.type === "password" ? "password" : "text"}
+                placeholder={spec.required ? spec.placeholder : `${spec.placeholder} (optional)`}
+                size={Math.max(
+                  6,
+                  Math.min(24, (argumentValues[index] || spec.placeholder).length + 2),
+                )}
+                onChange={(event) => onArgumentChange(index, event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            );
+          })}
+        </div>
+      ) : null}
+      {dropdown ? (
+        <span className={styles.selectWrap} data-dropdown>
+          <select
+            className={styles.dropdown}
+            aria-label={dropdown.tooltip}
+            title={dropdown.tooltip}
+            value={dropdown.value}
+            tabIndex={-1}
+            onChange={(event) => onDropdownChange(event.target.value)}
+          >
+            {dropdown.options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.title}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={12} strokeWidth={2} aria-hidden="true" />
+        </span>
+      ) : null}
       <div className={styles.progress} data-active={loading || undefined} aria-hidden="true" />
     </div>
   );

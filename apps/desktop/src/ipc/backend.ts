@@ -1,4 +1,4 @@
-import type { ActionOutcome, SearchResponse } from "./types";
+import type { ActionOutcome, RunAction, SearchResponse, View, ViewAction, ViewId } from "./types";
 
 /** Stops listening. */
 export type Unlisten = () => void;
@@ -10,7 +10,22 @@ export type Unlisten = () => void;
 export interface Backend {
   search(query: string): Promise<SearchResponse>;
   emptyState(): Promise<SearchResponse>;
-  runAction(query: string, itemId: string, actionId: string): Promise<ActionOutcome>;
+  /** Runs an action of a root search result. */
+  runAction(request: RunAction): Promise<ActionOutcome>;
+  /** The values an item's arguments last ran with, by position. */
+  rememberedArguments(itemId: string): Promise<string[]>;
+  /** Renders an open view for its search text. */
+  viewSearch(viewId: ViewId, query: string): Promise<View>;
+  /** Runs an action of a row of an open view. */
+  viewAction(request: ViewAction): Promise<ActionOutcome>;
+  /** Picks a value in a view's search bar dropdown. */
+  viewDropdown(viewId: ViewId, value: string): Promise<View>;
+  /** Closes a view the user navigated away from. */
+  closeView(viewId: ViewId): Promise<void>;
+  /** Closes every view, when the bar returns to root search. */
+  closeAllViews(): Promise<void>;
+  /** Opens a link from a view (Markdown or metadata) in the default browser. */
+  openUrl(url: string): Promise<void>;
   resetRanking(itemId: string): Promise<void>;
   hideBar(): Promise<void>;
   hudDone(): Promise<void>;

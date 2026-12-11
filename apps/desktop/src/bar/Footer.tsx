@@ -1,7 +1,8 @@
 import { Kbd, type Platform } from "@glinto/ui";
-import { CircleAlert } from "lucide-react";
-import type { ActionSpec } from "../ipc/types";
+import { CircleAlert, CircleCheck } from "lucide-react";
+import type { ActionSpec, Icon } from "../ipc/types";
 import styles from "./Footer.module.css";
+import { ItemIcon } from "./ItemIcon";
 import type { Toast } from "./useBar";
 
 export interface FooterProps {
@@ -9,6 +10,9 @@ export interface FooterProps {
   primaryAction: ActionSpec | undefined;
   hasActions: boolean;
   toast: Toast | null;
+  /** The current view's title and icon, shown instead of the brand. */
+  location: { title: string; icon: Icon } | null;
+  appIconUrl(appId: string, size: number): string;
   onRunPrimary(): void;
   onOpenActions(): void;
 }
@@ -19,6 +23,8 @@ export function Footer({
   primaryAction,
   hasActions,
   toast,
+  location,
+  appIconUrl,
   onRunPrimary,
   onOpenActions,
 }: FooterProps) {
@@ -27,8 +33,17 @@ export function Footer({
       <div className={styles.status} role="status" aria-live="polite">
         {toast ? (
           <span className={styles.toast} data-style={toast.style}>
-            <CircleAlert size={14} strokeWidth={2} aria-hidden="true" />
+            {toast.style === "success" ? (
+              <CircleCheck size={14} strokeWidth={2} aria-hidden="true" />
+            ) : (
+              <CircleAlert size={14} strokeWidth={2} aria-hidden="true" />
+            )}
             {toast.message}
+          </span>
+        ) : location ? (
+          <span className={styles.brand}>
+            <ItemIcon icon={location.icon} kind="command" appIconUrl={appIconUrl} size={16} />
+            {location.title}
           </span>
         ) : (
           <span className={styles.brand}>

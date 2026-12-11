@@ -14,9 +14,27 @@ export const commands = {
 	emptyState: (options?: InvokeOptions) => __TAURI_INVOKE<SearchResponse_Serialize>("empty_state", undefined, options),
 	/**
 	 * Runs an action of a result, learns from the choice, and carries out what the action asks
-	 * for (closing the bar, copying, pasting).
+	 * for (closing the bar, copying, pasting). Pushed views are opened and returned.
 	 */
-	runAction: (query: string, itemId: string, actionId: string, options?: InvokeOptions) => __TAURI_INVOKE<ActionOutcome_Serialize>("run_action", { query, itemId, actionId }, options),
+	runAction: (request: RunAction, options?: InvokeOptions) => __TAURI_INVOKE<ActionOutcome_Serialize>("run_action", { request }, options),
+	/** The values an item's inline arguments last ran with, to prefill its fields. */
+	rememberedArguments: (itemId: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("remembered_arguments", { itemId }, options),
+	/** Renders an open view for its search text. */
+	viewSearch: (viewId: ViewId, query: string, options?: InvokeOptions) => __TAURI_INVOKE<View_Serialize>("view_search", { viewId, query }, options),
+	/** Runs an action of a row of an open view and carries out what it asks for. */
+	viewAction: (request: ViewAction, options?: InvokeOptions) => __TAURI_INVOKE<ActionOutcome_Serialize>("view_action", { request }, options),
+	/** Chooses a value in an open view's search bar dropdown and renders the view again. */
+	viewDropdown: (viewId: ViewId, value: string, options?: InvokeOptions) => __TAURI_INVOKE<View_Serialize>("view_dropdown", { viewId, value }, options),
+	/** Closes a view the user navigated away from. Unknown IDs are ignored. */
+	closeView: (viewId: ViewId, options?: InvokeOptions) => __TAURI_INVOKE<void>("close_view", { viewId }, options),
+	/** Closes every view, when the bar returns to root search. */
+	closeAllViews: (options?: InvokeOptions) => __TAURI_INVOKE<void>("close_all_views", undefined, options),
+	/**
+	 * Opens a link from a view (Markdown or metadata) with the application registered for its
+	 * scheme, and hides the bar. Only web and mail links are allowed: view content may come
+	 * from plugins, and a link must not be able to start arbitrary applications.
+	 */
+	openUrl: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_url", { url }, options),
 	/** Forgets everything learned about an item's ranking. */
 	resetRanking: (itemId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_ranking", { itemId }, options),
 	/** Hides the bar. The UI calls this after its hide animation. */
@@ -255,6 +273,8 @@ export type CommandError =
 { kind: "notFound"; message: string } | 
 /**  The operation isn't available on this platform or for this item. */
 { kind: "unsupported"; message: string } | 
+/**  An argument value is missing or not allowed; the message says which and why. */
+{ kind: "invalidArgument"; message: string } | 
 /**  Anything else. */
 { kind: "failed"; message: string };
 
@@ -738,6 +758,20 @@ export type Range<T> = {
 	end: T,
 };
 
+/**  An action to run on a root search result. */
+export type RunAction = {
+	/**  The search text the result was found with. */
+	query: string,
+	/**  The result. */
+	itemId: string,
+	/**  One of the result's actions. */
+	actionId: string,
+	/**  Values of the result's inline arguments, in order; for a fallback, the query. */
+	arguments: string[],
+	/**  The user agreed to the confirmation the action asked for. */
+	confirmed: boolean,
+};
+
 /**
  *  How a result's score came about, for the "why is this first?" view. The numeric
  *  components add up to the score.
@@ -908,7 +942,7 @@ export type SectionKind =
 "files" | 
 /**  Items from plugin search providers. */
 "plugins" | 
-/**  Fallback commands, shown when little or nothing matches (BAR-7). */
+/**  Fallback commands that run with the query, listed after the results (BAR-7). */
 "fallback";
 
 /**  A group of results under one heading. */
@@ -948,6 +982,20 @@ export type ToastStyle =
 
 /**  A screen of the bar. */
 export type View = View_Serialize | View_Deserialize;
+
+/**  An action to run on a row of an open view. */
+export type ViewAction = {
+	/**  The view. */
+	viewId: ViewId,
+	/**  The view's search text. */
+	query: string,
+	/**  The row; for a detail view, the empty string. */
+	itemId: string,
+	/**  One of the row's actions. */
+	actionId: string,
+	/**  The user agreed to the confirmation the action asked for. */
+	confirmed: boolean,
+};
 
 /**  A newly opened view, for the app to show. */
 export type ViewHandle = ViewHandle_Serialize | ViewHandle_Deserialize;

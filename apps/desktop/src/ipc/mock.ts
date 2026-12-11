@@ -1,5 +1,14 @@
 import type { Backend } from "./backend";
-import type { Item, ScoredItem, SearchResponse, Section } from "./types";
+import { type MockCommand, type MockView, mockCommands } from "./mockCommands";
+import type {
+  ActionOutcome,
+  Item,
+  ScoredItem,
+  SearchResponse,
+  Section,
+  View,
+  ViewHandle,
+} from "./types";
 
 /**
  * An in-memory backend for developing the UI in a browser, for tests and for screenshots.
@@ -235,6 +244,22 @@ function iconDataUrl(appId: string, size: number): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+/** Scores `item` for `query` by title, then keywords. */
+function matchItem(query: string, item: Item): ScoredItem | null {
+  const result =
+    match(query, item.title) ??
+    (item.keywords.some((k) => match(query, k)) ? { score: 1, ranges: [] } : null);
+  return result ? scored(item, result.score, result.ranges) : null;
+}
+
+function byScore(a: ScoredItem, b: ScoredItem): number {
+  return (b.score ?? 0) - (a.score ?? 0);
+}
+
+function notFound(id: string | number): never {
+  throw { kind: "notFound", message: `No item with ID ${id}` };
+}
+
 export interface MockOptions {
   /** Artificial latency per command, to exercise loading states. */
   latencyMs?: number;
@@ -242,6 +267,8 @@ export interface MockOptions {
 
 /** Creates the in-memory backend. */
 export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend & {
+  /** Number of views the UI has open, to check that it closes them. */
+  openViews(): number;
   /** Simulates the main process showing the bar (as the hotkey would). */
   show(): void;
   /** Simulates the main process sending a HUD message. */
@@ -251,12 +278,37 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
   const hidden = new Set<() => void>();
   const hudListeners = new Set<(message: string) => void>();
   const recent: string[] = [];
+  const commands: MockCommand[] = mockCommands();
+  const views = new Map<number, MockView & { query: string }>();
+  let nextViewId = 1;
   let visible = false;
   const hideWindow = () => {
     visible = false;
     for (const listener of hidden) listener();
   };
   const delay = () => new Promise((resolve) => setTimeout(resolve, latencyMs));
+
+  const openView = (view: MockView): ViewHandle => {
+    const id = nextViewId++;
+    views.set(id, { ...view, query: "" });
+    return { id, title: view.title, view: view.render("") };
+  };
+  const viewOf = (id: number) => views.get(id) ?? notFound(id);
+  /** Carries out what the main process would: hide the window, confirm copies. */
+  const carryOut = (outcome: ActionOutcome): ActionOutcome => {
+    if (outcome.type === "close" || outcome.type === "pasteText") hideWindow();
+    if (outcome.type === "copyText") {
+      hideWindow();
+      for (const listener of hudListeners) listener("Copied to Clipboard");
+    }
+    return outcome;
+  };
+  const rememberedValues = new Map<string, string[]>();
+  const remember = (itemId: string) => {
+    const index = recent.indexOf(itemId);
+    if (index !== -1) recent.splice(index, 1);
+    recent.unshift(itemId);
+  };
 
   const listen = <T>(set: Set<T>, listener: T) => {
     set.add(listener);
@@ -271,15 +323,29 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
       const sections: Section[] = [];
       const answer = answerSection(query);
       if (answer) sections.push(answer);
-      const apps = ITEMS.flatMap((item) => {
-        const result =
-          match(query, item.title) ??
-          (item.keywords.some((k) => match(query, k)) ? { score: 1, ranges: [] } : null);
-        return result ? [scored(item, result.score, result.ranges)] : [];
-      })
-        .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+      const apps = ITEMS.flatMap((item) => matchItem(query, item) ?? [])
+        .sort(byScore)
         .slice(0, 8);
       if (apps.length) sections.push({ kind: "applications", title: "Applications", items: apps });
+      for (const [kind, title] of [
+        ["commands", "Commands"],
+        ["systemCommands", "System"],
+      ] as const) {
+        const items = commands
+          .filter((command) => command.section === kind)
+          .flatMap((command) => matchItem(query, command.item) ?? [])
+          .sort(byScore)
+          .slice(0, 8);
+        if (items.length) sections.push({ kind, title, items });
+      }
+      const fallbacks = commands.filter((command) => command.fallback);
+      if (fallbacks.length) {
+        sections.push({
+          kind: "fallback",
+          title: `Use “${query.trim()}” with…`,
+          items: fallbacks.map((command) => scored(command.item, 0, [])),
+        });
+      }
       return { sections };
     },
     async emptyState() {
@@ -293,28 +359,71 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
         .map((item) => scored(item, 0, []));
       return { sections: [{ kind: "recent", title: "Recent", items }] };
     },
-    async runAction(query, itemId, actionId) {
+    async runAction({ query, itemId, actionId, arguments: values, confirmed }) {
       await delay();
       if (itemId === "calculator:answer") {
         const value = answerSection(query)?.items[0]?.item.title ?? "";
-        hideWindow();
-        if (actionId === "copy")
-          for (const listener of hudListeners) listener("Copied to Clipboard");
-        return actionId === "paste"
-          ? { type: "pasteText", text: value }
-          : { type: "copyText", text: value };
+        return carryOut(
+          actionId === "paste"
+            ? { type: "pasteText", text: value }
+            : { type: "copyText", text: value },
+        );
       }
-      if (!itemId.startsWith("apps:"))
-        throw { kind: "notFound", message: `No item with ID ${itemId}` };
-      const index = recent.indexOf(itemId);
-      if (index !== -1) recent.splice(index, 1);
-      recent.unshift(itemId);
-      hideWindow();
+      const command = commands.find((c) => c.item.id === itemId);
+      if (command) {
+        command.item.arguments.forEach((spec, index) => {
+          if (spec.required && !values[index]?.trim())
+            throw { kind: "invalidArgument", message: `${spec.placeholder} is required` };
+        });
+        const outcome = command.run({ arguments: values, confirmed, openView });
+        if (outcome.type !== "confirm") {
+          remember(itemId);
+          rememberedValues.set(
+            itemId,
+            command.item.arguments.map((spec, index) =>
+              spec.kind.type === "password" ? "" : (values[index] ?? ""),
+            ),
+          );
+        }
+        return carryOut(outcome);
+      }
+      if (!itemId.startsWith("apps:")) notFound(itemId);
+      remember(itemId);
       if (actionId === "copy-path") {
-        for (const listener of hudListeners) listener("Copied to Clipboard");
-        return { type: "copyText", text: `/usr/share/applications/${itemId.slice(5)}.desktop` };
+        return carryOut({
+          type: "copyText",
+          text: `/usr/share/applications/${itemId.slice(5)}.desktop`,
+        });
       }
-      return { type: "close" };
+      return carryOut({ type: "close" });
+    },
+    async rememberedArguments(itemId) {
+      return rememberedValues.get(itemId) ?? [];
+    },
+    async viewSearch(viewId, query): Promise<View> {
+      await delay();
+      const view = viewOf(viewId);
+      view.query = query;
+      return view.render(query);
+    },
+    async viewAction({ viewId, itemId, actionId }) {
+      await delay();
+      return carryOut(viewOf(viewId).perform(itemId, actionId));
+    },
+    async viewDropdown(viewId, value) {
+      await delay();
+      const view = viewOf(viewId);
+      view.setDropdown?.(value);
+      return view.render(view.query);
+    },
+    async closeView(viewId) {
+      views.delete(viewId);
+    },
+    async closeAllViews() {
+      views.clear();
+    },
+    async openUrl() {
+      hideWindow();
     },
     async resetRanking() {},
     async hideBar() {
@@ -329,6 +438,7 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
     onBarHidden: (listener) => listen(hidden, listener),
     onHudMessage: (listener) => listen(hudListeners, listener),
     appIconUrl: iconDataUrl,
+    openViews: () => views.size,
     show() {
       visible = true;
       for (const listener of shown) listener();

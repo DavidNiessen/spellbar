@@ -15,6 +15,11 @@ function setup(backend: Backend = createMockBackend()) {
   return { user, backend, input };
 }
 
+/** The request the UI sends to run an action of a root result. */
+function request(query: string, itemId: string, actionId: string, more: object = {}) {
+  return expect.objectContaining({ query, itemId, actionId, ...more });
+}
+
 function results() {
   return within(screen.getByRole("listbox", { name: "Results" })).queryAllByRole("option");
 }
@@ -37,17 +42,20 @@ describe("BarApp", () => {
   it("filters as you type and moves the selection with the keyboard", async () => {
     const { user, input } = setup();
     await user.type(input, "term");
-    await waitFor(() => expect(results()).toHaveLength(2));
+    // Two apps, then the fallback commands.
+    await waitFor(() => expect(results()).toHaveLength(3));
     expect(selectedTitle()).toMatch(/^Terminal/);
 
     await user.keyboard("{ArrowDown}");
     expect(selectedTitle()).toMatch(/^Telegram Desktop/);
+    await user.keyboard("{ArrowDown}");
+    expect(selectedTitle()).toMatch(/^Search the Web/);
     // Single steps wrap around at the ends.
     await user.keyboard("{ArrowDown}");
     expect(selectedTitle()).toMatch(/^Terminal/);
     await user.keyboard("{Control>}p{/Control}");
-    expect(selectedTitle()).toMatch(/^Telegram Desktop/);
-    expect(input.getAttribute("aria-activedescendant")).toBe(results()[1]?.id);
+    expect(selectedTitle()).toMatch(/^Search the Web/);
+    expect(input.getAttribute("aria-activedescendant")).toBe(results()[2]?.id);
   });
 
   it("runs the primary action on Enter and starts the next session empty", async () => {
@@ -58,7 +66,7 @@ describe("BarApp", () => {
     await waitFor(() => expect(selectedTitle()).toMatch(/^Notes/));
 
     await user.keyboard("{Enter}");
-    expect(runAction).toHaveBeenCalledWith("notes", "apps:notes", "open");
+    expect(runAction).toHaveBeenCalledWith(request("notes", "apps:notes", "open"));
     await waitFor(() => expect(input).toHaveProperty("value", ""));
     expect(screen.getByRole("main", { name: "Glinto" }).dataset.phase).toBe("hidden");
 
@@ -76,7 +84,7 @@ describe("BarApp", () => {
 
     // mod+Enter runs the secondary action (paste).
     await user.keyboard("{Control>}{Enter}{/Control}");
-    expect(runAction).toHaveBeenCalledWith("12 * 7", "calculator:answer", "paste");
+    expect(runAction).toHaveBeenCalledWith(request("12 * 7", "calculator:answer", "paste"));
   });
 
   it("clears the query on the first Escape and hides on the second", async () => {
@@ -124,7 +132,7 @@ describe("BarApp", () => {
     const options = within(screen.getByRole("dialog")).getAllByRole("option");
     expect(options).toHaveLength(1);
     await user.keyboard("{Enter}");
-    expect(runAction).toHaveBeenCalledWith("term", "apps:terminal", "copy-path");
+    expect(runAction).toHaveBeenCalledWith(request("term", "apps:terminal", "copy-path"));
   });
 
   it("runs an item's own shortcut without opening the panel", async () => {
@@ -134,7 +142,7 @@ describe("BarApp", () => {
     await user.type(input, "term");
     await waitFor(() => expect(selectedTitle()).toMatch(/^Terminal/));
     await user.keyboard("{Control>}{Shift>}c{/Shift}{/Control}");
-    expect(runAction).toHaveBeenCalledWith("term", "apps:terminal", "copy-path");
+    expect(runAction).toHaveBeenCalledWith(request("term", "apps:terminal", "copy-path"));
   });
 
   it("runs the nth result with mod+digit", async () => {
@@ -142,13 +150,15 @@ describe("BarApp", () => {
     const runAction = vi.spyOn(backend, "runAction");
     const { user, input } = setup(backend);
     await user.type(input, "term");
-    await waitFor(() => expect(results()).toHaveLength(2));
+    await waitFor(() => expect(results()).toHaveLength(3));
     await user.keyboard("{Control>}2{/Control}");
-    expect(runAction).toHaveBeenCalledWith("term", "apps:telegram-desktop", "open");
+    expect(runAction).toHaveBeenCalledWith(request("term", "apps:telegram-desktop", "open"));
   });
 
-  it("shows a friendly empty state", async () => {
-    const { user, input } = setup();
+  it("shows a friendly empty state when not even a fallback is offered", async () => {
+    const backend = createMockBackend();
+    vi.spyOn(backend, "search").mockResolvedValue({ sections: [] });
+    const { user, input } = setup(backend);
     await user.type(input, "xyzzy");
     expect(await screen.findByText("No results for “xyzzy”")).toBeTruthy();
   });
@@ -185,6 +195,7 @@ describe("BarApp", () => {
     await act(async () => pending.get("a")?.(older));
     expect(results().map((option) => option.textContent?.trim())).toEqual([
       expect.stringMatching(/^Notes/),
+      expect.stringMatching(/^Search the Web/),
     ]);
   });
 

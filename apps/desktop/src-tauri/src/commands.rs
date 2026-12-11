@@ -1,6 +1,7 @@
 //! Commands the UI can invoke. Every command is typed end to end through `tauri-specta`.
 
-use glinto_core::{ActionContext, ActionOutcome, ItemId, SearchResponse};
+use glinto_core::{ActionContext, ActionOutcome, ItemId, SearchResponse, View, ViewId};
+use serde::Deserialize;
 use tauri::{AppHandle, State};
 
 use crate::error::CommandError;
@@ -25,35 +26,154 @@ pub async fn empty_state(state: State<'_, AppState>) -> Result<SearchResponse, C
     Ok(state.engine.empty_state())
 }
 
+/// An action to run on a root search result.
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RunAction {
+    /// The search text the result was found with.
+    pub query: String,
+    /// The result.
+    pub item_id: String,
+    /// One of the result's actions.
+    pub action_id: String,
+    /// Values of the result's inline arguments, in order; for a fallback, the query.
+    pub arguments: Vec<String>,
+    /// The user agreed to the confirmation the action asked for.
+    pub confirmed: bool,
+}
+
 /// Runs an action of a result, learns from the choice, and carries out what the action asks
-/// for (closing the bar, copying, pasting).
+/// for (closing the bar, copying, pasting). Pushed views are opened and returned.
 #[tauri::command]
 pub async fn run_action(
     app: AppHandle,
     state: State<'_, AppState>,
-    query: String,
-    item_id: String,
-    action_id: String,
+    request: RunAction,
 ) -> Result<ActionOutcome, CommandError> {
-    let item_id = ItemId::from(item_id);
+    let item_id = ItemId::from(request.item_id);
+    let context = ActionContext {
+        query: request.query,
+        arguments: request.arguments,
+        confirmed: request.confirmed,
+    };
     let outcome = state
         .engine
-        .perform(&item_id, &action_id, &ActionContext::with_query(&query))?;
+        .perform(&item_id, &request.action_id, &context)?;
 
-    if let Err(error) = state.engine.record_selection(&query, &item_id) {
+    // A question is not a choice yet; learn once the user has confirmed and the action ran.
+    if !matches!(outcome, ActionOutcome::Confirm { .. })
+        && let Err(error) = state.engine.record_selection(&context.query, &item_id)
+    {
         // Learning is best effort; the action itself succeeded.
         log::warn!("could not record the selection of {item_id}: {error}");
     }
+    carry_out(&app, &state, &outcome)?;
+    Ok(outcome)
+}
 
-    match &outcome {
-        ActionOutcome::Close => bar::hide(&app),
+/// The values an item's inline arguments last ran with, to prefill its fields.
+#[tauri::command]
+pub async fn remembered_arguments(
+    state: State<'_, AppState>,
+    item_id: String,
+) -> Result<Vec<String>, CommandError> {
+    Ok(state.engine.remembered_arguments(&ItemId::from(item_id)))
+}
+
+/// An action to run on a row of an open view.
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewAction {
+    /// The view.
+    pub view_id: ViewId,
+    /// The view's search text.
+    pub query: String,
+    /// The row; for a detail view, the empty string.
+    pub item_id: String,
+    /// One of the row's actions.
+    pub action_id: String,
+    /// The user agreed to the confirmation the action asked for.
+    pub confirmed: bool,
+}
+
+/// Runs an action of a row of an open view and carries out what it asks for.
+#[tauri::command]
+pub async fn view_action(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: ViewAction,
+) -> Result<ActionOutcome, CommandError> {
+    let context = ActionContext {
+        query: request.query,
+        arguments: Vec::new(),
+        confirmed: request.confirmed,
+    };
+    let outcome = state.engine.views().perform(
+        request.view_id,
+        &request.item_id,
+        &request.action_id,
+        &context,
+    )?;
+    carry_out(&app, &state, &outcome)?;
+    Ok(outcome)
+}
+
+/// Renders an open view for its search text.
+#[tauri::command]
+pub async fn view_search(
+    state: State<'_, AppState>,
+    view_id: ViewId,
+    query: String,
+) -> Result<View, CommandError> {
+    Ok(state.engine.views().search(view_id, &query)?)
+}
+
+/// Chooses a value in an open view's search bar dropdown and renders the view again.
+#[tauri::command]
+pub async fn view_dropdown(
+    state: State<'_, AppState>,
+    view_id: ViewId,
+    value: String,
+) -> Result<View, CommandError> {
+    Ok(state.engine.views().set_dropdown(view_id, &value)?)
+}
+
+/// Closes a view the user navigated away from. Unknown IDs are ignored.
+#[tauri::command]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects the state by value"
+)]
+pub fn close_view(state: State<'_, AppState>, view_id: ViewId) {
+    state.engine.views().close(view_id);
+}
+
+/// Closes every view, when the bar returns to root search.
+#[tauri::command]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects the state by value"
+)]
+pub fn close_all_views(state: State<'_, AppState>) {
+    state.engine.views().close_all();
+}
+
+/// Does what an outcome asks of the app: hide the bar, copy or paste. Outcomes that change
+/// what the bar shows (views, toasts, questions) are left to the UI.
+fn carry_out(
+    app: &AppHandle,
+    state: &AppState,
+    outcome: &ActionOutcome,
+) -> Result<(), CommandError> {
+    match outcome {
+        ActionOutcome::Close => bar::hide(app),
         ActionOutcome::CopyText { text } => {
             state.output.copy_text(text).map_err(CommandError::Failed)?;
-            bar::hide(&app);
-            hud::show(&app, "Copied to Clipboard");
+            bar::hide(app);
+            hud::show(app, "Copied to Clipboard");
         }
         ActionOutcome::PasteText { text } => {
-            bar::hide(&app);
+            bar::hide(app);
             state
                 .output
                 .paste_text(text)
@@ -61,8 +181,30 @@ pub async fn run_action(
         }
         _ => {}
     }
-    Ok(outcome)
+    Ok(())
 }
+
+/// Opens a link from a view (Markdown or metadata) with the application registered for its
+/// scheme, and hides the bar. Only web and mail links are allowed: view content may come
+/// from plugins, and a link must not be able to start arbitrary applications.
+#[tauri::command]
+pub async fn open_url(app: AppHandle, url: String) -> Result<(), CommandError> {
+    let url = glinto_platform::shell::validate_url(&url)
+        .map_err(|error| CommandError::Failed(error.to_string()))?;
+    let scheme = url.split_once(':').map_or("", |(scheme, _)| scheme);
+    if !LINK_SCHEMES.iter().any(|s| s.eq_ignore_ascii_case(scheme)) {
+        return Err(CommandError::Unsupported(format!(
+            "links to {scheme}: cannot be opened from here"
+        )));
+    }
+    glinto_platform::shell::open_url(url)
+        .map_err(|error| CommandError::Failed(error.to_string()))?;
+    bar::hide(&app);
+    Ok(())
+}
+
+/// Schemes a link in a view may use.
+const LINK_SCHEMES: &[&str] = &["http", "https", "mailto"];
 
 /// Forgets everything learned about an item's ranking.
 #[tauri::command]
