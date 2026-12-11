@@ -68,6 +68,8 @@ struct RunLoop(CFRetained<CFRunLoop>);
 // SAFETY: the handle is only used to call `CFRunLoopStop`, which Core Foundation documents as
 // callable from any thread.
 unsafe impl Send for RunLoop {}
+// SAFETY: as above; a shared reference allows nothing else.
+unsafe impl Sync for RunLoop {}
 
 impl Monitor {
     pub(super) fn start(events: Sender<KeyEvent>) -> Result<Self> {

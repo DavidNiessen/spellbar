@@ -344,6 +344,13 @@ mod tests {
     }
 
     #[test]
+    fn handles_can_be_shared_between_threads() {
+        fn shareable<T: Send + Sync>() {}
+        shareable::<KeyMonitor>();
+        shareable::<Injector>();
+    }
+
+    #[test]
     fn debug_output_never_shows_typed_text() {
         let debug = format!("{:?}", KeyEvent::Text("hunter2".into()));
         assert!(!debug.contains("hunter2"), "{debug}");
