@@ -10,7 +10,7 @@ use glinto_core::protocol::{
 use glinto_core::{ActionContext, ActionError, Outcome, ViewController};
 use glinto_placeholders::Template;
 
-use super::file::Trigger;
+use super::file::{Problem, Trigger};
 use super::{Snippet, SnippetForm, Snippets, row_actions};
 
 /// Prefix of row ids: `snippet-<id>`.
@@ -43,6 +43,7 @@ impl ViewController for SnippetsView {
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
         let store = self.snippets.store();
         let settings = store.settings();
+        let problems = store.problems();
         let items: Vec<ListItem> = store
             .snippets()
             .iter()
@@ -56,10 +57,9 @@ impl ViewController for SnippetsView {
                 .to_lowercase();
                 words.iter().all(|word| haystack.contains(word.as_str()))
             })
-            .map(|snippet| row(snippet, settings.trigger, settings.enabled))
+            .map(|snippet| row(snippet, &problems, settings.trigger, settings.enabled))
             .collect();
         let mut sections = Vec::new();
-        let problems = store.problems();
         if !problems.is_empty() && words.is_empty() {
             let mut markdown = String::from("The snippets file has problems:\n\n");
             for problem in &problems {
@@ -71,7 +71,7 @@ impl ViewController for SnippetsView {
                 items: vec![
                     ListItem::new(PROBLEMS_ROW, problems_title(problems.len()))
                         .with_icon(Icon::Glyph {
-                            name: "info".into(),
+                            name: "warning".into(),
                         })
                         .with_action(
                             Action::new(OPEN_FILE, "Open Snippets File").with_shortcut("Enter"),
@@ -150,17 +150,27 @@ impl ViewController for SnippetsView {
 
 fn problems_title(count: usize) -> String {
     match count {
-        1 => "The snippets file has a problem".into(),
-        n => format!("The snippets file has {n} problems"),
+        1 => "1 Problem in the File".into(),
+        n => format!("{n} Problems in the File"),
     }
 }
 
-fn row(snippet: &Snippet, default_trigger: Trigger, expansion_enabled: bool) -> ListItem {
+fn row(
+    snippet: &Snippet,
+    problems: &[Problem],
+    default_trigger: Trigger,
+    expansion_enabled: bool,
+) -> ListItem {
     let mut item = ListItem::new(format!("{ROW_PREFIX}{}", snippet.id), snippet.name.clone())
         .with_icon(Icon::Glyph {
             name: "text".into(),
         })
-        .with_detail(detail(snippet, default_trigger, expansion_enabled));
+        .with_detail(detail(
+            snippet,
+            problems,
+            default_trigger,
+            expansion_enabled,
+        ));
     if let Some(keyword) = &snippet.keyword {
         item = item.with_accessory(Accessory::Tag {
             text: keyword.clone(),
@@ -173,7 +183,12 @@ fn row(snippet: &Snippet, default_trigger: Trigger, expansion_enabled: bool) -> 
         .with_action(Action::new(CREATE, "Create Snippet").with_shortcut("mod+n"))
 }
 
-fn detail(snippet: &Snippet, default_trigger: Trigger, expansion_enabled: bool) -> ItemDetail {
+fn detail(
+    snippet: &Snippet,
+    problems: &[Problem],
+    default_trigger: Trigger,
+    expansion_enabled: bool,
+) -> ItemDetail {
     let label = |title: &str, text: String| Metadata::Label {
         title: title.into(),
         text,
@@ -203,10 +218,16 @@ fn detail(snippet: &Snippet, default_trigger: Trigger, expansion_enabled: bool) 
             tags: placeholders,
         });
     }
-    let errors: Vec<String> = template
-        .diagnostics()
+    let errors: Vec<String> = problems
         .iter()
-        .map(|diagnostic| diagnostic.message.clone())
+        .filter(|problem| problem.snippet_id.as_deref() == Some(snippet.id.as_str()))
+        .map(|problem| problem.message.clone())
+        .chain(
+            template
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.message.clone()),
+        )
         .collect();
     if !errors.is_empty() {
         metadata.push(label("Problems", errors.join("; ")));

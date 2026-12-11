@@ -30,7 +30,6 @@ use glinto_core::{
 use glinto_platform::clipboard::{Change, Contents, SourceApp, Watcher};
 use glinto_store::{ClipKind, ClipMeta, ClipboardHistory, NewClip};
 
-pub(crate) use content::first_line;
 pub use content::parse_color;
 pub use view::ClipboardView;
 

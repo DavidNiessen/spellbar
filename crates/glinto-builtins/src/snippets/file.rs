@@ -118,15 +118,32 @@ pub struct SnippetFields {
 pub struct Problem {
     /// Which entry, counted from 1 in the order of the file; `None` for the file as a whole.
     pub entry: Option<usize>,
+    /// The entry's name, when it has one.
+    pub name: Option<String>,
+    /// The snippet the problem belongs to, when the entry could still be read (it lost a
+    /// setting such as its keyword); `None` when the entry was left out.
+    pub snippet_id: Option<String>,
     /// What is wrong.
     pub message: String,
 }
 
+impl Problem {
+    pub(crate) fn file(message: impl Into<String>) -> Self {
+        Self {
+            entry: None,
+            name: None,
+            snippet_id: None,
+            message: message.into(),
+        }
+    }
+}
+
 impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.entry {
-            Some(entry) => write!(f, "snippet {entry}: {}", self.message),
-            None => f.write_str(&self.message),
+        match (&self.name, self.entry) {
+            (Some(name), _) => write!(f, "“{name}”: {}", self.message),
+            (None, Some(entry)) => write!(f, "snippet {entry}: {}", self.message),
+            (None, None) => f.write_str(&self.message),
         }
     }
 }
@@ -381,24 +398,33 @@ impl SnippetFile {
             return;
         };
         let Some(entries) = item.as_array_of_tables() else {
-            self.problems.push(Problem {
-                entry: None,
-                message: "`snippets` must be a list of [[snippets]] tables".into(),
-            });
+            self.problems.push(Problem::file(
+                "`snippets` must be a list of [[snippets]] tables",
+            ));
             return;
         };
         let ids = derived_ids(entries);
         let mut keywords = HashSet::new();
         for (index, (table, id)) in entries.iter().zip(ids).enumerate() {
             let entry = Some(index + 1);
+            let name = string(table, "name")
+                .map(str::trim)
+                .filter(|name| !name.is_empty());
+            let text = string(table, "text");
+            let snippet_id = id.clone().filter(|_| name.is_some() && text.is_some());
             let mut problem = |message: String| {
-                self.problems.push(Problem { entry, message });
+                self.problems.push(Problem {
+                    entry,
+                    name: name.map(ToOwned::to_owned),
+                    snippet_id: snippet_id.clone(),
+                    message,
+                });
             };
             let Some(id) = id else {
                 problem("its `id` is used by an earlier snippet".into());
                 continue;
             };
-            let (Some(name), Some(text)) = (string(table, "name"), string(table, "text")) else {
+            let (Some(name), Some(text)) = (name, text) else {
                 problem("needs a `name` and a `text`".into());
                 continue;
             };
@@ -442,10 +468,8 @@ impl SnippetFile {
             return settings;
         };
         let Some(table) = item.as_table_like() else {
-            self.problems.push(Problem {
-                entry: None,
-                message: "`expansion` must be a table".into(),
-            });
+            self.problems
+                .push(Problem::file("`expansion` must be a table"));
             return settings;
         };
         if let Some(enabled) = table.get("enabled").and_then(Item::as_bool) {
@@ -454,12 +478,9 @@ impl SnippetFile {
         if let Some(value) = table.get("trigger").and_then(Item::as_str) {
             match Trigger::parse(value) {
                 Some(trigger) => settings.trigger = trigger,
-                None => self.problems.push(Problem {
-                    entry: None,
-                    message: format!(
-                        "expansion `trigger` must be \"immediately\" or \"after-delimiter\", not \"{value}\""
-                    ),
-                }),
+                None => self.problems.push(Problem::file(format!(
+                    "expansion `trigger` must be \"immediately\" or \"after-delimiter\", not \"{value}\""
+                ))),
             }
         }
         if let Some(apps) = table.get("exclude-apps").and_then(Item::as_array) {
@@ -619,6 +640,18 @@ expand = false
         assert_eq!(file.snippets()[2].keyword, None);
         let entries: Vec<_> = file.problems().iter().map(|p| p.entry).collect();
         assert_eq!(entries, [Some(2), Some(3), Some(4)]);
+        // Problems name their snippet and point at it when it was still read.
+        let owners: Vec<_> = file
+            .problems()
+            .iter()
+            .map(|p| p.snippet_id.as_deref())
+            .collect();
+        assert_eq!(owners, [Some("addr"), None, Some("quiet")]);
+        assert!(
+            file.problems()[1]
+                .to_string()
+                .starts_with("“Broken”: needs a `name` and a `text`")
+        );
     }
 
     #[test]

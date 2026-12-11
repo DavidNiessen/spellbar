@@ -230,7 +230,7 @@ impl ViewController for ArgumentsForm {
             .iter()
             .enumerate()
             .map(|(index, spec)| {
-                let title = argument_title(&spec.id);
+                let title = field_label(&argument_title(&spec.id));
                 let id = Self::field_id(index);
                 if spec.options.is_empty() {
                     let field = TextField::new(id, title)
@@ -301,5 +301,28 @@ impl ViewController for ArgumentsForm {
             }
             Delivery::Copy => Ok(self.snippets.copy(template, arguments)?.into()),
         }
+    }
+}
+
+/// A form label for an argument name: `due-date` and `due_date` become `Due date`.
+fn field_label(name: &str) -> String {
+    let words = name.replace(['-', '_'], " ");
+    let mut chars = words.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::field_label;
+
+    #[test]
+    fn labels_read_like_titles() {
+        assert_eq!(field_label("person"), "Person");
+        assert_eq!(field_label("due-date"), "Due date");
+        assert_eq!(field_label("ünit_size"), "Ünit size");
+        assert_eq!(field_label("Argument 2"), "Argument 2");
+        assert_eq!(field_label(""), "");
     }
 }

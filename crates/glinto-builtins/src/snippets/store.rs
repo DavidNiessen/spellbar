@@ -141,10 +141,7 @@ impl SnippetStore {
     pub fn problems(&self) -> Vec<Problem> {
         let state = self.state();
         match &state.error {
-            Some(error) => vec![Problem {
-                entry: None,
-                message: error.clone(),
-            }],
+            Some(error) => vec![Problem::file(error.clone())],
             None => state.file.problems().to_vec(),
         }
     }

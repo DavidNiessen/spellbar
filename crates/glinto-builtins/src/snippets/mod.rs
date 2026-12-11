@@ -307,9 +307,41 @@ impl Snippets {
 }
 
 mod content {
-    /// The first line with text, shortened, for a subtitle.
+    /// Longest subtitle, in characters.
+    const PREVIEW_CHARS: usize = 120;
+
+    /// The text on one line, whitespace and line breaks collapsed, shortened, for a subtitle.
     pub(super) fn preview_line(text: &str) -> String {
-        crate::clipboard::first_line(text)
+        let mut preview = String::new();
+        for word in text.split_whitespace() {
+            if !preview.is_empty() {
+                preview.push(' ');
+            }
+            preview.push_str(word);
+            if preview.chars().count() > PREVIEW_CHARS {
+                let mut short: String = preview.chars().take(PREVIEW_CHARS - 1).collect();
+                short.push('…');
+                return short;
+            }
+        }
+        preview
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn previews_fit_on_one_line() {
+            assert_eq!(
+                preview_line("Best regards,\n  David\n"),
+                "Best regards, David"
+            );
+            let long = "word ".repeat(100);
+            let preview = preview_line(&long);
+            assert_eq!(preview.chars().count(), PREVIEW_CHARS);
+            assert!(preview.ends_with('…'));
+        }
     }
 }
 
