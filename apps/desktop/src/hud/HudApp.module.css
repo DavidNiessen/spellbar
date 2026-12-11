@@ -1,0 +1,41 @@
+.window {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.pill {
+  display: inline-flex;
+  gap: var(--g-space-2);
+  align-items: center;
+  height: 40px;
+  padding: 0 var(--g-space-4);
+  border-radius: 20px;
+  background: var(--g-surface-raised);
+  box-shadow: var(--g-shadow-popover);
+  color: var(--g-text-primary);
+  font-size: var(--g-text-md);
+  font-weight: var(--g-weight-medium);
+  white-space: nowrap;
+  animation: hud-in 140ms var(--g-ease-out);
+}
+
+.pill svg {
+  color: var(--g-success);
+}
+
+.pill[data-leaving] {
+  opacity: 0;
+  transform: scale(0.96);
+  transition:
+    opacity 160ms var(--g-ease-in),
+    transform 160ms var(--g-ease-in);
+}
+
+@keyframes hud-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}

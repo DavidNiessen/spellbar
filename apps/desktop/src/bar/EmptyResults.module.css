@@ -1,0 +1,30 @@
+.empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--g-space-2);
+  align-items: center;
+  justify-content: center;
+  padding-bottom: var(--g-space-6);
+  color: var(--g-text-tertiary);
+  text-align: center;
+  animation: fade-in var(--g-duration-normal) var(--g-ease-out);
+}
+
+.title {
+  margin: var(--g-space-2) 0 0;
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-md);
+  font-weight: var(--g-weight-medium);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--g-text-sm);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}

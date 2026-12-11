@@ -1,0 +1,22 @@
+.image {
+  display: block;
+  flex: none;
+  object-fit: contain;
+}
+
+.emoji {
+  display: grid;
+  flex: none;
+  place-items: center;
+  line-height: 1;
+}
+
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--g-accent-strong), var(--g-accent));
+  box-shadow: var(--g-tile-shadow);
+  color: var(--g-accent-contrast);
+}

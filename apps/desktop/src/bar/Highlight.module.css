@@ -1,0 +1,9 @@
+.match {
+  background: none;
+  color: inherit;
+  font-weight: var(--g-weight-semibold);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--g-accent) 70%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}

@@ -1,0 +1,129 @@
+import type { Platform } from "@glinto/ui";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { AnswerCard } from "./AnswerCard";
+import type { Row } from "./model";
+import styles from "./ResultList.module.css";
+import { ResultRow } from "./ResultRow";
+
+export interface ResultListProps {
+  id: string;
+  rows: Row[];
+  selected: number;
+  platform: Platform;
+  showQuickKeys: boolean;
+  /** True while an arrow key auto-repeats: the highlight jumps instead of sliding. */
+  instant: boolean;
+  appIconUrl(appId: string, size: number): string;
+  onSelect(index: number): void;
+  onRun(index: number): void;
+}
+
+/** DOM id of a result's row, for `aria-activedescendant`. */
+export function optionId(listId: string, index: number): string {
+  return `${listId}-option-${index}`;
+}
+
+/** The scrollable result list with a sliding selection highlight. */
+export function ResultList({
+  id,
+  rows,
+  selected,
+  platform,
+  showQuickKeys,
+  instant,
+  appIconUrl,
+  onSelect,
+  onRun,
+}: ResultListProps) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [highlight, setHighlight] = useState<{ top: number; height: number } | null>(null);
+  // Pointer movement selects only after the pointer really moved, not when the list scrolls
+  // under a resting pointer.
+  const pointerArmed = useRef(false);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure whenever the rows change.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const element = list?.querySelector<HTMLElement>(`#${CSS.escape(optionId(id, selected))}`);
+    if (!list || !element) {
+      setHighlight(null);
+      return;
+    }
+    const isAnswer = element.dataset.kind === "answer";
+    setHighlight(isAnswer ? null : { top: element.offsetTop, height: element.offsetHeight });
+    element.scrollIntoView({ block: "nearest" });
+  }, [id, selected, rows]);
+
+  const hover = useCallback(
+    (index: number) => {
+      if (pointerArmed.current) onSelect(index);
+    },
+    [onSelect],
+  );
+
+  let quickKey = 0;
+  return (
+    <div
+      ref={listRef}
+      id={id}
+      role="listbox"
+      aria-label="Results"
+      className={styles.list}
+      onPointerMove={() => {
+        pointerArmed.current = true;
+      }}
+      onPointerLeave={() => {
+        pointerArmed.current = false;
+      }}
+    >
+      {highlight ? (
+        <div
+          className={styles.highlight}
+          data-instant={instant || undefined}
+          style={{ transform: `translateY(${highlight.top}px)`, height: highlight.height }}
+          aria-hidden="true"
+        />
+      ) : null}
+      {rows.map((row) => {
+        if (row.type === "header") {
+          return (
+            <div key={row.key} className={styles.header} role="presentation">
+              {row.title}
+            </div>
+          );
+        }
+        const rowId = optionId(id, row.index);
+        if (row.section.kind === "answer") {
+          return (
+            <div key={row.key} className={styles.answer} role="presentation">
+              <AnswerCard
+                id={rowId}
+                result={row.result}
+                index={row.index}
+                selected={row.index === selected}
+                onHover={hover}
+                onRun={onRun}
+              />
+            </div>
+          );
+        }
+        quickKey += 1;
+        return (
+          <ResultRow
+            key={row.key}
+            id={rowId}
+            result={row.result}
+            index={row.index}
+            selected={row.index === selected}
+            quickKey={quickKey <= 9 ? quickKey : null}
+            showQuickKey={showQuickKeys}
+            platform={platform}
+            appIconUrl={appIconUrl}
+            onHover={hover}
+            onRun={onRun}
+          />
+        );
+      })}
+    </div>
+  );
+}

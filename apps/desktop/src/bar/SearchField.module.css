@@ -1,0 +1,75 @@
+.field {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: var(--g-space-3);
+  align-items: center;
+  height: var(--g-bar-search-height);
+  padding: 0 var(--g-space-5);
+  border-bottom: 1px solid var(--g-separator);
+}
+
+.icon {
+  flex: none;
+  color: var(--g-text-tertiary);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--g-text-primary);
+  font: inherit;
+  font-size: 18px;
+  caret-color: var(--g-accent);
+}
+
+.input::placeholder {
+  color: var(--g-text-placeholder);
+}
+
+/* A thin indeterminate bar under the field for slow searches. */
+.progress {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity var(--g-duration-normal) var(--g-ease-standard);
+}
+
+.progress::after {
+  position: absolute;
+  inset: 0;
+  width: 30%;
+  content: "";
+  background: linear-gradient(90deg, transparent, var(--g-accent), transparent);
+  animation: sweep 1s var(--g-ease-standard) infinite;
+}
+
+.progress[data-active] {
+  opacity: 1;
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(400%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress::after {
+    width: 100%;
+    animation: none;
+    opacity: 0.6;
+  }
+}
