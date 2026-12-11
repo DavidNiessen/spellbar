@@ -13,6 +13,7 @@ mod icons;
 mod ipc;
 mod media;
 mod output;
+mod snippets;
 mod state;
 mod tray;
 
@@ -48,6 +49,7 @@ pub fn run() {
                 })
                 .build(),
         )
+        .plugin(tauri_plugin_dialog::init())
         .plugin(bar::hotkey_plugin())
         .register_asynchronous_uri_scheme_protocol(icons::SCHEME, icons::handle)
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, media::handle)

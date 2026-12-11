@@ -13,6 +13,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::clipboard::{self, DesktopOutput};
 use crate::output::Output;
+use crate::snippets::{self, SnippetsRuntime};
 
 /// File name of the local database inside the app data folder.
 const DATABASE_FILE: &str = "glinto.db";
@@ -27,6 +28,13 @@ pub struct AppState {
     pub output: Arc<Output>,
     /// Clipboard history; `None` when it could not be opened.
     pub clipboard: Option<Arc<ClipboardService>>,
+    /// Keeps the snippets file watcher and text expansion running; `None` when the
+    /// snippets file could not be opened.
+    #[expect(
+        dead_code,
+        reason = "only held, so snippets stay live as long as the app"
+    )]
+    snippets: Option<SnippetsRuntime>,
     /// Keeps the application folder watcher alive.
     watcher: Mutex<Option<AppWatcher>>,
     /// Keeps the clipboard watcher alive; dropping it stops watching.
@@ -82,11 +90,16 @@ impl AppState {
                 .ok()
         });
 
+        let snippets = snippets::start(app, &engine, Arc::clone(&output), clipboard.clone())
+            .inspect_err(|error| log::error!("snippets are unavailable: {error}"))
+            .ok();
+
         let state = Self {
             engine,
             apps,
             output,
             clipboard,
+            snippets,
             watcher: Mutex::new(None),
             clipboard_watcher,
         };

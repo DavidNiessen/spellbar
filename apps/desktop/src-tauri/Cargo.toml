@@ -21,6 +21,7 @@ enigo.workspace = true
 glinto-calc.workspace = true
 glinto-core = { workspace = true, features = ["specta"] }
 glinto-builtins.workspace = true
+glinto-config.workspace = true
 glinto-emoji.workspace = true
 glinto-platform.workspace = true
 glinto-store.workspace = true
@@ -31,6 +32,7 @@ serde_json.workspace = true
 specta-typescript.workspace = true
 specta.workspace = true
 tauri = { workspace = true, features = ["tray-icon", "image-png", "macos-private-api"] }
+tauri-plugin-dialog.workspace = true
 tauri-plugin-global-shortcut.workspace = true
 tauri-plugin-log.workspace = true
 tauri-plugin-single-instance.workspace = true
