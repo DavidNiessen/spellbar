@@ -37,6 +37,10 @@ const PIN: &str = "pin";
 const UNPIN: &str = "unpin";
 const DELETE: &str = "delete";
 const DELETE_ALL: &str = "delete-all";
+const SEQUENCE: &str = "paste-sequentially";
+const STOP_SEQUENCE: &str = "stop-sequence";
+/// Row id of the row that shows a running paste sequence.
+const SEQUENCE_ROW: &str = "sequence";
 
 /// The types the dropdown filters by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -173,13 +177,25 @@ impl ViewController for ClipboardView {
 
     fn render(&mut self, query: &str) -> View {
         let (pinned, recent) = self.rows(query, now_ms());
-        let sections = [("Pinned", pinned), ("Recent", recent)]
+        let sequence = self
+            .service
+            .sequence_status()
+            .filter(|_| query.trim().is_empty())
+            .map(|status| ListSection {
+                title: None,
+                items: vec![sequence_row(status)],
+            });
+        let sections = sequence
             .into_iter()
-            .filter(|(_, items)| !items.is_empty())
-            .map(|(title, items)| ListSection {
-                title: Some(title.into()),
-                items,
-            })
+            .chain(
+                [("Pinned", pinned), ("Recent", recent)]
+                    .into_iter()
+                    .filter(|(_, items)| !items.is_empty())
+                    .map(|(title, items)| ListSection {
+                        title: Some(title.into()),
+                        items,
+                    }),
+            )
             .collect();
         ListView {
             search: SearchBar {
@@ -212,6 +228,18 @@ impl ViewController for ClipboardView {
         action_id: &str,
         context: &ActionContext,
     ) -> Result<Outcome, ActionError> {
+        if item_id == SEQUENCE_ROW {
+            return match action_id {
+                STOP_SEQUENCE => {
+                    self.service.stop_sequence();
+                    Ok(Outcome::Refresh)
+                }
+                _ => Err(ActionError::Unsupported {
+                    item: item_id.to_owned(),
+                    action: action_id.to_owned(),
+                }),
+            };
+        }
         let id = item_id
             .strip_prefix(ROW_PREFIX)
             .and_then(|id| id.parse::<i64>().ok())
@@ -231,6 +259,12 @@ impl ViewController for ClipboardView {
                 self.service.paste(id, &Contents::text(text))?;
                 ActionOutcome::Close
             }
+            SEQUENCE => ActionOutcome::Hud {
+                message: match self.service.start_sequence(id)? {
+                    1 => "Paste Sequence: 1 Clip".into(),
+                    n => format!("Paste Sequence: {n} Clips"),
+                },
+            },
             COPY => {
                 let contents = self.service.contents(id)?;
                 self.service.copy(id, &contents)?;
@@ -340,11 +374,32 @@ fn icon(clip: &Clip) -> Icon {
     Icon::Glyph { name: name.into() }
 }
 
+/// The row at the top while a paste sequence runs.
+fn sequence_row(status: super::SequenceStatus) -> ListItem {
+    ListItem::new(
+        SEQUENCE_ROW,
+        format!("Pasting Clip {} of {}", status.current, status.total),
+    )
+    .with_icon(Icon::Glyph {
+        name: "clipboard".into(),
+    })
+    .with_action(Action::new(STOP_SEQUENCE, "Stop Paste Sequence").with_shortcut("Enter"))
+    .with_detail(ItemDetail {
+        markdown: Some(
+            "Each paste shortcut pastes the next clip, in the order they were copied. \
+             Copying something else ends the sequence."
+                .into(),
+        ),
+        metadata: Vec::new(),
+    })
+}
+
 fn actions(clip: &Clip) -> Vec<Action> {
     let kind = clip.meta.kind;
     let mut actions = vec![
         Action::new(PASTE, "Paste to Active App").with_shortcut("Enter"),
         Action::new(COPY, "Copy to Clipboard").with_shortcut("mod+Enter"),
+        Action::new(SEQUENCE, "Paste Sequentially From Here").with_shortcut("mod+shift+v"),
     ];
     if kind == ClipKind::Html {
         actions
