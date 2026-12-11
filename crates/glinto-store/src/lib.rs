@@ -2,7 +2,9 @@
 //!
 //! The store holds what Glinto learns while it is used: frecency per query prefix (BAR-3),
 //! global item usage for the "recent" section of the empty state (BAR-5), search history
-//! (BAR-12) and the last values of command arguments (BAR-6). Settings, aliases and favorites are configuration and live in TOML files, not here.
+//! (BAR-12), the last values of command arguments (BAR-6) and the clipboard history (CLIP-1,
+//! CLIP-2), whose content is encrypted. Settings, aliases and favorites are configuration and
+//! live in TOML files, not here.
 //!
 //! ```
 //! use glinto_store::{ManualClock, Store, StoreOptions};
@@ -44,6 +46,21 @@
 //!
 //! Migrations are forward only and tracked with the `user_version` pragma; see [`schema`].
 //! Timestamps are Unix milliseconds (UTC).
+//!
+//! # Clipboard history
+//!
+//! [`Store::clipboard`] opens the history with a [`ClipboardKey`] that the app keeps in the
+//! OS keychain; the store never sees the keychain and never writes the key. Each clip has
+//! plaintext metadata for listing ([`ClipMeta`]: kind, times, copy count, pin, source app,
+//! size, format names) and its content in one or more formats, each encrypted with
+//! XChaCha20-Poly1305. Copied content is never written unencrypted, and the metadata holds
+//! none of it; de-duplication compares keyed hashes. There is no text search in the store:
+//! the app decrypts text into memory and searches it there.
+//!
+//! A key check value stored with the history detects a different key (for example after the
+//! keychain entry was lost) and reports [`Error::ClipboardKeyMismatch`];
+//! [`Store::reset_clipboard`] then deletes the unreadable history so it can start over.
+//! Pinned clips are kept; the others are pruned by age and count ([`ClipboardOptions`]).
 //!
 //! # Frecency model
 //!

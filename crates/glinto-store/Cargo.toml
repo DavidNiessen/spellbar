@@ -1,6 +1,6 @@
 [package]
 name = "glinto-store"
-description = "Local SQLite state for Glinto: schema, migrations, frecency and history"
+description = "Local SQLite state for Glinto: schema, migrations, frecency, history and the encrypted clipboard history"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
