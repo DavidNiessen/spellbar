@@ -67,7 +67,7 @@ Each feature has an ID used in issues, the roadmap and commit scopes.
 | BAR-1 | Global hotkey to toggle the bar (default ⌥Space; Win+Space style options on Windows; configurable, including double-tap modifiers). | P0 |
 | BAR-2 | Root search across apps, commands, files, quicklinks, snippets, settings, system commands and plugin items, with grouped sections. | P0 |
 | BAR-3 | Ranking: exact alias, alias prefix, fuzzy title score, keywords and subtitle, then frecency learned per query. Visible, editable learned shortcuts ("why is this first?"). Per-item reset ranking. | P0 |
-| BAR-4 | Inline answers in root search: calculator, unit and currency conversion, date math, color previews, URL detection. | P0 |
+| BAR-4 | Inline answers in root search: calculator, unit and currency conversion, date math, time zones, color previews and conversions, word definitions, URL, email, IP address and timestamp detection. | P0 |
 | BAR-5 | Favorites pinned to the empty state, reorderable. Empty state also shows recent items and the widget row. | P0 |
 | BAR-6 | Command arguments: up to three inline fields in the search bar (text, password, dropdown), Tab between them, last values remembered. | P0 |
 | BAR-7 | Fallback commands when nothing matches (web search, file search, ask AI, any command that takes text), user ordered. | P0 |
@@ -80,6 +80,8 @@ Each feature has an ID used in issues, the roadmap and commit scopes.
 | BAR-14 | Hyper key: remap Caps Lock (or another key) to Ctrl+Alt+Shift+Meta, with a quick-press action such as Esc. | P1 |
 | BAR-15 | Context awareness: ranking and suggested commands adapt to the frontmost app, selected text, current browser URL or git repository. | P1 |
 | BAR-16 | Quick Keys: automatically suggested short aliases the user can accept or edit. | P1 |
+| BAR-17 | Scoped search: a scope prefix or filter chip (apps, files, clipboard, commands, settings, emoji, ...) narrows root search to one source; scopes are discoverable with Tab. | P1 |
+| BAR-18 | Activity history: a searchable log of what Glinto did (opened, pasted, moved, trashed, ran) with undo where the action allows it. | P2 |
 
 ### 5.2 Built-in commands
 
@@ -89,11 +91,16 @@ Each feature has an ID used in issues, the roadmap and commit scopes.
 | APP-2 | Per-app alias and global hotkey (toggle or always show), run as administrator, launch with arguments and environment presets. | P0 |
 | APP-3 | Uninstall apps, including leftovers where the OS allows it. | P1 |
 | APP-4 | Auto-quit apps after a chosen idle time. | P2 |
+| APP-5 | Processes: list running processes with CPU and memory use, open ports, quit, force quit and kill process trees. | P1 |
 | FILE-1 | File search with our own incremental index (names and paths), honouring `.gitignore`, `.ignore` and our own ignore file; user-chosen roots and exclusions that always apply. | P0 |
 | FILE-2 | File actions: open, open with, reveal, quick look / preview pane, copy, move to trash, save as quicklink, send to AI. | P0 |
 | FILE-3 | Content search (full-text index for text, Markdown, PDF, Office files) with "why this result" highlighting. | P1 |
 | FILE-4 | Semantic file search using an on-device embedding model. | P2 |
 | FILE-5 | OCR of images and screenshots so their text is searchable. | P1 |
+| FILE-6 | OS index integration: also query the search index the operating system already keeps (documents, mail, messages, events) where one exists, merged into file results. | P1 |
+| FILE-7 | Search operators and natural filters: `kind:`, `ext:`, `in:`, `modified:`, `size:`, and phrases such as "pdfs from last week". | P1 |
+| FILE-8 | Recent files and folders, from the OS and from Glinto's own history. | P0 |
+| FILE-9 | File shelf: collect files and text from anywhere into a temporary shelf, then drop or share them together. | P2 |
 | CALC-1 | Calculator: natural expressions, functions, bases, fractions, percentages, history. ↵ copies, ⌘↵ pastes. | P0 |
 | CALC-2 | Units (including CSS px/rem/em), time zones by city, date and duration math, Unix timestamps. | P0 |
 | CALC-3 | Currency and crypto conversion from a cached public rates feed (opt-in network). | P1 |
@@ -101,7 +108,7 @@ Each feature has an ID used in issues, the roadmap and commit scopes.
 | CLIP-2 | Privacy: skip password managers and concealed or transient clipboard types, per-app exclusions, retention period, encryption at rest. | P0 |
 | CLIP-3 | OCR of copied images; QR code reading. | P1 |
 | SNIP-1 | Snippets with keyword expansion in any app, delimiters, per-app exclusions, import and export. | P0 |
-| SNIP-2 | Dynamic placeholders: `{clipboard}`, `{date}`, `{time}`, `{uuid}`, `{selection}`, `{cursor}`, `{argument}`, `{snippet}` with offsets, formats and modifiers (`uppercase`, `lowercase`, `trim`, `percent-encode`, `json-stringify`). Shared by snippets, quicklinks and AI commands. | P0 |
+| SNIP-2 | Dynamic placeholders: `{clipboard}`, `{date}`, `{time}`, `{uuid}`, `{selection}`, `{cursor}`, `{argument}`, `{snippet}`, `{calculator}`, `{random}` with offsets, formats and modifiers (`uppercase`, `lowercase`, `trim`, `percent-encode`, `json-stringify`). Shared by snippets, quicklinks and AI commands. | P0 |
 | LINK-1 | Quicklinks: URLs, file paths and deep links with `{argument}` templates, open-with, preset search engines. | P0 |
 | WIN-1 | Window management: halves, thirds, quarters, sixths, maximize, center, restore, move between displays, gaps. | P0 |
 | WIN-2 | Window switcher across all apps and desktops. | P0 |
@@ -109,11 +116,20 @@ Each feature has an ID used in issues, the roadmap and commit scopes.
 | WIN-4 | Grid overlay to place a window by picking a region. | P2 |
 | MENU-1 | Search the frontmost app's menu items (macOS menu bar, Windows UI Automation, Linux global menus where exposed). | P1 |
 | EMOJI-1 | Emoji and symbols grid with search, custom keywords, skin tones and pins. | P0 |
-| SYS-1 | System commands: lock, sleep, restart, shut down, log out, empty trash, toggle dark mode, volume and media controls, show desktop, toggle hidden files, quit all apps. Platform-specific extras (for example Wi-Fi, night light, audio device) where the OS exposes them. | P0 |
+| SYS-1 | System commands: lock, sleep, restart, shut down, log out, empty and open trash, toggle dark mode, eject disks, volume and media controls, show desktop, toggle hidden files and desktop icons, quit all apps, keep awake for a duration. Platform-specific extras (for example Wi-Fi, Bluetooth, night light, audio input and output device) where the OS exposes them. | P0 |
+| SYS-2 | OS settings search: every settings page of the operating system (system settings panes, `ms-settings:` pages, desktop control panels) is a command that opens that page directly. | P0 |
+| SYS-3 | OS automations: run the user's automations from the bar, with input (for example the macOS Shortcuts app); on other systems the same role is filled by script commands. | P1 |
 | RUN-1 | Run dialog replacement: executables, paths, environment variables, OS settings URIs, shell commands with history. | P1 |
 | NOTE-1 | Notes: floating Markdown notes with tasks, pins, search, daily note, export. Stored as plain Markdown files. | P1 |
 | FOCUS-1 | Focus sessions: goal and duration, block or allow lists for apps and sites, floating focus bar. | P1 |
-| CAL-1 | Calendar: upcoming events and "join next meeting" from local calendar sources (macOS EventKit, Windows calendar, ICS/CalDAV files and URLs). | P2 |
+| CAL-1 | Calendar: upcoming events and "join next meeting" from local calendar sources (macOS EventKit, Windows calendar, ICS/CalDAV files and URLs). | P1 |
+| CONTACT-1 | Contacts: search the OS address book or vCard files; copy, email, call or message through the default handlers. | P1 |
+| DICT-1 | Dictionary: definitions, synonyms and spelling suggestions from the OS dictionary where available, otherwise from an optional downloadable offline dictionary pack. | P1 |
+| COLOR-1 | Color picker: pick a color from anywhere on screen, keep a color history, convert between HEX, RGB, HSL, OKLCH and CSS names, and check contrast. | P1 |
+| TEXT-1 | Text tools on the selection or clipboard: change case, trim, sort and dedupe lines, count, encode and decode (Base64, URL, HTML), format and minify JSON, hashes, slugify. Generators: UUID, password, lorem ipsum, random number. | P1 |
+| TIMER-1 | Timers, stopwatch and alarms ("timer 10m tea" from root search), with notifications and a widget. | P1 |
+| BROWSE-1 | Browser bookmarks and history from local browser profiles, and open tabs through an optional companion browser extension. | P1 |
+| DEV-1 | Developer projects: find git repositories and open them in the user's editor or terminal; SSH hosts from the SSH config. | P1 |
 | SHOT-1 | Screenshot search with OCR over watched folders. | P2 |
 | SCRIPT-1 | Script commands: any executable with a metadata header becomes a command (output modes: full, compact, silent, inline). | P0 |
 | GAME-1 | Game library search across installed launchers, with a game mode that pauses hotkeys. | P2 |
@@ -154,6 +170,8 @@ Detailed in [ai.md](ai.md).
 | AI-8 | Offline dictation with an on-device speech model. | P2 |
 | AI-9 | Offline translation (AI-4 based) and inline "… in German" from root search. | P1 |
 | AI-10 | Automations: scheduled prompts and workflows that run locally. | P2 |
+| AI-11 | Presets: saved assistants with their own model, instructions, tools and attachments, available in chat and as commands. | P1 |
+| AI-12 | Screen context: attach the frontmost window's text (via accessibility or OCR) or a screenshot to a prompt, only when the user asks. | P2 |
 
 ### 5.5 Workflows
 
@@ -175,6 +193,7 @@ Detailed in [ai.md](ai.md).
 | SET-8 | Auto-update from GitHub releases with signature verification (can be disabled; also distributed through package managers). | P0 |
 | SET-9 | Accessibility: screen reader labels and announcements, high-contrast themes, reduced motion, full keyboard operation of settings. | P0 |
 | SET-10 | Localisation framework; English at 1.0, community translations after. | P1 |
+| SET-11 | Shareable packs: export quicklinks, snippets, script commands, AI commands and themes as a pack in a git repository that teammates add like a marketplace, without any server. | P1 |
 
 ## 6. What sets Glinto apart
 
