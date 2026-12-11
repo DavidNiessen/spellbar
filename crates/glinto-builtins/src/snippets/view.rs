@@ -4,8 +4,8 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use glinto_core::protocol::{
-    Accessory, ActionSpec as Action, EmptyView, Icon, ItemDetail, ListItem, ListSection, ListView,
-    Metadata, SearchBar, View,
+    Accessory, ActionSpec as Action, ActionStyle, EmptyView, Icon, ItemDetail, ListItem,
+    ListSection, ListView, Metadata, SearchBar, View,
 };
 use glinto_core::{ActionContext, ActionError, Outcome, ViewController};
 use glinto_placeholders::Template;
@@ -176,11 +176,20 @@ fn row(
             text: keyword.clone(),
         });
     }
-    for action in row_actions() {
+    // Destructive actions go last, after duplicating and creating.
+    let (destructive, safe): (Vec<_>, Vec<_>) = row_actions()
+        .into_iter()
+        .partition(|action| action.style == ActionStyle::Destructive);
+    for action in safe {
         item = item.with_action(action);
     }
-    item.with_action(Action::new(DUPLICATE, "Duplicate Snippet").with_shortcut("mod+d"))
-        .with_action(Action::new(CREATE, "Create Snippet").with_shortcut("mod+n"))
+    item = item
+        .with_action(Action::new(DUPLICATE, "Duplicate Snippet").with_shortcut("mod+d"))
+        .with_action(Action::new(CREATE, "Create Snippet").with_shortcut("mod+n"));
+    for action in destructive {
+        item = item.with_action(action);
+    }
+    item
 }
 
 fn detail(
