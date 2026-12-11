@@ -50,6 +50,11 @@ export interface Backend {
   onHudMessage(listener: (message: string) => void): Unlisten;
   /** URL of an application icon at `size` CSS pixels (the backend picks the pixel density). */
   appIconUrl(appId: string, size: number): string;
+  /**
+   * URL of a `media:` image a view shows, such as `clipboard/42` for `media:clipboard/42`;
+   * `null` for a path the backend does not serve.
+   */
+  mediaUrl(path: string): string | null;
 }
 
 /** Turns an async unlisten registration into a synchronous `Unlisten`. */

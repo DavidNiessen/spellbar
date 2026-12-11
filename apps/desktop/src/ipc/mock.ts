@@ -1,4 +1,5 @@
 import type { Backend } from "./backend";
+import { isHexColor, isMediaPath } from "./media";
 import { type MockCommand, type MockView, mockCommands } from "./mockCommands";
 import type {
   ActionOutcome,
@@ -244,6 +245,21 @@ function iconDataUrl(appId: string, size: number): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+/** Media of the mock views: color swatches and a stand-in for a copied screenshot. */
+function mediaDataUrl(path: string): string | null {
+  if (!isMediaPath(path)) return null;
+  const [kind, value] = path.split("/");
+  let svg: string;
+  if (kind === "color" && value && isHexColor(`#${value}`)) {
+    svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" rx="12" fill="#${value}"/></svg>`;
+  } else if (kind === "clipboard") {
+    svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><rect width="640" height="360" fill="url(#g)"/><rect x="40" y="40" width="560" height="44" rx="12" fill="white" fill-opacity="0.85"/><rect x="40" y="104" width="560" height="216" rx="12" fill="white" fill-opacity="0.35"/></svg>`;
+  } else {
+    return null;
+  }
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 /** Scores `item` for `query` by title, then keywords. */
 function matchItem(query: string, item: Item): ScoredItem | null {
   const result =
@@ -446,6 +462,7 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
     onBarHidden: (listener) => listen(hidden, listener),
     onHudMessage: (listener) => listen(hudListeners, listener),
     appIconUrl: iconDataUrl,
+    mediaUrl: mediaDataUrl,
     openViews: () => views.size,
     show() {
       visible = true;

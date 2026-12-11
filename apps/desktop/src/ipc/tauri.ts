@@ -1,11 +1,13 @@
 import type { Platform } from "@glinto/ui";
 import { type Backend, deferUnlisten } from "./backend";
 import { commands, events } from "./bindings.gen";
+import { isMediaPath } from "./media";
 
 /** The real backend: typed commands and events from the main process. */
 export function createTauriBackend(platform: Platform): Backend {
   // Windows' webview serves custom schemes as http://<scheme>.localhost.
   const iconBase = platform === "windows" ? "http://icon.localhost" : "icon://localhost";
+  const mediaBase = platform === "windows" ? "http://media.localhost" : "media://localhost";
   const density = Math.max(1, Math.round(window.devicePixelRatio || 1));
 
   return {
@@ -50,5 +52,6 @@ export function createTauriBackend(platform: Platform): Backend {
       deferUnlisten(events.hudMessage.listen((event) => listener(event.payload.message))),
     appIconUrl: (appId, size) =>
       `${iconBase}/app/${encodeURIComponent(appId)}?size=${size * density}`,
+    mediaUrl: (path) => (isMediaPath(path) ? `${mediaBase}/${path}` : null),
   };
 }

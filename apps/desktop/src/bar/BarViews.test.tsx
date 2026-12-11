@@ -289,3 +289,54 @@ describe("detail views", () => {
     );
   });
 });
+
+describe("clipboard history", () => {
+  it("shows color swatches and media previews, and blocks other images", async () => {
+    const backend = createMockBackend();
+    const mediaUrl = vi.spyOn(backend, "mediaUrl");
+    const { user } = setup(backend);
+    await search(user, "clipboard history", /^Clipboard History/);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(selected()?.textContent).toMatch(/^cargo test/));
+
+    // Pinned clips come first, in their own section.
+    expect(screen.getByText("Pinned")).toBeTruthy();
+
+    // A color row draws its swatch; its preview loads from media:color.
+    await user.type(field(), "7c5cff");
+    await waitFor(() => expect(selected()?.textContent).toMatch(/^#7c5cff/));
+    const swatch = selected()?.querySelector("span[style*='background']") as HTMLElement | null;
+    expect(swatch?.style.background).toMatch(/rgb\(124, 92, 255\)|#7c5cff/);
+    await waitFor(() => expect(mediaUrl).toHaveBeenCalledWith("color/7c5cff"));
+    expect(document.querySelector('img[src^="data:image/svg+xml"]')).toBeTruthy();
+
+    // An image clip's preview loads from media:clipboard.
+    await user.clear(field());
+    await user.type(field(), "image");
+    await waitFor(() => expect(selected()?.textContent).toMatch(/^Image/));
+    await waitFor(() => expect(mediaUrl).toHaveBeenCalledWith("clipboard/1"));
+  });
+
+  it("refuses media paths that could leave the scheme", async () => {
+    const backend: Backend = createMockBackend();
+    vi.spyOn(backend, "runAction").mockResolvedValue({
+      type: "push",
+      view: {
+        id: 4,
+        title: "Images",
+        view: {
+          type: "detail",
+          markdown: "![escape](media:../secrets)\n\n![fine](media:color/ff8800)",
+          metadata: [],
+          actions: [],
+          loading: false,
+        },
+      },
+    });
+    const { user } = setup(backend as MockBackend);
+    await search(user, "notes", /^Notes/);
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("escape")).toBeTruthy();
+    expect(screen.getByAltText("fine").getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
+  });
+});

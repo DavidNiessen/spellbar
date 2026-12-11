@@ -20,3 +20,21 @@
   box-shadow: var(--g-tile-shadow);
   color: var(--g-accent-contrast);
 }
+
+/* A color swatch over a checkerboard, so translucent colors read as such. */
+.swatch {
+  position: relative;
+  display: block;
+  flex: none;
+  overflow: hidden;
+  border-radius: 6px;
+  background: repeating-conic-gradient(#d4d4d8 0 25%, #ffffff 0 50%) 0 0 / 8px 8px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+}
+
+.swatch > span {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+}
