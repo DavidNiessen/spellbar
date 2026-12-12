@@ -49,6 +49,8 @@ glinto-emoji = { path = "crates/glinto-emoji" }
 glinto-builtins = { path = "crates/glinto-builtins" }
 glinto-placeholders = { path = "crates/glinto-placeholders" }
 glinto-index = { path = "crates/glinto-index" }
+glinto-plugin = { path = "crates/glinto-plugin" }
+glinto-broker = { path = "crates/glinto-broker" }
 ignore = "0.4.35"
 memchr = "2.8"
 notify = "8.2"
@@ -93,6 +95,11 @@ sha1 = "0.11"
 sha2 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+semver = { version = "1.0.28", features = ["serde"] }
+regex = "1.13"
+serde_path_to_error = "0.1.20"
+rquickjs = { version = "0.15", default-features = false, features = ["std"] }
+jsonschema = { version = "0.65", default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [workspace.lints.rust]

@@ -1,0 +1,287 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
+  "title": "Glinto plugin manifest (glinto.json), version 1",
+  "description": "Describes a Glinto plugin: its commands, preferences and the capabilities it asks for. The app checks a few more rules than this schema can express (unique names, defaults that fit their type) and reports them with the path of the value.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "version", "description", "author", "engine"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "manifestVersion": {
+      "description": "Version of the manifest format.",
+      "const": 1
+    },
+    "id": {
+      "description": "Unique ID, reverse-DNS style.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+$",
+      "examples": ["acme.issues"]
+    },
+    "name": { "description": "Display name.", "$ref": "#/$defs/title" },
+    "version": {
+      "description": "The plugin's version (semantic versioning).",
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+    },
+    "description": {
+      "description": "One sentence on what the plugin does.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "author": { "description": "Author or publisher.", "$ref": "#/$defs/title" },
+    "license": { "description": "SPDX licence expression.", "type": "string" },
+    "icon": {
+      "description": "Icon, a PNG or SVG path relative to the plugin folder.",
+      "$ref": "#/$defs/asset"
+    },
+    "categories": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "applications",
+          "communication",
+          "data",
+          "design-tools",
+          "developer-tools",
+          "documentation",
+          "finance",
+          "fun",
+          "media",
+          "news",
+          "productivity",
+          "security",
+          "system",
+          "web",
+          "other"
+        ]
+      }
+    },
+    "platforms": {
+      "description": "Operating systems the plugin works on; all when left out.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["macos", "windows", "linux"] }
+    },
+    "engine": {
+      "description": "The range of the plugin API the plugin works with.",
+      "type": "string",
+      "minLength": 1,
+      "examples": ["^1.0.0"]
+    },
+    "capabilities": { "$ref": "#/$defs/capabilities" },
+    "preferences": {
+      "description": "Settings of the whole plugin.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/preference" }
+    },
+    "commands": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/command" }
+    },
+    "widgets": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/widget" }
+    },
+    "tools": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/tool" }
+    }
+  },
+  "$defs": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "name": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "key": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+    },
+    "asset": {
+      "type": "string",
+      "pattern": "^(?![/\\\\])(?!.*(^|[/\\\\])\\.\\.([/\\\\]|$))[^:]+\\.(png|svg)$"
+    },
+    "interval": {
+      "description": "A whole number followed by s, m, h or d; at least one minute.",
+      "type": "string",
+      "pattern": "^[0-9]+[smhd]$",
+      "examples": ["15m"]
+    },
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "title"],
+      "properties": {
+        "value": { "type": "string" },
+        "title": { "type": "string" }
+      }
+    },
+    "hostPattern": {
+      "type": "string",
+      "pattern": "^(\\*|(\\*\\.)?[a-z0-9-]+(\\.[a-z0-9-]+)*(:[0-9]{1,5})?)$"
+    },
+    "capabilities": {
+      "description": "What the plugin may do beyond its sandbox. Everything is off unless listed.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "network": {
+          "description": "Hosts reachable over HTTP(S) and WebSocket.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/hostPattern" }
+        },
+        "fs.read": { "description": "Files the plugin may read.", "$ref": "#/$defs/globs" },
+        "fs.write": { "description": "Files the plugin may change.", "$ref": "#/$defs/globs" },
+        "clipboard": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["read", "write"] }
+        },
+        "clipboard.history": { "type": "boolean" },
+        "shell": {
+          "description": "Executables the plugin may run, with a regular expression for their arguments.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cmd"],
+            "properties": {
+              "cmd": { "type": "string", "pattern": "^\\S+$" },
+              "args": { "type": "string", "format": "regex" }
+            }
+          }
+        },
+        "selection": { "type": "boolean" },
+        "apps": { "type": "boolean" },
+        "windows": { "type": "boolean" },
+        "notifications": { "type": "boolean" },
+        "ai": { "type": "boolean" },
+        "ai.tools": { "type": "boolean" },
+        "oauth": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/hostPattern" }
+        }
+      }
+    },
+    "globs": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^(~|~/.*|/.*)$" }
+    },
+    "preference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type", "title"],
+      "properties": {
+        "name": { "$ref": "#/$defs/key" },
+        "type": {
+          "enum": ["text", "password", "checkbox", "dropdown", "number", "file", "directory", "app"]
+        },
+        "title": { "$ref": "#/$defs/title" },
+        "description": { "type": "string" },
+        "required": { "type": "boolean" },
+        "default": { "type": ["string", "number", "boolean"] },
+        "placeholder": { "type": "string" },
+        "label": { "type": "string" },
+        "options": { "type": "array", "items": { "$ref": "#/$defs/option" } }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "dropdown" } } },
+          "then": { "required": ["options"], "properties": { "options": { "minItems": 1 } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "password" } } },
+          "then": { "not": { "required": ["default"] } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "checkbox" } } },
+          "then": { "properties": { "default": { "type": "boolean" } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "number" } } },
+          "then": { "properties": { "default": { "type": "number" } } }
+        }
+      ]
+    },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "title", "mode"],
+      "properties": {
+        "name": { "description": "The command's code is dist/<name>.js.", "$ref": "#/$defs/name" },
+        "title": { "$ref": "#/$defs/title" },
+        "subtitle": { "type": "string" },
+        "description": { "type": "string" },
+        "mode": {
+          "description": "view: shows a view; no-view: runs and closes; background: runs on an interval without UI; tray: a menu in the menu bar or notification area.",
+          "enum": ["view", "no-view", "background", "tray"]
+        },
+        "icon": { "$ref": "#/$defs/asset" },
+        "keywords": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 32 }
+        },
+        "arguments": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type"],
+            "properties": {
+              "name": { "$ref": "#/$defs/key" },
+              "type": { "enum": ["text", "password", "dropdown"] },
+              "placeholder": { "type": "string" },
+              "required": { "type": "boolean" },
+              "options": { "type": "array", "items": { "$ref": "#/$defs/option" } }
+            }
+          }
+        },
+        "preferences": { "type": "array", "items": { "$ref": "#/$defs/preference" } },
+        "interval": { "$ref": "#/$defs/interval" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "enum": ["view", "no-view"] } } },
+          "then": { "not": { "required": ["interval"] } }
+        }
+      ]
+    },
+    "widget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "title", "sizes"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "title": { "$ref": "#/$defs/title" },
+        "description": { "type": "string" },
+        "sizes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["small", "medium", "large"] }
+        },
+        "interval": { "$ref": "#/$defs/interval" }
+      }
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "title"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "title": { "$ref": "#/$defs/title" },
+        "description": { "type": "string" },
+        "confirm": { "type": "boolean" }
+      }
+    }
+  }
+}
