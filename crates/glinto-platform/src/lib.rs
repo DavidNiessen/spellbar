@@ -35,6 +35,8 @@
 //!   placeholder and AI commands (AI-4).
 //! - [`settings`]: the operating system's settings pages, and opening them (SYS-2).
 //! - [`shell`]: opening URLs and files with their default application, revealing files.
+//! - [`shortcuts`]: the user's automations in the macOS Shortcuts app: listing and running
+//!   them with input (SYS-3).
 //! - [`system`]: system commands such as lock, sleep, empty trash and dark mode (SYS-1).
 //! - [`window`]: moving and sizing the windows of other applications, and switching between
 //!   them (WIN-1, WIN-2).
@@ -65,6 +67,7 @@ pub mod secrets;
 pub mod selection;
 pub mod settings;
 pub mod shell;
+pub mod shortcuts;
 pub mod system;
 pub mod thread;
 pub mod window;
