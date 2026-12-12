@@ -141,6 +141,16 @@ leaving it returns to an empty root search. `bar_state` reports the same view to
 loads after the bar was shown. Native dialogs a command opens (import and export file
 pickers) are attached to the bar, which stays open while they are in front.
 
+Most views change only when the user acts on them. A view that follows something going on
+without the user, such as a running script's output, keeps the `ViewNotifier` its controller
+gets when the view opens and calls it after each change (at most every 100 ms). The view
+host then renders it afresh on the next request and the main process sends the bar a
+`ViewChanged` event; the bar fetches the view again with `view_search` wherever it is on the
+stack, keeps the selected row, and ignores answers older than one it already applied. Root
+search has the same in `ResultsChanged`, sent while the bar is visible when results change
+on their own (an inline script printed something new): at root, the bar searches again for
+the same query and keeps the selected item, unless the user started a search meanwhile.
+
 Markdown in views is rendered without raw HTML, links open in the default browser (web and
 mail links only) and only embedded `data:` images load, so a view never makes network
 requests on its own.
@@ -180,6 +190,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Recent files | `kMDItemLastUsedDate` from the metadata index through `mdfind`, in the home folder; the shared file lists are watched for changes | Shortcuts in the Recent folder, resolved with `IShellLinkW`; their modification time is the last use | `recently-used.xbel` (freedesktop recent files), watched | Same as X11 |
 | Move to trash | `NSFileManager trashItemAtURL` | `IFileOperation` with undo (Recycle Bin), no dialogs | freedesktop trash: the home trash, or `.Trash/$uid` / `.Trash-$uid` on other volumes | same |
 | System commands | Apple Events to loginwindow, Finder and System Events; `NSWorkspace` | Win32 power, session and shell APIs; registry for dark mode | logind and the desktop session manager over D-Bus, freedesktop trash, UDisks2; dark mode on GNOME and KDE Plasma only | same |
+| Script commands (SCRIPT-1) | The file runs itself (shebang) with the executable bit, own process group, login shell `PATH` | By extension (`powershell`, `cmd`, `py`, `node`, Git Bash), `CREATE_NO_WINDOW`, job object | as macOS | same |
 | Settings pages (SYS-2) | System Settings panes through `x-apple.systempreferences:` URLs (System Preferences panes before macOS 13) | `ms-settings:` pages; Control Panel items and `.msc` tools through the shell | The desktop's settings app: `gnome-control-center`, `systemsettings`, `cinnamon-settings`, the Xfce dialogs | same |
 
 Settings pages are a maintained table per platform and desktop in `glinto-platform`
@@ -377,6 +388,53 @@ build, warm cache; `cargo bench -p glinto-index`): crawl 0.73 s, 10.7 MB in memo
 0.46 s. Query latency (p50): one letter 13 ms (153,000 matches), two letters 6 ms, three or
 more letters about 1.5 ms, two or three words 1.9–3.8 ms, no match 0.2 ms.
 
+### 5.2 Script commands
+
+Script commands (SCRIPT-1) turn the user's scripts into commands; the header format and the
+modes are described for users in [the script commands guide](../guide/script-commands.md).
+
+**Library.** `ScriptLibrary` (`glinto-builtins::scripts`) reads the `scripts` folder in the
+config folder, created on first start with an example script, and the folders listed in
+`scripts.toml` (section 8.1). Only the files directly in a folder are read, hidden files
+skipped, at most 2,000 per folder, and of each file the first 16 KB: a file with a NUL byte
+or without an `@glinto.` key in a comment among its first 64 lines is not a script. Each
+script keeps its parsed header, its problems (errors keep it from running, warnings drop a
+setting) and whether it is executable. One `notify` watcher follows the folders
+(non-recursively) and `scripts.toml` through `UserFile`; changes settle for 250 ms before the
+folders are read again. Every script is an item `scripts:<path>` in the Commands section,
+with its arguments as inline arguments, so ranking, aliases and remembered values work as
+for built-in commands. Scripts with errors stay in search with an *Error* tag and open their
+problems.
+
+**Running.** `glinto-platform::script` starts a script: on macOS and Linux the file itself
+(the kernel reads the shebang), only with the executable bit, in a process group of its own,
+with the login shell's `PATH` (resolved once in the background with `$SHELL -l -i -c`,
+falling back to `-l -c` and to common folders, at most 5 s) merged before Glinto's own; on
+Windows the program its extension calls for, without a console window (`CREATE_NO_WINDOW`)
+and inside a job object. Stopping sends `SIGTERM` to the group, then `SIGKILL` after 2 s, or
+ends the job. A `ScriptRun` reads both pipes on threads of their own, decodes UTF-8 across
+chunk boundaries, strips terminal escape sequences with a small state machine, keeps up to
+2 MB, and notes the first and last lines of each stream for summaries. After the script
+exits, it reads for another 300 ms at most, so a program left running in the background
+cannot hold the run open.
+
+**Modes.** *full* pushes an `OutputView`, a Detail view whose Markdown is a code block of the
+last 2,000 lines, fenced so that no output can close it, updated through `ViewNotifier`;
+closing the view stops the script. *compact* and *silent* close the bar and report through
+the app's `ScriptHost` (the HUD) when the run ends. *inline* scripts run on a scheduler
+thread: once when loaded or changed and when the user runs them, and every `refreshTime`
+(at least 10 s) when set, 10 s at most per run. A failure doubles the wait (up to an hour)
+and five in a row pause refreshing until the user runs the script or the file changes. New
+subtitles rebuild the items and send `ResultsChanged` (section 4.1).
+
+**Safety.** Scripts run only on an explicit action, apart from the inline scripts the user
+put in their folders. `needsConfirmation` answers the first run with a confirmation; a
+script without the executable bit asks to be made executable (`chmod +x`, limited to who
+may read it) before it runs. Icons are local only: an `icon:image/<path>` URL serves an
+image file decoded and encoded again as PNG, so only a picture can come back. Editing a
+script opens it in the text editor (`open -t`, the `edit` verb, `xdg-open`), never with
+its default application, which would run it.
+
 ## 6. Plugin runtime
 
 Summarised here; the contract is in [extensions.md](extensions.md).
@@ -444,6 +502,12 @@ in the apps the user excludes. The typed keyword is removed with backspaces, the
 rendered snippet is inserted as described in section 5; a snippet with arguments that have no
 default opens the bar with a form asking for them, then inserts into the app the user typed
 in.
+
+**Script commands** read `scripts.toml` from the config folder: a `directories` list of
+folders, absolute, relative to the config folder or starting with `~`. A commented template
+is written when it is missing. Add Script Directory and removing a folder in Manage Script
+Commands edit it through `toml_edit`, so comments survive; a file that does not parse is
+never overwritten, and the folders read last stay in use until it is fixed.
 
 **File search** reads `file-index.ignore` from the config folder: `.gitignore` syntax,
 applied to every indexed root on top of the built-in rules, with `!` lines bringing back what

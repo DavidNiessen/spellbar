@@ -365,7 +365,7 @@ For users with existing scripts, Glinto accepts four plain protocols without wri
 
 | Adapter | Contract |
 | --- | --- |
-| Script commands | Executable file with a comment header (`title`, `mode`, `icon`, `argument1..3`). |
+| Script commands | A script with an `@glinto.` comment header (`title`, `mode`, `icon`, `argument1..3`, …); see the [script commands guide](../guide/script-commands.md). |
 | JSON list script | Executable prints `{ "items": [...] }` with title, subtitle, arg, icon. |
 | JSON-RPC | Long-running process speaking JSON-RPC 2.0 over stdio (`query`, `action`). |
 | dmenu | `glinto dmenu` reads choices from stdin and prints the selection. |

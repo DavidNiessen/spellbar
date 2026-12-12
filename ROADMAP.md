@@ -42,7 +42,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ System commands with confirmations (SYS-1)
 - ✅ OS settings search (SYS-2)
 - ✅ Recent files (FILE-8)
-- Script commands (SCRIPT-1)
+- ✅ Script commands: header with arguments and four output modes, script folders followed live, create from templates (SCRIPT-1)
 - ✅ Fallback commands, web search and command arguments with remembered values (BAR-6, BAR-7)
 - Fallback order in settings (BAR-7)
 - Deep links (SET-6)
