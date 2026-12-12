@@ -42,6 +42,7 @@ mod scripts;
 mod settings;
 mod snippets;
 mod state;
+mod store;
 mod text;
 mod timers;
 mod tray;

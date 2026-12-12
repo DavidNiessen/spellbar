@@ -1,0 +1,40 @@
+[package]
+name = "spellbar-market"
+description = "Spellbar's marketplaces: catalogue and lock formats, the built-in git client, package verification, installs, updates and uninstalls"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+spellbar-plugin.workspace = true
+spellbar-broker.workspace = true
+base64.workspace = true
+flate2.workspace = true
+gix = { workspace = true }
+jiff.workspace = true
+log.workspace = true
+minisign-verify.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_path_to_error.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+toml_edit = { workspace = true, features = ["serde"] }
+ureq.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+ed25519-dalek = { workspace = true }
+blake2 = { workspace = true }
+jsonschema.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
