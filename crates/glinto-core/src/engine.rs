@@ -191,9 +191,9 @@ impl SearchEngine {
     /// Searches every provider. An empty or blank query returns [`Self::empty_state`].
     ///
     /// Sections come in [`SectionKind`] order with at most `limit_per_section` items each.
-    /// The best result is lifted into a [`SectionKind::TopResult`] section when it leads the
-    /// runner-up by [`RankingSettings::top_result_margin`] and would otherwise not be the first
-    /// result after the answers.
+    /// The best result is lifted into a [`SectionKind::TopResult`] section when it would
+    /// otherwise not be the first result and leads the first result by
+    /// [`RankingSettings::top_result_margin`].
     pub fn search(&self, query: &str, limit_per_section: usize) -> SearchResponse {
         let query = PreparedQuery::new(query);
         if query.text.is_empty() {
@@ -704,7 +704,11 @@ fn compare(indexes: &[Arc<Index>], a: &Candidate, b: &Candidate) -> Ordering {
     })
 }
 
-/// Picks the section slot whose head should become the top result, if any.
+/// Picks the section slot whose head should become the top result, if any: the best result,
+/// when it is not the first result already and leads the result that would otherwise be first
+/// by `margin`. Comparing with the first result rather than the runner-up means two strong
+/// matches in later sections do not leave a weak match in an earlier section to be picked
+/// with Enter.
 fn top_result(
     sections: &[(SectionKind, Vec<Candidate>)],
     margin: f64,
@@ -715,22 +719,15 @@ fn top_result(
         .enumerate()
         .filter_map(|(slot, (_, c))| c.first().map(|c| (slot, *c)))
         .min_by(|a, b| cmp(&a.1, &b.1))?;
-    // Already the first result: a separate section would only repeat it.
-    if slot == 0 {
-        return None;
-    }
-    let runner_up = sections
+    let (first_slot, first) = sections
         .iter()
         .enumerate()
-        .flat_map(|(s, (_, c))| {
-            c.iter()
-                .take(if s == slot { 2 } else { 1 })
-                .map(move |c| (s, c))
-        })
-        .filter(|(s, c)| !(*s == slot && c.item == best.item && c.provider == best.provider))
-        .map(|(_, c)| c.score)
-        .fold(f64::NEG_INFINITY, f64::max);
-    (best.score - runner_up >= margin).then_some((slot, best))
+        .find_map(|(slot, (_, c))| c.first().map(|c| (slot, *c)))?;
+    // Already the first result: a separate section would only repeat it.
+    if slot == first_slot {
+        return None;
+    }
+    (best.score - first.score >= margin).then_some((slot, best))
 }
 
 fn result(
