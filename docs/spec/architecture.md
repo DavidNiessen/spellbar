@@ -50,13 +50,15 @@ packages/
   api/                     @spellbar/api — plugin SDK (components, hooks, host APIs)
   cli/                     @spellbar/cli — spellbar-plugin: create, dev, build, lint, test, pack, marketplace
   ui/                      @spellbar/ui — design tokens and shared components
-extensions/                official marketplace: catalogue and in-repo plugins
+extensions/                official marketplace: in-repo plugins, contribution guide
 themes/                    official marketplace themes
 models/                    model manifest published with model releases
 site/                      landing page, docs and marketplace (GitHub Pages)
 docs/spec/                 specifications
 schemas/                   JSON Schemas (plugin manifest, marketplace, catalogue, plugins.lock), published with the site
 examples/plugins/          example plugins, loadable as development folders
+spellbar-marketplace.json  official marketplace's catalogue (the repository is the marketplace)
+scripts/marketplace/       pnpm marketplace:check, the submission checks
 ```
 
 ## 3. Process model
