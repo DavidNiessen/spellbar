@@ -13,6 +13,7 @@
 //! | Log out | `kAEReallyLogOut` to loginwindow | `ExitWindowsEx` | Session manager, else logind `Session.Terminate` |
 //! | Empty trash | Finder `empty trash` | `SHEmptyRecycleBinW` | Freedesktop trash specification |
 //! | Open trash | Finder | Explorer | File manager (`FileManager1`), else `xdg-open` |
+//! | Move to trash ([`move_to_trash`]) | `NSFileManager` | `IFileOperation` | Freedesktop trash specification |
 //! | Toggle appearance | System Events `dark mode` | `Personalize` registry values | GNOME `color-scheme`, KDE color scheme |
 //! | Eject all disks | `NSWorkspace` | Volume eject `IOCTL`s for removable and optical drives | `UDisks2` |
 //!
@@ -238,6 +239,24 @@ pub fn run(command: SystemCommand) -> Result<()> {
 /// - Windows: all Recycle Bins, as `SHQueryRecycleBinW` reports them.
 pub fn trash_info() -> Result<TrashInfo> {
     sys::trash_info()
+}
+
+/// Moves a file or folder to the trash (the Recycle Bin on Windows), from where the user can
+/// put it back. A symbolic link is trashed itself, not what it points to. Ask the user first:
+/// some locations have no trash, and the item is then left where it is.
+///
+/// - macOS: `NSFileManager trashItemAtURL:`, the trash of the item's volume.
+/// - Windows: `IFileOperation` with `FOFX_RECYCLEONDELETE`. Where the item cannot be recycled
+///   (network shares), Windows asks before deleting it for good.
+/// - Linux: the freedesktop trash of the item's volume (the home trash for the home file
+///   system), so the item is renamed, never copied.
+pub fn move_to_trash(path: &std::path::Path) -> Result<()> {
+    if std::fs::symlink_metadata(path).is_err() {
+        return Err(crate::Error::io(path, std::io::ErrorKind::NotFound.into()));
+    }
+    let path = std::path::absolute(path).map_err(|err| crate::Error::io(path, err))?;
+    log::info!("moving {} to the trash", path.display());
+    sys::move_to_trash(&path)
 }
 
 /// Reads the current system appearance.

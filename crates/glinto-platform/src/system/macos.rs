@@ -132,6 +132,22 @@ pub(super) fn trash_info() -> Result<TrashInfo> {
     }
 }
 
+pub(super) fn move_to_trash(path: &std::path::Path) -> Result<()> {
+    autoreleasepool(|_| {
+        let url = NSURL::from_file_path(path)
+            .ok_or_else(|| Error::os("NSURL", format!("invalid path {}", path.display())))?;
+        let manager = NSFileManager::defaultManager();
+        manager
+            .trashItemAtURL_resultingItemURL_error(&url, None)
+            .map_err(|err| {
+                Error::os(
+                    "NSFileManager trashItemAtURL",
+                    err.localizedDescription().to_string(),
+                )
+            })
+    })
+}
+
 #[expect(clippy::unnecessary_wraps, reason = "same signature on every platform")]
 pub(super) fn appearance() -> Result<Appearance> {
     let style = autoreleasepool(|_| {

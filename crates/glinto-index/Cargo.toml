@@ -1,0 +1,29 @@
+[package]
+name = "glinto-index"
+description = "Glinto's file index: crawler, watcher and name and path search"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+blake3.workspace = true
+glinto-platform.workspace = true
+ignore.workspace = true
+log.workspace = true
+memchr.workspace = true
+notify.workspace = true
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[bench]]
+name = "index"
+harness = false
+
+[lints]
+workspace = true

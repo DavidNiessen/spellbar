@@ -69,6 +69,8 @@ struct Registered {
     min_query_chars: usize,
     provider: Arc<dyn Provider>,
     index: Mutex<Option<Arc<Index>>>,
+    /// The items [`Provider::query_items`] returned for the latest search.
+    queried: Mutex<Option<Arc<Index>>>,
 }
 
 impl SearchEngine {
@@ -121,6 +123,7 @@ impl SearchEngine {
             min_query_chars: provider.min_query_chars(),
             provider,
             index: Mutex::new(None),
+            queried: Mutex::new(None),
         });
         let mut providers = write(&self.providers);
         providers.retain(|p| p.id != registered.id);
@@ -197,7 +200,7 @@ impl SearchEngine {
             return self.empty_state();
         }
         let settings = self.settings();
-        let providers = read(&self.providers).clone();
+        let mut providers = read(&self.providers).clone();
 
         let mut sections = Vec::new();
         let answers = answers(&providers, &query.text);
@@ -228,7 +231,12 @@ impl SearchEngine {
             Normalization::Smart,
             AtomKind::Fuzzy,
         );
-        let indexes: Vec<Arc<Index>> = providers.iter().map(|p| self.index(p)).collect();
+        let mut indexes: Vec<Arc<Index>> = providers.iter().map(|p| self.index(p)).collect();
+        // Items found for this query are matched as if a provider of their own had them.
+        for (registered, index) in self.query_items(&providers, &query.text) {
+            providers.push(registered);
+            indexes.push(index);
+        }
 
         SCRATCH.with_borrow_mut(|scratch| {
             let self_score = self_score(&pattern, &query, &mut scratch.matcher);
@@ -293,6 +301,36 @@ impl SearchEngine {
         }
         *lock(&self.fallbacks) = fallbacks;
         SearchResponse { sections }
+    }
+
+    /// Asks the providers for items of this query, and keeps them for [`Self::item`].
+    fn query_items(
+        &self,
+        providers: &[Arc<Registered>],
+        query: &str,
+    ) -> Vec<(Arc<Registered>, Arc<Index>)> {
+        let query_chars = query.chars().count();
+        let mut found = Vec::new();
+        for registered in providers {
+            let items = if query_chars >= registered.min_query_chars {
+                registered.provider.query_items(query)
+            } else {
+                Vec::new()
+            };
+            let mut slot = lock(&registered.queried);
+            if items.is_empty() {
+                *slot = None;
+                continue;
+            }
+            let items: Vec<Item> = items
+                .into_iter()
+                .filter(|item| item.id.provider() == registered.id)
+                .collect();
+            let index = Arc::new(Index::build(items.into(), &read(&self.user)));
+            *slot = Some(Arc::clone(&index));
+            found.push((Arc::clone(registered), index));
+        }
+        found
     }
 
     /// What the bar shows before anything is typed: favorites in their order, then recently
@@ -408,8 +446,10 @@ impl SearchEngine {
         }
         let provider = self.provider_for(item_id)?;
         let index = self.index(&provider);
+        let queried = lock(&provider.queried).clone();
         index
             .get(item_id)
+            .or_else(|| queried.as_deref().and_then(|index| index.get(item_id)))
             .map(|(item, entry)| result(item, entry, ScoreBreakdown::default(), Vec::new()).item)
     }
 

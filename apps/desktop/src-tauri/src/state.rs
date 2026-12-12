@@ -16,6 +16,7 @@ use glinto_store::Store;
 use tauri::{AppHandle, Manager};
 
 use crate::clipboard::{self, DesktopOutput};
+use crate::files::FilesRuntime;
 use crate::output::Output;
 use crate::snippets::{self, SnippetsRuntime};
 use crate::window_management;
@@ -35,6 +36,12 @@ pub struct AppState {
     pub clipboard: Option<Arc<ClipboardService>>,
     /// Window commands and the switcher; told about the window in front when the bar opens.
     pub windows: Arc<WindowManager>,
+    /// The file index and its ignore file watcher; `None` when the index could not start.
+    #[expect(
+        dead_code,
+        reason = "only held, so the file index runs as long as the app"
+    )]
+    files: Option<FilesRuntime>,
     /// Keeps the snippets file watcher and text expansion running; `None` when the
     /// snippets file could not be opened.
     #[expect(
@@ -110,6 +117,9 @@ impl AppState {
         let recent = RecentFiles::new(engine.store().clone(), Arc::clone(&output) as _);
         engine.register(recent.clone());
         engine.register(Arc::new(glinto_builtins::recent::commands(&recent)));
+        let files = crate::files::start(app, &engine, &recent, Arc::clone(&output) as _)
+            .inspect_err(|error| log::error!("file search is unavailable: {error}"))
+            .ok();
 
         let windows = window_management::start(app, &engine, Arc::clone(&apps));
 
@@ -124,6 +134,7 @@ impl AppState {
             output,
             clipboard,
             windows,
+            files,
             snippets,
             keyboard,
             watcher: Mutex::new(None),

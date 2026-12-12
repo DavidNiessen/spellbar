@@ -36,6 +36,7 @@ pub mod selection;
 pub mod settings;
 pub mod shell;
 pub mod system;
+pub mod thread;
 pub mod window;
 
 pub use error::{Error, Permission, Result};

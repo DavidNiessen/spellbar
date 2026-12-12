@@ -35,6 +35,7 @@ use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDriveTypeW,
     GetLogicalDrives, GetVolumeInformationW, OPEN_EXISTING,
 };
+use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Ioctl::{
     FSCTL_DISMOUNT_VOLUME, FSCTL_LOCK_VOLUME, IOCTL_STORAGE_EJECT_MEDIA,
@@ -55,7 +56,9 @@ use windows::Win32::System::Shutdown::{
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::System::WindowsProgramming::{DRIVE_CDROM, DRIVE_REMOVABLE};
 use windows::Win32::UI::Shell::{
-    SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SHERB_NOCONFIRMATION,
+    FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FOF_WANTNUKEWARNING,
+    FOFX_RECYCLEONDELETE, FileOperation, IFileOperation, IShellItem, SEE_MASK_FLAG_NO_UI,
+    SEE_MASK_NOASYNC, SHCreateItemFromParsingName, SHELLEXECUTEINFOW, SHERB_NOCONFIRMATION,
     SHEmptyRecycleBinW, SHQUERYRBINFO, SHQueryRecycleBinW, ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -295,6 +298,39 @@ fn empty_recycle_bin() -> Result<()> {
     // confirmation; Explorer's progress window and sound remain.
     unsafe { SHEmptyRecycleBinW(None, PCWSTR::null(), SHERB_NOCONFIRMATION) }
         .map_err(|err| Error::os("SHEmptyRecycleBinW", err))
+}
+
+pub(super) fn move_to_trash(path: &std::path::Path) -> Result<()> {
+    let _com = ComGuard::new();
+    let recycle = || -> windows::core::Result<bool> {
+        // SAFETY: COM is initialised on this thread; every interface is released on drop.
+        unsafe {
+            let operation: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+            // No questions or progress, except Windows' own warning when an item cannot be
+            // recycled and would be deleted for good.
+            operation.SetOperationFlags(
+                FOF_ALLOWUNDO
+                    | FOF_NOCONFIRMATION
+                    | FOF_SILENT
+                    | FOF_NOERRORUI
+                    | FOF_WANTNUKEWARNING
+                    | FOFX_RECYCLEONDELETE,
+            )?;
+            let item: IShellItem =
+                SHCreateItemFromParsingName(&HSTRING::from(path.as_os_str()), None)?;
+            operation.DeleteItem(&item, None)?;
+            operation.PerformOperations()?;
+            Ok(operation.GetAnyOperationsAborted()?.as_bool())
+        }
+    };
+    match recycle() {
+        Ok(false) => Ok(()),
+        Ok(true) => Err(Error::os(
+            "IFileOperation",
+            format!("moving {} to the Recycle Bin was cancelled", path.display()),
+        )),
+        Err(err) => Err(Error::os("IFileOperation", err)),
+    }
 }
 
 fn open_recycle_bin() -> Result<()> {

@@ -17,6 +17,10 @@ pub(super) fn trash_info() -> Result<TrashInfo> {
     Err(Error::unsupported("the trash on this platform"))
 }
 
+pub(super) fn move_to_trash(_path: &std::path::Path) -> Result<()> {
+    Err(Error::unsupported("the trash on this platform"))
+}
+
 pub(super) fn appearance() -> Result<Appearance> {
     Err(Error::unsupported("the system appearance on this platform"))
 }
