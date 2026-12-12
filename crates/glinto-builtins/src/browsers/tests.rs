@@ -215,18 +215,6 @@ fn reads_firefox_bookmarks_and_history_from_a_locked_database() {
     );
     assert_eq!(history[1].visits, 3);
     assert_eq!(history[1].last_visit_ms, 1_700_000_000_000);
-    // No copies are left behind.
-    let leftovers = fs::read_dir(std::env::temp_dir())
-        .expect("temp")
-        .flatten()
-        .filter(|entry| {
-            entry
-                .file_name()
-                .to_string_lossy()
-                .starts_with(&format!("glinto-browser-{}-", std::process::id()))
-        })
-        .count();
-    assert_eq!(leftovers, 0);
 }
 
 #[test]

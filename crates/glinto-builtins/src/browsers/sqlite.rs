@@ -67,3 +67,45 @@ pub(crate) fn query_copy<T>(
         .collect();
     Ok(rows)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The copies of the database named `name` in the temporary folder.
+    fn copies(name: &str) -> usize {
+        std::fs::read_dir(std::env::temp_dir())
+            .expect("temp")
+            .flatten()
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("glinto-browser-")
+            })
+            .filter(|entry| entry.path().join(name).is_file())
+            .count()
+    }
+
+    #[test]
+    fn reads_a_copy_and_deletes_it() {
+        let dir = tempfile::tempdir().expect("dir");
+        // A name no other test uses, as tests copy databases at the same time.
+        let name = format!("copy-test-{}.sqlite", std::process::id());
+        let path = dir.path().join(&name);
+        let connection = Connection::open(&path).expect("db");
+        connection
+            .execute_batch("CREATE TABLE t (n INTEGER); INSERT INTO t VALUES (1), (2), (3);")
+            .expect("fill");
+        let mut seen = 0;
+        let rows = query_copy(&path, "SELECT n FROM t LIMIT ?1", 2, |row| {
+            seen = copies(&name);
+            row.get::<_, i64>(0)
+        })
+        .expect("query");
+        assert_eq!(rows, vec![1, 2]);
+        assert_eq!(seen, 1);
+        assert_eq!(copies(&name), 0);
+        drop(connection);
+    }
+}
