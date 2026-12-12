@@ -11,6 +11,8 @@ publish = false
 
 [dependencies]
 arboard = { workspace = true, features = ["image-data", "wayland-data-control"] }
+calcard.workspace = true
+chrono.workspace = true
 image.workspace = true
 jiff.workspace = true
 keyring.workspace = true
@@ -62,6 +64,19 @@ objc2-application-services = { workspace = true, features = [
     "AXValue",
     "HIServices",
 ] }
+objc2-contacts = { workspace = true, features = [
+    "std",
+    "block2",
+    "CNContact",
+    "CNContactFetchRequest",
+    "CNContactFormatter",
+    "CNContactStore",
+    "CNFetchRequest",
+    "CNLabeledValue",
+    "CNPhoneNumber",
+    "CNPostalAddress",
+    "CNPostalAddressFormatter",
+] }
 objc2-core-foundation = { workspace = true, features = [
     "std",
     "CFArray",
@@ -93,11 +108,26 @@ objc2-core-services = { workspace = true, features = [
     "LSConstants",
     "LSInfo",
 ] }
+objc2-event-kit = { workspace = true, features = [
+    "std",
+    "block2",
+    "objc2-app-kit",
+    "EKCalendar",
+    "EKCalendarItem",
+    "EKEvent",
+    "EKEventStore",
+    "EKObject",
+    "EKParticipant",
+    "EKSource",
+    "EKTypes",
+] }
 objc2-foundation = { workspace = true, features = [
     "std",
     "NSArray",
     "NSBundle",
+    "NSCalendar",
     "NSData",
+    "NSDate",
     "NSDictionary",
     "NSEnumerator",
     "NSError",
@@ -121,6 +151,10 @@ plist.workspace = true
 [target.'cfg(windows)'.dependencies]
 unicode-normalization.workspace = true
 windows = { workspace = true, features = [
+    "ApplicationModel_Appointments",
+    "ApplicationModel_Contacts",
+    "Foundation_Collections",
+    "UI",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",

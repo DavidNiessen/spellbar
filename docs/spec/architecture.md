@@ -292,12 +292,15 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Settings pages (SYS-2) | System Settings panes through `x-apple.systempreferences:` URLs (System Preferences panes before macOS 13) | `ms-settings:` pages; Control Panel items and `.msc` tools through the shell | The desktop's settings app: `gnome-control-center`, `systemsettings`, `cinnamon-settings`, the Xfce dialogs | same |
 | Color picker (COLOR-1) | `NSColorSampler` (the system loupe) | The display under the pointer captured with GDI (`BitBlt`); Glinto's own fullscreen loupe window | The monitor under the pointer captured with `GetImage`; Glinto's own fullscreen loupe window | Screenshot portal `PickColor`; not available without the portal |
 | Notifications (TIMER-1) | `UNUserNotificationCenter` authorization (asked for when a countdown starts); unbundled development builds count as allowed; sent through the notification plugin | Always available (toasts); sent through the notification plugin | An owner of `org.freedesktop.Notifications` on the session bus, or an activatable one; sent by `glinto-platform` over a kept connection, so failures are reported | same |
+| Contacts (CONTACT-1) | Contacts framework (`CNContactStore`), permission asked on first use; needs `NSContactsUsageDescription` in `Info.plist`, without which the store reports itself unavailable instead of asking | `Windows.ApplicationModel.Contacts` (`ContactManager`); Windows gives the People store only to packaged apps, so unpackaged builds report it unavailable and point to vCard folders | Evolution Data Server over D-Bus (`org.gnome.evolution.dataserver.Sources5` and `AddressBook10`, highest version found), which also holds GNOME online accounts | same |
+| Calendars (CAL-1) | EventKit (`EKEventStore`), full access asked on first use (`requestFullAccessToEvents` on macOS 14, the older request before); `NSCalendarsFullAccessUsageDescription` / `NSCalendarsUsageDescription` in `Info.plist` | `Windows.ApplicationModel.Appointments` (`AppointmentManager`), the same packaging limit as contacts | Evolution Data Server (`Calendar8`), occurrences asked for with an `occur-in-time-range?` query, time zones from `GetTimezone` | same |
 
 **Permissions** (`glinto_platform::permissions`) are one place for the privacy permissions
 macOS asks the user for: Accessibility (moving windows, sending keys and pasting, reading the
 selection; checked with `CGPreflightPostEventAccess`), Input Monitoring (the keyboard monitor;
-`CGPreflightListenEventAccess`) and the optional Full Disk Access (file search in protected
-folders). macOS has no call that reports Full Disk Access, so Glinto tries to open the user's
+`CGPreflightListenEventAccess`), the optional Full Disk Access (file search in protected
+folders), and the optional Contacts and Calendars (asked through `CNContactStore` and
+`EKEventStore`, whose authorization status they report). macOS has no call that reports Full Disk Access, so Glinto tries to open the user's
 privacy database, which only apps with it can read. `request` shows the system's prompt where
 there is one; each permission has its `x-apple.systempreferences:` page. Elsewhere every
 permission counts as granted. The module also tells a Wayland session (a non-empty
@@ -479,6 +482,42 @@ host trait, so the desktop app only supplies the selection, clipboard, bar and n
   offer no local way for other apps to read tabs, so Search Browser Tabs is not offered
   there; a companion browser extension would be needed. Safari needs Full Disk Access; the
   Browsers settings page lists each profile found and why one could not be read.
+- **Contacts** (CONTACT-1): the system's address book (see the platform table) and the
+  `.vcf` files below `[contacts] folders`, else `~/.contacts` and `~/.local/share/contacts`
+  (where vdirsyncer and similar tools keep CardDAV address books, one file per contact).
+  vCard 2.1 to 4.0 is parsed with `calcard` (Apache-2.0 or MIT); files are read again only
+  when their size or modification time changes. Contacts are read at start, every ten
+  minutes, after a settings change and when Search Contacts opens; the system store is
+  asked for permission only then or from the settings and onboarding, never in the
+  background. A person in several sources shows once (same name and first email address
+  or phone number; the system's store wins). Root search matches name, nickname,
+  organization, email addresses and phone numbers (also as bare digits) from two
+  characters on; Enter opens the contact: its picture (`media:contact/<token>`, the photo
+  or initials on a colored circle as SVG), role, note, labeled addresses and numbers as
+  `mailto:` and `tel:` links, birthday. Actions write an email, call, copy an address,
+  number or the name, and open the contact in the system's app (Contacts on macOS,
+  People on Windows, GNOME Contacts or Evolution on Linux) or its vCard file.
+- **Calendar** (CAL-1): the system's calendars and the `.ics` files below
+  `[calendar] folders`, else `~/.calendars` and `~/.local/share/calendars`. A folder of
+  single-event files (a vdirsyncer CalDAV collection) is one calendar, named and colored by
+  its `displayname` and `color` files; a file with a calendar name or several events (an
+  export) is a calendar of its own. Recurrences (RRULE, RDATE, EXDATE, overridden
+  occurrences) are expanded with `calcard` for the days shown, in the event's own time zone
+  (IANA, Windows and `VTIMEZONE` names), so occurrences keep their wall-clock time across
+  daylight saving changes. Subscription URLs are never fetched. My Schedule shows today
+  and the next seven days grouped by day (all-day events first, events spanning days on
+  each), a swatch of each calendar's color, the time on the right and the details beside
+  the list; events already over today and cancelled ones are left out, and calendars in
+  `[calendar] hidden` too. Join Next Meeting picks, among today's events with a video call
+  link that have not ended, the one running or starting within ten minutes whose start is
+  closest to now, else the next one, and opens its link. Links come from the conference
+  fields the source states (`CONFERENCE`, Google's and Microsoft's properties, the online
+  meeting link of Windows appointments) and from known services (Zoom, Google Meet,
+  Microsoft Teams, Webex, GoTo, Whereby, Jitsi, Skype, Chime, Slack huddles, FaceTime) in the
+  URL, location or description, then any web link in the location or URL. The schedule is read
+  at start, every five minutes and when a calendar command finds it older than a minute.
+  The Contacts & Calendar settings page turns both on and off, edits the folders, hides
+  calendars and lists each source with its access status.
 - **Dictionary** (DICT-1, BAR-4): Define Word, and answers in root search for “define
   <word>”, “def”, “definition of”, “meaning of” and “<word> meaning” or “definition” (one to
   three words); an answer appears for a known word, or offers the download while there is
@@ -832,8 +871,8 @@ opens at the first start on a computer, and again from Run Setup Again on the Ad
 settings page, `glinto://onboarding` and `glinto onboarding`. Its steps are Welcome, the bar's
 hotkey, permissions, file search folders, clipboard history, the on-device model and a last
 page of tips that opens the bar. The permissions step is left out where there is nothing to
-grant or explain (Windows, X11); on macOS it lists Accessibility, Input Monitoring and
-optional Full Disk Access with their status, checked again every 1.5 seconds so a grant in
+grant or explain (Windows, X11); on macOS it lists Accessibility, Input Monitoring and the
+optional Full Disk Access, Contacts and Calendars with their status, checked again every 1.5 seconds so a grant in
 System Settings shows without a click, and a button that shows the system's prompt or opens
 the permission's page. A permission the keyboard monitor only picks up at start turns the
 last button into Restart Glinto. On Wayland the step explains binding `glinto toggle`, the

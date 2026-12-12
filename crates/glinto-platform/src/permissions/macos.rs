@@ -12,6 +12,8 @@ pub(super) fn granted(permission: Permission) -> bool {
         Permission::InputMonitoring => CGPreflightListenEventAccess(),
         Permission::Accessibility => CGPreflightPostEventAccess(),
         Permission::FullDiskAccess => full_disk_access(),
+        Permission::Contacts => crate::contacts::system().access().is_granted(),
+        Permission::Calendars => crate::calendar::system().access().is_granted(),
     }
 }
 
@@ -21,6 +23,9 @@ pub(super) fn request(permission: Permission) -> bool {
         Permission::Accessibility => CGRequestPostEventAccess(),
         // There is no prompt: the user adds the app in System Settings.
         Permission::FullDiskAccess => full_disk_access(),
+        // The prompt shows once; the answer comes later and is read by `granted`.
+        Permission::Contacts => crate::contacts::system().request_access().is_granted(),
+        Permission::Calendars => crate::calendar::system().request_access().is_granted(),
     }
 }
 

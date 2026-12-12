@@ -1,6 +1,7 @@
 import type { SettingsBackend } from "../settings/backend";
 import type {
   AppChoice,
+  CalendarChoice,
   CommandGroup,
   CommandRow,
   FallbackRow,
@@ -8,6 +9,7 @@ import type {
   HotkeyMode,
   Icon,
   LibrarySummary,
+  PimStatus,
   Problem,
   SettingChange,
   Settings,
@@ -118,6 +120,8 @@ const DEFAULT_SETTINGS: Settings = {
   files: { roots: [], includeHidden: false },
   browsers: { bookmarksInRoot: true, historyInRoot: false },
   developer: { projectRoots: [], editor: "", terminal: "" },
+  contacts: { enabled: true, folders: [] },
+  calendar: { enabled: true, folders: [], hidden: [] },
   windowManagement: { gap: 0 },
   ai: { downloadModel: false },
   advanced: { logLevel: "info" },
@@ -144,6 +148,11 @@ const KEYS: Record<SettingChange["setting"], string> = {
   projectRoots: "developer.project-roots",
   editor: "developer.editor",
   terminal: "developer.terminal",
+  contactsEnabled: "contacts.enabled",
+  contactFolders: "contacts.folders",
+  calendarEnabled: "calendar.enabled",
+  calendarFolders: "calendar.folders",
+  hiddenCalendars: "calendar.hidden",
   windowGap: "window-management.gap",
   downloadModel: "ai.download-model",
   logLevel: "advanced.log-level",
@@ -171,7 +180,9 @@ function check(change: SettingChange): string | null {
     case "hotkey":
       return change.value === "" ? null : checkHotkey(change.value);
     case "fileRoots":
-    case "projectRoots": {
+    case "projectRoots":
+    case "contactFolders":
+    case "calendarFolders": {
       const bad = change.value.find((root) => !/^(~$|~[/\\]|\/|[A-Za-z]:[/\\])/.test(root));
       return bad
         ? `“${bad}” is not a full path; start it with / or ~ (or a drive on Windows)`
@@ -257,6 +268,21 @@ function apply(settings: Settings, change: SettingChange): Settings {
     case "terminal":
       next.developer.terminal = change.value;
       break;
+    case "contactsEnabled":
+      next.contacts.enabled = change.value;
+      break;
+    case "contactFolders":
+      next.contacts.folders = change.value;
+      break;
+    case "calendarEnabled":
+      next.calendar.enabled = change.value;
+      break;
+    case "calendarFolders":
+      next.calendar.folders = change.value;
+      break;
+    case "hiddenCalendars":
+      next.calendar.hidden = change.value;
+      break;
     case "windowGap":
       next.windowManagement.gap = change.value;
       break;
@@ -268,6 +294,37 @@ function apply(settings: Settings, change: SettingChange): Settings {
       break;
   }
   return next;
+}
+
+const MOCK_CALENDARS: Omit<CalendarChoice, "hidden">[] = [
+  { id: "work", title: "Work", account: "On This Computer", color: "#3b82f6" },
+  { id: "family", title: "Family", account: "On This Computer", color: "#22c55e" },
+  {
+    id: "/home/ada/.calendars/holidays",
+    title: "Holidays",
+    account: "/home/ada/.calendars",
+    color: "#f97316",
+  },
+];
+
+/** What the mock reads: the system's stores and a folder of each kind. */
+function pimStatus(settings: Settings): PimStatus {
+  return {
+    contactSources: [
+      { name: "Contacts", access: "granted", count: 248, problem: null },
+      { name: "vCard Files", access: "granted", count: 12, problem: null },
+    ],
+    calendarSources: [
+      { name: "Calendar", access: "granted", count: 2, problem: null },
+      { name: "iCalendar Files", access: "granted", count: 1, problem: null },
+    ],
+    calendars: MOCK_CALENDARS.map((calendar) => ({
+      ...calendar,
+      hidden: settings.calendar.hidden.includes(calendar.id),
+    })),
+    defaultContactFolders: ["/home/ada/.contacts", "/home/ada/.local/share/contacts"],
+    defaultCalendarFolders: ["/home/ada/.calendars", "/home/ada/.local/share/calendars"],
+  };
 }
 
 const BUILT_IN_FALLBACKS: FallbackRow[] = [
@@ -500,6 +557,14 @@ export function createMockSettingsBackend({
         { browser: "Google Chrome", profile: "Personal", bookmarks: 87, problem: null },
         { browser: "Google Chrome", profile: "Work", bookmarks: 12, problem: null },
       ];
+    },
+    async pimStatus() {
+      await wait();
+      return pimStatus(state.settings);
+    },
+    async requestPimAccess() {
+      await wait();
+      return pimStatus(state.settings);
     },
     async developerTools() {
       await wait();

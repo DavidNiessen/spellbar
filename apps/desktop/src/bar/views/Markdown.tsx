@@ -46,7 +46,17 @@ export const Markdown = memo(function Markdown({ markdown, onOpenUrl, mediaUrl }
               ? mediaUrl(src.slice(MEDIA_SCHEME.length))
               : null;
       return url ? (
-        <img src={url} alt={alt ?? ""} decoding="async" draggable={false} />
+        <img
+          src={url}
+          alt={alt ?? ""}
+          decoding="async"
+          draggable={false}
+          className={
+            typeof src === "string" && src.startsWith(`${MEDIA_SCHEME}contact/`)
+              ? styles.avatar
+              : undefined
+          }
+        />
       ) : (
         <span className={styles.blockedImage}>{alt || "Image"}</span>
       );

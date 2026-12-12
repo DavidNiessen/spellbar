@@ -36,6 +36,10 @@ pub enum PermissionKind {
     InputMonitoring,
     /// File search in folders the system protects. Optional.
     FullDiskAccess,
+    /// Contacts in search. Optional.
+    Contacts,
+    /// My Schedule and Join Next Meeting. Optional.
+    Calendars,
 }
 
 impl PermissionKind {
@@ -44,6 +48,8 @@ impl PermissionKind {
             Self::Accessibility => Permission::Accessibility,
             Self::InputMonitoring => Permission::InputMonitoring,
             Self::FullDiskAccess => Permission::FullDiskAccess,
+            Self::Contacts => Permission::Contacts,
+            Self::Calendars => Permission::Calendars,
         }
     }
 
@@ -52,6 +58,8 @@ impl PermissionKind {
             Permission::Accessibility => Some(Self::Accessibility),
             Permission::InputMonitoring => Some(Self::InputMonitoring),
             Permission::FullDiskAccess => Some(Self::FullDiskAccess),
+            Permission::Contacts => Some(Self::Contacts),
+            Permission::Calendars => Some(Self::Calendars),
             _ => None,
         }
     }
@@ -128,6 +136,16 @@ pub async fn request_permission(
     {
         glinto_platform::shell::open_url(url)
             .map_err(|error| CommandError::Failed(error.to_string()))?;
+    }
+    // Read what the new permission lets Glinto see.
+    match permission {
+        PermissionKind::Contacts => {
+            state.pim.contacts.request_access();
+        }
+        PermissionKind::Calendars => {
+            state.pim.calendars.request_access();
+        }
+        _ => {}
     }
     Ok(status(&state, permission))
 }

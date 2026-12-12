@@ -11,6 +11,7 @@ const KIND_GLYPHS: Record<ItemKind, string> = {
   folder: "folder",
   quicklink: "globe",
   bookmark: "bookmark",
+  contact: "user",
   snippet: "text",
   setting: "settings",
   systemCommand: "power",

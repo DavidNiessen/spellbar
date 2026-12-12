@@ -79,6 +79,11 @@ pub fn apply(app: &AppHandle) {
     if changed(|a, b| a.developer == b.developer) {
         state.developer.apply(&settings.developer);
     }
+    if changed(|a, b| a.contacts == b.contacts && a.calendar == b.calendar) {
+        state
+            .pim
+            .apply(&state.engine, &settings.contacts, &settings.calendar);
+    }
     if changed(|a, b| a.files == b.files) {
         state.apply_files(&settings.files);
     }

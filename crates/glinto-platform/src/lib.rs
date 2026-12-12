@@ -6,9 +6,12 @@
 //!
 //! - [`apps`]: discover installed applications, launch them, load their icons and watch for
 //!   changes (APP-1, APP-2).
+//! - [`calendar`]: calendars and their events from EventKit, Windows appointments,
+//!   Evolution Data Server and iCalendar files, recurring events expanded (CAL-1).
 //! - [`clipboard`]: reading, writing and watching the clipboard (CLIP-1, CLIP-2).
 //! - [`color`]: picking a color from the screen, with the system's picker or a capture of
 //!   the screen (COLOR-1).
+//! - [`contacts`]: contacts from the system's address book and vCard files (CONTACT-1).
 //! - [`dictionary`]: definitions from the operating system's dictionary, where it has one
 //!   (DICT-1).
 //! - [`files`]: file types and icons, and the files the user recently opened (FILE-8).
@@ -20,6 +23,7 @@
 //!   Linux, and the alert sound to play when none can (TIMER-1).
 //! - [`permissions`]: the privacy permissions macOS asks the user for, and whether the
 //!   session is Wayland (SET-2).
+//! - [`pim`]: what contacts and calendars share: access to their stores, folders of files.
 //! - [`processes`]: running processes with their CPU and memory use and listening ports;
 //!   quitting and force quitting them (APP-5).
 //! - [`script`]: running script commands with their interpreter, output pipes and the login
@@ -36,8 +40,10 @@
 #![warn(missing_docs)]
 
 pub mod apps;
+pub mod calendar;
 pub mod clipboard;
 pub mod color;
+pub mod contacts;
 pub mod dictionary;
 mod error;
 pub mod files;
@@ -47,6 +53,7 @@ pub mod keyboard;
 mod main_thread;
 pub mod notifications;
 pub mod permissions;
+pub mod pim;
 #[cfg(target_os = "linux")]
 mod process;
 pub mod processes;

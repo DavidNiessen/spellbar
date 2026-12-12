@@ -10,7 +10,9 @@ import { OnboardingApp } from "./OnboardingApp";
 import type { PermissionKind } from "./types";
 
 function isPermissionKind(value: string): value is PermissionKind {
-  return ["accessibility", "inputMonitoring", "fullDiskAccess"].includes(value);
+  return ["accessibility", "inputMonitoring", "fullDiskAccess", "contacts", "calendars"].includes(
+    value,
+  );
 }
 
 const env = readEnv();

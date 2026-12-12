@@ -27,6 +27,7 @@ glinto-index.workspace = true
 glinto-platform.workspace = true
 glinto-store.workspace = true
 interprocess.workspace = true
+jiff.workspace = true
 log.workspace = true
 lru.workspace = true
 percent-encoding.workspace = true

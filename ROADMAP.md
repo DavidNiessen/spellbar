@@ -56,7 +56,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Dictionary and inline definitions: the system dictionary on macOS, an open dictionary downloaded on request elsewhere (DICT-1, BAR-4)
 - ✅ Processes with CPU, memory and ports (APP-5), developer projects and SSH hosts (DEV-1)
 - ✅ Browser bookmarks and history; open tabs on macOS (BROWSE-1)
-- Contacts (CONTACT-1) and calendar with "join next meeting" (CAL-1)
+- ✅ Contacts from the address book and vCard folders (CONTACT-1); My Schedule and "join next meeting" from system calendars and iCalendar folders (CAL-1)
 - OS automations (SYS-3), run dialog (RUN-1)
 - Scoped search (BAR-17), search operators and OS index integration (FILE-7, FILE-6)
 

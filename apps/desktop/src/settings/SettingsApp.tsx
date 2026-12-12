@@ -24,6 +24,7 @@ import { Banner, Button, rowAnchor } from "./controls";
 import { BrowsersPage } from "./pages/BrowsersPage";
 import { ClipboardPage } from "./pages/ClipboardPage";
 import { CommandsPage } from "./pages/CommandsPage";
+import { ContactsCalendarPage } from "./pages/ContactsCalendarPage";
 import { DeveloperPage } from "./pages/DeveloperPage";
 import { FallbacksPage } from "./pages/FallbacksPage";
 import { FilesPage } from "./pages/FilesPage";
@@ -47,6 +48,7 @@ const PAGE_COMPONENTS: Record<PageId, () => ReactNode> = {
   files: FilesPage,
   browsers: BrowsersPage,
   developer: DeveloperPage,
+  "contacts-calendar": ContactsCalendarPage,
   "window-management": WindowManagementPage,
   snippets: SnippetsPage,
   quicklinks: QuicklinksPage,

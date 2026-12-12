@@ -22,6 +22,8 @@ const PERMISSIONS: readonly PermissionKind[] = [
   "accessibility",
   "inputMonitoring",
   "fullDiskAccess",
+  "contacts",
+  "calendars",
 ];
 
 /** The in-memory onboarding backend for the browser preview and tests. */
