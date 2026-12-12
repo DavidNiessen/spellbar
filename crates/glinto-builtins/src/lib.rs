@@ -18,6 +18,7 @@
 //! | `web` | Commands | Search the Web, also a fallback ([`web`]) |
 //! | `window` | Commands | Window layouts, Restore, displays, Switch Windows ([`window`]) |
 
+mod arguments;
 pub mod clipboard;
 pub mod dialogs;
 pub mod emoji;
@@ -34,6 +35,7 @@ mod testing;
 pub mod web;
 pub mod window;
 
+pub use arguments::ArgumentsForm;
 use glinto_core::SectionKind;
 use glinto_core::providers::CommandsProvider;
 
