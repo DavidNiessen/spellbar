@@ -136,7 +136,7 @@ export function markdownReport(results, { base } = {}) {
   const changed = results.filter((result) => result.diff.length > 0);
   lines.push("", "### Capabilities", "");
   if (changed.length === 0) {
-    lines.push("No capability changed.");
+    lines.push("No capability changed.", "");
   }
   for (const result of changed) {
     lines.push(

@@ -54,7 +54,7 @@ describe("listing assets", () => {
       [
         'CHANGELOG.md: has no "## 1.2.0" section',
         "README.md: the Permissions section does not explain `network`",
-        "metadata/tall.png: is 600×1200; screenshots are landscape and at least 800 px wide",
+        "metadata/tall.png: is 600×1200; screenshots are landscape (at most 2.4 times as wide as high) and at least 800 px wide",
       ],
     );
     const bare = plugin({ "README.md": "# X\n" });

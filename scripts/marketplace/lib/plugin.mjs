@@ -100,7 +100,7 @@ export function assetProblems(root, manifest) {
       add(
         "error",
         `metadata/${file}`,
-        `is ${size.width}×${size.height}; screenshots are landscape and at least 800 px wide`,
+        `is ${size.width}×${size.height}; screenshots are landscape (at most 2.4 times as wide as high) and at least 800 px wide`,
       );
     }
   }
