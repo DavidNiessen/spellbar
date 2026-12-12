@@ -16,7 +16,7 @@ Add the folder to `settings.toml` in Glinto's config folder:
 
 ```toml
 [plugins]
-dev-folders = ["~/path/to/project-spotlight/examples/plugins"]
+dev-folders = ["~/path/to/glinto/examples/plugins"]
 ```
 
 Then type “say hello” or “greetings” in the bar. After changing the files, run
