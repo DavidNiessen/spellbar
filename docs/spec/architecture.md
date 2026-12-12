@@ -185,6 +185,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Text expansion | Listen-only event tap; synthetic key events, paste with Command-V | Low-level keyboard and mouse hooks; `SendInput`, paste with Control-V or the terminal's chord | XRecord with the server's XKB keymap and the locale's compose table; XTest, paste with Control-V or the terminal's chord | Not yet: opt-in evdev/uinput helper, or input-method engine |
 | Windows | Accessibility API (`AXPosition`, `AXSize`, `AXFullScreen`, `AXMinimized`); `CGWindowListCopyWindowInfo` for the switcher; `NSScreen` visible frames | Win32 (`EnumWindows` with the task switcher's filter, `SetWindowPos` corrected by the DWM frame bounds); `IVirtualDesktopManager` for other desktops | EWMH (`_NET_MOVERESIZE_WINDOW`, `_NET_CLIENT_LIST_STACKING`, `_NET_ACTIVE_WINDOW`); RandR monitors minus struts | Not yet: foreign toplevel protocols + compositor IPC backends |
 | Apps | Launch Services + `/Applications` scan | Start menu shortcuts + AppX packages | `.desktop` entries (XDG, Flatpak, Snap) | same |
+| Open with an app | `NSWorkspace openURLs:withApplicationAtURL:` (reaches a running instance) | The shortcut's target with the path or URL as argument; packaged apps activated for the file or the protocol | The entry's `Exec` with the path or URL in place of `%f`/`%u` | same |
 | Text insertion | Pasteboard saved item by item, text marked `TransientType`, Command-V, restored after 250 ms | Clipboard saved format by format, text excluded from history and monitors, the application's paste chord, restored after 250 ms | Clipboard saved target by target; a process-wide owner thread serves the text (on PRIMARY too for xterm and urxvt), sees the paste request and then serves the saved targets verbatim | Not yet |
 | Selected text | Accessibility API (`AXSelectedText`); Command-C fallback that restores the pasteboard | UI Automation text pattern; copy-chord fallback (Control-C, Control-Insert in consoles) that restores the clipboard | Primary selection, when its owner is the active application | Not yet: primary selection protocol / portal |
 | Recent files | `kMDItemLastUsedDate` from the metadata index through `mdfind`, in the home folder; the shared file lists are watched for changes | Shortcuts in the Recent folder, resolved with `IShellLinkW`; their modification time is the last use | `recently-used.xbel` (freedesktop recent files), watched | Same as X11 |
@@ -482,6 +483,14 @@ sees half a file, and the file's permissions are kept. A watcher on the folder r
 changes made by others after a short debounce and skips the app's own writes by their
 content hash, so saving from the app never reloads.
 
+Files that hold a list of entries share two pieces: `ConfigStore` keeps the parsed file in
+memory and follows the disk, and `list::ListDocument` edits a `[[key]]` list in place.
+Edits start from the file on disk, so a hand edit the watcher has not seen yet is never lost;
+a file that does not parse is never overwritten, and the entries read last stay in use until
+it is fixed. Each entry has an `id`, derived from its name when the user leaves it out and
+written in on the first edit, so renaming keeps it. A changed value keeps the comment after
+it. Snippets and quicklinks use both.
+
 **Snippets** live in `snippets.toml` in the config folder, a list of `[[snippets]]` tables
 with `name`, `text` and optionally `keyword`, `id` (derived from the name when missing),
 `expand = false` and `trigger`, plus an `[expansion]` table (`enabled`, `trigger`,
@@ -502,6 +511,16 @@ in the apps the user excludes. The typed keyword is removed with backspaces, the
 rendered snippet is inserted as described in section 5; a snippet with arguments that have no
 default opens the bar with a form asking for them, then inserts into the app the user typed
 in.
+
+**Quicklinks** live in `quicklinks.toml`, a list of `[[quicklinks]]` tables with `name` and
+`link`, and optionally `id`, `open-with` (an application ID) and `icon` (an emoji). A link
+that starts with a URL scheme is a URL and its placeholder values are percent-encoded (unless
+`| raw`); anything else is a file or folder path rendered as written, with `~` for the home
+folder; a link that starts with a placeholder is decided by what it renders to. Up to three
+`{argument}`s are asked inline in root search, more in a form. A link that reads `{selection}`
+is filled in after the bar hides and focus returns. "Open with" hands the URL or path to the
+chosen app (section 5); when that app is gone the quicklink says so instead of falling back.
+Browse Quicklink Presets adds ready-made search engines and sites as ordinary entries.
 
 **Script commands** read `scripts.toml` from the config folder: a `directories` list of
 folders, absolute, relative to the config folder or starting with `~`. A commented template
