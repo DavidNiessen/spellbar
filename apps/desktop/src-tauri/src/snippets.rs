@@ -26,6 +26,8 @@ const SNIPPETS_FILE: &str = "snippets.toml";
 pub struct SnippetsRuntime {
     /// Expands keywords; feed it the key events of the app's keyboard watch.
     pub expander: Arc<Expander>,
+    /// The snippets, for `{snippet}` placeholders elsewhere.
+    pub store: Arc<SnippetStore>,
     _file_watch: Option<FileWatch>,
 }
 
@@ -47,7 +49,7 @@ pub fn start(
         app: app.clone(),
         output,
     });
-    let snippets = Snippets::new(store, host, clipboard);
+    let snippets = Snippets::new(Arc::clone(&store), host, clipboard);
     engine.register(Arc::new(glinto_builtins::snippets::SnippetsProvider::new(
         &snippets,
     )));
@@ -57,6 +59,7 @@ pub fn start(
     )));
     Ok(SnippetsRuntime {
         expander: Arc::new(Expander::new(snippets)),
+        store,
         _file_watch: file_watch,
     })
 }

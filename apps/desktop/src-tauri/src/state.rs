@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use glinto_builtins::clipboard::ClipboardService;
 use glinto_builtins::keyboard::{KeyListener, KeyboardWatch};
+use glinto_builtins::placeholders::PlaceholderSources;
 use glinto_builtins::recent::RecentFiles;
 use glinto_builtins::window::WindowManager;
 use glinto_core::providers::{ApplicationsProvider, CalculatorProvider};
@@ -20,6 +21,7 @@ use crate::clipboard::{self, DesktopOutput};
 use crate::files::FilesRuntime;
 use crate::ipc::ViewChanged;
 use crate::output::Output;
+use crate::quicklinks::{self, QuicklinksRuntime};
 use crate::scripts::{self, ScriptsRuntime};
 use crate::snippets::{self, SnippetsRuntime};
 use crate::window_management;
@@ -52,6 +54,12 @@ pub struct AppState {
         reason = "only held, so snippets stay live as long as the app"
     )]
     snippets: Option<SnippetsRuntime>,
+    /// Keeps the quicklinks file followed; `None` when it could not be opened.
+    #[expect(
+        dead_code,
+        reason = "only held, so quicklinks stay live as long as the app"
+    )]
+    quicklinks: Option<QuicklinksRuntime>,
     /// Keeps the script folders followed and inline scripts refreshing; `None` when script
     /// commands could not start.
     #[expect(
@@ -138,6 +146,14 @@ impl AppState {
             .ok();
         let keyboard = watch_keyboard(snippets.as_ref(), clipboard.as_ref());
 
+        let sources = PlaceholderSources::new(
+            clipboard.clone(),
+            snippets.as_ref().map(|runtime| Arc::clone(&runtime.store)),
+        );
+        let quicklinks = quicklinks::start(app, &engine, sources, Arc::clone(&apps))
+            .inspect_err(|error| log::error!("quicklinks are unavailable: {error}"))
+            .ok();
+
         let scripts = scripts::start(app, &engine)
             .inspect_err(|error| log::error!("script commands are unavailable: {error}"))
             .ok();
@@ -151,6 +167,7 @@ impl AppState {
             windows,
             files,
             snippets,
+            quicklinks,
             scripts,
             keyboard,
             watcher: Mutex::new(None),
