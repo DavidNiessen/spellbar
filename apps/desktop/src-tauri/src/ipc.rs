@@ -8,6 +8,7 @@ use glinto_core::{Confirmation, Icon, SearchResponse, ViewHandle, ViewId};
 use serde::{Deserialize, Serialize};
 use tauri_specta::{Builder, Event, collect_commands, collect_events};
 
+use crate::alert::AlertsChanged;
 use crate::color_picker::PickerStarted;
 use crate::commands;
 use crate::onboarding::{BarHotkeyPressed, ipc as onboarding};
@@ -125,6 +126,9 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::hud_done,
             commands::picker_state,
             commands::picker_done,
+            commands::alert_state,
+            commands::alert_dismiss,
+            commands::alert_perform,
             settings::open_settings,
             settings::settings_state,
             settings::update_setting,
@@ -164,6 +168,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             CommandsChanged,
             ShowSettingsPage,
             PickerStarted,
+            AlertsChanged,
             BarHotkeyPressed
         ]);
 

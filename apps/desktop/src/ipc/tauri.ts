@@ -57,6 +57,24 @@ export function createTauriBackend(platform: Platform): Backend {
       return new Uint8ClampedArray(await response.arrayBuffer());
     },
     pickerDone: (generation, point) => commands.pickerDone(generation, point),
+    onAlertsChanged: (listener) => {
+      let active = true;
+      const registration = events.alertsChanged
+        .listen((event) => listener(event.payload.alerts))
+        .then(async (unlisten) => {
+          // Ask only once listening, so a change can't slip between the answer and the listener.
+          const alerts = await commands.alertState();
+          if (active) listener(alerts);
+          return unlisten;
+        });
+      const unlisten = deferUnlisten(registration);
+      return () => {
+        active = false;
+        unlisten();
+      };
+    },
+    alertDismiss: (id) => commands.alertDismiss(id),
+    alertPerform: (id) => commands.alertPerform(id),
     onBarShown: (listener) => {
       let active = true;
       const registration = events.barShown

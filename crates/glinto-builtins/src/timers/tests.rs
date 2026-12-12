@@ -30,11 +30,16 @@ impl Clock for FakeClock {
 
 #[derive(Default)]
 struct FakeHost {
+    started: Mutex<Vec<String>>,
     finished: Mutex<Vec<(String, String)>>,
     status: Mutex<Vec<Option<TrayStatus>>>,
 }
 
 impl TimerHost for FakeHost {
+    fn countdown_started(&self, timer: &Timer) {
+        lock(&self.started).push(timer.title());
+    }
+
     fn finished(&self, timer: &Timer, message: &str) {
         lock(&self.finished).push((timer.title(), message.to_owned()));
     }
@@ -111,6 +116,15 @@ fn a_countdown_finishes_once_and_tells_the_host() {
     );
     assert_eq!(lock(&setup.host.status).last(), Some(&None));
     assert_eq!(setup.timers.list()[0].status(), Status::Finished);
+}
+
+#[test]
+fn the_host_hears_of_countdowns_starting_but_not_of_stopwatches() {
+    let setup = setup("started");
+    setup.timers.start(&request("5m tea")).expect("starts");
+    setup.timers.start_stopwatch("run");
+    setup.timers.start_pomodoro(Pomodoro::Focus);
+    assert_eq!(*lock(&setup.host.started), ["tea", "Focus"]);
 }
 
 #[test]

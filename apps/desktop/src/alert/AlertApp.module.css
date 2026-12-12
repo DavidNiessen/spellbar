@@ -1,0 +1,124 @@
+/* The sizes here must match the alert window's in src-tauri/src/alert.rs: PADDING, GAP and
+   CARD_HEIGHT. */
+
+.window {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  padding: 16px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.card {
+  display: grid;
+  flex: none;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: var(--g-space-3);
+  align-items: center;
+  box-sizing: border-box;
+  height: 108px;
+  padding: var(--g-space-3) var(--g-space-3) var(--g-space-3) var(--g-space-4);
+  border-radius: var(--g-radius-lg);
+  background: var(--g-panel);
+  box-shadow:
+    inset 0 0 0 1px var(--g-panel-border),
+    var(--g-shadow-popover);
+  animation: alert-in 220ms var(--g-ease-out);
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--g-accent-soft);
+  color: var(--g-accent);
+  animation: ring 900ms var(--g-ease-standard) 240ms 2;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-1);
+  min-width: 0;
+}
+
+.heading {
+  display: flex;
+  gap: var(--g-space-2);
+  align-items: baseline;
+}
+
+.title {
+  overflow: hidden;
+  font-size: var(--g-text-md);
+  font-weight: var(--g-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.time {
+  flex: none;
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-xs);
+}
+
+.body {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: stretch;
+  justify-content: center;
+  min-width: 84px;
+  padding-left: var(--g-space-3);
+  border-left: 1px solid var(--g-separator);
+}
+
+@keyframes alert-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+@keyframes ring {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  15%,
+  45% {
+    transform: rotate(-14deg);
+  }
+  30%,
+  60% {
+    transform: rotate(14deg);
+  }
+  75% {
+    transform: rotate(0);
+  }
+}
