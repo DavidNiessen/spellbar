@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::item::Item;
 use crate::provider::SectionKind;
@@ -10,7 +10,7 @@ use crate::ranking::ScoreBreakdown;
 
 /// The result of [`SearchEngine::search`](crate::SearchEngine::search) or
 /// [`SearchEngine::empty_state`](crate::SearchEngine::empty_state).
-#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SearchResponse {
@@ -36,7 +36,7 @@ impl SearchResponse {
 }
 
 /// A group of results under one heading.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Section {
@@ -49,7 +49,7 @@ pub struct Section {
 }
 
 /// One result.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ScoredItem {

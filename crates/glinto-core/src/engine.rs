@@ -538,6 +538,26 @@ impl SearchEngine {
             })
     }
 
+    /// The item alone, in its provider's section, as root search shows it: for a bar that
+    /// opens on one item, such as a command whose hotkey was pressed but that needs its
+    /// arguments first.
+    pub fn item_response(&self, item_id: &ItemId) -> Option<SearchResponse> {
+        let kind = self.provider_for(item_id)?.section;
+        let item = self.item(item_id)?;
+        Some(SearchResponse {
+            sections: vec![Section {
+                kind,
+                title: kind.title().to_owned(),
+                items: vec![ScoredItem {
+                    item,
+                    score: 0.0,
+                    explanation: ScoreBreakdown::default(),
+                    match_ranges: Vec::new(),
+                }],
+            }],
+        })
+    }
+
     /// Runs an action of an item through its provider, opening the view it pushes, if any.
     /// Does not record the selection; call [`Self::record_selection`] for the primary action.
     ///
