@@ -104,7 +104,11 @@ docs/spec/                 specifications
    a score breakdown so the UI can explain it (BAR-3).
 5. **Stable layout**: sections have a fixed order; late results are inserted only below the
    current selection or within a short settle window (50 ms), so the list never jumps under
-   the user's cursor.
+   the user's cursor. Because the order is fixed, the best result is lifted into a **Top
+   Result** section above the others when it scores clearly higher (by a setting margin,
+   20 points by default) than the result that would otherwise be first. A weak match in an
+   early section, such as an app whose description mentions the query, so never sits on Enter
+   above a strong quicklink or file.
 
 Frecency is stored per (query prefix, item) with exponential decay, so typing "te" learns
 "Terminal" separately from "Text Editor".

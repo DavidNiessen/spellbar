@@ -166,6 +166,7 @@ function scored(item: Item, score: number, ranges: { start: number; end: number 
       aliasExact: false,
       titleExact: false,
       titlePrefix: false,
+      titleWordPrefix: false,
       acronym: false,
       learnedSelections: null,
       totalSelections: null,

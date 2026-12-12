@@ -218,7 +218,7 @@ fn explanation_adds_up() {
     let terminal = response.items().next().expect("terminal");
     let e = &terminal.explanation;
     assert_eq!(e.matched_field, MatchedField::Title);
-    assert!(e.title_prefix && !e.title_exact && !e.acronym);
+    assert!(e.title_prefix && !e.title_word_prefix && !e.title_exact && !e.acronym);
     assert!((e.learned_selections - 1.0).abs() < 1e-9);
     assert!(e.frecency > 0.0 && e.usage > 0.0);
 
@@ -629,6 +629,47 @@ fn top_result_lifts_a_dominant_match() {
     f.engine.set_settings(settings);
     let response = f.engine.search("tt", 10);
     assert!(response.section(SectionKind::TopResult).is_none());
+}
+
+#[test]
+fn top_result_beats_a_weak_first_section_even_with_a_close_runner_up() {
+    let f = fixture();
+    // An app that only matches by its subtitle, and two strong title matches in later
+    // sections that are close to each other.
+    f.engine.register(Arc::new(StaticProvider::new(
+        "office",
+        SectionKind::Applications,
+        vec![app("office", "Office Suite").with_subtitle("Write documents and spreadsheets")],
+    )));
+    f.engine.register(Arc::new(StaticProvider::new(
+        "links",
+        SectionKind::Quicklinks,
+        vec![
+            Item::new(ItemId::new("links", "docs"), "Documents Folder")
+                .with_kind(ItemKind::Quicklink),
+            Item::new(ItemId::new("links", "crates"), "Search Crates")
+                .with_kind(ItemKind::Quicklink),
+        ],
+    )));
+    f.engine.register(Arc::new(StaticProvider::new(
+        "files",
+        SectionKind::Files,
+        vec![Item::new(ItemId::new("files", "docs"), "Documents").with_kind(ItemKind::File)],
+    )));
+    let response = f.engine.search("documents", 10);
+    assert_eq!(response.sections[0].kind, SectionKind::TopResult);
+    assert_eq!(first(&f.engine, "documents").as_deref(), Some("Documents"));
+
+    // A whole word of a later title beats letters picked across an earlier one.
+    f.engine.register(Arc::new(StaticProvider::new(
+        "more",
+        SectionKind::Commands,
+        vec![command("create-snippet", "Create Snippet")],
+    )));
+    let crates = f.engine.search("crates", 10);
+    let top = crates.items().next().expect("a result");
+    assert_eq!(top.item.title, "Search Crates");
+    assert!(top.explanation.title_word_prefix && !top.explanation.title_prefix);
 }
 
 #[test]
