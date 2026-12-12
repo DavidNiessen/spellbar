@@ -16,7 +16,7 @@ This document describes how Glinto is built and why. Feature IDs refer to
 | IPC types | `tauri-specta` | Rust types are the source of truth; TypeScript bindings are generated and checked in CI. |
 | Search | `nucleo` fuzzy matcher, own ranking | Fast, Unicode-aware, used in production editors. |
 | Storage | SQLite (`rusqlite`, bundled) with migrations | Frecency, history, clipboard and index metadata in one robust local file. |
-| File index | `ignore` + `notify` + `tantivy` | Gitignore-aware crawl, live updates, full-text index in pure Rust. |
+| File index | `ignore` + `notify`, own in-memory name index; `tantivy` for content search later | Gitignore-aware crawl, live updates; names searched by substring in milliseconds at about 50 bytes per file (see 5.1). |
 | Plugin runtime | **QuickJS** (`rquickjs`) in a sidecar process | About 1 MB, millisecond startup, hard memory and CPU limits, no ambient I/O. |
 | AI | `llama.cpp` (`llama-cpp-2`) in a sidecar process | Broadest hardware support (Metal, Vulkan, CUDA, CPU), GGUF models, grammar-constrained output for reliable tool calls. |
 | Secrets | OS keychain (`keyring`) | Never written to config files. |
@@ -36,7 +36,7 @@ crates/
   glinto-calc/             calculator: parser, evaluator, units, dates, currencies
   glinto-emoji/            emoji and symbol data (Unicode, CLDR), search, skin tones
   glinto-placeholders/     template placeholders shared by snippets, quicklinks, AI commands
-  glinto-index/            file crawler, watcher and full-text index
+  glinto-index/            file crawler, watcher and name index (full-text index later)
   glinto-platform/         OS integration behind traits (one module per OS)
   glinto-store/            SQLite schema, migrations, encryption at rest
   glinto-config/           user-editable files: atomic writes, hot reload (settings schema later)
@@ -94,8 +94,11 @@ docs/spec/                 specifications
    started ("chrm" finds "Chrome"), or form one run of three or more letters ("set" finds
    "Reset"). Keywords and subtitles match only by word prefixes, in order, so letters spread
    over a sentence never produce a result.
-3. **Asynchronous providers** (files, plugin search providers, AI suggestions) stream results
-   for the same `seq`. Stale sequences are dropped on both sides.
+3. **Query providers** (files) answer each query from an index of their own through
+   `Provider::query_items`, which returns a few candidates; the engine ranks them like
+   snapshot items and keeps the latest per provider, so their actions still find them.
+   **Asynchronous providers** (plugin search providers, AI suggestions) stream results for
+   the same `seq`. Stale sequences are dropped on both sides.
 4. **Ranking** combines, in order: exact alias, alias prefix, match score, keyword and subtitle
    matches, frecency for this query prefix, then context boosts (BAR-15). Every result carries
    a score breakdown so the UI can explain it (BAR-3).
@@ -175,6 +178,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Text insertion | Pasteboard saved item by item, text marked `TransientType`, Command-V, restored after 250 ms | Clipboard saved format by format, text excluded from history and monitors, the application's paste chord, restored after 250 ms | Clipboard saved target by target; a process-wide owner thread serves the text (on PRIMARY too for xterm and urxvt), sees the paste request and then serves the saved targets verbatim | Not yet |
 | Selected text | Accessibility API (`AXSelectedText`); Command-C fallback that restores the pasteboard | UI Automation text pattern; copy-chord fallback (Control-C, Control-Insert in consoles) that restores the clipboard | Primary selection, when its owner is the active application | Not yet: primary selection protocol / portal |
 | Recent files | `kMDItemLastUsedDate` from the metadata index through `mdfind`, in the home folder; the shared file lists are watched for changes | Shortcuts in the Recent folder, resolved with `IShellLinkW`; their modification time is the last use | `recently-used.xbel` (freedesktop recent files), watched | Same as X11 |
+| Move to trash | `NSFileManager trashItemAtURL` | `IFileOperation` with undo (Recycle Bin), no dialogs | freedesktop trash: the home trash, or `.Trash/$uid` / `.Trash-$uid` on other volumes | same |
 | System commands | Apple Events to loginwindow, Finder and System Events; `NSWorkspace` | Win32 power, session and shell APIs; registry for dark mode | logind and the desktop session manager over D-Bus, freedesktop trash, UDisks2; dark mode on GNOME and KDE Plasma only | same |
 | Settings pages (SYS-2) | System Settings panes through `x-apple.systempreferences:` URLs (System Preferences panes before macOS 13) | `ms-settings:` pages; Control Panel items and `.msc` tools through the shell | The desktop's settings app: `gnome-control-center`, `systemsettings`, `cinnamon-settings`, the Xfce dialogs | same |
 
@@ -291,6 +295,88 @@ the window or quit its application. On macOS, windows on other Spaces are not in
 Accessibility tree; the window server's list names them only with the Screen Recording
 permission, so without it the switcher shows just the windows of the current Space.
 
+### 5.1 File index
+
+File search (FILE-1, FILE-2) runs on `glinto-index`, an index of the names and paths below
+the user's roots that lives in memory and is searched on every keystroke.
+
+**Why not a full-text engine for names.** Searching file names needs substring matches
+anywhere in a name ("port" finds "Report.pdf"), updates many times a second while a build
+writes files, and has to stay small with a million entries. An inverted index such as
+`tantivy` answers word and prefix queries well, but substrings need n-gram fields that grow
+several times larger than the names, and every change goes through segment commits and
+merges. The names themselves are small enough to scan: Glinto keeps them folded (lower case,
+accents removed) in one buffer and searches it with SIMD substring search (`memchr`), which
+takes a few milliseconds for 200,000 names and needs no index beside the names. `tantivy`
+stays the plan for content search (FILE-3), fed by the same crawler and watcher, where
+documents are large and queries are made of words.
+
+**Tree.** Each entry is a 20-byte node (parent, first child, next sibling, name offset,
+name length, flags, kind) plus its folded name, and the original name when folding changed
+it: about 50 bytes per entry, 45–55 MB for a million files. A path is rebuilt from the
+parents only for the results shown. Removed entries stay as tombstones that queries skip;
+the tree is compacted when they exceed a quarter of the live entries and before each save.
+
+**Queries.** The query is folded the same way and split into words. Every word must occur in
+the name or in one of its folders below the root, and at least one in the name itself, so
+"invoice 2024" finds `2024/invoice-march.pdf`. Each word is found once in the whole buffer
+and marked in a bit set, so a query costs one scan per word whatever the number of matches.
+Matches are scored by how the words hit the name (whole name, name without extension,
+prefix, start of a word, anywhere, in a folder), with shorter and shallower paths first, and
+only the best few are kept in a bounded heap. A kind filter (folders, documents, images,
+audio, video, archives, code) uses the kind stored in each node.
+
+**What is indexed.** The roots default to the home folder (plus iCloud Drive on macOS);
+the settings window will let the user choose roots and exclusions. Left out, in order of
+precedence: hidden files and folders unless they are a root or hidden files are turned on;
+nested roots (indexed once, as their own root); the excluded paths (`~/Library` and the
+Trash on macOS; `AppData`, its `Local\Temp` and Edge backups on Windows; `.cache`, the
+Trash and `snap` on Linux) and names excluded everywhere (`node_modules`,
+`bower_components`, `__pycache__`, `$RECYCLE.BIN`, `System Volume Information`); folders
+marked as caches with a `CACHEDIR.TAG` (build output such as Cargo's `target`); the user's
+own ignore file, which applies to every root and can also bring back what other rules leave
+out; `.ignore` files; `.gitignore` and `.git/info/exclude` inside git repositories, the
+deepest file winning; and git's global excludes file. The crawl does not follow symbolic
+links or cross into other file systems, and stops at a maximum number of entries (2 million
+by default), which the status reports.
+
+**Crawl and updates.** A background thread at lowered priority (nice and idle I/O class on
+Linux, utility QoS on macOS, background mode on Windows) does all the work, so the bar never
+waits for it; queries see the entries crawled so far. Each folder is read on its own and
+applied under a short write lock. Every folder keeps a stamp (its modification time mixed
+with that of its ignore files), so a later pass reads only the folders that changed. Changes
+are followed with `notify`: recursive watches per root on macOS (FSEvents) and Windows, one
+inotify watch per folder on Linux. When Linux runs out of inotify watches the index says
+so in its status and checks the stamps periodically instead. Events are collected for
+300 ms (at most 3 s while they keep coming) and the touched folders are read again. A full
+check of the stamps runs every hour, or every 10 minutes when watching is incomplete.
+
+**Snapshot.** The tree is saved to `file-index.bin` in the data folder every 5 minutes when
+it changed and when the app quits: a header with a format version and a fingerprint of the
+roots, exclusions and ignore file, the nodes and names in little-endian order, and a BLAKE3
+hash of everything. It is written to a temporary file and renamed. On start a valid snapshot
+with the same fingerprint is searchable at once and then checked folder by folder; any other
+file is ignored and the roots are crawled again.
+
+**Search in the bar.** The Files provider answers through `query_items` (section 4) with up
+to 24 candidates, only for queries of three or more characters and only for good name
+matches, so files rank below applications and commands and short queries stay fast; files
+the Recent Files provider already offers are skipped. The Search Files command opens a List
+with a kind filter, shows recent files while the query is empty, and offers a detail pane
+with the file's metadata and a preview. Previews of text files show the first 32 KB as
+Markdown, folders list their first entries, and images are drawn through
+`media:file/<token>`: the provider hands out tokens only for files it showed (512 at most),
+and the app serves the file behind the token with a restrictive CSP, `nosniff` and a 32 MB
+limit, so a view can never ask for an arbitrary path. The actions (open, show in the file
+manager, preview, copy the file, path or name, move to trash after a confirmation) are
+shared with Recent Files; moving to trash removes the entry from the index at once.
+
+**Measured** on a synthetic tree of 212,089 entries in 8,093 folders (Linux, release
+build, warm cache; `cargo bench -p glinto-index`): crawl 0.73 s, 10.7 MB in memory,
+9.0 MB snapshot; after a restart searchable from the snapshot in 17 ms and checked in
+0.46 s. Query latency (p50): one letter 13 ms (153,000 matches), two letters 6 ms, three or
+more letters about 1.5 ms, two or three words 1.9–3.8 ms, no match 0.2 ms.
+
 ## 6. Plugin runtime
 
 Summarised here; the contract is in [extensions.md](extensions.md).
@@ -323,7 +409,8 @@ Every privileged request from a plugin or the AI runtime goes through `glinto-br
 | --- | --- | --- |
 | Settings, hotkeys, aliases, quicklinks, snippets, workflows, installed plugin list | config folder | TOML, hot reloaded, per-OS sections `[os.macos]`, `[os.windows]`, `[os.linux]` |
 | Notes | notes folder | Markdown files |
-| Frecency, history, clipboard, file index metadata | data folder | SQLite |
+| Frecency, history, clipboard | data folder | SQLite |
+| File index | data folder, `file-index.bin` | own binary snapshot, checked with BLAKE3 |
 | Clipboard content | data folder | encrypted (XChaCha20-Poly1305) with a key in the OS credential store; where there is none, in a key file only the user can read |
 | Plugin storage | data folder, per plugin | SQLite key-value namespace |
 | Secrets (plugin passwords, OAuth tokens, API keys) | OS keychain | — |
@@ -357,6 +444,11 @@ in the apps the user excludes. The typed keyword is removed with backspaces, the
 rendered snippet is inserted as described in section 5; a snippet with arguments that have no
 default opens the bar with a form asking for them, then inserts into the app the user typed
 in.
+
+**File search** reads `file-index.ignore` from the config folder: `.gitignore` syntax,
+applied to every indexed root on top of the built-in rules, with `!` lines bringing back what
+those leave out (section 5.1). A commented template is written when it is missing, and saving
+it re-applies the rules to the index.
 
 Folders follow each OS's conventions and can be overridden with `GLINTO_CONFIG_DIR` and
 `GLINTO_DATA_DIR`. Pointing the config folder at a synced folder or a git repository is the
