@@ -25,6 +25,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const BRAND_FILE = "brand.json";
+/** The app's Tauri configuration, which registers the link schemes. */
+const TAURI_CONFIG = "apps/desktop/src-tauri/tauri.conf.json";
 
 const BINARY_EXTENSIONS = new Set([
   ".png",
@@ -45,7 +47,9 @@ const BINARY_EXTENSIONS = new Set([
 
 /**
  * @typedef {{name: string, slug: string, identifier: string, repository: string}} Brand
- * @typedef {Brand & {previous?: Brand[]}} BrandFile
+ * @typedef {Brand & {linkAlias?: boolean}} PreviousBrand An earlier name; with `linkAlias`, the
+ *   app still answers to its link scheme (keep it for one release after a rename).
+ * @typedef {Brand & {previous?: PreviousBrand[]}} BrandFile
  */
 
 /**
@@ -205,7 +209,8 @@ export function validateBrand(brand) {
 
 /**
  * The brand file after renaming `current` to `next`: the old brand goes first in `previous`,
- * and the new one leaves it, should the product take back an earlier name.
+ * with its link scheme kept as an alias, and the new one leaves it, should the product take
+ * back an earlier name.
  *
  * @param {BrandFile} current
  * @param {Brand} next
@@ -215,16 +220,40 @@ export function nextBrandFile(current, next) {
   const { previous = [], ...rest } = current;
   const old = validateBrand(rest);
   const differs = buildReplacements(old, next).length > 0;
-  const history = (differs ? [old, ...previous] : previous)
-    .map((brand) => validateBrand(brand))
+  /** @type {PreviousBrand[]} */
+  const history = (differs ? [{ ...old, linkAlias: true }, ...previous] : previous)
+    .map((brand) => ({ ...validateBrand(brand), linkAlias: brand.linkAlias === true }))
     .filter((brand) => brand.slug !== next.slug && brand.identifier !== next.identifier)
     .filter((brand, index, all) => all.findIndex((other) => other.slug === brand.slug) === index);
   return {
     $comment:
-      "Single source of truth for the product's name and identifiers. Change it only with `pnpm rename-brand` so every file stays in sync. `previous` lists earlier names, newest first; the app carries over what they left on a computer.",
+      "Single source of truth for the product's name and identifiers. Change it only with `pnpm rename-brand` so every file stays in sync. `previous` lists earlier names, newest first; the app carries over what they left on a computer, and answers to the link scheme of those with `linkAlias`.",
     ...next,
     previous: history,
   };
+}
+
+/**
+ * The link schemes the app registers: its own, then those of earlier names with `linkAlias`.
+ * @param {BrandFile} file
+ */
+export function linkSchemes(file) {
+  return [
+    file.slug,
+    ...(file.previous ?? []).filter((brand) => brand.linkAlias).map((brand) => brand.slug),
+  ];
+}
+
+/**
+ * The Tauri configuration with `schemes` set.
+ * @param {string} text
+ * @param {string[]} schemes
+ */
+export function withSchemes(text, schemes) {
+  return text.replace(
+    /"schemes":\s*\[[^\]]*\]/,
+    `"schemes": [${schemes.map((scheme) => JSON.stringify(scheme)).join(", ")}]`,
+  );
 }
 
 /**
@@ -241,6 +270,7 @@ export function brandModule(file) {
       `${indent}slug: ${JSON.stringify(brand.slug)},`,
       `${indent}identifier: ${JSON.stringify(brand.identifier)},`,
     ].join("\n");
+  const aliases = linkSchemes(file).slice(1);
   let list;
   if (previous.length === 0) {
     list = "pub const PREVIOUS: &[Brand] = &[];";
@@ -275,7 +305,44 @@ ${fields(current, "    ")}
 
 /// Earlier names, newest first.
 ${list}
+
+/// The link schemes of earlier names the app still answers to (\`linkAlias\` in
+/// \`brand.json\`). Links it hands out always use [\`CURRENT\`]'s.
+pub const LINK_ALIASES: &[&str] = &[${aliases.map((alias) => JSON.stringify(alias)).join(", ")}];
 `;
+}
+
+/**
+ * The files generated from the brand file, as they should read, by path. Each takes the
+ * file's current text, or `null` when it is missing.
+ *
+ * @param {BrandFile} file
+ * @returns {Map<string, (text: string | null) => string | null>}
+ */
+function generatedFiles(file) {
+  return new Map([
+    [brandModulePath(file), () => brandModule(file)],
+    [TAURI_CONFIG, (text) => text && withSchemes(text, linkSchemes(file))],
+  ]);
+}
+
+/**
+ * Brings the generated files in line with the brand file. Returns the paths that were (or,
+ * with `write` false, would be) changed.
+ *
+ * @param {string} root @param {BrandFile} file @param {boolean} write
+ */
+export function syncGenerated(root, file, write) {
+  const stale = [];
+  for (const [path, generate] of generatedFiles(file)) {
+    const absolute = join(root, path);
+    const before = existsSync(absolute) ? readFileSync(absolute, "utf8") : null;
+    const after = generate(before);
+    if (after === null || after === before) continue;
+    stale.push(path);
+    if (write) writeFileSync(absolute, after);
+  }
+  return stale;
 }
 
 /** @param {string} root @param {string[]} args */
@@ -348,9 +415,7 @@ function main() {
   const current = validateBrand(file);
 
   if (values.check) {
-    const path = brandModulePath(current);
-    const actual = existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : "";
-    if (actual !== brandModule(file)) {
+    for (const path of syncGenerated(root, file, false)) {
       console.error(`${path} is out of date; run \`pnpm rename-brand\` to regenerate it.`);
       process.exitCode = 1;
     }
@@ -414,23 +479,20 @@ function main() {
   }
 
   const brandText = `${JSON.stringify(nextFile, null, 2)}\n`;
+  const brandStale = readFileSync(brandPath, "utf8") !== brandText;
+  if (!dryRun && brandStale) writeFileSync(brandPath, brandText);
+  const regenerated = syncGenerated(root, nextFile, !dryRun);
   const modulePath = brandModulePath(next);
-  const moduleText = brandModule(nextFile);
-  const stale = (path, text) =>
-    !existsSync(join(root, path)) || readFileSync(join(root, path), "utf8") !== text;
-  const brandStale = stale(BRAND_FILE, brandText);
-  const moduleStale = !dryRun && stale(modulePath, moduleText);
-  if (!dryRun) {
-    if (brandStale) writeFileSync(brandPath, brandText);
-    if (moduleStale) {
-      writeFileSync(join(root, modulePath), moduleText);
-      git(root, ["add", "--", modulePath]);
-    }
-  }
+  if (!dryRun && regenerated.includes(modulePath)) git(root, ["add", "--", modulePath]);
 
   if (replacements.length === 0) {
     console.warn(
-      moduleStale ? `Regenerated ${modulePath}; nothing to rename.` : "Nothing to rename.",
+      regenerated.length > 0 || brandStale
+        ? `${dryRun ? "Would regenerate" : "Regenerated"} ${[
+            ...(brandStale ? [BRAND_FILE] : []),
+            ...regenerated,
+          ].join(", ")}; nothing to rename.`
+        : "Nothing to rename.",
     );
     return;
   }

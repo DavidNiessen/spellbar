@@ -36,7 +36,7 @@
   "plugins": {
     "deep-link": {
       "desktop": {
-        "schemes": ["spellbar"]
+        "schemes": ["spellbar", "glinto"]
       }
     }
   }

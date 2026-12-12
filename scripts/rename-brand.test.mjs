@@ -7,9 +7,12 @@ import {
   brandModule,
   brandModulePath,
   buildReplacements,
+  linkSchemes,
   nextBrandFile,
   nextMove,
+  syncGenerated,
   validateBrand,
+  withSchemes,
 } from "./rename-brand.mjs";
 
 // Made-up names, so the tool's own rename never touches these fixtures.
@@ -123,14 +126,18 @@ describe("rename-brand", () => {
     assert.equal(nextMove(["README.md"], replacements), null);
   });
 
-  it("records the old brand under previous, newest first, once", () => {
+  it("records the old brand under previous, newest first, once, as a link alias", () => {
     const older = { ...from, name: "Older", slug: "older", identifier: "io.example.older" };
     const file = nextBrandFile({ ...from, previous: [older] }, to);
     assert.deepEqual(
-      file.previous?.map((brand) => brand.slug),
-      ["oldname", "older"],
+      file.previous?.map((brand) => [brand.slug, brand.linkAlias]),
+      [
+        ["oldname", true],
+        ["older", false],
+      ],
     );
     assert.equal(file.name, "Lumen");
+    assert.deepEqual(linkSchemes(file), ["lumen", "oldname"]);
     // Running again with the same brand keeps the history as it is.
     assert.deepEqual(nextBrandFile(file, to).previous, file.previous);
     // Taking back an earlier name removes it from the history.
@@ -144,15 +151,29 @@ describe("rename-brand", () => {
     const module = brandModule(nextBrandFile(from, to));
     assert.match(module, /pub const CURRENT: Brand = Brand \{\n {4}name: "Lumen",/);
     assert.match(module, /pub const PREVIOUS: &\[Brand\] = &\[Brand \{\n {4}name: "Oldname",/);
+    assert.match(module, /pub const LINK_ALIASES: &\[&str\] = &\["oldname"\];/);
     assert.match(brandModule(from), /pub const PREVIOUS: &\[Brand\] = &\[\];/);
+    assert.match(brandModule(from), /pub const LINK_ALIASES: &\[&str\] = &\[\];/);
     assert.equal(brandModulePath(to), "crates/lumen-core/src/brand.rs");
   });
 
-  it("keeps the generated brand module in sync with brand.json", () => {
+  it("sets the registered link schemes", () => {
+    const config =
+      '{\n  "deep-link": {\n    "desktop": {\n      "schemes": ["oldname"]\n    }\n  }\n}\n';
+    assert.equal(
+      withSchemes(config, ["lumen", "oldname"]),
+      '{\n  "deep-link": {\n    "desktop": {\n      "schemes": ["lumen", "oldname"]\n    }\n  }\n}\n',
+    );
+  });
+
+  it("keeps the generated files in sync with brand.json", () => {
     const root = join(import.meta.dirname, "..");
     const brand = JSON.parse(readFileSync(join(root, "brand.json"), "utf8"));
-    const module = readFileSync(join(root, brandModulePath(brand)), "utf8");
-    assert.equal(module, brandModule(brand), "run `pnpm rename-brand` to regenerate it");
+    assert.deepEqual(
+      syncGenerated(root, brand, false),
+      [],
+      "run `pnpm rename-brand` to regenerate them",
+    );
   });
 
   it("rejects invalid brands", () => {

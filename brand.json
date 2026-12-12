@@ -1,5 +1,5 @@
 {
-  "$comment": "Single source of truth for the product's name and identifiers. Change it only with `pnpm rename-brand` so every file stays in sync. `previous` lists earlier names, newest first; the app carries over what they left on a computer.",
+  "$comment": "Single source of truth for the product's name and identifiers. Change it only with `pnpm rename-brand` so every file stays in sync. `previous` lists earlier names, newest first; the app carries over what they left on a computer, and answers to the link scheme of those with `linkAlias`.",
   "name": "Spellbar",
   "slug": "spellbar",
   "identifier": "io.github.davidniessen.spellbar",
@@ -9,7 +9,8 @@
       "name": "Glinto",
       "slug": "glinto",
       "identifier": "io.github.davidniessen.glinto",
-      "repository": "DavidNiessen/project-spotlight"
+      "repository": "DavidNiessen/project-spotlight",
+      "linkAlias": true
     }
   ]
 }

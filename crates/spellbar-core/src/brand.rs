@@ -29,3 +29,7 @@ pub const PREVIOUS: &[Brand] = &[Brand {
     slug: "glinto",
     identifier: "io.github.davidniessen.glinto",
 }];
+
+/// The link schemes of earlier names the app still answers to (`linkAlias` in
+/// `brand.json`). Links it hands out always use [`CURRENT`]'s.
+pub const LINK_ALIASES: &[&str] = &["glinto"];
