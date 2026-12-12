@@ -71,10 +71,11 @@ pub fn start(
     output: Arc<Output>,
     settings: &PluginSettings,
 ) -> Result<Plugins, Box<dyn std::error::Error>> {
+    let config_dir = app.path().app_config_dir()?;
     let data_dir = app.path().app_data_dir()?;
     let cache_dir = app.path().app_cache_dir()?;
     let home = app.path().home_dir().unwrap_or_default();
-    let broker = Arc::new(Broker::open(&data_dir, home)?);
+    let broker = Arc::new(Broker::open_in(&config_dir, &data_dir, home)?);
     let program = host_program();
     log::info!("plugin host: {}", program.display());
     let secrets = Arc::new(DesktopSecrets {

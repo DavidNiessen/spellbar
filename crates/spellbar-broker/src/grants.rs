@@ -1,15 +1,17 @@
-//! What the user approved for each plugin, kept in `plugin-grants.json` in the data folder.
+//! What the user approved for each plugin, kept in `plugins.lock` in the config folder
+//! ([`crate::lock`]); before that file existed, in `plugin-grants.json` in the data folder.
 
 use std::collections::BTreeMap;
-use std::fs;
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::io;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use spellbar_plugin::{Capabilities, PluginId};
 
-/// Version of the file format.
-const FORMAT: u32 = 1;
+use crate::lock::{LockStore, PluginsLock};
+
+/// Version of the old `plugin-grants.json` format.
+const LEGACY_FORMAT: u32 = 1;
 
 /// How a plugin's capabilities came to be approved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,7 +26,7 @@ pub enum GrantSource {
 
 /// The approval of one plugin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Grant {
     /// The approved capabilities.
     pub capabilities: Capabilities,
@@ -37,57 +39,91 @@ pub struct Grant {
     pub approved_at: u64,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct GrantFile {
-    version: u32,
+/// A grant as `plugin-grants.json` spelled it.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LegacyGrant {
+    capabilities: Capabilities,
     #[serde(default)]
-    plugins: BTreeMap<PluginId, Grant>,
+    revoked: Vec<String>,
+    source: GrantSource,
+    approved_at: u64,
 }
 
-/// Approvals, read once and written through on every change.
+#[derive(Debug, Deserialize)]
+struct LegacyFile {
+    version: u32,
+    #[serde(default)]
+    plugins: BTreeMap<PluginId, LegacyGrant>,
+}
+
+/// The approvals of an old `plugin-grants.json`.
+pub(crate) fn read_legacy(bytes: &[u8]) -> Result<BTreeMap<PluginId, Grant>, String> {
+    let file: LegacyFile = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+    if file.version != LEGACY_FORMAT {
+        return Err(format!("format {} is not known", file.version));
+    }
+    Ok(file
+        .plugins
+        .into_iter()
+        .map(|(id, grant)| {
+            (
+                id,
+                Grant {
+                    capabilities: grant.capabilities,
+                    revoked: grant.revoked,
+                    source: grant.source,
+                    approved_at: grant.approved_at,
+                },
+            )
+        })
+        .collect())
+}
+
+/// Approvals, read once and written through on every change, in the lock file that also
+/// records the installed plugins.
 #[derive(Debug)]
 pub struct GrantStore {
-    path: PathBuf,
-    grants: BTreeMap<PluginId, Grant>,
+    lock: LockStore,
 }
 
 impl GrantStore {
-    /// Reads the store at `path`. A missing file is empty; a damaged one is moved aside to
-    /// `<name>.damaged` (approvals can always be asked for again) and the store starts empty.
-    pub fn open(path: impl Into<PathBuf>) -> io::Result<Self> {
-        let path = path.into();
-        let grants = match fs::read(&path) {
-            Ok(bytes) => match serde_json::from_slice::<GrantFile>(&bytes) {
-                Ok(file) if file.version == FORMAT => file.plugins,
-                Ok(file) => {
-                    log::warn!(
-                        "{}: format {} is not known; starting without approvals",
-                        path.display(),
-                        file.version
-                    );
-                    set_aside(&path)?;
-                    BTreeMap::new()
-                }
-                Err(error) => {
-                    log::warn!("{}: {error}; starting without approvals", path.display());
-                    set_aside(&path)?;
-                    BTreeMap::new()
-                }
-            },
-            Err(error) if error.kind() == io::ErrorKind::NotFound => BTreeMap::new(),
-            Err(error) => return Err(error),
-        };
-        Ok(Self { path, grants })
+    /// Reads the approvals of the lock at `path`, carrying over those of an old
+    /// `plugin-grants.json` at `legacy` once (see [`LockStore::open`]).
+    pub fn open(path: &Path, legacy: Option<&Path>) -> io::Result<Self> {
+        Ok(Self {
+            lock: LockStore::open(path, legacy)?,
+        })
     }
 
     /// The approval of `plugin`.
     pub fn get(&self, plugin: &PluginId) -> Option<&Grant> {
-        self.grants.get(plugin)
+        self.lock.get().plugins.get(plugin)?.grant.as_ref()
     }
 
     /// Every approval.
     pub fn all(&self) -> impl Iterator<Item = (&PluginId, &Grant)> {
-        self.grants.iter()
+        self.lock
+            .get()
+            .plugins
+            .iter()
+            .filter_map(|(id, plugin)| plugin.grant.as_ref().map(|grant| (id, grant)))
+    }
+
+    /// The whole lock.
+    pub fn lock(&self) -> &PluginsLock {
+        self.lock.get()
+    }
+
+    /// Changes the lock (installs, marketplaces) and writes it.
+    pub fn update_lock<T>(&mut self, change: impl FnOnce(&mut PluginsLock) -> T) -> io::Result<T> {
+        self.lock.update(change)
+    }
+
+    fn set(&mut self, plugin: &PluginId, grant: Option<Grant>) -> io::Result<()> {
+        self.lock.update(|lock| {
+            lock.plugins.entry(plugin.clone()).or_default().grant = grant;
+        })
     }
 
     /// Approves `capabilities` for `plugin`, replacing what was approved before and clearing
@@ -100,7 +136,6 @@ impl GrantStore {
         now_ms: u64,
     ) -> io::Result<()> {
         let revoked = self
-            .grants
             .get(plugin)
             .map(|grant| grant.revoked.clone())
             .unwrap_or_default();
@@ -115,21 +150,20 @@ impl GrantStore {
                 !approved_keys.contains(&key.as_str()) || source == GrantSource::Development
             })
             .collect();
-        self.grants.insert(
-            plugin.clone(),
-            Grant {
+        self.set(
+            plugin,
+            Some(Grant {
                 capabilities,
                 revoked,
                 source,
                 approved_at: now_ms,
-            },
-        );
-        self.save()
+            }),
+        )
     }
 
     /// Turns a capability of `plugin` off until it is approved again.
     pub fn revoke(&mut self, plugin: &PluginId, key: &str) -> io::Result<()> {
-        let grant = self.grants.entry(plugin.clone()).or_insert_with(|| Grant {
+        let mut grant = self.get(plugin).cloned().unwrap_or_else(|| Grant {
             // Nothing approved yet: the user turned the capability off before its first use.
             capabilities: Capabilities::default(),
             revoked: Vec::new(),
@@ -140,53 +174,28 @@ impl GrantStore {
             return Ok(());
         }
         grant.revoked.push(key.to_owned());
-        self.save()
+        self.set(plugin, Some(grant))
     }
 
     /// Turns a revoked capability back on.
     pub fn restore(&mut self, plugin: &PluginId, key: &str) -> io::Result<()> {
-        if let Some(grant) = self.grants.get_mut(plugin) {
+        if let Some(mut grant) = self.get(plugin).cloned() {
             let before = grant.revoked.len();
             grant.revoked.retain(|revoked| revoked != key);
             if grant.revoked.len() != before {
-                return self.save();
+                return self.set(plugin, Some(grant));
             }
         }
         Ok(())
     }
 
-    /// Forgets `plugin`, for an uninstall.
+    /// Forgets the approvals of `plugin`, for an uninstall.
     pub fn forget(&mut self, plugin: &PluginId) -> io::Result<()> {
-        if self.grants.remove(plugin).is_some() {
-            self.save()?;
+        if self.get(plugin).is_some() {
+            self.set(plugin, None)?;
         }
         Ok(())
     }
-
-    /// Writes the file: to a temporary file next to it, synced, then renamed over it.
-    fn save(&self) -> io::Result<()> {
-        let file = GrantFile {
-            version: FORMAT,
-            plugins: self.grants.clone(),
-        };
-        let json = serde_json::to_vec_pretty(&file).map_err(io::Error::other)?;
-        if let Some(parent) = self.path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let temporary = self.path.with_extension("json.tmp");
-        {
-            let mut out = fs::File::create(&temporary)?;
-            out.write_all(&json)?;
-            out.sync_all()?;
-        }
-        fs::rename(&temporary, &self.path)
-    }
-}
-
-fn set_aside(path: &Path) -> io::Result<()> {
-    let mut aside = path.as_os_str().to_owned();
-    aside.push(".damaged");
-    fs::rename(path, aside)
 }
 
 #[cfg(test)]
@@ -206,26 +215,26 @@ mod tests {
     #[test]
     fn approvals_persist() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("plugin-grants.json");
-        let mut store = GrantStore::open(&path).expect("open");
+        let path = dir.path().join("plugins.lock");
+        let mut store = GrantStore::open(&path, None).expect("open");
         assert!(store.get(&plugin()).is_none());
         store
             .approve(&plugin(), clipboard_write(), GrantSource::User, 1000)
             .expect("approve");
         store.revoke(&plugin(), "clipboard").expect("revoke");
-        let store = GrantStore::open(&path).expect("reopen");
+        let store = GrantStore::open(&path, None).expect("reopen");
         let grant = store.get(&plugin()).expect("grant");
         assert_eq!(grant.capabilities, clipboard_write());
         assert_eq!(grant.revoked, ["clipboard"]);
         assert_eq!(grant.approved_at, 1000);
-        let text = fs::read_to_string(&path).expect("read");
-        assert!(text.contains("\"acme.hello\""), "{text}");
+        let text = std::fs::read_to_string(&path).expect("read");
+        assert!(text.contains("[plugins.\"acme.hello\".grant]"), "{text}");
     }
 
     #[test]
     fn approving_again_lifts_a_revocation() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let mut store = GrantStore::open(dir.path().join("g.json")).expect("open");
+        let mut store = GrantStore::open(&dir.path().join("plugins.lock"), None).expect("open");
         store
             .approve(&plugin(), clipboard_write(), GrantSource::User, 1)
             .expect("approve");
@@ -239,16 +248,5 @@ mod tests {
         assert!(store.get(&plugin()).expect("grant").revoked.is_empty());
         store.forget(&plugin()).expect("forget");
         assert!(store.get(&plugin()).is_none());
-    }
-
-    #[test]
-    fn a_damaged_file_is_set_aside() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("g.json");
-        fs::write(&path, "{ not json").expect("write");
-        let store = GrantStore::open(&path).expect("open");
-        assert_eq!(store.all().count(), 0);
-        assert!(dir.path().join("g.json.damaged").exists());
-        assert!(!path.exists());
     }
 }

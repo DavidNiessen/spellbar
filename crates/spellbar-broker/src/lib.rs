@@ -14,6 +14,7 @@
 
 pub mod audit;
 pub mod grants;
+pub mod lock;
 pub mod request;
 
 use std::io;
@@ -25,10 +26,14 @@ use spellbar_plugin::{Capabilities, CapabilityInfo, PluginId};
 
 pub use audit::{AuditEntry, AuditFilter, AuditLog, LastUse, LastUses};
 pub use grants::{Grant, GrantSource, GrantStore};
+pub use lock::{
+    Install, LOCK_FILE, LockedMarketplace, LockedPlugin, LockedSource, PluginsLock, Resolved,
+};
 pub use request::{Request, covers};
 
-/// File name of the approvals in the data folder.
-pub const GRANTS_FILE: &str = "plugin-grants.json";
+/// File name of the approvals in the data folder before `plugins.lock` (read once, to carry
+/// them over).
+pub const LEGACY_GRANTS_FILE: &str = "plugin-grants.json";
 /// File name of the audit log in the data folder.
 pub const AUDIT_FILE: &str = "plugin-audit.log";
 
@@ -99,13 +104,32 @@ fn now_ms() -> u64 {
 }
 
 impl Broker {
-    /// The broker with its files in `data_dir`; `home` expands `~` in file globs.
-    pub fn open(data_dir: &Path, home: PathBuf) -> io::Result<Self> {
+    /// The broker with every file in `dir`; `home` expands `~` in file globs.
+    pub fn open(dir: &Path, home: PathBuf) -> io::Result<Self> {
+        Self::open_in(dir, dir, home)
+    }
+
+    /// The broker with `plugins.lock` in `config_dir` and the audit log in `data_dir`, where
+    /// an old `plugin-grants.json` is carried over from; `home` expands `~` in file globs.
+    pub fn open_in(config_dir: &Path, data_dir: &Path, home: PathBuf) -> io::Result<Self> {
         Ok(Self {
             home,
-            grants: Mutex::new(GrantStore::open(data_dir.join(GRANTS_FILE))?),
+            grants: Mutex::new(GrantStore::open(
+                &config_dir.join(LOCK_FILE),
+                Some(&data_dir.join(LEGACY_GRANTS_FILE)),
+            )?),
             audit: Mutex::new(AuditLog::new(data_dir.join(AUDIT_FILE))),
         })
+    }
+
+    /// The lock file as it is now: installed plugins, added marketplaces and approvals.
+    pub fn plugins_lock(&self) -> PluginsLock {
+        lock(&self.grants).lock().clone()
+    }
+
+    /// Changes the lock file (installs, marketplaces) and writes it.
+    pub fn update_lock<T>(&self, change: impl FnOnce(&mut PluginsLock) -> T) -> io::Result<T> {
+        lock(&self.grants).update_lock(change)
     }
 
     /// Decides a request of `plugin`, whose manifest declares `declared`, and records the
