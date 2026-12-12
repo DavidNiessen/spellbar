@@ -282,6 +282,10 @@ impl Plugins {
             }
             self.inner.host.unload(plugin);
         }
+        // Widgets of plugins turned off or on show it.
+        let changed: BTreeSet<PluginId> =
+            disabled.symmetric_difference(&previous).cloned().collect();
+        self.reset_widgets(&|plugin| changed.contains(plugin));
         self.reschedule();
         self.rebuild_items();
         let ui = &self.inner.api.ui;

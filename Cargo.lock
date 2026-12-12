@@ -5294,6 +5294,7 @@ dependencies = [
  "auto-launch",
  "clap",
  "dirs 7.0.0",
+ "gtk",
  "interprocess",
  "jiff 1.1.1",
  "libc",
@@ -6360,6 +6361,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "88497dab46de5bf343ec66b05c251e48c6213f3e9170c70a70a823f7abe886a4"
 dependencies = [
  "indexmap 2.14.2",
+ "serde_core",
+ "serde_spanned",
  "toml_datetime",
  "toml_parser",
  "toml_writer",

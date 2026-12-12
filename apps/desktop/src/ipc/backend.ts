@@ -3,6 +3,10 @@ import type {
   ActionOutcome,
   Alert,
   BarShown,
+  DesktopWidgetChange,
+  DesktopWidgetState,
+  DockChange,
+  DockState,
   EmojiProbe,
   Icon,
   PickerFrame,
@@ -16,6 +20,10 @@ import type {
   ViewAction,
   ViewId,
   ViewsClosed,
+  WidgetCard,
+  WidgetPlacement,
+  WidgetRow,
+  WidgetsChanged,
 } from "./types";
 
 /** Stops listening. */
@@ -126,6 +134,46 @@ export interface Backend {
   onResultsChanged(listener: () => void): Unlisten;
   /** Calls `listener` with the appearance whenever the settings file changes. */
   onAppearanceChanged(listener: (appearance: Appearance) => void): Unlisten;
+  /** The widgets that can be placed and the bar's widget row (EXT-5). */
+  widgetRow(): Promise<WidgetRow>;
+  /**
+   * What placements show now; one that has not rendered yet comes without content and
+   * `onWidgetsChanged` says when it has.
+   */
+  widgetContents(instances: string[]): Promise<WidgetCard[]>;
+  /** Replaces the bar's widget row, as customize mode leaves it. */
+  setWidgetRow(row: WidgetPlacement[]): Promise<void>;
+  /** Renders a placement again with fresh data. */
+  refreshWidget(instance: string): Promise<void>;
+  /** Runs an action of a widget (`row` `""` for the card itself). */
+  widgetAction(instance: string, row: string, action: string): Promise<ActionOutcome>;
+  /** Calls `listener` when the widget layout or the content of placements changed. */
+  onWidgetsChanged(listener: (changed: WidgetsChanged) => void): Unlisten;
+  /** URL of a canvas widget's frame, from its content's `path`. */
+  canvasUrl(path: string): string;
+  /**
+   * A call of a canvas widget's frame through its bridge (storage, preferences, environment,
+   * fetch, open), answered by the main process for placement `instance`.
+   */
+  canvasCall(instance: string, method: string, params: unknown): Promise<unknown>;
+  /** A desktop widget, for its window; `null` once it is gone. */
+  desktopWidget(instance: string): Promise<DesktopWidgetState | null>;
+  /** Changes a desktop widget: its level, lock or size. */
+  updateDesktopWidget(instance: string, change: DesktopWidgetChange): Promise<void>;
+  /** Starts moving a desktop widget's window with the pointer. */
+  dragDesktopWidget(instance: string): Promise<void>;
+  /** Places a copy of a placement on the desktop or in the dock; resolves to the new one. */
+  copyWidgetTo(instance: string, surface: "desktop" | "dock"): Promise<string>;
+  /** Removes a placement from wherever it is. */
+  removeWidget(instance: string): Promise<void>;
+  /** The dock, for its window. */
+  dockState(): Promise<DockState>;
+  /** Changes the dock: its edge, auto-hide, or whether it shows. */
+  updateDock(change: DockChange): Promise<void>;
+  /** Slides an auto-hiding dock out, or back. */
+  dockReveal(revealed: boolean): Promise<void>;
+  /** Calls `listener` when the bar should enter customize mode for its widget row. */
+  onCustomizeWidgets(listener: () => void): Unlisten;
   /**
    * URL of an application or file icon at `size` CSS pixels (the backend picks the pixel
    * density); `null` for other icons and icons the backend cannot serve.

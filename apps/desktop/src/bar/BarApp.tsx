@@ -10,7 +10,9 @@ import {
   useState,
 } from "react";
 import type { Backend } from "../ipc/backend";
-import type { ActionSpec, PluginQuestion, ViewId } from "../ipc/types";
+import { errorMessage } from "../ipc/backend";
+import type { ActionSpec, PluginQuestion, ViewId, WidgetPlacement } from "../ipc/types";
+import { useWidgetRow } from "../widgets/useWidgetRow";
 import { ActionPanel } from "./ActionPanel";
 import styles from "./BarApp.module.css";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -24,6 +26,8 @@ import { useBar } from "./useBar";
 import { DetailPane } from "./views/DetailPane";
 import { FIELD_ATTRIBUTE, FormPane, fieldControls } from "./views/FormPane";
 import { TileGrid } from "./views/TileGrid";
+import { WidgetCustomize } from "./WidgetCustomize";
+import { WidgetRow, widgetOptionId } from "./WidgetRow";
 
 export interface BarAppProps {
   backend: Backend;
@@ -56,11 +60,16 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
     count: 0,
   });
   const listId = useId();
+  const rowId = useId();
   const [repeating, setRepeating] = useState(false);
   const [modHeld, setModHeld] = useState(false);
   const [invalidArgument, setInvalidArgument] = useState(-1);
   // A plugin's question, such as whether it may use a capability; the plugin waits for it.
   const [question, setQuestion] = useState<PluginQuestion | null>(null);
+  // The widget row (BAR-5, EXT-5): the selected widget while the row has the keyboard, and
+  // customize mode.
+  const [rowSelected, setRowSelected] = useState<number | null>(null);
+  const [customizing, setCustomizing] = useState(false);
 
   useEffect(() => {
     const unlistenQuestion = backend.onPluginQuestion((asked) => setQuestion(asked));
@@ -72,12 +81,100 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
     };
   }, [backend]);
 
+  useEffect(() => {
+    const unlistenCustomize = backend.onCustomizeWidgets(() => {
+      setRowSelected(null);
+      setCustomizing(true);
+    });
+    const unlistenHidden = backend.onBarHidden(() => setCustomizing(false));
+    return () => {
+      unlistenCustomize();
+      unlistenHidden();
+    };
+  }, [backend]);
+
   const answerQuestion = (choice: string | null) => {
     if (!question) return;
     setQuestion(null);
     void backend.answerPluginQuestion(question.id, choice);
   };
   const { top, selection } = bar;
+  const rowShown = !top && !bar.scope && !bar.query && !customizing;
+  const widgets = useWidgetRow(backend, rowShown || customizing);
+  const rowActive = rowShown && widgets.row.length > 0 && rowSelected !== null;
+  // The row gives the keyboard back when it goes away or shrinks.
+  useEffect(() => {
+    if (!rowShown || !widgets.row.length) setRowSelected(null);
+    else
+      setRowSelected((current) =>
+        current === null ? null : Math.min(current, widgets.row.length),
+      );
+  }, [rowShown, widgets.row.length]);
+
+  const runWidgetAction = useCallback(
+    (instance: string, row: string, action: ActionSpec) => {
+      const placement = widgets.row.find((candidate) => candidate.instance === instance);
+      const info = widgets.catalog.find((candidate) => candidate.id === placement?.widget);
+      backend
+        .widgetAction(instance, row, action.id)
+        .then((outcome) => bar.applyOutcome(outcome, info?.icon ?? { type: "none" }))
+        .catch((failure: unknown) => bar.fail(errorMessage(failure)));
+    },
+    [backend, bar, widgets.row, widgets.catalog],
+  );
+
+  const saveRow = useCallback(
+    async (row: WidgetPlacement[]) => {
+      await backend.setWidgetRow(row);
+      setCustomizing(false);
+      widgets.reload();
+    },
+    [backend, widgets],
+  );
+
+  /** Keys while the widget row has the keyboard; returns whether the key was the row's. */
+  const onRowKey = (event: KeyboardEvent<HTMLInputElement>, mod: boolean): boolean => {
+    const current = rowSelected ?? 0;
+    const last = widgets.row.length; // the Edit tile
+    switch (event.key) {
+      case "ArrowLeft":
+        setRowSelected(Math.max(0, current - 1));
+        break;
+      case "ArrowRight":
+        setRowSelected(Math.min(last, current + 1));
+        break;
+      case "Tab": {
+        const next = current + (event.shiftKey ? -1 : 1);
+        setRowSelected(next < 0 || next > last ? null : next);
+        break;
+      }
+      case "ArrowUp":
+        break;
+      case "ArrowDown":
+      case "Escape":
+        setRowSelected(null);
+        break;
+      case "Enter": {
+        if (event.nativeEvent.isComposing) return false;
+        if (current === last) {
+          setRowSelected(null);
+          setCustomizing(true);
+          break;
+        }
+        const placement = widgets.row[current];
+        if (!placement) break;
+        const content = widgets.contents.get(placement.instance);
+        const action = content?.actions[mod ? 1 : 0];
+        if (action) runWidgetAction(placement.instance, "", action);
+        else void backend.refreshWidget(placement.instance);
+        break;
+      }
+      default:
+        return false;
+    }
+    event.preventDefault();
+    return true;
+  };
   const actions = selection?.actions ?? [];
   const isForm = top?.view.type === "form";
 
@@ -309,6 +406,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const mod = platform === "macos" ? event.metaKey : event.ctrlKey;
     setRepeating(event.repeat);
+    if (rowActive && onRowKey(event, mod)) return;
     if (handleCommonKeys(event, mod)) return;
 
     const grid = top?.view.type === "grid";
@@ -327,6 +425,9 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         if (detail) scrollDetail(-SCROLL_STEP);
         else if (grid) bar.moveGrid("up");
         else if (mod) bar.jumpSection(-1);
+        else if (rowShown && widgets.row.length && (bar.selected === 0 || bar.count === 0))
+          // ↑ from the first result enters the widget row.
+          setRowSelected(0);
         else bar.move(-1);
         return;
       case "ArrowLeft":
@@ -452,7 +553,11 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
   const back = top ? (bar.stackTitles.at(-2) ?? "Search") : null;
   const showRootEmpty =
     !top && !bar.loading && bar.count === 0 && bar.response !== null && !bar.response.scope;
-  const activeDescendant = bar.count ? optionId(listId, bar.selected) : undefined;
+  const activeDescendant = rowActive
+    ? widgetOptionId(rowId, rowSelected ?? 0)
+    : bar.count
+      ? optionId(listId, bar.selected)
+      : undefined;
 
   let body: React.ReactNode;
   if (!view) {
@@ -471,6 +576,26 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         onRun={runIndex}
       />
     );
+    if (rowShown && widgets.row.length) {
+      body = (
+        <>
+          <WidgetRow
+            id={rowId}
+            row={widgets.row}
+            catalog={widgets.catalog}
+            contents={widgets.contents}
+            selected={rowActive ? rowSelected : null}
+            iconUrl={backend.iconUrl}
+            onSelect={setRowSelected}
+            onAction={runWidgetAction}
+            onCustomize={() => setCustomizing(true)}
+            canvasUrl={backend.canvasUrl}
+            canvasCall={backend.canvasCall}
+          />
+          {body}
+        </>
+      );
+    }
   } else if (view.type === "detail") {
     body = (
       <DetailPane
@@ -550,6 +675,25 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
       </div>
     ) : (
       list
+    );
+  }
+
+  if (customizing && !top) {
+    body = (
+      <WidgetCustomize
+        row={widgets.row}
+        catalog={widgets.catalog}
+        contents={widgets.contents}
+        iconUrl={backend.iconUrl}
+        onSave={saveRow}
+        onCopy={async (instance, surface) => {
+          await backend.copyWidgetTo(instance, surface);
+        }}
+        onCancel={() => {
+          setCustomizing(false);
+          focusScreen(false);
+        }}
+      />
     );
   }
 

@@ -840,7 +840,7 @@ Summarised here; the contract is in [extensions.md](extensions.md).
   therefore look native, inherit themes and accessibility, and can't inject arbitrary HTML
   into the bar (section 6.4).
 - Custom-drawn widgets render in a sandboxed iframe on a separate origin with a strict CSP and
-  a message-port bridge to the same broker.
+  a `postMessage` bridge to the same broker (section 6.6).
 - Background commands, tray menus and widgets refresh on intervals scheduled by the main
   process, so a plugin uses no CPU between runs (section 6.5).
 
@@ -1034,6 +1034,40 @@ and runs an item's handler in the plugin; HUD and toasts it asks for go to the H
 all a tray command shows: no views or arbitrary content open from the icon. On Linux the
 icons need an indicator host (a desktop with StatusNotifier and D-Bus).
 
+### 6.6 Widgets
+
+`spellbar-builtins::widgets` owns the layout (`widgets.toml`, section 8.1), the catalogue of
+built-in and plugin widgets and one render thread. A placement renders when it is placed,
+resized, on its interval (at least a minute), when the bar shows a row widget older than
+10 s, or when it is due after an action; the render
+thread keeps the last result per placement and the app sends `WidgetsChanged` with the new
+contents. Built-in widgets render in Rust; template widgets render through the plugin host
+(`RunMode::Widget`, protocol v3): the module's default export gets the placement's size and
+preferences and returns a template tree the app checks like a view. Actions on widgets and
+list items run in the plugin as a command's actions do; a pushed view opens in the bar.
+
+The bar's empty state shows the row above the results. Desktop widgets are one borderless,
+transparent, undecorated window each (`widget-<id>`), the dock one more (`dock`); the desktop
+app creates and closes them when the layout changes. Moving one is debounced, snapped to a
+16 px grid and saved under a key of the current display arrangement
+(`<width>x<height>+<x>+<y>` of every display), so each arrangement keeps its own positions.
+Below-other-windows is per platform: the macOS desktop window level on every Space
+(`spellbar-platform::desktop_window`), the bottom of the z-order on Windows, keep-below and
+skip-taskbar on X11; Wayland has no way for an app to do either, so there they are normal
+windows. Locked widgets ignore pointer events.
+
+Canvas widgets are pages from the plugin folder served by the `widget-canvas:` URI scheme
+(`http://widget-canvas.localhost` on Windows) as
+`widget-canvas://<instance>/<path>`. The handler resolves paths under the plugin's
+folder only (no `..`, canonicalised, at most 8 MB), answers with a strict CSP, `nosniff`,
+`no-referrer`, `no-store` and a `Permissions-Policy`, and injects the bridge script into HTML
+pages. The iframe is `sandbox="allow-scripts"`, so its origin is opaque. The bridge posts
+calls to the parent frame, which checks the sender and forwards them to `canvas_call`; that
+allows a fixed list of methods (storage, preferences, environment, `fetch`, `open`), each
+through the capability broker with the plugin's identity. The frame watches the page with a
+ping every 2 s and stops it when it stops answering, floods the bridge or grows past 64 MB of
+heap where the engine reports it.
+
 ## 7. Capability broker
 
 Every privileged request from a plugin or the AI runtime goes through `spellbar-broker`:
@@ -1145,6 +1179,14 @@ folder; a link that starts with a placeholder is decided by what it renders to. 
 is filled in after the bar hides and focus returns. "Open with" hands the URL or path to the
 chosen app (section 5); when that app is gone the quicklink says so instead of falling back.
 Browse Quicklink Presets adds ready-made search engines and sites as ordinary entries.
+
+**Widgets** (`widgets.toml`) lay out widgets (EXT-5): `[[row]]` placements for the bar's
+widget row, `[[desktop]]` widgets with `level` (`"desktop"` below other windows or `"normal"`),
+`locked` and `positions` per display arrangement, and a `[dock]` with `enabled`, `edge`,
+`auto-hide`, `display` and `[[dock.items]]`. Each placement has an `id`, a `widget`
+(`builtin:<name>` or `plugin:<plugin ID>/<name>`), a `size` and string `options`. Customize
+mode and moving widgets write it; edits by hand apply at once, and a widget that is not available
+(its plugin removed or turned off) keeps its place and says so.
 
 **Commands** (`commands.toml`) hold the user's settings for single items, keyed by item ID
 (BAR-5, BAR-8, APP-2): a top-level `favorites` list in display order, and per item a

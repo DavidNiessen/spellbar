@@ -183,6 +183,13 @@ export interface BarModel {
    */
   tabScope(backwards: boolean): Promise<boolean>;
   requestHide(): void;
+  /**
+   * Applies what an action outside the result list led to, such as a widget's: opens a pushed
+   * view with `icon`, shows a toast, or ends the session when the window hid.
+   */
+  applyOutcome(outcome: ActionOutcome, icon: Icon): void;
+  /** Shows a failure toast. */
+  fail(message: string): void;
   /** Increases every time the bar is shown, so views can refocus and reset. */
   showCount: number;
 }
@@ -1128,6 +1135,12 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     [backend, enterScope, rootQuery, scopes, top],
   );
 
+  const applyOutcome = useCallback(
+    (outcome: ActionOutcome, icon: Icon) => apply(outcome, null, icon),
+    [apply],
+  );
+  const fail = useCallback((message: string) => setToast({ style: "failure", message }), []);
+
   return {
     phase,
     query,
@@ -1167,6 +1180,8 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     leaveScope,
     tabScope,
     requestHide,
+    applyOutcome,
+    fail,
     showCount,
   };
 }

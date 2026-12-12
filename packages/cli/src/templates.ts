@@ -1,13 +1,22 @@
 /**
  * What `create` writes: a manifest, the npm and TypeScript set-up, Biome's configuration, a
- * README, an icon, and one command with a test, from one of six templates.
+ * README, an icon, and one command or widget with a test, from one of eight templates.
  */
 
 import { CLI_COMMAND, CLI_PACKAGE, MANIFEST_FILE, SCHEMA_URL, SDK_PACKAGE } from "./brand";
 import type { CommandMode, Manifest } from "./manifest";
 import { placeholderIcon } from "./png";
 
-export const TEMPLATES = ["list", "detail", "form", "no-view", "background", "tray"] as const;
+export const TEMPLATES = [
+  "list",
+  "detail",
+  "form",
+  "no-view",
+  "background",
+  "tray",
+  "widget",
+  "canvas-widget",
+] as const;
 export type Template = (typeof TEMPLATES)[number];
 
 export const TEMPLATE_DESCRIPTIONS: Record<Template, string> = {
@@ -17,9 +26,16 @@ export const TEMPLATE_DESCRIPTIONS: Record<Template, string> = {
   "no-view": "a command that does its work and confirms in the HUD",
   background: "a command that runs on an interval and updates its subtitle",
   tray: "a menu in the menu bar or tray",
+  widget: "a widget for the bar's widget row, the desktop and the dock",
+  "canvas-widget": "a widget drawn with your own HTML, CSS and JavaScript",
 };
 
-const MODES: Record<Template, CommandMode> = {
+/** Templates that make a widget instead of a command. */
+export function isWidgetTemplate(template: Template): boolean {
+  return template === "widget" || template === "canvas-widget";
+}
+
+const MODES: Record<Exclude<Template, "widget" | "canvas-widget">, CommandMode> = {
   list: "view",
   detail: "view",
   form: "view",
@@ -94,17 +110,6 @@ export function formatJson(value: unknown, indent = "", key = ""): string {
 const json = (value: unknown): string => `${formatJson(value)}\n`;
 
 function manifest(spec: PluginSpec): string {
-  const mode = MODES[spec.template];
-  const command: Record<string, unknown> = {
-    name: commandName(spec),
-    title: spec.commandTitle,
-    description: TEMPLATE_DESCRIPTIONS[spec.template].replace(/^./, (c) => c.toUpperCase()),
-    mode,
-  };
-  if (spec.template === "no-view") {
-    command.arguments = [{ name: "name", type: "text", placeholder: "Name" }];
-  }
-  if (spec.template === "background") command.interval = "15m";
   const value: Manifest & { $schema: string } = {
     $schema: SCHEMA_URL,
     id: spec.id,
@@ -116,8 +121,45 @@ function manifest(spec: PluginSpec): string {
     icon: "assets/icon.png",
     categories: ["other"],
     engine: "^1.0.0",
-    commands: [command as unknown as NonNullable<Manifest["commands"]>[number]],
   };
+  const description = TEMPLATE_DESCRIPTIONS[spec.template].replace(/^./, (c) => c.toUpperCase());
+  if (spec.template === "widget") {
+    value.widgets = [
+      {
+        name: commandName(spec),
+        title: spec.commandTitle,
+        description,
+        sizes: ["small", "medium"],
+        interval: "15m",
+      },
+    ];
+    return json(value);
+  }
+  if (spec.template === "canvas-widget") {
+    value.widgets = [
+      {
+        name: commandName(spec),
+        title: spec.commandTitle,
+        description,
+        kind: "canvas",
+        entry: `assets/${commandName(spec)}/index.html`,
+        sizes: ["medium", "large"],
+      },
+    ];
+    return json(value);
+  }
+  const mode = MODES[spec.template];
+  const command: Record<string, unknown> = {
+    name: commandName(spec),
+    title: spec.commandTitle,
+    description,
+    mode,
+  };
+  if (spec.template === "no-view") {
+    command.arguments = [{ name: "name", type: "text", placeholder: "Name" }];
+  }
+  if (spec.template === "background") command.interval = "15m";
+  value.commands = [command as unknown as NonNullable<Manifest["commands"]>[number]];
   return json(value);
 }
 
@@ -190,7 +232,7 @@ function readme(spec: PluginSpec): string {
 
 ${spec.description}
 
-## Commands
+## ${isWidgetTemplate(spec.template) ? "Widgets" : "Commands"}
 
 - **${spec.commandTitle}**: ${TEMPLATE_DESCRIPTIONS[spec.template]}.
 
@@ -500,7 +542,185 @@ test("greets in the HUD", async () => {
   ];
 }
 
-const COMMANDS: Record<Template, (spec: PluginSpec) => [string, string]> = {
+// --- Widgets --------------------------------------------------------------------------
+
+function templateWidget(spec: PluginSpec): [string, string] {
+  return [
+    `import { Action, ActionPanel, LocalStorage, Widget, type WidgetProps } from "${SDK_PACKAGE}";
+import { useEffect, useState } from "react";
+
+const fruit = ["🍎", "🍌", "🍒", "🥝"];
+
+export default function FruitWidget({ size }: WidgetProps) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    LocalStorage.getItem<number>("count").then((saved) => setCount(Number(saved ?? 0)));
+  }, []);
+  const add = async () => {
+    await LocalStorage.setItem("count", count + 1);
+    setCount(count + 1);
+  };
+  const actions = (
+    <ActionPanel>
+      <Action title="Add Fruit" onAction={add} />
+    </ActionPanel>
+  );
+  if (size === "small") {
+    return (
+      <Widget title="${spec.commandTitle}" actions={actions}>
+        <Widget.Stat value={count} label="pieces of fruit" icon={fruit[count % fruit.length]} />
+      </Widget>
+    );
+  }
+  return (
+    <Widget title="${spec.commandTitle}" actions={actions}>
+      <Widget.Tiles>
+        {fruit.map((emoji, index) => (
+          <Widget.Tile key={emoji} value={Math.floor((count + 3 - index) / 4)} label={emoji} />
+        ))}
+      </Widget.Tiles>
+    </Widget>
+  );
+}
+`,
+    `import { cleanup, renderWidget } from "${SDK_PACKAGE}/testing";
+import { afterEach, expect, test } from "vitest";
+import FruitWidget from "./${commandName(spec)}";
+
+afterEach(cleanup);
+
+test("counts fruit when small", async () => {
+  const { view } = await renderWidget(FruitWidget, { size: "small" });
+  expect(view.find("widget-stat")?.props.value).toBe("0");
+  await view.action("Add Fruit");
+  expect(view.find("widget-stat")?.props.value).toBe("1");
+});
+
+test("shows a tile per fruit when medium", async () => {
+  const { view } = await renderWidget(FruitWidget, { size: "medium" });
+  expect(view.findAll("widget-tile")).toHaveLength(4);
+});
+`,
+  ];
+}
+
+function canvasPage(spec: PluginSpec): string {
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>${spec.commandTitle}</title>
+    <link rel="stylesheet" href="widget.css" />
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <p id="bounces">0 bounces</p>
+    <script src="widget.js"></script>
+  </body>
+</html>
+`;
+}
+
+const CANVAS_CSS = `html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  color: #888;
+  font: 12px system-ui, sans-serif;
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+}
+
+#bounces {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  margin: 0;
+}
+`;
+
+const CANVAS_SCRIPT = `// A canvas widget runs in a sandboxed frame. \`window.spellbar\` is its bridge to the app:
+// storage, preferences, environment, fetch (with the network capability) and open.
+const canvas = document.getElementById("stage");
+const label = document.getElementById("bounces");
+const context = canvas.getContext("2d");
+const ball = { x: 30, y: 30, dx: 2.2, dy: 1.6, r: 10 };
+let bounces = 0;
+
+window.spellbar.storage.get("bounces").then((saved) => {
+  bounces = Number(saved ?? 0);
+  label.textContent = \`\${bounces} bounces\`;
+});
+
+function bounce() {
+  bounces += 1;
+  label.textContent = \`\${bounces} bounces\`;
+  // Saved now and then: storage calls go through the app.
+  if (bounces % 10 === 0) window.spellbar.storage.set("bounces", bounces);
+}
+
+function frame() {
+  const { width, height } = canvas.getBoundingClientRect();
+  canvas.width = width * devicePixelRatio;
+  canvas.height = height * devicePixelRatio;
+  context.scale(devicePixelRatio, devicePixelRatio);
+  ball.x += ball.dx;
+  ball.y += ball.dy;
+  if (ball.x < ball.r || ball.x > width - ball.r) {
+    ball.dx = -ball.dx;
+    bounce();
+  }
+  if (ball.y < ball.r || ball.y > height - ball.r) {
+    ball.dy = -ball.dy;
+    bounce();
+  }
+  context.fillStyle = "#7c5cff";
+  context.beginPath();
+  context.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+  context.fill();
+  // Animation frames pause while the widget is hidden and run at most 30 times a second.
+  requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);
+`;
+
+const RAW_TYPES = `// Files imported as text, for the tests.
+declare module "*?raw" {
+  const text: string;
+  export default text;
+}
+`;
+
+function canvasTest(spec: PluginSpec): string {
+  const name = commandName(spec);
+  return `import { expect, test } from "vitest";
+import page from "../assets/${name}/index.html?raw";
+import script from "../assets/${name}/widget.js?raw";
+
+// The frame's policy blocks inline scripts, other sites and network requests.
+test("the page loads everything from its own files", () => {
+  expect(page).not.toMatch(/<script>(?!<\\/script>)/);
+  expect(page).not.toMatch(/(src|href)="(https?:)?\\/\\//);
+  expect(page).toContain('<script src="widget.js">');
+});
+
+test("the script talks to the app only through the bridge", () => {
+  expect(script).not.toMatch(/\\bfetch\\(|XMLHttpRequest|WebSocket/);
+  expect(script).toContain("window.spellbar.storage");
+});
+`;
+}
+
+const COMMANDS: Record<
+  Exclude<Template, "widget" | "canvas-widget">,
+  (spec: PluginSpec) => [string, string]
+> = {
   list: listCommand,
   detail: detailCommand,
   form: formCommand,
@@ -522,12 +742,10 @@ const PALETTE: [string, string][] = [
 /** The files of a new plugin, by path relative to its folder. */
 export function pluginFiles(spec: PluginSpec): Map<string, string | Buffer> {
   const name = commandName(spec);
-  const extension = spec.template === "no-view" || spec.template === "background" ? "ts" : "tsx";
-  const [source, test] = COMMANDS[spec.template](spec);
   let hash = 0;
   for (const char of spec.id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   const [from, to] = PALETTE[hash % PALETTE.length] ?? PALETTE[0] ?? ["#5b6cff", "#b44dff"];
-  return new Map<string, string | Buffer>([
+  const common: [string, string | Buffer][] = [
     [MANIFEST_FILE, manifest(spec)],
     ["package.json", packageJson(spec)],
     ["tsconfig.json", TSCONFIG],
@@ -536,6 +754,29 @@ export function pluginFiles(spec: PluginSpec): Map<string, string | Buffer> {
     ["README.md", readme(spec)],
     ["CHANGELOG.md", CHANGELOG],
     ["assets/icon.png", placeholderIcon(from, to)],
+  ];
+  if (spec.template === "widget") {
+    const [source, test] = templateWidget(spec);
+    return new Map([
+      ...common,
+      [`src/widgets/${name}.tsx`, source],
+      [`src/widgets/${name}.test.tsx`, test],
+    ]);
+  }
+  if (spec.template === "canvas-widget") {
+    return new Map([
+      ...common,
+      [`assets/${name}/index.html`, canvasPage(spec)],
+      [`assets/${name}/widget.css`, CANVAS_CSS],
+      [`assets/${name}/widget.js`, CANVAS_SCRIPT],
+      ["src/raw.d.ts", RAW_TYPES],
+      [`src/${name}.test.ts`, canvasTest(spec)],
+    ]);
+  }
+  const extension = spec.template === "no-view" || spec.template === "background" ? "ts" : "tsx";
+  const [source, test] = COMMANDS[spec.template](spec);
+  return new Map<string, string | Buffer>([
+    ...common,
     [`src/${name}.${extension}`, source],
     [`src/${name}.test.${extension}`, test],
   ]);

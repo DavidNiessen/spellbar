@@ -10,6 +10,8 @@ import type { Backend } from "./ipc/backend";
 import { createMockBackend } from "./ipc/mock";
 import { createTauriBackend } from "./ipc/tauri";
 import { PickerApp } from "./picker/PickerApp";
+import { DesktopWidgetApp } from "./widgets/DesktopWidgetApp";
+import { DockApp } from "./widgets/DockApp";
 import "./styles/global.css";
 
 const env = readEnv();
@@ -17,7 +19,30 @@ const env = readEnv();
 const backend: Backend =
   env.host === "tauri"
     ? createTauriBackend(env.platform)
-    : createMockBackend({ latencyMs: 20, favorites: ["apps:terminal", "apps:web-browser"] });
+    : createMockBackend({
+        latencyMs: 20,
+        favorites: ["apps:terminal", "apps:web-browser"],
+        widgets: [
+          { instance: "w1", widget: "builtin:clock", size: "small" },
+          { instance: "w2", widget: "builtin:calendar", size: "medium" },
+          { instance: "w3", widget: "builtin:system", size: "small" },
+        ],
+        widgetLayout: {
+          desktop: [
+            {
+              placement: { instance: "w4", widget: "builtin:world-clock", size: "medium" },
+              level: "desktop",
+              locked: false,
+            },
+          ],
+          dock: {
+            items: [
+              { instance: "w5", widget: "builtin:timers", size: "small" },
+              { instance: "w6", widget: "builtin:system", size: "small" },
+            ],
+          },
+        },
+      });
 
 // The look the settings file asks for, then every change of it.
 let stopFollowing = applyAppearance(env.appearance.theme);
@@ -53,6 +78,10 @@ createRoot(container).render(
       <PickerApp backend={backend} />
     ) : env.view === "alert" ? (
       <AlertApp backend={backend} />
+    ) : env.view === "desktop-widget" ? (
+      <DesktopWidgetApp backend={backend} instance={env.instance ?? ""} />
+    ) : env.view === "dock" ? (
+      <DockApp backend={backend} />
     ) : (
       <BarApp
         backend={backend}

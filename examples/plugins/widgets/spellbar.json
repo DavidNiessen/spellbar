@@ -1,0 +1,42 @@
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
+  "id": "spellbar.widgets-example",
+  "name": "Widget Examples",
+  "version": "1.0.0",
+  "description": "Two example widgets: a focus tracker built from templates and an animated canvas.",
+  "author": "Spellbar contributors",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["productivity"],
+  "engine": "^1.0.0",
+  "widgets": [
+    {
+      "name": "focus",
+      "title": "Focus",
+      "description": "Minutes of focus today against a daily goal.",
+      "sizes": ["small", "medium", "large"],
+      "interval": "1h",
+      "preferences": [
+        {
+          "name": "goal",
+          "type": "dropdown",
+          "title": "Daily Goal",
+          "default": "120",
+          "options": [
+            { "value": "60", "title": "1 hour" },
+            { "value": "120", "title": "2 hours" },
+            { "value": "240", "title": "4 hours" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "orbit",
+      "title": "Orbit",
+      "description": "A small animated solar system, drawn on a canvas.",
+      "kind": "canvas",
+      "entry": "assets/orbit/index.html",
+      "sizes": ["medium", "large"]
+    }
+  ]
+}

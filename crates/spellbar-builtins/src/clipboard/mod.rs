@@ -231,6 +231,37 @@ impl ClipboardService {
         }
     }
 
+    /// The latest clips, most recently copied first (pinned ones by when they were copied
+    /// too): their ID, title and kind, at most `count`.
+    pub fn recent(&self, count: usize) -> Vec<(i64, String, ClipKind)> {
+        let mut clips: Vec<(i64, i64, String, ClipKind)> = read(&self.clips)
+            .iter()
+            .map(|clip| {
+                (
+                    clip.meta.last_copied_at,
+                    clip.meta.id,
+                    clip.title.clone(),
+                    clip.meta.kind,
+                )
+            })
+            .collect();
+        clips.sort_unstable_by_key(|clip| std::cmp::Reverse((clip.0, clip.1)));
+        clips
+            .into_iter()
+            .take(count)
+            .map(|(_, id, title, kind)| (id, title, kind))
+            .collect()
+    }
+
+    /// The plain text of clip `id`, if it has text.
+    pub fn text_of(&self, id: i64) -> Option<String> {
+        self.history
+            .text(id)
+            .inspect_err(|err| log::warn!("could not read clip {id}: {err}"))
+            .ok()
+            .flatten()
+    }
+
     /// Records one clipboard change.
     pub fn record(&self, change: &Change) {
         let Change::Copied { contents, source } = change else {

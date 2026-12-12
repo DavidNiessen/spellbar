@@ -229,6 +229,49 @@ export const commands = {
 	setPluginEnabled: (plugin: string, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_plugin_enabled", { plugin, enabled }, options),
 	/** Clears one kind of Spellbar's own data. The file index is read again from scratch. */
 	clearDataStore: (kind: DataStoreKind, options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_data_store", { kind }, options),
+	/** The widgets that can be placed and the bar's widget row. */
+	widgetRow: (options?: InvokeOptions) => __TAURI_INVOKE<WidgetRow_Serialize>("widget_row", undefined, options),
+	/**
+	 * What placements show now. One that has not rendered yet comes without content and
+	 * renders on its own; [`WidgetsChanged`] says when.
+	 */
+	widgetContents: (instances: string[], options?: InvokeOptions) => __TAURI_INVOKE<WidgetCard_Serialize[]>("widget_contents", { instances }, options),
+	/** Replaces the bar's widget row, as customize mode leaves it. */
+	setWidgetRow: (row: WidgetPlacement[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_widget_row", { row }, options),
+	/** Renders a placement again with fresh data. */
+	refreshWidget: (instance: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("refresh_widget", { instance }, options),
+	/**
+	 * Runs action `action` of row `row` (`""` for the card itself) of a placement, and carries
+	 * out what it asks for, like an action in the bar. A view it opens from a desktop widget or
+	 * the dock shows in the bar.
+	 */
+	widgetAction: (instance: string, row: string, action: string, options?: InvokeOptions) => __TAURI_INVOKE<ActionOutcome_Serialize>("widget_action", { instance, row, action }, options),
+	/**
+	 * A call of a canvas widget's frame, through the bridge: storage, preferences, environment,
+	 * `fetch` (checked against the plugin's `network` capability) or opening a web link. Only
+	 * placed canvas widgets of loaded plugins that are turned on may call. `params` and the
+	 * answer are JSON text: the frame's values pass through untouched.
+	 */
+	canvasCall: (instance: string, method: string, params: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("canvas_call", { instance, method, params }, options),
+	/** A desktop widget, for its window; `null` once it is gone. */
+	desktopWidget: (instance: string, options?: InvokeOptions) => __TAURI_INVOKE<DesktopWidgetState | null>("desktop_widget", { instance }, options),
+	/** Changes a desktop widget: its level, lock or size. */
+	updateDesktopWidget: (instance: string, change: DesktopWidgetChange_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_desktop_widget", { instance, change }, options),
+	/** Starts dragging a desktop widget's window with the pointer. */
+	dragDesktopWidget: (instance: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("drag_desktop_widget", { instance }, options),
+	/**
+	 * Places a copy of a placement on the desktop (`desktop`) or in the dock (`dock`); returns
+	 * the new placement.
+	 */
+	copyWidgetTo: (instance: string, surface: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("copy_widget_to", { instance, surface }, options),
+	/** Removes a placement from wherever it is: the row, the desktop or the dock. */
+	removeWidget: (instance: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_widget", { instance }, options),
+	/** The dock, for its window. */
+	dockState: (options?: InvokeOptions) => __TAURI_INVOKE<DockState>("dock_state", undefined, options),
+	/** Changes the dock: its edge, auto-hide, or whether it shows. */
+	updateDock: (change: DockChange_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_dock", { change }, options),
+	/** Slides an auto-hiding dock out (the pointer reached it) or back. */
+	dockReveal: (revealed: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("dock_reveal", { revealed }, options),
 };
 
 /** Events */
@@ -238,6 +281,7 @@ export const events = {
 	barHotkeyPressed: makeEvent<BarHotkeyPressed, BarHotkeyPressed>("bar-hotkey-pressed"),
 	barShown: makeEvent<BarShown_Serialize, BarShown_Deserialize>("bar-shown"),
 	commandsChanged: makeEvent<CommandsChanged, CommandsChanged>("commands-changed"),
+	customizeWidgets: makeEvent<CustomizeWidgets, CustomizeWidgets>("customize-widgets"),
 	hudMessage: makeEvent<HudMessage, HudMessage>("hud-message"),
 	pickerStarted: makeEvent<PickerStarted, PickerStarted>("picker-started"),
 	pluginQuestion: makeEvent<PluginQuestion_Serialize, PluginQuestion_Deserialize>("plugin-question"),
@@ -247,6 +291,7 @@ export const events = {
 	viewChanged: makeEvent<ViewChanged, ViewChanged>("view-changed"),
 	viewToast: makeEvent<ViewToast_Serialize, ViewToast_Deserialize>("view-toast"),
 	viewsClosed: makeEvent<ViewsClosed, ViewsClosed>("views-closed"),
+	widgetsChanged: makeEvent<WidgetsChanged, WidgetsChanged>("widgets-changed"),
 };
 
 /** Built-in Tauri events */
@@ -822,6 +867,15 @@ export type CalendarSettings = {
 	hidden: string[],
 };
 
+/**  A frame the widget draws itself. */
+export type CanvasBody = {
+	/**
+	 *  The frame's document: a path under the app's canvas scheme, such as
+	 *  `acme.clock/assets/clock.html`, which the surface turns into a URL of that scheme.
+	 */
+	path: string,
+};
+
 /**  What a plugin may do with a declared capability. */
 export type CapabilityDecision = 
 /**  Allowed. */
@@ -869,6 +923,50 @@ export type CapabilityUseRow_Serialize = {
 	/**  When it was last allowed. */
 	lastAllowed: number | null,
 };
+
+/**  A series of numbers. */
+export type ChartBody = ChartBody_Serialize | ChartBody_Deserialize;
+
+/**  A series of numbers. */
+export type ChartBody_Deserialize = {
+	/**  Line, bars or sparkline. */
+	kind: ChartKind,
+	/**  The values, oldest first. */
+	points: (number | null)[],
+	/**  A label per point, for bars and the ends of a line; may be empty. */
+	labels: string[],
+	/**  The current value as text, shown large beside the chart. */
+	value?: string | null,
+	/**  What the chart shows. */
+	label?: string | null,
+	/**  The line's or bars' color. */
+	tone: Tone,
+};
+
+/**  A series of numbers. */
+export type ChartBody_Serialize = {
+	/**  Line, bars or sparkline. */
+	kind: ChartKind,
+	/**  The values, oldest first. */
+	points: (number | null)[],
+	/**  A label per point, for bars and the ends of a line; may be empty. */
+	labels: string[],
+	/**  The current value as text, shown large beside the chart. */
+	value: string | null,
+	/**  What the chart shows. */
+	label: string | null,
+	/**  The line's or bars' color. */
+	tone: Tone,
+};
+
+/**  How a chart is drawn. */
+export type ChartKind = 
+/**  A line with a soft fill under it, without axes. */
+"sparkline" | 
+/**  A line with its first and last labels. */
+"line" | 
+/**  Bars with labels under them. */
+"bar";
 
 /**  An on/off choice with a label of its own. */
 export type Checkbox = Checkbox_Serialize | Checkbox_Deserialize;
@@ -934,6 +1032,44 @@ export type ClipboardStatus = {
 	clips: number,
 	/**  Pinned clips among them. */
 	pinned: number,
+};
+
+/**  The time in one or more zones. */
+export type ClockBody = ClockBody_Serialize | ClockBody_Deserialize;
+
+/**  The time in one or more zones. */
+export type ClockBody_Deserialize = {
+	/**  The zones, the first one large. */
+	zones: ClockZone_Deserialize[],
+	/**  Shows seconds. */
+	seconds: boolean,
+};
+
+/**  The time in one or more zones. */
+export type ClockBody_Serialize = {
+	/**  The zones, the first one large. */
+	zones: ClockZone_Serialize[],
+	/**  Shows seconds. */
+	seconds: boolean,
+};
+
+/**  A time zone a clock shows. */
+export type ClockZone = ClockZone_Serialize | ClockZone_Deserialize;
+
+/**  A time zone a clock shows. */
+export type ClockZone_Deserialize = {
+	/**  The name shown, such as a city. */
+	label: string,
+	/**  The IANA time zone, such as `Europe/Berlin`; `None` for the computer's own. */
+	zone?: string | null,
+};
+
+/**  A time zone a clock shows. */
+export type ClockZone_Serialize = {
+	/**  The name shown, such as a city. */
+	label: string,
+	/**  The IANA time zone, such as `Europe/Berlin`; `None` for the computer's own. */
+	zone: string | null,
 };
 
 /**
@@ -1113,6 +1249,9 @@ export type ContentIndexStatus_Serialize = {
 	problem: string | null,
 };
 
+/**  The bar enters customize mode for its widget row. */
+export type CustomizeWidgets = null;
+
 /**  One kind of data and how much of it there is. */
 export type DataStore = {
 	/**  Which. */
@@ -1180,6 +1319,49 @@ export type DatePicker_Serialize = {
 	required: boolean,
 };
 
+/**  Where a desktop widget's window stays among the others. */
+export type DesktopLevel = 
+/**
+ *  On the desktop, below every window (and below the desktop's icons where the system
+ *  allows it).
+ */
+"desktop" | 
+/**  A window like any other. */
+"normal";
+
+/**  What to change about a desktop widget; fields left out stay. */
+export type DesktopWidgetChange = DesktopWidgetChange_Serialize | DesktopWidgetChange_Deserialize;
+
+/**  What to change about a desktop widget; fields left out stay. */
+export type DesktopWidgetChange_Deserialize = {
+	/**  Below other windows or among them. */
+	level?: DesktopLevel | null,
+	/**  Ignores the pointer. */
+	locked?: boolean | null,
+	/**  Its size. */
+	size?: WidgetSize | null,
+};
+
+/**  What to change about a desktop widget; fields left out stay. */
+export type DesktopWidgetChange_Serialize = {
+	/**  Below other windows or among them. */
+	level: DesktopLevel | null,
+	/**  Ignores the pointer. */
+	locked: boolean | null,
+	/**  Its size. */
+	size: WidgetSize | null,
+};
+
+/**  A desktop widget, for its window. */
+export type DesktopWidgetState = {
+	/**  The widget and its size. */
+	placement: WidgetPlacement,
+	/**  Below other windows or among them. */
+	level: DesktopLevel,
+	/**  Ignores the pointer. */
+	locked: boolean,
+};
+
 /**  A full-screen Markdown document. */
 export type DetailView = DetailView_Serialize | DetailView_Deserialize;
 
@@ -1238,6 +1420,52 @@ export type DeveloperTools_Serialize = {
 	terminal: AppChoice | null,
 	/**  The folders searched for projects when the settings name none. */
 	defaultRoots: string[],
+};
+
+/**  What to change about the dock; fields left out stay. */
+export type DockChange = DockChange_Serialize | DockChange_Deserialize;
+
+/**  What to change about the dock; fields left out stay. */
+export type DockChange_Deserialize = {
+	/**  The edge. */
+	edge?: DockEdge | null,
+	/**  Auto-hide. */
+	autoHide?: boolean | null,
+	/**  Shown at all. */
+	enabled?: boolean | null,
+};
+
+/**  What to change about the dock; fields left out stay. */
+export type DockChange_Serialize = {
+	/**  The edge. */
+	edge: DockEdge | null,
+	/**  Auto-hide. */
+	autoHide: boolean | null,
+	/**  Shown at all. */
+	enabled: boolean | null,
+};
+
+/**  The screen edge the dock is attached to. */
+export type DockEdge = 
+/**  The top edge. */
+"top" | 
+/**  The bottom edge. */
+"bottom" | 
+/**  The left edge. */
+"left" | 
+/**  The right edge. */
+"right";
+
+/**  The dock, for its window. */
+export type DockState = {
+	/**  Its widgets, in order. */
+	items: WidgetPlacement[],
+	/**  The edge it is on. */
+	edge: DockEdge,
+	/**  Hides until the pointer reaches the edge. */
+	autoHide: boolean,
+	/**  Out, while it auto-hides. */
+	revealed: boolean,
 };
 
 /**  A choice of one option, optionally in titled sections. */
@@ -1330,6 +1558,14 @@ export type EmojiProbe = {
 	version: string,
 	/**  An emoji that version introduced. */
 	glyph: string,
+};
+
+/**  Nothing to show. */
+export type EmptyBody = {
+	/**  Why, or what to do. */
+	message: string,
+	/**  An icon above the message. */
+	icon: Icon,
 };
 
 /**  Shown when a list or grid has nothing to show. */
@@ -1815,6 +2051,52 @@ export type FormView_Serialize = {
 	loading: boolean,
 };
 
+/**  A value within a range. */
+export type GaugeBody = GaugeBody_Serialize | GaugeBody_Deserialize;
+
+/**  A value within a range. */
+export type GaugeBody_Deserialize = {
+	/**  The value. */
+	value: number | null,
+	/**  The empty end of the range. */
+	min: number | null,
+	/**  The full end of the range. */
+	max: number | null,
+	/**  What it measures. */
+	label?: string | null,
+	/**  The value as text, such as "72 %"; the surface formats `value` when left out. */
+	text?: string | null,
+	/**  Ring or bar. */
+	style: GaugeStyle,
+	/**  The filled part's color. */
+	tone: Tone,
+};
+
+/**  A value within a range. */
+export type GaugeBody_Serialize = {
+	/**  The value. */
+	value: number | null,
+	/**  The empty end of the range. */
+	min: number | null,
+	/**  The full end of the range. */
+	max: number | null,
+	/**  What it measures. */
+	label: string | null,
+	/**  The value as text, such as "72 %"; the surface formats `value` when left out. */
+	text: string | null,
+	/**  Ring or bar. */
+	style: GaugeStyle,
+	/**  The filled part's color. */
+	tone: Tone,
+};
+
+/**  How a gauge is drawn. */
+export type GaugeStyle = 
+/**  A ring that fills clockwise. */
+"ring" | 
+/**  A horizontal progress bar. */
+"bar";
+
 /**  Settings of the app as a whole. */
 export type General = {
 	/**  Start Spellbar when the user logs in. */
@@ -2046,6 +2328,23 @@ path: string } |
 { type: "color"; 
 /**  The color as `#rrggbb` or `#rrggbbaa`. */
 color: string };
+
+/**  An image. */
+export type ImageBody = {
+	/**  The image: [`Icon::Image`] of the plugin or app. */
+	image: Icon,
+	/**  What it shows, for screen readers. */
+	alt: string,
+	/**  How it fills the card. */
+	fit: ImageFit,
+};
+
+/**  How an image fills the card. */
+export type ImageFit = 
+/**  The whole image, letterboxed. */
+"contain" | 
+/**  Fills the card, cropped. */
+"cover";
 
 /**  What the file index is doing. */
 export type IndexPhase = 
@@ -3320,6 +3619,41 @@ export type ShowSettingsPage = {
 	page: string,
 };
 
+/**  One big number with a label. */
+export type StatBody = StatBody_Serialize | StatBody_Deserialize;
+
+/**  One big number with a label. */
+export type StatBody_Deserialize = {
+	/**  The value, formatted: "42", "3.4 GB". */
+	value: string,
+	/**  What it counts. */
+	label?: string | null,
+	/**  A unit drawn smaller after the value. */
+	unit?: string | null,
+	/**  How it changed. */
+	trend?: Trend | null,
+	/**  An icon beside the label. */
+	icon: Icon,
+	/**  The value's color. */
+	tone: Tone,
+};
+
+/**  One big number with a label. */
+export type StatBody_Serialize = {
+	/**  The value, formatted: "42", "3.4 GB". */
+	value: string,
+	/**  What it counts. */
+	label: string | null,
+	/**  A unit drawn smaller after the value. */
+	unit: string | null,
+	/**  How it changed. */
+	trend: Trend | null,
+	/**  An icon beside the label. */
+	icon: Icon,
+	/**  The value's color. */
+	tone: Tone,
+};
+
 /**  What the system lets Spellbar do, for the permissions step. */
 export type SystemAccess = {
 	/**  The session. */
@@ -3412,6 +3746,12 @@ export type TextArea_Serialize = {
 	monospace: boolean,
 };
 
+/**  Markdown text. */
+export type TextBody = {
+	/**  Markdown, rendered without raw HTML; only `data:` images load. */
+	markdown: string,
+};
+
 /**  A single-line text or password field. */
 export type TextField = TextField_Serialize | TextField_Deserialize;
 
@@ -3470,6 +3810,88 @@ export type Theme =
 /**  Always dark. */
 "dark";
 
+/**  One tile of a [`TilesBody`]. */
+export type Tile = {
+	/**  The value, formatted. */
+	value: string,
+	/**  What it is. */
+	label: string,
+	/**  An icon beside the label. */
+	icon: Icon,
+	/**  The value's color. */
+	tone: Tone,
+};
+
+/**  A grid of small labelled values. */
+export type TilesBody = {
+	/**  The tiles, row by row. */
+	tiles: Tile[],
+};
+
+/**  A countdown or stopwatch. */
+export type TimerEntry = TimerEntry_Serialize | TimerEntry_Deserialize;
+
+/**  A countdown or stopwatch. */
+export type TimerEntry_Deserialize = {
+	/**  Unique among the timers; actions are run with it. */
+	id: string,
+	/**  What it times. */
+	label: string,
+	/**  When a countdown ends, or `None` for a stopwatch. */
+	endsAtMs?: number | null,
+	/**  When a running stopwatch started (its elapsed time is counted from here). */
+	startedAtMs?: number | null,
+	/**
+	 *  While paused, the time left (countdown) or elapsed (stopwatch); the surface does not
+	 *  tick it.
+	 */
+	pausedMs?: number | null,
+	/**  The whole length of a countdown, for its progress. */
+	totalMs?: number | null,
+	/**  The timer's actions: the first runs on ↵ or a click. */
+	actions: ActionSpec_Deserialize[],
+};
+
+/**  A countdown or stopwatch. */
+export type TimerEntry_Serialize = {
+	/**  Unique among the timers; actions are run with it. */
+	id: string,
+	/**  What it times. */
+	label: string,
+	/**  When a countdown ends, or `None` for a stopwatch. */
+	endsAtMs: number | null,
+	/**  When a running stopwatch started (its elapsed time is counted from here). */
+	startedAtMs: number | null,
+	/**
+	 *  While paused, the time left (countdown) or elapsed (stopwatch); the surface does not
+	 *  tick it.
+	 */
+	pausedMs: number | null,
+	/**  The whole length of a countdown, for its progress. */
+	totalMs: number | null,
+	/**  The timer's actions: the first runs on ↵ or a click. */
+	actions: ActionSpec_Serialize[],
+};
+
+/**  Countdowns and stopwatches the surface ticks. */
+export type TimersBody = TimersBody_Serialize | TimersBody_Deserialize;
+
+/**  Countdowns and stopwatches the surface ticks. */
+export type TimersBody_Deserialize = {
+	/**  The timers. */
+	timers: TimerEntry_Deserialize[],
+	/**  Text shown when there are none. */
+	empty?: string | null,
+};
+
+/**  Countdowns and stopwatches the surface ticks. */
+export type TimersBody_Serialize = {
+	/**  The timers. */
+	timers: TimerEntry_Serialize[],
+	/**  Text shown when there are none. */
+	empty: string | null,
+};
+
 /**  A toast's look and text. */
 export type ToastMessage = {
 	/**  Success or failure. */
@@ -3484,6 +3906,38 @@ export type ToastStyle =
 "success" | 
 /**  Something failed. */
 "failure";
+
+/**  The color role a value is drawn in; themes decide the colors. */
+export type Tone = 
+/**  The text color. */
+"neutral" | 
+/**  The accent color. */
+"accent" | 
+/**  Good news. */
+"success" | 
+/**  Needs attention. */
+"warning" | 
+/**  Something is wrong. */
+"danger";
+
+/**  A change shown under a value, such as "+12 % this week". */
+export type Trend = {
+	/**  Which way. */
+	direction: TrendDirection,
+	/**  What changed. */
+	text: string,
+	/**  Whether the change is good news, bad news or neither. */
+	tone: Tone,
+};
+
+/**  Which way a value went. */
+export type TrendDirection = 
+/**  Up. */
+"up" | 
+/**  Down. */
+"down" | 
+/**  Unchanged. */
+"flat";
 
 /**  A screen of the bar. */
 export type View = View_Serialize | View_Deserialize;
@@ -3639,6 +4093,291 @@ export type ViewsClosed = {
 	style: ToastStyle,
 	/**  What the toast says. */
 	message: string,
+};
+
+/**  The templates (extensions spec, section 5). */
+export type WidgetBody = WidgetBody_Serialize | WidgetBody_Deserialize;
+
+/**  The templates (extensions spec, section 5). */
+export type WidgetBody_Deserialize = 
+/**  One big number with a label. */
+{
+	type: "stat",
+} & StatBody_Deserialize | 
+/**  A grid of small labelled values. */
+{
+	type: "tiles",
+} & TilesBody | 
+/**  A value within a range, as a ring or a bar. */
+{
+	type: "gauge",
+} & GaugeBody_Deserialize | 
+/**  A series of numbers as a line, bars or a sparkline. */
+{
+	type: "chart",
+} & ChartBody_Deserialize | 
+/**  A few rows, each with its own actions. */
+{
+	type: "list",
+} & WidgetListBody_Deserialize | 
+/**  An image of the plugin, or a `media:` image of the app. */
+{
+	type: "image",
+} & ImageBody | 
+/**  Markdown text, rendered without raw HTML. */
+{
+	type: "text",
+} & TextBody | 
+/**  The time in one or more time zones; the surface ticks it. */
+{
+	type: "clock",
+} & ClockBody_Deserialize | 
+/**  Countdowns and stopwatches; the surface ticks them. */
+{
+	type: "timers",
+} & TimersBody_Deserialize | 
+/**  Nothing to show, with the reason. */
+{
+	type: "empty",
+} & EmptyBody | 
+/**  Content the widget draws itself in a sandboxed frame. */
+{
+	type: "canvas",
+} & CanvasBody;
+
+/**  The templates (extensions spec, section 5). */
+export type WidgetBody_Serialize = 
+/**  One big number with a label. */
+{
+	type: "stat",
+} & StatBody_Serialize | 
+/**  A grid of small labelled values. */
+{
+	type: "tiles",
+} & TilesBody | 
+/**  A value within a range, as a ring or a bar. */
+{
+	type: "gauge",
+} & GaugeBody_Serialize | 
+/**  A series of numbers as a line, bars or a sparkline. */
+{
+	type: "chart",
+} & ChartBody_Serialize | 
+/**  A few rows, each with its own actions. */
+{
+	type: "list",
+} & WidgetListBody_Serialize | 
+/**  An image of the plugin, or a `media:` image of the app. */
+{
+	type: "image",
+} & ImageBody | 
+/**  Markdown text, rendered without raw HTML. */
+{
+	type: "text",
+} & TextBody | 
+/**  The time in one or more time zones; the surface ticks it. */
+{
+	type: "clock",
+} & ClockBody_Serialize | 
+/**  Countdowns and stopwatches; the surface ticks them. */
+{
+	type: "timers",
+} & TimersBody_Serialize | 
+/**  Nothing to show, with the reason. */
+{
+	type: "empty",
+} & EmptyBody | 
+/**  Content the widget draws itself in a sandboxed frame. */
+{
+	type: "canvas",
+} & CanvasBody;
+
+/**  One placement's content. */
+export type WidgetCard = WidgetCard_Serialize | WidgetCard_Deserialize;
+
+/**  One placement's content. */
+export type WidgetCard_Deserialize = {
+	/**  The placement. */
+	instance: string,
+	/**  What it shows; `null` while it renders for the first time. */
+	content?: WidgetContent_Deserialize | null,
+};
+
+/**  One placement's content. */
+export type WidgetCard_Serialize = {
+	/**  The placement. */
+	instance: string,
+	/**  What it shows; `null` while it renders for the first time. */
+	content: WidgetContent_Serialize | null,
+};
+
+/**  What a widget shows. */
+export type WidgetContent = WidgetContent_Serialize | WidgetContent_Deserialize;
+
+/**  What a widget shows. */
+export type WidgetContent_Deserialize = {
+	/**  The card's heading; the widget's title from the catalogue when left out. */
+	title?: string | null,
+	/**  The template and its data. */
+	body: WidgetBody_Deserialize,
+	/**  Actions of the card: the first runs on ↵ or a click, the others are in its menu. */
+	actions: ActionSpec_Deserialize[],
+};
+
+/**  What a widget shows. */
+export type WidgetContent_Serialize = {
+	/**  The card's heading; the widget's title from the catalogue when left out. */
+	title: string | null,
+	/**  The template and its data. */
+	body: WidgetBody_Serialize,
+	/**  Actions of the card: the first runs on ↵ or a click, the others are in its menu. */
+	actions: ActionSpec_Serialize[],
+};
+
+/**  A widget the user can add, from the app or a plugin. */
+export type WidgetInfo = WidgetInfo_Serialize | WidgetInfo_Deserialize;
+
+/**  A widget the user can add, from the app or a plugin. */
+export type WidgetInfo_Deserialize = {
+	/**  `builtin:<name>` or `plugin:<plugin ID>/<name>`. */
+	id: string,
+	/**  Its name in the gallery. */
+	title: string,
+	/**  What it shows. */
+	description?: string | null,
+	/**  Who provides it: "Spellbar" or the plugin's name. */
+	source: string,
+	/**  The sizes it supports, smallest first. */
+	sizes: WidgetSize[],
+	/**  An icon in the gallery. */
+	icon: Icon,
+	/**  It draws itself in a sandboxed frame. */
+	canvas: boolean,
+};
+
+/**  A widget the user can add, from the app or a plugin. */
+export type WidgetInfo_Serialize = {
+	/**  `builtin:<name>` or `plugin:<plugin ID>/<name>`. */
+	id: string,
+	/**  Its name in the gallery. */
+	title: string,
+	/**  What it shows. */
+	description: string | null,
+	/**  Who provides it: "Spellbar" or the plugin's name. */
+	source: string,
+	/**  The sizes it supports, smallest first. */
+	sizes: WidgetSize[],
+	/**  An icon in the gallery. */
+	icon: Icon,
+	/**  It draws itself in a sandboxed frame. */
+	canvas: boolean,
+};
+
+/**  A few rows. */
+export type WidgetListBody = WidgetListBody_Serialize | WidgetListBody_Deserialize;
+
+/**  A few rows. */
+export type WidgetListBody_Deserialize = {
+	/**  The rows; the surface shows as many as fit. */
+	items: WidgetListItem_Deserialize[],
+	/**  Text shown when there are no rows. */
+	empty?: string | null,
+};
+
+/**  A few rows. */
+export type WidgetListBody_Serialize = {
+	/**  The rows; the surface shows as many as fit. */
+	items: WidgetListItem_Serialize[],
+	/**  Text shown when there are no rows. */
+	empty: string | null,
+};
+
+/**  A row of a [`WidgetListBody`]. */
+export type WidgetListItem = WidgetListItem_Serialize | WidgetListItem_Deserialize;
+
+/**  A row of a [`WidgetListBody`]. */
+export type WidgetListItem_Deserialize = {
+	/**  Unique among the rows; actions are run with it. */
+	id: string,
+	/**  The row's text. */
+	title: string,
+	/**  Secondary text. */
+	subtitle?: string | null,
+	/**  Icon at the start. */
+	icon: Icon,
+	/**  Short text at the end, such as a time. */
+	accessory?: string | null,
+	/**  The row's actions: the first runs on ↵ or a click. */
+	actions: ActionSpec_Deserialize[],
+};
+
+/**  A row of a [`WidgetListBody`]. */
+export type WidgetListItem_Serialize = {
+	/**  Unique among the rows; actions are run with it. */
+	id: string,
+	/**  The row's text. */
+	title: string,
+	/**  Secondary text. */
+	subtitle: string | null,
+	/**  Icon at the start. */
+	icon: Icon,
+	/**  Short text at the end, such as a time. */
+	accessory: string | null,
+	/**  The row's actions: the first runs on ↵ or a click. */
+	actions: ActionSpec_Serialize[],
+};
+
+/**  A widget on a surface: which widget, at which size. */
+export type WidgetPlacement = {
+	/**  Unique among every placed widget; survives reordering and resizing. */
+	instance: string,
+	/**  The widget, as [`WidgetInfo::id`]. */
+	widget: string,
+	/**  Its size. */
+	size: WidgetSize,
+};
+
+/**  Everything a surface needs to draw: the widgets that can be placed and the bar's row. */
+export type WidgetRow = WidgetRow_Serialize | WidgetRow_Deserialize;
+
+/**  Everything a surface needs to draw: the widgets that can be placed and the bar's row. */
+export type WidgetRow_Deserialize = {
+	/**  Widgets that can be placed. */
+	catalog: WidgetInfo_Deserialize[],
+	/**  The row's placements, in order. */
+	row: WidgetPlacement[],
+	/**  Why the widgets file could not be read, if it could not. */
+	error?: string | null,
+};
+
+/**  Everything a surface needs to draw: the widgets that can be placed and the bar's row. */
+export type WidgetRow_Serialize = {
+	/**  Widgets that can be placed. */
+	catalog: WidgetInfo_Serialize[],
+	/**  The row's placements, in order. */
+	row: WidgetPlacement[],
+	/**  Why the widgets file could not be read, if it could not. */
+	error: string | null,
+};
+
+/**  The size of a widget in the 12-column widget row. */
+export type WidgetSize = 
+/**  3 columns. */
+"small" | 
+/**  6 columns. */
+"medium" | 
+/**  12 columns. */
+"large";
+
+/**
+ *  Placements changed: the layout (which widgets, where, at which size) or the contents of
+ *  some of them. Windows that show widgets fetch what they need again.
+ */
+export type WidgetsChanged = {
+	/**  The placements, sizes or the dock changed. */
+	layout: boolean,
+	/**  Placements with new content. */
+	instances: string[],
 };
 
 /**  Window management (WIN-1). */

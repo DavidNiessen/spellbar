@@ -6,14 +6,16 @@
 //!   spellbar.json    the manifest
 //!   dist/
 //!     <command>.js   one ES module per command, its default export runs the command
-//!   assets/          icons and other files the manifest names
+//!     widgets/
+//!       <widget>.js  one ES module per template widget, its default export renders it
+//!   assets/          icons, canvas widget documents and other files the manifest names
 //! ```
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::manifest::{MANIFEST_FILE, Manifest, ManifestError, ManifestErrors};
+use crate::manifest::{MANIFEST_FILE, Manifest, ManifestError, ManifestErrors, WidgetKind};
 
 /// Folder of the built command modules inside a plugin.
 pub const DIST_FOLDER: &str = "dist";
@@ -89,6 +91,14 @@ impl Package {
             }
             expect_file(format!("commands[{index}]"), &module_path(&command.name));
         }
+        for (index, widget) in self.manifest.widgets.iter().enumerate() {
+            match (widget.kind, &widget.entry) {
+                (WidgetKind::Canvas, Some(entry)) => {
+                    expect_file(format!("widgets[{index}].entry"), entry);
+                }
+                _ => expect_file(format!("widgets[{index}]"), &widget_path(&widget.name)),
+            }
+        }
         errors
     }
 
@@ -102,6 +112,17 @@ impl Package {
         read_limited(&self.command_module(name), MAX_MODULE_BYTES)
     }
 
+    /// The module of a template widget, relative to the plugin folder:
+    /// `dist/widgets/<name>.js`.
+    pub fn widget_module(&self, name: &str) -> PathBuf {
+        self.root.join(widget_path(name))
+    }
+
+    /// Reads a template widget's module.
+    pub fn read_widget(&self, name: &str) -> Result<String, PackageError> {
+        read_limited(&self.widget_module(name), MAX_MODULE_BYTES)
+    }
+
     /// The absolute path of a file the manifest names (already checked to stay inside the
     /// folder by the manifest rules).
     pub fn asset(&self, relative: &str) -> PathBuf {
@@ -111,6 +132,10 @@ impl Package {
 
 fn module_path(command: &str) -> String {
     format!("{DIST_FOLDER}/{command}.js")
+}
+
+fn widget_path(widget: &str) -> String {
+    format!("{DIST_FOLDER}/widgets/{widget}.js")
 }
 
 fn read_limited(path: &Path, limit: u64) -> Result<String, PackageError> {
@@ -173,6 +198,46 @@ mod tests {
                 "icon: assets/icon.png does not exist",
                 "commands[0]: dist/say-hello.js does not exist"
             ]
+        );
+    }
+
+    #[test]
+    fn widgets_need_their_module_or_entry() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(
+            dir.path(),
+            "spellbar.json",
+            r#"{
+                "id": "acme.board", "name": "Board", "version": "1.0.0",
+                "description": "Shows things.", "author": "acme", "engine": "^1.0.0",
+                "widgets": [
+                    { "name": "status", "title": "Status", "sizes": ["small"] },
+                    { "name": "art", "title": "Art", "sizes": ["medium"], "kind": "canvas",
+                      "entry": "assets/art/index.html" }
+                ]
+            }"#,
+        );
+        let Err(PackageError::Manifest(ManifestErrors(errors))) = Package::load(dir.path()) else {
+            panic!("expected manifest errors");
+        };
+        let rendered: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            rendered,
+            [
+                "widgets[0]: dist/widgets/status.js does not exist",
+                "widgets[1].entry: assets/art/index.html does not exist"
+            ]
+        );
+        write(
+            dir.path(),
+            "dist/widgets/status.js",
+            "export default () => null",
+        );
+        write(dir.path(), "assets/art/index.html", "<!doctype html>");
+        let package = Package::load(dir.path()).expect("loads");
+        assert_eq!(
+            package.read_widget("status").expect("module"),
+            "export default () => null"
         );
     }
 

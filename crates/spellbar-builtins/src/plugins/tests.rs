@@ -3,6 +3,7 @@ use std::sync::Mutex;
 
 use serde_json::json;
 use spellbar_core::ActionOutcome;
+use spellbar_core::protocol::widget::{WidgetBody, WidgetSize};
 use spellbar_plugin::ipc::ApiErrorCode;
 
 use super::*;
@@ -852,4 +853,125 @@ fn toasts_after_an_action_returned_show_with_the_view_while_it_is_open() {
     )
     .expect("toast");
     assert_eq!(*lock(&fixture.ui.huds), ["failure: Late"]);
+}
+
+/// A plugin with a template widget and a canvas widget.
+fn widgets_plugin(root: &Path) {
+    write(
+        root,
+        MANIFEST_FILE,
+        &json!({
+            "id": "acme.widgets",
+            "name": "Widgets",
+            "version": "1.0.0",
+            "description": "Shows things.",
+            "author": "acme",
+            "engine": "^1.0.0",
+            "capabilities": { "network": ["api.example.com"] },
+            "commands": [],
+            "widgets": [
+                { "name": "stars", "title": "Stars", "sizes": ["small", "medium"], "interval": "5m" },
+                { "name": "orbit", "title": "Orbit", "kind": "canvas", "entry": "assets/orbit/index.html", "sizes": ["medium"] }
+            ]
+        })
+        .to_string(),
+    );
+    write(root, "dist/widgets/stars.js", "export default () => null;");
+    write(
+        root,
+        "assets/orbit/index.html",
+        "<!doctype html><canvas></canvas>",
+    );
+}
+
+#[test]
+fn widgets_are_listed_and_canvas_frames_get_a_narrow_api() {
+    let fixture = fixture(&json!({}));
+    widgets_plugin(&fixture.folder.join("widgets"));
+    fixture.plugins.load(std::slice::from_ref(&fixture.folder));
+    let plugin = PluginId::parse("acme.widgets").expect("id");
+
+    let catalog = fixture.plugins.widget_catalog();
+    let ids: Vec<_> = catalog.iter().map(|info| info.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        ["plugin:acme.widgets/stars", "plugin:acme.widgets/orbit"]
+    );
+    assert!(catalog[1].canvas && !catalog[0].canvas);
+    assert_eq!(
+        fixture.plugins.widget_interval(&plugin, "stars"),
+        Some(Duration::from_mins(5))
+    );
+
+    // The canvas widget renders as its frame's path, served from its entry's folder.
+    let content = fixture
+        .plugins
+        .render_widget("w1", &plugin, "orbit", WidgetSize::Medium, false);
+    assert_eq!(
+        serde_json::to_value(&content.body).expect("json"),
+        json!({ "type": "canvas", "path": "acme.widgets/orbit/index.html" })
+    );
+    let folder = fixture
+        .plugins
+        .canvas_folder(&plugin, "orbit")
+        .expect("folder");
+    assert!(folder.ends_with("assets/orbit"));
+    assert!(fixture.plugins.canvas_folder(&plugin, "stars").is_none());
+
+    // A template widget whose host cannot start says so on its card.
+    let content = fixture
+        .plugins
+        .render_widget("w2", &plugin, "stars", WidgetSize::Large, false);
+    assert!(matches!(content.body, WidgetBody::Empty(_)), "{content:?}");
+
+    // The frame's API: storage works, anything else is refused.
+    fixture
+        .plugins
+        .canvas_call(
+            &plugin,
+            "orbit",
+            "storage.set",
+            json!({ "key": "k", "value": "v" }),
+        )
+        .expect("set");
+    assert_eq!(
+        fixture
+            .plugins
+            .canvas_call(&plugin, "orbit", "storage.get", json!({ "key": "k" }))
+            .expect("get"),
+        json!("v")
+    );
+    let refused = |method: &str, params: Value| {
+        fixture
+            .plugins
+            .canvas_call(&plugin, "orbit", method, params)
+            .expect_err(method)
+    };
+    assert!(refused("clipboard.copy", json!({ "text": "x" })).contains("not available"));
+    assert!(refused("open", json!({ "url": "file:///etc/passwd" })).starts_with("InvalidArgument"));
+    // Background runs never ask: the undecided network capability is refused.
+    assert!(
+        refused(
+            "fetch",
+            json!({ "url": "https://api.example.com/", "method": "GET" })
+        )
+        .starts_with("PermissionDenied"),
+    );
+    assert!(lock(&fixture.ui.questions).is_empty());
+    fixture
+        .plugins
+        .canvas_call(
+            &plugin,
+            "orbit",
+            "open",
+            json!({ "url": "https://example.com/" }),
+        )
+        .expect("web links open");
+    assert!(
+        fixture
+            .plugins
+            .canvas_call(&plugin, "stars", "storage.get", json!({ "key": "k" }))
+            .is_err(),
+        "template widgets have no frame"
+    );
 }

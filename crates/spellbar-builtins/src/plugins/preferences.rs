@@ -97,9 +97,17 @@ pub fn applicable<'a>(package: &'a Package, command: Option<&'a str>) -> Vec<Sco
             preference,
         })
         .collect();
-    if let Some(command) = command.and_then(|name| manifest.command(name)) {
-        out.extend(command.preferences.iter().map(|preference| Scoped {
-            command: Some(command.name.as_str()),
+    let Some(name) = command else {
+        return out;
+    };
+    // A widget runs as `widget:<name>`, with the widget's own preferences.
+    let own = match name.strip_prefix(super::widgets::RUN_PREFIX) {
+        Some(widget) => manifest.widget(widget).map(|widget| &widget.preferences),
+        None => manifest.command(name).map(|command| &command.preferences),
+    };
+    if let Some(own) = own {
+        out.extend(own.iter().map(|preference| Scoped {
+            command: Some(name),
             preference,
         }));
     }

@@ -1,7 +1,15 @@
 import { type AppearancePreference, detectPlatform, type Platform } from "@spellbar/ui";
 
 /** Which window this webview renders. */
-export type View = "bar" | "hud" | "settings" | "onboarding" | "picker" | "alert";
+export type View =
+  | "bar"
+  | "hud"
+  | "settings"
+  | "onboarding"
+  | "picker"
+  | "alert"
+  | "desktop-widget"
+  | "dock";
 
 /** The look the settings file asks for. */
 export interface Appearance {
@@ -19,6 +27,8 @@ export interface SpellbarEnv {
   appearance: Appearance;
   /** The settings page to open first (settings window only). */
   page: string | null;
+  /** The placement a desktop widget's window shows. */
+  instance: string | null;
   /** "tauri" inside the app; "browser" when the UI runs in a plain browser for development. */
   host: "tauri" | "browser";
 }
@@ -29,7 +39,7 @@ interface Injected {
   platform: Platform;
   vibrancy: boolean;
   appearance?: Appearance;
-  extra?: { page?: string | null } | null;
+  extra?: { page?: string | null; instance?: string | null } | null;
 }
 
 declare global {
@@ -54,6 +64,7 @@ export function readEnv(location: Location = window.location): SpellbarEnv {
       vibrancy: injected.vibrancy,
       appearance: injected.appearance ?? DEFAULT_APPEARANCE,
       page: injected.extra?.page ?? null,
+      instance: injected.extra?.instance ?? null,
       host: "tauri",
     };
   }
@@ -74,6 +85,7 @@ export function readEnv(location: Location = window.location): SpellbarEnv {
       reduceMotion: params.get("reduceMotion") === "1",
     },
     page: params.get("page"),
+    instance: params.get("instance"),
     host: "browser",
   };
 }
@@ -81,5 +93,11 @@ export function readEnv(location: Location = window.location): SpellbarEnv {
 function viewOf(pathname: string, asked: string | null): View {
   if (pathname.endsWith("/settings.html") || asked === "settings") return "settings";
   if (pathname.endsWith("/onboarding.html") || asked === "onboarding") return "onboarding";
-  return asked === "hud" || asked === "picker" || asked === "alert" ? asked : "bar";
+  return asked === "hud" ||
+    asked === "picker" ||
+    asked === "alert" ||
+    asked === "desktop-widget" ||
+    asked === "dock"
+    ? asked
+    : "bar";
 }

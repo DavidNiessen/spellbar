@@ -70,6 +70,9 @@ pub struct AppState {
         reason = "only held, so the timers tick as long as the app runs"
     )]
     timers: Option<Arc<spellbar_builtins::timers::Timers>>,
+    /// Widgets on the bar's row, the desktop and the dock; `None` when the config folder
+    /// could not be opened.
+    pub widgets: Option<spellbar_builtins::widgets::Widgets>,
     /// The settings file (SET-3).
     settings: SettingsRuntime,
     /// Feeds typing to text expansion and paste sequences; `None` when the platform cannot
@@ -111,18 +114,7 @@ impl AppState {
         register_basics(app, &engine);
 
         let output = Arc::new(Output::default());
-        let secrets = Secrets::new(app.config().identifier.clone());
-        let clipboard =
-            clipboard::open_history(engine.store(), &secrets, &data_dir).map(|history| {
-                ClipboardService::new(
-                    history,
-                    Arc::new(DesktopOutput::new(app.clone(), Arc::clone(&output))),
-                )
-            });
-        if let Some(service) = &clipboard {
-            engine.register(Arc::new(spellbar_builtins::clipboard::commands(service)));
-            clipboard::prune_periodically(service);
-        }
+        let clipboard = start_clipboard(app, &engine, &output, &data_dir);
 
         let windows = window_management::start(app, &engine, Arc::clone(&apps));
         let (developer, browsers) = start_lookups(&engine, &apps, &initial, &data_dir);
@@ -171,6 +163,15 @@ impl AppState {
         let plugins = crate::plugins::start(app, &engine, Arc::clone(&output), &initial.plugins)
             .inspect_err(|error| log::error!("plugins are unavailable: {error}"))
             .ok();
+        let widgets = crate::widgets::start(
+            app,
+            crate::widgets::Sources {
+                timers: timers.clone(),
+                clipboard: clipboard.clone(),
+                calendars: Arc::clone(&pim.calendars),
+                plugins: plugins.as_ref(),
+            },
+        );
         notify_view_changes(app, &engine);
         let customize = crate::customize::start(app, &engine)
             .inspect_err(|error| {
@@ -194,6 +195,7 @@ impl AppState {
             pim,
             plugins,
             timers,
+            widgets,
             keyboard,
             customize,
             settings,
@@ -339,6 +341,27 @@ fn load_recent_files_in_background(app: AppHandle, recent: Arc<RecentFiles>) {
     }
 }
 
+/// Opens clipboard history and registers its commands; `None` when it could not be opened.
+fn start_clipboard(
+    app: &AppHandle,
+    engine: &SearchEngine,
+    output: &Arc<Output>,
+    data_dir: &std::path::Path,
+) -> Option<Arc<ClipboardService>> {
+    let secrets = Secrets::new(app.config().identifier.clone());
+    let clipboard = clipboard::open_history(engine.store(), &secrets, data_dir).map(|history| {
+        ClipboardService::new(
+            history,
+            Arc::new(DesktopOutput::new(app.clone(), Arc::clone(output))),
+        )
+    });
+    if let Some(service) = &clipboard {
+        engine.register(Arc::new(spellbar_builtins::clipboard::commands(service)));
+        clipboard::prune_periodically(service);
+    }
+    clipboard
+}
+
 /// Tells the bar when an open view changes on its own, such as a running script's output.
 fn notify_view_changes(app: &AppHandle, engine: &SearchEngine) {
     let changes = app.clone();
@@ -418,6 +441,8 @@ fn register_basics(app: &AppHandle, engine: &SearchEngine) {
     engine.register(Arc::new(spellbar_builtins::spellbar_commands_with([
         crate::settings::ipc::open_settings_command(app),
         crate::privacy::dashboard_command(app),
+        crate::widgets::customize_command(app),
+        crate::widgets::unlock_command(app),
     ])));
     engine.register(Arc::new(spellbar_builtins::system::commands()));
     engine.register(Arc::new(spellbar_builtins::settings::commands()));

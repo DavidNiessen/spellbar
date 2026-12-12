@@ -1,0 +1,86 @@
+.window {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: transparent;
+  cursor: grab;
+  user-select: none;
+}
+
+.window[data-locked] {
+  cursor: default;
+}
+
+.card {
+  height: 100%;
+  max-width: 100%;
+  transition: width var(--g-duration-fast) var(--g-ease-standard);
+}
+
+.window[data-resizing] .card {
+  outline: 2px dashed var(--g-accent);
+  outline-offset: -2px;
+  border-radius: var(--g-radius-lg);
+}
+
+.toolbar {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  left: 4px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 2px;
+  border-radius: var(--g-radius-sm);
+  background: var(--g-panel);
+  opacity: 0;
+  transition: opacity var(--g-duration-fast) var(--g-ease-standard);
+}
+
+.window:hover .toolbar {
+  opacity: 1;
+}
+
+.toolbar button {
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--g-panel-border);
+  border-radius: var(--g-radius-sm);
+  background: var(--g-panel);
+  color: var(--g-text-secondary);
+  font: inherit;
+  font-size: var(--g-text-xs);
+  cursor: default;
+}
+
+.toolbar button[aria-pressed="true"] {
+  color: var(--g-accent);
+}
+
+.resize {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 14px;
+  height: 14px;
+  border-right: 2px solid var(--g-text-tertiary);
+  border-bottom: 2px solid var(--g-text-tertiary);
+  border-bottom-right-radius: 4px;
+  opacity: 0;
+  cursor: ew-resize;
+  transition: opacity var(--g-duration-fast) var(--g-ease-standard);
+}
+
+.window:hover .resize {
+  opacity: 1;
+}
+
+.gone {
+  display: grid;
+  height: 100vh;
+  place-items: center;
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-xs);
+}

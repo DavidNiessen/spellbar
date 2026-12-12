@@ -8,6 +8,8 @@ export function createTauriBackend(platform: Platform): Backend {
   // Windows' webview serves custom schemes as http://<scheme>.localhost.
   const iconBase = platform === "windows" ? "http://icon.localhost" : "icon://localhost";
   const mediaBase = platform === "windows" ? "http://media.localhost" : "media://localhost";
+  const canvasBase =
+    platform === "windows" ? "http://widget-canvas.localhost" : "widget-canvas://localhost";
   const density = Math.max(1, Math.round(window.devicePixelRatio || 1));
 
   return {
@@ -113,6 +115,40 @@ export function createTauriBackend(platform: Platform): Backend {
     onViewsClosed: (listener) =>
       deferUnlisten(events.viewsClosed.listen((event) => listener(event.payload))),
     onResultsChanged: (listener) => deferUnlisten(events.resultsChanged.listen(() => listener())),
+    widgetRow: () => commands.widgetRow(),
+    widgetContents: (instances) => commands.widgetContents(instances),
+    setWidgetRow: async (row) => {
+      await commands.setWidgetRow(row);
+    },
+    refreshWidget: async (instance) => {
+      await commands.refreshWidget(instance);
+    },
+    widgetAction: (instance, row, action) => commands.widgetAction(instance, row, action),
+    onWidgetsChanged: (listener) =>
+      deferUnlisten(events.widgetsChanged.listen((event) => listener(event.payload))),
+    canvasUrl: (path) => `${canvasBase}/${path.split("/").map(encodeURIComponent).join("/")}`,
+    canvasCall: async (instance, method, params) =>
+      JSON.parse(await commands.canvasCall(instance, method, JSON.stringify(params ?? {}))),
+    desktopWidget: (instance) => commands.desktopWidget(instance),
+    updateDesktopWidget: async (instance, change) => {
+      await commands.updateDesktopWidget(instance, change);
+    },
+    dragDesktopWidget: async (instance) => {
+      await commands.dragDesktopWidget(instance);
+    },
+    copyWidgetTo: (instance, surface) => commands.copyWidgetTo(instance, surface),
+    removeWidget: async (instance) => {
+      await commands.removeWidget(instance);
+    },
+    dockState: () => commands.dockState(),
+    updateDock: async (change) => {
+      await commands.updateDock(change);
+    },
+    dockReveal: async (revealed) => {
+      await commands.dockReveal(revealed);
+    },
+    onCustomizeWidgets: (listener) =>
+      deferUnlisten(events.customizeWidgets.listen(() => listener())),
     onPluginQuestion: (listener) =>
       deferUnlisten(events.pluginQuestion.listen((event) => listener(event.payload))),
     answerPluginQuestion: (id, choice) => commands.answerPluginQuestion(id, choice),

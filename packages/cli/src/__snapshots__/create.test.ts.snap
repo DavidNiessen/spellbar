@@ -169,6 +169,258 @@ exports[`create > writes the background template > files 1`] = `
 ]
 `;
 
+exports[`create > writes the canvas-widget template > contents 1`] = `
+{
+  ".gitignore": "node_modules/
+*.spellbar
+# Source maps of development builds; dist/ itself is committed for the marketplace.
+dist/*.map
+",
+  "CHANGELOG.md": "# Changelog
+
+## 1.0.0
+
+- First release.
+",
+  "README.md": "# Todo
+
+To-dos in the bar.
+
+## Widgets
+
+- **Bouncing Ball**: a widget drawn with your own HTML, CSS and JavaScript.
+
+## Permissions
+
+This plugin asks for no capabilities.
+
+## Development
+
+\`\`\`sh
+npm install
+npm run dev     # builds on save and reloads the plugin in the running app
+npm test        # runs the tests in src/*.test.tsx
+npm run lint    # checks the manifest, the code and the assets
+npm run build   # the production build in dist/
+npm run pack    # acme.todo-<version>.spellbar, for release assets and direct installs
+\`\`\`
+",
+  "assets/bouncing-ball/index.html": "<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Bouncing Ball</title>
+    <link rel="stylesheet" href="widget.css" />
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <p id="bounces">0 bounces</p>
+    <script src="widget.js"></script>
+  </body>
+</html>
+",
+  "assets/bouncing-ball/widget.css": "html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  color: #888;
+  font: 12px system-ui, sans-serif;
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+}
+
+#bounces {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  margin: 0;
+}
+",
+  "assets/bouncing-ball/widget.js": "// A canvas widget runs in a sandboxed frame. \`window.spellbar\` is its bridge to the app:
+// storage, preferences, environment, fetch (with the network capability) and open.
+const canvas = document.getElementById("stage");
+const label = document.getElementById("bounces");
+const context = canvas.getContext("2d");
+const ball = { x: 30, y: 30, dx: 2.2, dy: 1.6, r: 10 };
+let bounces = 0;
+
+window.spellbar.storage.get("bounces").then((saved) => {
+  bounces = Number(saved ?? 0);
+  label.textContent = \`\${bounces} bounces\`;
+});
+
+function bounce() {
+  bounces += 1;
+  label.textContent = \`\${bounces} bounces\`;
+  // Saved now and then: storage calls go through the app.
+  if (bounces % 10 === 0) window.spellbar.storage.set("bounces", bounces);
+}
+
+function frame() {
+  const { width, height } = canvas.getBoundingClientRect();
+  canvas.width = width * devicePixelRatio;
+  canvas.height = height * devicePixelRatio;
+  context.scale(devicePixelRatio, devicePixelRatio);
+  ball.x += ball.dx;
+  ball.y += ball.dy;
+  if (ball.x < ball.r || ball.x > width - ball.r) {
+    ball.dx = -ball.dx;
+    bounce();
+  }
+  if (ball.y < ball.r || ball.y > height - ball.r) {
+    ball.dy = -ball.dy;
+    bounce();
+  }
+  context.fillStyle = "#7c5cff";
+  context.beginPath();
+  context.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+  context.fill();
+  // Animation frames pause while the widget is hidden and run at most 30 times a second.
+  requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);
+",
+  "biome.json": "{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": {
+    "includes": ["**", "!dist", "!node_modules"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noConsole": "off"
+      }
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
+}
+",
+  "package.json": "{
+  "name": "todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "To-dos in the bar.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "spellbar-plugin dev",
+    "build": "spellbar-plugin build",
+    "lint": "spellbar-plugin lint",
+    "test": "spellbar-plugin test",
+    "typecheck": "tsc",
+    "pack": "spellbar-plugin pack"
+  },
+  "devDependencies": {
+    "@spellbar/api": "^1.0.0",
+    "@spellbar/cli": "^1.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
+",
+  "spellbar.json": "{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
+  "id": "acme.todo",
+  "name": "Todo",
+  "version": "1.0.0",
+  "description": "To-dos in the bar.",
+  "author": "Acme",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["other"],
+  "engine": "^1.0.0",
+  "widgets": [
+    {
+      "name": "bouncing-ball",
+      "title": "Bouncing Ball",
+      "description": "A widget drawn with your own HTML, CSS and JavaScript",
+      "kind": "canvas",
+      "entry": "assets/bouncing-ball/index.html",
+      "sizes": ["medium", "large"]
+    }
+  ]
+}
+",
+  "src/bouncing-ball.test.ts": "import { expect, test } from "vitest";
+import page from "../assets/bouncing-ball/index.html?raw";
+import script from "../assets/bouncing-ball/widget.js?raw";
+
+// The frame's policy blocks inline scripts, other sites and network requests.
+test("the page loads everything from its own files", () => {
+  expect(page).not.toMatch(/<script>(?!<\\/script>)/);
+  expect(page).not.toMatch(/(src|href)="(https?:)?\\/\\//);
+  expect(page).toContain('<script src="widget.js">');
+});
+
+test("the script talks to the app only through the bridge", () => {
+  expect(script).not.toMatch(/\\bfetch\\(|XMLHttpRequest|WebSocket/);
+  expect(script).toContain("window.spellbar.storage");
+});
+",
+  "src/raw.d.ts": "// Files imported as text, for the tests.
+declare module "*?raw" {
+  const text: string;
+  export default text;
+}
+",
+  "tsconfig.json": "{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["src", "node_modules/@spellbar/api/src/globals.d.ts"]
+}
+",
+}
+`;
+
+exports[`create > writes the canvas-widget template > files 1`] = `
+[
+  ".gitignore",
+  "CHANGELOG.md",
+  "README.md",
+  "assets/bouncing-ball/index.html",
+  "assets/bouncing-ball/widget.css",
+  "assets/bouncing-ball/widget.js",
+  "assets/icon.png",
+  "biome.json",
+  "package.json",
+  "spellbar.json",
+  "src/bouncing-ball.test.ts",
+  "src/raw.d.ts",
+  "tsconfig.json",
+]
+`;
+
 exports[`create > writes the detail template > contents 1`] = `
 {
   ".gitignore": "node_modules/
@@ -1118,6 +1370,206 @@ exports[`create > writes the tray template > files 1`] = `
   "spellbar.json",
   "src/counter.test.tsx",
   "src/counter.tsx",
+  "tsconfig.json",
+]
+`;
+
+exports[`create > writes the widget template > contents 1`] = `
+{
+  ".gitignore": "node_modules/
+*.spellbar
+# Source maps of development builds; dist/ itself is committed for the marketplace.
+dist/*.map
+",
+  "CHANGELOG.md": "# Changelog
+
+## 1.0.0
+
+- First release.
+",
+  "README.md": "# Todo
+
+To-dos in the bar.
+
+## Widgets
+
+- **Fruit Basket**: a widget for the bar's widget row, the desktop and the dock.
+
+## Permissions
+
+This plugin asks for no capabilities.
+
+## Development
+
+\`\`\`sh
+npm install
+npm run dev     # builds on save and reloads the plugin in the running app
+npm test        # runs the tests in src/*.test.tsx
+npm run lint    # checks the manifest, the code and the assets
+npm run build   # the production build in dist/
+npm run pack    # acme.todo-<version>.spellbar, for release assets and direct installs
+\`\`\`
+",
+  "biome.json": "{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": {
+    "includes": ["**", "!dist", "!node_modules"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noConsole": "off"
+      }
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
+}
+",
+  "package.json": "{
+  "name": "todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "To-dos in the bar.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "spellbar-plugin dev",
+    "build": "spellbar-plugin build",
+    "lint": "spellbar-plugin lint",
+    "test": "spellbar-plugin test",
+    "typecheck": "tsc",
+    "pack": "spellbar-plugin pack"
+  },
+  "devDependencies": {
+    "@spellbar/api": "^1.0.0",
+    "@spellbar/cli": "^1.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
+",
+  "spellbar.json": "{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
+  "id": "acme.todo",
+  "name": "Todo",
+  "version": "1.0.0",
+  "description": "To-dos in the bar.",
+  "author": "Acme",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["other"],
+  "engine": "^1.0.0",
+  "widgets": [
+    {
+      "name": "fruit-basket",
+      "title": "Fruit Basket",
+      "description": "A widget for the bar's widget row, the desktop and the dock",
+      "sizes": ["small", "medium"],
+      "interval": "15m"
+    }
+  ]
+}
+",
+  "src/widgets/fruit-basket.test.tsx": "import { cleanup, renderWidget } from "@spellbar/api/testing";
+import { afterEach, expect, test } from "vitest";
+import FruitWidget from "./fruit-basket";
+
+afterEach(cleanup);
+
+test("counts fruit when small", async () => {
+  const { view } = await renderWidget(FruitWidget, { size: "small" });
+  expect(view.find("widget-stat")?.props.value).toBe("0");
+  await view.action("Add Fruit");
+  expect(view.find("widget-stat")?.props.value).toBe("1");
+});
+
+test("shows a tile per fruit when medium", async () => {
+  const { view } = await renderWidget(FruitWidget, { size: "medium" });
+  expect(view.findAll("widget-tile")).toHaveLength(4);
+});
+",
+  "src/widgets/fruit-basket.tsx": "import { Action, ActionPanel, LocalStorage, Widget, type WidgetProps } from "@spellbar/api";
+import { useEffect, useState } from "react";
+
+const fruit = ["🍎", "🍌", "🍒", "🥝"];
+
+export default function FruitWidget({ size }: WidgetProps) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    LocalStorage.getItem<number>("count").then((saved) => setCount(Number(saved ?? 0)));
+  }, []);
+  const add = async () => {
+    await LocalStorage.setItem("count", count + 1);
+    setCount(count + 1);
+  };
+  const actions = (
+    <ActionPanel>
+      <Action title="Add Fruit" onAction={add} />
+    </ActionPanel>
+  );
+  if (size === "small") {
+    return (
+      <Widget title="Fruit Basket" actions={actions}>
+        <Widget.Stat value={count} label="pieces of fruit" icon={fruit[count % fruit.length]} />
+      </Widget>
+    );
+  }
+  return (
+    <Widget title="Fruit Basket" actions={actions}>
+      <Widget.Tiles>
+        {fruit.map((emoji, index) => (
+          <Widget.Tile key={emoji} value={Math.floor((count + 3 - index) / 4)} label={emoji} />
+        ))}
+      </Widget.Tiles>
+    </Widget>
+  );
+}
+",
+  "tsconfig.json": "{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["src", "node_modules/@spellbar/api/src/globals.d.ts"]
+}
+",
+}
+`;
+
+exports[`create > writes the widget template > files 1`] = `
+[
+  ".gitignore",
+  "CHANGELOG.md",
+  "README.md",
+  "assets/icon.png",
+  "biome.json",
+  "package.json",
+  "spellbar.json",
+  "src/widgets/fruit-basket.test.tsx",
+  "src/widgets/fruit-basket.tsx",
   "tsconfig.json",
 ]
 `;

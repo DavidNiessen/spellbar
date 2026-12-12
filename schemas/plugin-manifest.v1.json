@@ -263,14 +263,34 @@
         "name": { "$ref": "#/$defs/name" },
         "title": { "$ref": "#/$defs/title" },
         "description": { "type": "string" },
+        "kind": {
+          "description": "template (the default) renders @spellbar/api Widget templates from dist/widgets/<name>.js; canvas draws the HTML entry in a sandboxed frame.",
+          "enum": ["template", "canvas"]
+        },
+        "entry": {
+          "description": "A canvas widget's HTML document, relative to the plugin folder.",
+          "type": "string",
+          "pattern": "^(?![/\\\\])(?!.*(^|[/\\\\])\\.\\.([/\\\\]|$))[^:]+\\.html$"
+        },
         "sizes": {
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
           "items": { "enum": ["small", "medium", "large"] }
         },
-        "interval": { "$ref": "#/$defs/interval" }
-      }
+        "interval": { "$ref": "#/$defs/interval" },
+        "preferences": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/preference" }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "canvas" } }, "required": ["kind"] },
+          "then": { "required": ["entry"] },
+          "else": { "not": { "required": ["entry"] } }
+        }
+      ]
     },
     "tool": {
       "type": "object",

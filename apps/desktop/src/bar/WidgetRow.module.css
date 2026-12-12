@@ -1,0 +1,42 @@
+.row {
+  --row-gap: var(--g-space-2);
+  display: grid;
+  flex: none;
+  grid-auto-columns: calc((100% - 11 * var(--row-gap)) / 12);
+  grid-auto-flow: column;
+  gap: var(--row-gap);
+  height: 112px;
+  padding: var(--g-space-2) var(--g-space-3);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--g-space-3);
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--g-separator);
+}
+
+.slot {
+  min-width: 0;
+  scroll-snap-align: start;
+  cursor: default;
+}
+
+.edit {
+  display: grid;
+  grid-column: span 1;
+  place-items: center;
+  border: 1px dashed var(--g-panel-border);
+  border-radius: var(--g-radius-lg);
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-xs);
+  writing-mode: vertical-rl;
+  cursor: default;
+  scroll-snap-align: end;
+}
+
+.edit[data-selected] {
+  border-style: solid;
+  border-color: var(--g-accent);
+  color: var(--g-accent);
+}

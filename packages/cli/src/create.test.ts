@@ -92,8 +92,8 @@ describe("create", () => {
   });
 
   it("refuses unknown templates and folders in use", async () => {
-    await expect(resolveSpec({ template: "widget", yes: true }, null)).rejects.toThrow(
-      /unknown template "widget"/,
+    await expect(resolveSpec({ template: "dashboard", yes: true }, null)).rejects.toThrow(
+      /unknown template "dashboard"/,
     );
     const root = await scaffold("list");
     const spec = await resolveSpec({ yes: true }, null);

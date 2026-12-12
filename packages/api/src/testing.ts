@@ -23,6 +23,7 @@ import { type ApiError, type Bridge, installBridge } from "./bridge";
 import { fetch as sdkFetch } from "./fetch";
 import { fromBase64, toBase64, Utf8Decoder, Utf8Encoder } from "./polyfills";
 import { openViews, renderer, viewJson } from "./runtime";
+import type { WidgetProps, WidgetSize } from "./widgets";
 
 /** A node of a rendered view. */
 export interface ViewNode {
@@ -241,7 +242,11 @@ export class TestView {
 
   /** The row with this `id`. */
   findRow(id: string): ViewNode {
-    const row = this.find("list-item", { id }) ?? this.find("grid-item", { id });
+    const row =
+      this.find("list-item", { id }) ??
+      this.find("grid-item", { id }) ??
+      this.find("widget-list-item", { id }) ??
+      this.find("widget-timer", { id });
     if (!row) throw new Error(`no row “${id}”`);
     return row;
   }
@@ -525,6 +530,35 @@ export async function render(
   const id = renderer.mount(command, { arguments: options.arguments ?? {} });
   const view = new TestView(host, id);
   // The first commit is the run's result, as in the host.
+  renderer.snapshot(id);
+  host.views.push(view);
+  await host.within(view, settle);
+  return { view, host };
+}
+
+/** What {@link renderWidget} takes: the mock app, and the placement's size. */
+export interface WidgetOptions extends HostOptions {
+  /** The size of the placement; `small` when left out. */
+  size?: WidgetSize;
+  /** The widget's name, as in the manifest. */
+  widget?: string;
+  /** A host made earlier, to share its state between runs. */
+  host?: MockHost;
+}
+
+/**
+ * Renders a widget (its default export) as the plugin host does and waits for it to settle.
+ * The widget stays mounted until {@link cleanup}; timers and loads render it again.
+ */
+export async function renderWidget(
+  widget: (props: WidgetProps) => unknown,
+  options: WidgetOptions = {},
+): Promise<{ view: TestView; host: MockHost }> {
+  const host = options.host ?? new MockHost(options);
+  activate(host);
+  const props: WidgetProps = { widget: options.widget ?? "widget", size: options.size ?? "small" };
+  const id = renderer.mount(widget, props);
+  const view = new TestView(host, id);
   renderer.snapshot(id);
   host.views.push(view);
   await host.within(view, settle);

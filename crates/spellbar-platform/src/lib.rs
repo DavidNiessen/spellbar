@@ -49,6 +49,7 @@ pub mod clipboard;
 pub mod color;
 pub mod contacts;
 pub mod content_search;
+pub mod desktop_window;
 pub mod dictionary;
 mod error;
 pub mod files;

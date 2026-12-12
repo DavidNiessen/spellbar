@@ -6,6 +6,8 @@
 //! - [`form`]: the fields of a Form view, the values it submits and the errors a command
 //!   answers with.
 //! - [`hotkey`]: key chords for global hotkeys, as a hotkey recorder field records them.
+//! - [`widget`]: the templates widgets render in the bar's widget row, on the desktop and in
+//!   the dock, and the catalogue and placements of widgets.
 //!
 //! Everything here is plain data that serialises to camelCase JSON. With the `specta` feature
 //! every type also derives `specta::Type`, so the UI gets generated TypeScript bindings.
@@ -14,6 +16,7 @@ pub mod form;
 pub mod hotkey;
 pub mod ui;
 pub mod view;
+pub mod widget;
 
 pub use form::{
     Checkbox, DateKind, DatePicker, Dropdown, DropdownSection, FieldError, FilePicker, FormErrors,
@@ -27,6 +30,7 @@ pub use view::{
     DetailView, EmptyView, GridContent, GridItem, GridSection, GridView, ItemDetail, ListItem,
     ListSection, ListView, Metadata, Pagination, SearchBar, SearchDropdown, TextRange, View,
 };
+pub use widget::{WidgetBody, WidgetContent, WidgetInfo, WidgetPlacement, WidgetSize};
 
 #[cfg(test)]
 mod tests {

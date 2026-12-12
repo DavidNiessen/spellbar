@@ -1,10 +1,11 @@
 /**
- * `build`: checks the manifest, bundles every command into `dist/<command>.js` for
+ * `build`: checks the manifest, bundles every command into `dist/<command>.js` (and every
+ * template widget into `dist/widgets/<widget>.js`) for
  * production and reports capability hints. The output depends only on the sources, so the
  * marketplace's CI rebuilds the same bytes.
  */
 
-import { readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { build as esbuild } from "esbuild";
 import { analyse, capabilityProblems } from "./analysis";
@@ -52,6 +53,10 @@ export async function buildProject(project: Project): Promise<BuildResult> {
   for (const name of readdirSync(dist).sort()) {
     if (name.endsWith(".js")) outputs[name.slice(0, -3)] = join(dist, name);
   }
+  const widgets = join(dist, "widgets");
+  for (const name of existsSync(widgets) ? readdirSync(widgets).sort() : []) {
+    if (name.endsWith(".js")) outputs[`widgets/${name.slice(0, -3)}`] = join(widgets, name);
+  }
   return { ok: !problems.some((problem) => problem.severity === "error"), problems, outputs };
 }
 
@@ -61,11 +66,16 @@ export async function buildCommand(folder: string): Promise<number> {
   const result = await buildProject(project);
   report(result.problems, project.root);
   if (!result.ok) return 1;
-  const count = Object.keys(result.outputs).length;
+  const names = Object.keys(result.outputs);
+  const widgets = names.filter((name) => name.startsWith("widgets/")).length;
+  const count = names.length - widgets;
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const built = [
+    count || !widgets ? plural(count, "command") : null,
+    widgets ? plural(widgets, "widget") : null,
+  ].filter(Boolean);
   say(
-    `${green("✓")} built ${bold(project.manifest?.name ?? project.root)}: ${count} ${
-      count === 1 ? "command" : "commands"
-    } in dist/`,
+    `${green("✓")} built ${bold(project.manifest?.name ?? project.root)}: ${built.join(" and ")} in dist/`,
   );
   return 0;
 }

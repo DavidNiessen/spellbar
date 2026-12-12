@@ -583,35 +583,48 @@ pub enum ArgumentType {
     Dropdown,
 }
 
-/// A widget (section 5, M4).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// A widget (section 5): a card in the bar's widget row, on the desktop or in the dock.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Widget {
-    /// Name, unique among the plugin's widgets.
+    /// Name, unique among the plugin's widgets, lowercase with hyphens. A template widget's
+    /// code is `dist/widgets/<name>.js`.
     pub name: String,
-    /// Title.
+    /// Title in the widget gallery.
     pub title: String,
     /// What it shows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// How it draws: with templates (the default) or in a sandboxed frame.
+    #[serde(default)]
+    pub kind: WidgetKind,
+    /// A canvas widget's document: an HTML file inside the plugin folder, such as
+    /// `assets/clock/index.html`. Its scripts, styles and images load from the same folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<String>,
     /// Sizes it supports.
     pub sizes: Vec<WidgetSize>,
-    /// How often it refreshes.
+    /// How often it renders again, such as `5m`; at least a minute. Without one, a template
+    /// widget renders when it is placed and whenever it renders again on its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interval: Option<Interval>,
+    /// Settings of this widget alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preferences: Vec<Preference>,
 }
 
-/// A widget size.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// How a widget draws.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum WidgetSize {
-    /// 3 columns.
-    Small,
-    /// 6 columns.
-    Medium,
-    /// 12 columns.
-    Large,
+pub enum WidgetKind {
+    /// Renders `Widget` templates from `@spellbar/api`, drawn by the app.
+    #[default]
+    Template,
+    /// Draws its own HTML in a sandboxed frame.
+    Canvas,
 }
+
+pub use spellbar_protocol::widget::WidgetSize;
 
 /// A tool offered to the on-device model (M6).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -823,11 +836,7 @@ impl Manifest {
                     format!("another widget is already named {:?}", widget.name),
                 );
             }
-            check_text(&mut error, &format!("{path}.title"), &widget.title, 64);
-            if widget.sizes.is_empty() {
-                error(format!("{path}.sizes"), "list at least one size".into());
-            }
-            check_unique(&mut error, &format!("{path}.sizes"), &widget.sizes);
+            check_widget(&mut error, &path, widget, &self.preferences);
         }
         let mut names = HashSet::new();
         for (index, tool) in self.tools.iter().enumerate() {
@@ -857,6 +866,11 @@ impl Manifest {
     /// The command named `name`.
     pub fn command(&self, name: &str) -> Option<&Command> {
         self.commands.iter().find(|command| command.name == name)
+    }
+
+    /// The widget named `name`.
+    pub fn widget(&self, name: &str) -> Option<&Widget> {
+        self.widgets.iter().find(|widget| widget.name == name)
     }
 }
 
@@ -906,14 +920,7 @@ fn check_unique<T: PartialEq + Serialize>(
 
 /// A path to a file of the plugin: relative, inside the plugin folder, PNG or SVG.
 fn check_asset(error: &mut impl FnMut(String, String), path: &str, asset: &str) {
-    let inside = !asset.is_empty()
-        && !asset.starts_with('/')
-        && !asset.starts_with('\\')
-        && !asset.contains(':')
-        && asset
-            .split(['/', '\\'])
-            .all(|part| part != ".." && !part.is_empty());
-    if !inside {
+    if !is_inside(asset) {
         error(
             path.into(),
             format!(
@@ -923,6 +930,17 @@ fn check_asset(error: &mut impl FnMut(String, String), path: &str, asset: &str) 
     } else if !has_image_extension(asset) {
         error(path.into(), format!("{asset:?} must be a PNG or SVG file"));
     }
+}
+
+/// A relative path that stays inside the plugin folder.
+fn is_inside(relative: &str) -> bool {
+    !relative.is_empty()
+        && !relative.starts_with('/')
+        && !relative.starts_with('\\')
+        && !relative.contains(':')
+        && relative
+            .split(['/', '\\'])
+            .all(|part| part != ".." && !part.is_empty())
 }
 
 /// Lowercase `.png` or `.svg`, as the JSON Schema requires.
@@ -997,6 +1015,58 @@ fn check_command(
         &command.preferences,
         plugin_preferences,
     );
+}
+
+fn check_widget(
+    error: &mut impl FnMut(String, String),
+    path: &str,
+    widget: &Widget,
+    plugin_preferences: &[Preference],
+) {
+    check_text(error, &format!("{path}.title"), &widget.title, 64);
+    if widget.sizes.is_empty() {
+        error(format!("{path}.sizes"), "list at least one size".into());
+    }
+    check_unique(error, &format!("{path}.sizes"), &widget.sizes);
+    match (widget.kind, &widget.entry) {
+        (WidgetKind::Canvas, None) => error(
+            format!("{path}.entry"),
+            "a canvas widget needs an HTML entry, such as \"assets/clock/index.html\"".into(),
+        ),
+        (WidgetKind::Canvas, Some(entry)) => {
+            if !is_inside(entry) {
+                error(
+                    format!("{path}.entry"),
+                    format!("{entry:?} must be a relative path inside the plugin folder"),
+                );
+            } else if !has_html_extension(entry) {
+                error(
+                    format!("{path}.entry"),
+                    format!("{entry:?} must be an HTML file"),
+                );
+            }
+        }
+        (WidgetKind::Template, Some(_)) => error(
+            format!("{path}.entry"),
+            "only canvas widgets have an entry; template widgets run dist/widgets/<name>.js".into(),
+        ),
+        (WidgetKind::Template, None) => {}
+    }
+    check_preferences(
+        error,
+        &format!("{path}.preferences"),
+        &widget.preferences,
+        plugin_preferences,
+    );
+}
+
+/// Lowercase `.html`, like the other paths of the manifest.
+#[expect(
+    clippy::case_sensitive_file_extension_comparisons,
+    reason = "the manifest format allows lowercase extensions only"
+)]
+fn has_html_extension(path: &str) -> bool {
+    path.ends_with(".html")
 }
 
 /// Preference and argument names: a letter, then letters, digits, `_` and `-`.

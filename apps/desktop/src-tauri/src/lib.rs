@@ -8,6 +8,7 @@ mod alert;
 mod automations;
 mod bar;
 mod browsers;
+mod canvas;
 mod cli;
 mod client;
 mod clipboard;
@@ -15,6 +16,7 @@ mod color_picker;
 mod commands;
 mod control;
 mod customize;
+mod desktop_widgets;
 mod developer;
 mod dialogs;
 mod dictionary;
@@ -43,6 +45,7 @@ mod state;
 mod text;
 mod timers;
 mod tray;
+mod widgets;
 mod window_management;
 
 use std::sync::Arc;
@@ -97,6 +100,7 @@ fn run(initial: Option<cli::Invocation>) {
         .plugin(bar::hotkey_plugin())
         .register_asynchronous_uri_scheme_protocol(icons::SCHEME, icons::handle)
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, media::handle)
+        .register_asynchronous_uri_scheme_protocol(canvas::SCHEME, canvas::handle)
         .invoke_handler(ipc.invoke_handler())
         .setup(move |app| {
             carried_over.log();
@@ -116,6 +120,8 @@ fn run(initial: Option<cli::Invocation>) {
 
             bar::create(app.handle())?;
             hud::create(app.handle())?;
+            // Desktop widgets and the dock, as the widgets file left them.
+            desktop_widgets::sync(app.handle());
             // Registers the bar's hotkey, shows the tray icon and applies the rest of the
             // settings file; from then on every change to it.
             settings::apply(app.handle());

@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use spellbar_plugin::ipc::{ApiError, ApiErrorCode, Launch, Limits, RunErrorKind, RunOutcome};
+use spellbar_plugin::ipc::{
+    ApiError, ApiErrorCode, Launch, Limits, RunErrorKind, RunMode, RunOutcome,
+};
 use spellbar_plugin::{ApiHandler, CommandMode, HostConfig, HostError, PluginHost, PluginId};
 
 /// Records every API call and answers like a small app.
@@ -335,6 +337,56 @@ fn a_view_command_renders_components_and_runs_their_callbacks() {
 }
 
 #[test]
+fn widgets_render_with_their_size_and_tick_on_their_own() {
+    let (host, recorder) = host();
+    let plugin = id("test.widget");
+    let source = r#"
+        import { jsx } from "react/jsx-runtime";
+        import { useEffect, useState } from "react";
+        import { Widget } from "@spellbar/api";
+        export default function Ticker({ widget, size }) {
+            const [ticks, setTicks] = useState(0);
+            useEffect(() => {
+                const timer = setInterval(() => setTicks((n) => n + 1), 20);
+                return () => clearInterval(timer);
+            }, []);
+            return jsx(Widget, {
+                title: `${widget} ${size}`,
+                children: jsx(Widget.Stat, { value: ticks, label: "Ticks" }),
+            });
+        }
+    "#;
+    let outcome = host
+        .run(
+            &plugin,
+            "widget:ticker",
+            RunMode::Widget,
+            source.to_owned(),
+            limits(),
+            Launch {
+                arguments: json!({ "size": "medium" })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default(),
+            },
+        )
+        .expect("the host answers");
+    let RunOutcome::View { view, content } = outcome else {
+        panic!("expected a widget, got {outcome:?}");
+    };
+    assert_eq!(content["type"], "widget");
+    assert_eq!(content["props"]["title"], "ticker medium");
+    assert_eq!(all(&content, "widget-stat")[0]["props"]["value"], "0");
+    let ticked = recorder.wait_for_update(|c| {
+        all(c, "widget-stat")
+            .first()
+            .is_some_and(|stat| stat["props"]["value"] == "2")
+    });
+    assert_eq!(ticked["props"]["title"], "ticker medium");
+    host.release(&plugin, view);
+}
+
+#[test]
 fn views_load_data_and_render_again_on_their_own() {
     let (host, recorder) = host();
     let source = r#"
@@ -440,7 +492,7 @@ fn bad_modules_and_exceptions_are_reported() {
             CommandMode::View,
             "export default () => {};",
             RunErrorKind::InvalidModule,
-            "must render a view",
+            "must render something",
         ),
         (
             CommandMode::NoView,
@@ -844,4 +896,40 @@ fn the_example_plugin_runs() {
     };
     assert_eq!(content["type"], "form");
     assert_eq!(all(&content, "text-field")[0]["props"]["id"], "title");
+}
+
+#[test]
+fn the_widget_example_renders_at_every_size() {
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins/widgets");
+    let package = spellbar_plugin::Package::load(&root).expect("the widget example is valid");
+    let plugin = package.manifest.id.clone();
+    let (host, _recorder) = host();
+    for (size, template) in [
+        ("small", "widget-gauge"),
+        ("medium", "widget-chart"),
+        ("large", "widget-tiles"),
+    ] {
+        let outcome = host
+            .run(
+                &plugin,
+                "widget:focus",
+                RunMode::Widget,
+                package.read_widget("focus").expect("module"),
+                limits(),
+                Launch {
+                    arguments: json!({ "size": size })
+                        .as_object()
+                        .cloned()
+                        .unwrap_or_default(),
+                },
+            )
+            .expect("answer");
+        let RunOutcome::View { view, content } = outcome else {
+            panic!("expected a widget, got {outcome:?}");
+        };
+        assert_eq!(content["type"], "widget", "{size}");
+        assert_eq!(all(&content, template).len(), 1, "{size}: {content}");
+        host.release(&plugin, view);
+    }
 }
