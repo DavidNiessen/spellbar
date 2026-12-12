@@ -88,3 +88,18 @@ describe("scoped search", () => {
     );
   });
 });
+
+describe("completions", () => {
+  it("replaces the view's search text when an action asks for it", async () => {
+    const { user, backend } = setup();
+    await user.type(field(), "c ");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Back to Search" })).toBeTruthy(),
+    );
+    vi.spyOn(backend, "viewAction").mockResolvedValue({ type: "setQuery", query: "completed " });
+    const viewSearch = vi.spyOn(backend, "viewSearch");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(field().value).toBe("completed "));
+    expect(viewSearch).toHaveBeenLastCalledWith(expect.any(Number), "completed ");
+  });
+});

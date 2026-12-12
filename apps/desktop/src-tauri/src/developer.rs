@@ -49,6 +49,11 @@ impl DeveloperRuntime {
         };
     }
 
+    /// Runs `command` (program and arguments) in a new window of the terminal in use.
+    pub fn run_in_terminal(&self, command: &[String]) -> Result<(), String> {
+        self.host.run_in_terminal(command)
+    }
+
     /// The editor and terminal in use, which the settings may leave to Glinto.
     pub fn tools(&self) -> (Option<AppEntry>, Option<AppEntry>) {
         (self.host.editor_entry(), self.host.terminal_entry())

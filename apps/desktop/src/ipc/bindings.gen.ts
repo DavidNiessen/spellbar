@@ -289,6 +289,13 @@ message: string } |
 /**  What to ask. */
 confirmation: Confirmation_Deserialize } | 
 /**
+ *  Replace the search text of the current view with `query` and search again, for
+ *  completions (the run dialog completes a program or path with Tab).
+ */
+{ type: "setQuery"; 
+/**  The new search text. */
+query: string } | 
+/**
  *  The values of a form were not accepted: keep the form open with what the user entered
  *  and show the messages under their fields. Outside a form, the bar shows the general
  *  message (or the first field's) as a failure toast.
@@ -341,6 +348,13 @@ message: string } |
 { type: "confirm"; 
 /**  What to ask. */
 confirmation: Confirmation_Serialize } | 
+/**
+ *  Replace the search text of the current view with `query` and search again, for
+ *  completions (the run dialog completes a program or path with Tab).
+ */
+{ type: "setQuery"; 
+/**  The new search text. */
+query: string } | 
 /**
  *  The values of a form were not accepted: keep the form open with what the user entered
  *  and show the messages under their fields. Outside a form, the bar shows the general

@@ -218,7 +218,8 @@ Frecency is stored per (query prefix, item) with exponential decay, so typing "t
 
 Running an action returns an outcome: close the bar, copy or paste text, show a HUD message,
 show a toast, ask for confirmation (the bar asks, then runs the action again with
-`confirmed`), or open a **view**.
+`confirmed`), replace the current view's search text (completions, such as Tab in the run
+dialog), or open a **view**.
 
 Commands may declare up to three inline **arguments** (text, password or dropdown, BAR-6).
 The bar shows them as fields in the search bar, prefilled with the values the command last
@@ -648,7 +649,25 @@ build, warm cache; `cargo bench -p glinto-index`): crawl 0.73 s, 10.7 MB in memo
 0.46 s. Query latency (p50): one letter 13 ms (153,000 matches), two letters 6 ms, three or
 more letters about 1.5 ms, two or three words 1.9–3.8 ms, no match 0.2 ms.
 
-### 5.2 Script commands
+### 5.2 Run dialog
+
+Run Command (RUN-1, `glinto_builtins::run`) is a List whose first row is the typed line, then
+its completions, then the commands that ran before (newest first, searched by substring, 200
+kept in `run-history.txt` in the data folder). `>` in root search opens it with the rest of
+the query (a scope, section 4). A line that is a link (`scheme://…`, `mailto:`, `tel:`,
+`ms-settings:…`, `x-apple.systempreferences:…`) opens with its application; an existing file
+or folder (after `~`, `$NAME`, `${NAME}` and, on Windows, `%NAME%`) opens with its default
+application unless it is a program; anything else runs in the user's shell (`$SHELL -l -c`,
+so the PATH of the login profile applies; `%ComSpec% /D /C` on Windows), detached and
+without a window, in the home folder. ⌘↵ runs it in a new window of the terminal the developer
+settings choose, with a shell that stays open afterwards (`exec $SHELL`, `cmd /K`,
+PowerShell `-NoExit`). The first word completes to programs on the `PATH` (executable files;
+`PATHEXT` extensions on Windows, read at most once a minute), and words that look like paths
+(`~`, `.`, a separator, a drive) to the entries of their folder, relative to home, hidden ones
+only after a dot, with spaces escaped. Tab fills in the completions' common start or the
+only one; on a completion or history row it takes that line.
+
+### 5.3 Script commands
 
 Script commands (SCRIPT-1) turn the user's scripts into commands; the header format and the
 modes are described for users in [the script commands guide](../guide/script-commands.md).

@@ -123,6 +123,12 @@ pub enum ActionOutcome {
         /// What to ask.
         confirmation: Confirmation,
     },
+    /// Replace the search text of the current view with `query` and search again, for
+    /// completions (the run dialog completes a program or path with Tab).
+    SetQuery {
+        /// The new search text.
+        query: String,
+    },
     /// The values of a form were not accepted: keep the form open with what the user entered
     /// and show the messages under their fields. Outside a form, the bar shows the general
     /// message (or the first field's) as a failure toast.

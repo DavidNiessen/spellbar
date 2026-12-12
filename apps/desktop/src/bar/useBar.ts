@@ -693,6 +693,9 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
         case "toast":
           setToast({ style: outcome.style, message: outcome.message });
           return;
+        case "setQuery":
+          setQuery(outcome.query);
+          return;
         case "confirm":
           // Handled by the caller, which knows how to run the action again.
           return;
@@ -708,7 +711,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
         }
       }
     },
-    [finishSession, pop, rejectForm, replaceTop],
+    [finishSession, pop, rejectForm, replaceTop, setQuery],
   );
 
   const run = useCallback(

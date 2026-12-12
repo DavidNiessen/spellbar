@@ -49,6 +49,7 @@ pub mod placeholders;
 pub mod processes;
 pub mod quicklinks;
 pub mod recent;
+pub mod run;
 pub mod scripts;
 pub mod settings;
 pub mod snippets;
