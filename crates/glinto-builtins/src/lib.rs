@@ -11,6 +11,7 @@
 //! | `colors` | Commands | Pick Color, Color History, Convert Color; typed colors answer ([`color`]) |
 //! | `clipboard` | Commands | Clipboard History, Clear Clipboard History ([`clipboard`]) |
 //! | `files`, `search-files` | Files, Commands | The file index in root search, Search Files ([`files`]) |
+//! | `processes` | Commands | Processes: CPU, memory, ports, quit and force quit ([`processes`]) |
 //! | `quicklinks`, `quicklink-commands` | Quicklinks, Commands | Saved links, search, create, presets, open the file ([`quicklinks`]) |
 //! | `recent`, `recent-files` | Files, Commands | Recent files and folders, Recent Files ([`recent`]) |
 //! | `scripts`, `script-commands` | Commands | The user's script commands; create, add a folder, open the folder, manage ([`scripts`]) |
@@ -39,6 +40,7 @@ mod format;
 pub mod general;
 pub mod keyboard;
 pub mod placeholders;
+pub mod processes;
 pub mod quicklinks;
 pub mod recent;
 pub mod scripts;

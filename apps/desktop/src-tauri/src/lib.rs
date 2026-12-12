@@ -22,6 +22,7 @@ mod links;
 mod media;
 mod onboarding;
 mod output;
+mod processes;
 mod quicklinks;
 mod route;
 mod scripts;

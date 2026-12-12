@@ -125,6 +125,7 @@ impl AppState {
         }
 
         let windows = window_management::start(app, &engine, Arc::clone(&apps));
+        crate::processes::start(&engine, Arc::clone(&apps));
         let timers = start_tools(app, &engine, &output);
 
         let snippets = snippets::start(app, &engine, Arc::clone(&output), clipboard.clone())

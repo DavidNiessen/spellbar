@@ -1,5 +1,6 @@
 import {
   Accessibility,
+  Activity,
   AppWindow,
   Archive,
   ArrowRightLeft,
@@ -124,6 +125,7 @@ import {
  */
 const GLYPHS = {
   accessibility: Accessibility,
+  activity: Activity,
   app: AppWindow,
   archive: Archive,
   banknote: Banknote,

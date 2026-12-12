@@ -16,6 +16,8 @@
 //!   for snippet expansion (SNIP-1).
 //! - [`permissions`]: the privacy permissions macOS asks the user for, and whether the
 //!   session is Wayland (SET-2).
+//! - [`processes`]: running processes with their CPU and memory use and listening ports;
+//!   quitting and force quitting them (APP-5).
 //! - [`script`]: running script commands with their interpreter, output pipes and the login
 //!   shell's `PATH`, and stopping them with everything they started (SCRIPT-1).
 //! - [`secrets`]: secrets in the OS credential store.
@@ -41,6 +43,7 @@ mod main_thread;
 pub mod permissions;
 #[cfg(target_os = "linux")]
 mod process;
+pub mod processes;
 pub mod script;
 pub mod secrets;
 pub mod selection;

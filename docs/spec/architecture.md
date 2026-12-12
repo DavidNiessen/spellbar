@@ -436,6 +436,17 @@ host trait, so the desktop app only supplies the selection, clipboard, bar and n
   Picked colors go to `colors.json` (the last 200) and show in the Color History grid.
   Colors copy as HEX, RGB, HSL, OKLCH, SwiftUI or a CSS variable, and typed colors (`#ff8800`,
   `rgb(…)`, `hsl(…)`, `oklch(…)`, `color teal`) are answered inline in the bar with a swatch.
+- **Processes** (APP-5): `glinto-platform::processes` samples processes through `sysinfo`
+  (CPU use between two samples, resident memory, executable, command line) and reads
+  listening TCP ports from `/proc/net/tcp{,6}` and `/proc/<pid>/fd` on Linux, `lsof` on macOS
+  and `netstat -ano` on Windows. The list samples every two seconds on a thread that ends
+  when the view closes, and ports every third sample. Processes of installed applications
+  are grouped under the application with its icon (macOS: the executable is inside the
+  bundle; elsewhere the process or executable name matches the entry's ID, name or
+  keywords); a helper process joins its parent's application when both run executables from
+  the same folder. Quit sends `SIGTERM` (Windows: `WM_CLOSE` to the process's windows),
+  Force Quit `SIGKILL` or `TerminateProcess`, and Force Quit with Child Processes ends the
+  descendants deepest first; each asks for confirmation. Glinto refuses to end itself.
 
 ### 5.1 File index
 

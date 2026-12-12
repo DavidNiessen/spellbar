@@ -38,6 +38,7 @@ xkbcommon = { version = "0.9", default-features = false }
 xkeysym = "0.2"
 keyring = "4.2"
 lru = "0.19"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 glinto-calc = { path = "crates/glinto-calc" }
 glinto-platform = { path = "crates/glinto-platform" }
 glinto-store = { path = "crates/glinto-store" }
