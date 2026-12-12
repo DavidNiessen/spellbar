@@ -241,6 +241,12 @@ impl Plugins {
         Ok(())
     }
 
+    /// Forgets every approval of `plugin`, for a plugin that is no longer loaded. Its log
+    /// entries stay.
+    pub fn forget_approvals(&self, plugin: &PluginId) -> io::Result<()> {
+        self.inner.api.broker.forget(plugin)
+    }
+
     /// Turns plugins off (or back on) by ID, as `[plugins] disabled` in the settings lists
     /// them: their commands leave root search, stop running on their own and their tray
     /// icons go.

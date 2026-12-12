@@ -109,6 +109,11 @@ mod tests {
         assert_eq!(usage.arguments.rows, 1);
         assert!(usage.file_bytes > 0);
         store.reset_all().expect("reset");
-        assert_eq!(store.data_usage().expect("usage").frecency.rows, 0);
+        store.clear_history().expect("clear");
+        store.forget_all_arguments().expect("forget");
+        let cleared = store.data_usage().expect("usage");
+        assert_eq!(cleared.frecency.rows, 0);
+        assert_eq!(cleared.search_history.rows, 0);
+        assert_eq!(cleared.arguments.rows, 0);
     }
 }

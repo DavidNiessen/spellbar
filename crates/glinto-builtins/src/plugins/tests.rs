@@ -750,6 +750,16 @@ fn the_privacy_report_shows_grants_uses_data_and_schedules() {
             >= 1
     );
     assert!(fixture.plugins.audit_size() > 0);
+
+    // Forgetting its approvals leaves only what the log knows: nothing granted.
+    fixture.plugins.forget_approvals(&plugin).expect("forget");
+    let report = fixture.plugins.privacy();
+    assert!(
+        report[0]
+            .capabilities
+            .iter()
+            .all(|capability| capability.granted.is_none())
+    );
 }
 
 #[test]
