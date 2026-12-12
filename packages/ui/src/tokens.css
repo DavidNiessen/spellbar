@@ -156,6 +156,14 @@
   }
 }
 
+/* Reduced motion: from the system, or from Glinto's own setting (`applyReducedMotion`). */
+[data-reduce-motion] {
+  --g-duration-instant: 0ms;
+  --g-duration-fast: 0ms;
+  --g-duration-normal: 0ms;
+  --g-duration-slow: 0ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --g-duration-instant: 0ms;

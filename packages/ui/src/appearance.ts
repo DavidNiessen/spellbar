@@ -21,3 +21,16 @@ export function applyAppearance(
   query.addEventListener("change", update);
   return () => query.removeEventListener("change", update);
 }
+
+/**
+ * Turns animations off with `data-reduce-motion` on the document element when the user asked
+ * for it in Glinto's settings. The system's reduce-motion setting applies either way, through
+ * the `prefers-reduced-motion` media query in the tokens.
+ */
+export function applyReducedMotion(
+  reduce: boolean,
+  root: HTMLElement = document.documentElement,
+): void {
+  if (reduce) root.dataset.reduceMotion = "";
+  else delete root.dataset.reduceMotion;
+}
