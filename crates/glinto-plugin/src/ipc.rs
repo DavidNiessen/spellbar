@@ -99,7 +99,7 @@ pub enum ToHost {
         plugin: PluginId,
         /// The view, from [`RunOutcome::View`].
         view: u64,
-        /// The handler, from the view.
+        /// The handler's number in the view.
         handler: u64,
     },
     /// The app closed a view: the host forgets its handlers.
@@ -180,8 +180,8 @@ pub enum ToApp {
 pub enum RunOutcome {
     /// Finished without a view.
     Done,
-    /// Finished with a view: the plugin's JSON, with every function replaced by a handler
-    /// number (`"onAction": 3` becomes `"handler": 3`).
+    /// Finished with a view: the plugin's JSON, with every action handler replaced by a
+    /// number (`"onAction": () => …` becomes `"onAction": 3`) for [`ToHost::Action`].
     View {
         /// Identifies the view for actions and release.
         view: u64,

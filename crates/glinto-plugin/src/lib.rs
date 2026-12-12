@@ -13,9 +13,11 @@
 pub mod ipc;
 pub mod manifest;
 pub mod package;
+pub mod supervisor;
 
 pub use manifest::{
     API_VERSION, Capabilities, CapabilityInfo, Command, CommandMode, MANIFEST_FILE, Manifest,
     ManifestError, ManifestErrors, PluginId,
 };
 pub use package::{Package, PackageError};
+pub use supervisor::{ApiHandler, HostConfig, HostError, PluginHost};
