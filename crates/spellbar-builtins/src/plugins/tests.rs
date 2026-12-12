@@ -269,6 +269,34 @@ fn duplicates_and_incompatible_plugins_are_problems() {
 }
 
 #[test]
+fn system_stats_need_their_capability() {
+    let undeclared = fixture(&json!({}));
+    let plugin = hello_id();
+    let api = &undeclared.plugins.inner.api;
+    api.begin(&plugin, "say-hello", false);
+    let denied = api
+        .call(&plugin, "system.stats", json!({}))
+        .expect_err("not declared");
+    assert_eq!(denied.code, ApiErrorCode::PermissionDenied);
+    api.end(&plugin);
+
+    let declared = fixture(&json!({ "system.stats": true }));
+    let api = &declared.plugins.inner.api;
+    api.begin(&plugin, "say-hello", false);
+    *lock(&declared.ui.answers) = vec![Some("always")];
+    // The reading may fail on a machine without /proc; the broker allowed it either way.
+    if let Ok(stats) = api.call(&plugin, "system.stats", json!({})) {
+        assert!(stats["timestamp"].as_u64().is_some_and(|ms| ms > 0));
+        assert!(stats.get("cpu").is_some() && stats.get("network").is_some());
+    }
+    assert_eq!(
+        *lock(&declared.ui.questions),
+        ["Allow “Hello” to see how busy your computer is?"]
+    );
+    api.end(&plugin);
+}
+
+#[test]
 fn hidden_folders_and_revoked_plugins_do_not_load() {
     let dir = tempfile::tempdir().expect("tempdir");
     hello(&dir.path().join(".staging-1"), &json!({}));
@@ -832,6 +860,37 @@ fn turned_off_plugins_leave_root_search_and_do_not_run() {
 }
 
 #[test]
+fn a_view_in_the_bar_may_ask_after_its_run_ended() {
+    let fixture = fixture(&json!({ "clipboard": ["write"] }));
+    let api = &fixture.plugins.inner.api;
+    let plugin = hello_id();
+    let copy = || api.call(&plugin, "clipboard.copy", json!({ "text": "Hi" }));
+    *lock(&fixture.ui.answers) = vec![Some("once"), Some("once")];
+    // A widget's calls never ask.
+    let widget = Arc::new(ViewState::new(
+        json!({ "type": "list", "props": {}, "children": [] }),
+        ViewKind::Widget,
+        fixture.folder.join("hello"),
+    ));
+    lock(&api.views).insert((plugin.clone(), 3), widget);
+    assert!(copy().is_err());
+    assert!(lock(&fixture.ui.questions).is_empty());
+    // A view the user opened loads after its run returned, and its calls may ask.
+    let bar = Arc::new(ViewState::new(
+        json!({ "type": "list", "props": {}, "children": [] }),
+        ViewKind::Bar,
+        fixture.folder.join("hello"),
+    ));
+    lock(&api.views).insert((plugin.clone(), 7), bar);
+    assert_eq!(copy(), Ok(Value::Null));
+    assert_eq!(lock(&fixture.ui.questions).len(), 1);
+    // Once it closed, nothing asks.
+    lock(&api.views).remove(&(plugin.clone(), 7));
+    assert!(copy().is_err());
+    assert_eq!(lock(&fixture.ui.questions).len(), 1);
+}
+
+#[test]
 fn toasts_after_an_action_returned_show_with_the_view_while_it_is_open() {
     let fixture = fixture(&json!({}));
     let api = &fixture.plugins.inner.api;
@@ -909,6 +968,32 @@ fn widgets_plugin(root: &Path) {
         "assets/orbit/index.html",
         "<!doctype html><canvas></canvas>",
     );
+}
+
+#[test]
+fn widgets_drawn_before_their_plugin_loaded_are_drawn_again() {
+    let fixture = fixture(&json!({}));
+    let plugin = PluginId::parse("acme.widgets").expect("id");
+    let redrawn = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&redrawn);
+    fixture
+        .plugins
+        .on_widget_changed(move |instance| lock(&seen).push(instance.to_owned()));
+    // At start a desktop widget can be drawn before the plugins are read.
+    let content = fixture
+        .plugins
+        .render_widget("w1", &plugin, "orbit", WidgetSize::Medium, false);
+    assert!(
+        serde_json::to_string(&content.body)
+            .expect("json")
+            .contains("is not loaded")
+    );
+    widgets_plugin(&fixture.folder.join("widgets"));
+    fixture.plugins.load(std::slice::from_ref(&fixture.folder));
+    assert_eq!(*lock(&redrawn), ["w1"]);
+    // Only once.
+    fixture.plugins.reload();
+    assert_eq!(*lock(&redrawn), ["w1"]);
 }
 
 #[test]

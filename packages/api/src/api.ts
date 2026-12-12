@@ -156,6 +156,35 @@ export async function getSelectedText(): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------------------
+// System
+
+/** How busy the computer is. A part is `null` where the system cannot be read. */
+export interface SystemStats {
+  /** When the reading was taken, in milliseconds since the Unix epoch. */
+  timestamp: number;
+  /** Processor use over all cores, 0 to 100, since the reading before. */
+  cpu: { usage: number } | null;
+  /** Memory in use and in all, in bytes. */
+  memory: { used: number; total: number } | null;
+  /** Network throughput over all interfaces but loopback, in bytes. */
+  network: {
+    receivedPerSecond: number;
+    transmittedPerSecond: number;
+    receivedTotal: number;
+    transmittedTotal: number;
+  } | null;
+}
+
+/**
+ * Reads CPU, memory and network use; needs the `system.stats` capability. Readings less than a
+ * second apart are the same reading, and rates are measured since the reading before, so the
+ * first one after the app starts reports no CPU or network use.
+ */
+export async function getSystemStats(): Promise<SystemStats> {
+  return (await callAsync("system.stats")) as SystemStats;
+}
+
+// ---------------------------------------------------------------------------------------
 // Opening things and other commands
 
 /** Opens a web or mail link, or a file or folder (which needs `fs.read` for its path). */

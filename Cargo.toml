@@ -39,7 +39,7 @@ xkbcommon = { version = "0.9", default-features = false }
 xkeysym = "0.2"
 keyring = "4.2"
 lru = "0.19"
-sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+sysinfo = { version = "0.40", default-features = false, features = ["network", "system"] }
 spellbar-calc = { path = "crates/spellbar-calc" }
 spellbar-platform = { path = "crates/spellbar-platform" }
 spellbar-store = { path = "crates/spellbar-store" }

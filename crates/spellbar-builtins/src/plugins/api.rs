@@ -59,6 +59,8 @@ pub(super) struct Api {
     pub listeners: Mutex<Vec<LogListener>>,
     /// Told when a plugin renders a mounted widget again.
     pub widget_rendered: RwLock<Option<WidgetRendered>>,
+    /// Readings for `system.stats`.
+    pub system: super::system::SystemStats,
 }
 
 /// Called with the plugin and view of a widget the plugin rendered again.
@@ -97,6 +99,7 @@ pub fn permission_question(plugin: &str, request: &Request) -> Question {
         Request::Apps => "list your applications".to_owned(),
         Request::Windows => "see and move your windows".to_owned(),
         Request::Notifications => "show notifications".to_owned(),
+        Request::SystemStats => "see how busy your computer is".to_owned(),
         Request::Ai | Request::AiTools => "use the on-device model".to_owned(),
         Request::OAuth { provider } => format!("sign in with {provider}"),
     };
@@ -236,6 +239,13 @@ impl Api {
             .map(|effects| (effects.command.clone(), !effects.background))
     }
 
+    /// Whether `plugin` shows a view in the bar, which the user opened.
+    fn shows_bar_view(&self, plugin: &PluginId) -> bool {
+        lock(&self.views)
+            .iter()
+            .any(|((owner, _), state)| owner == plugin && state.kind == ViewKind::Bar)
+    }
+
     /// Checks a request, asking the user the first time a declared capability is used, and
     /// records the decision in the audit log.
     pub fn check(
@@ -258,8 +268,13 @@ impl Api {
             Decision::Denied(Denial::NotApproved) => {}
             decided => return decided,
         }
-        // Only a command the user started may ask; scheduled runs are refused.
-        if !self.current(plugin).is_some_and(|(_, user)| user) {
+        // Only a command the user started, or a view of it in the bar, may ask: scheduled
+        // runs and widgets are refused.
+        let user = match self.current(plugin) {
+            Some((_, user)) => user,
+            None => self.shows_bar_view(plugin),
+        };
+        if !user {
             return Decision::Denied(Denial::NotApproved);
         }
         let _one_at_a_time = lock(&self.asking);
@@ -653,6 +668,10 @@ impl ApiHandler for Api {
                     .selected_text()
                     .map(|text| text.map_or(Value::Null, Value::String))
                     .map_err(failed)
+            }
+            "system.stats" => {
+                self.check(plugin, &package, &Request::SystemStats)?;
+                self.system.sample().map_err(failed)
             }
             "open" => self.open(plugin, &package, &text_param(&params, "target")?, false),
             "reveal" => self.open(plugin, &package, &text_param(&params, "path")?, true),

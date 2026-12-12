@@ -1,0 +1,61 @@
+name: Marketplace comment
+
+# Posts the report of the Marketplace workflow on its pull request and sets the review labels.
+# Runs in the base repository's context so it may write to pull requests from forks; it only
+# reads the report the check uploaded (as text) and never checks out or runs their code.
+
+on:
+  workflow_run:
+    workflows: [Marketplace]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Download the report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name marketplace-comment --dir comment
+      - name: Comment and label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          pr="$(tr -cd '0-9' < comment/pr-number.txt)"
+          [ -n "$pr" ] || { echo "no pull request number"; exit 1; }
+          # The number came from the check's artifact: only trust it if that pull request's
+          # head is the commit the check ran on.
+          head="$(gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)"
+          [ "$head" = "$RUN_SHA" ] || { echo "pull request $pr is at $head, not $RUN_SHA"; exit 0; }
+          [ -f comment/report.md ] || { echo "no report"; exit 0; }
+          marker='<!-- spellbar-marketplace-check -->'
+          existing="$(gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" --paginate \
+            --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")"
+          if [ -n "$existing" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -F body=@comment/report.md >/dev/null
+          else
+            gh pr comment "$pr" --repo "$GITHUB_REPOSITORY" --body-file comment/report.md
+          fi
+          wanted=""
+          if [ -f comment/labels.json ]; then
+            wanted="$(jq -r '.[] | select(test("^[a-z-]+$"))' comment/labels.json)"
+          fi
+          for label in new-plugin capabilities-widened maintainer-review checks-failed; do
+            if printf '%s\n' "$wanted" | grep -qx "$label"; then
+              gh label create "$label" --repo "$GITHUB_REPOSITORY" --color ededed --force >/dev/null
+              gh pr edit "$pr" --repo "$GITHUB_REPOSITORY" --add-label "$label" >/dev/null
+            else
+              gh pr edit "$pr" --repo "$GITHUB_REPOSITORY" --remove-label "$label" >/dev/null 2>&1 || true
+            fi
+          done

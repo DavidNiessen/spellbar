@@ -68,6 +68,7 @@ export interface Capabilities {
   apps?: boolean;
   windows?: boolean;
   notifications?: boolean;
+  "system.stats"?: boolean;
   ai?: boolean;
   "ai.tools"?: boolean;
   oauth?: string[];

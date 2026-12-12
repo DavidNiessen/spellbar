@@ -18,7 +18,7 @@
  * `slot` children); `toJSON()` gives it with handler numbers replaced, for snapshots.
  */
 
-import type { StorageValue } from "./api";
+import type { StorageValue, SystemStats } from "./api";
 import { type ApiError, type Bridge, installBridge } from "./bridge";
 import { fetch as sdkFetch } from "./fetch";
 import { fromBase64, toBase64, Utf8Decoder, Utf8Encoder } from "./polyfills";
@@ -71,6 +71,11 @@ export interface HostOptions {
   clipboard?: string;
   /** What `getSelectedText()` returns; without it, the call fails as with no selection. */
   selectedText?: string;
+  /**
+   * What `getSystemStats()` returns: a fixed reading or one per call (for charts over time);
+   * without it, the call fails as on a system that cannot be read.
+   */
+  systemStats?: SystemStats | (() => SystemStats);
   /** Answers web requests; without it every request fails. */
   fetch?: (request: MockRequest) => MockResponse | Promise<MockResponse>;
   /** What `confirmAlert` answers: a fixed answer or a function of its options. */
@@ -403,6 +408,11 @@ export class MockHost {
         if (this.options.selectedText === undefined)
           throw apiError("Failed", "no text is selected");
         return this.options.selectedText;
+      case "system.stats": {
+        const stats = this.options.systemStats;
+        if (stats === undefined) throw apiError("Failed", "the system load cannot be read");
+        return typeof stats === "function" ? stats() : stats;
+      }
       case "open":
         this.opened.push(String(params.target));
         return null;

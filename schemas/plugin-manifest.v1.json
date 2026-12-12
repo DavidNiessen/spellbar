@@ -163,6 +163,10 @@
         "apps": { "type": "boolean" },
         "windows": { "type": "boolean" },
         "notifications": { "type": "boolean" },
+        "system.stats": {
+          "description": "Read CPU, memory and network use.",
+          "type": "boolean"
+        },
         "ai": { "type": "boolean" },
         "ai.tools": { "type": "boolean" },
         "oauth": {

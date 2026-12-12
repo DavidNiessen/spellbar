@@ -1,7 +1,7 @@
 /** A plugin folder: its manifest, the sources of its commands and what they build to. */
 
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { MANIFEST_FILE } from "./brand";
 import { type Manifest, readManifest } from "./manifest";
 import { type Problem, UsageError } from "./output";
@@ -112,4 +112,34 @@ export function sourceFiles(root: string, { tests = false } = {}): string[] {
   };
   walk(join(root, "src"));
   return files;
+}
+
+/**
+ * The scripts of the plugin's canvas widgets: every JavaScript file in the folder of each
+ * canvas widget's `entry` and below it. They run in a frame, not in the plugin host, but use
+ * the same capabilities through the frame's bridge.
+ */
+export function canvasScripts(project: Project): string[] {
+  const files = new Set<string>();
+  const walk = (folder: string): void => {
+    let names: string[];
+    try {
+      names = readdirSync(folder);
+    } catch {
+      return;
+    }
+    for (const name of names.sort()) {
+      if (name === "node_modules" || name.startsWith(".")) continue;
+      const path = join(folder, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (/\.m?js$/.test(name)) files.add(path);
+    }
+  };
+  for (const widget of project.manifest?.widgets ?? []) {
+    if (widget?.kind !== "canvas" || typeof widget.entry !== "string") continue;
+    const folder = resolve(project.root, dirname(widget.entry));
+    // Only folders inside the plugin: the manifest check reports the others.
+    if (folder !== project.root && folder.startsWith(`${project.root}${sep}`)) walk(folder);
+  }
+  return [...files];
 }

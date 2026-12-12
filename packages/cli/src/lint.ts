@@ -13,7 +13,7 @@ import { analyse, capabilityProblems, codeProblems } from "./analysis";
 import { MANIFEST_FILE } from "./brand";
 import { bold, green, type Problem, report, say, warn } from "./output";
 import { pngSize } from "./png";
-import { entryPoints, findProject, type Project, sourceFiles } from "./project";
+import { canvasScripts, entryPoints, findProject, type Project, sourceFiles } from "./project";
 
 /** The size marketplace icons have. */
 export const ICON_SIZE = 512;
@@ -61,7 +61,10 @@ export function checkProject(project: Project): Problem[] {
       message: "missing: say what the plugin does, its commands and the permissions it asks for",
     });
   }
-  const usage = analyse(sourceFiles(project.root, { tests: false }));
+  const usage = analyse([
+    ...sourceFiles(project.root, { tests: false }),
+    ...canvasScripts(project),
+  ]);
   problems.push(...codeProblems(usage));
   if (project.manifest) {
     problems.push(

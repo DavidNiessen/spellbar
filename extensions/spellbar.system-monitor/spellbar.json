@@ -1,0 +1,57 @@
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
+  "id": "spellbar.system-monitor",
+  "name": "System Monitor",
+  "version": "1.0.0",
+  "description": "Live charts of processor, memory and network use as widgets, and a system overview.",
+  "author": "Spellbar contributors",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["system"],
+  "engine": "^1.0.0",
+  "capabilities": {
+    "system.stats": true
+  },
+  "commands": [
+    {
+      "name": "system-overview",
+      "title": "System Overview",
+      "description": "Processor, memory and network use now, updated every two seconds.",
+      "mode": "view",
+      "keywords": ["cpu", "memory", "ram", "network", "load", "activity"]
+    }
+  ],
+  "widgets": [
+    {
+      "name": "cpu",
+      "title": "CPU Chart",
+      "description": "Processor use over the last two minutes.",
+      "kind": "canvas",
+      "entry": "assets/monitor/cpu.html",
+      "sizes": ["small", "medium", "large"]
+    },
+    {
+      "name": "memory",
+      "title": "Memory Chart",
+      "description": "Memory in use over the last two minutes.",
+      "kind": "canvas",
+      "entry": "assets/monitor/memory.html",
+      "sizes": ["small", "medium", "large"]
+    },
+    {
+      "name": "network",
+      "title": "Network Chart",
+      "description": "Download and upload speed over the last two minutes.",
+      "kind": "canvas",
+      "entry": "assets/monitor/network.html",
+      "sizes": ["small", "medium", "large"]
+    },
+    {
+      "name": "load",
+      "title": "System Load",
+      "description": "Processor and memory use now, renewed every minute.",
+      "sizes": ["small", "medium", "large"],
+      "interval": "1m"
+    }
+  ]
+}

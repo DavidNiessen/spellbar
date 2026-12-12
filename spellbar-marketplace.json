@@ -1,0 +1,15 @@
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/marketplace.v1.json",
+  "name": "spellbar",
+  "title": "Spellbar",
+  "owner": { "name": "Spellbar", "url": "https://github.com/DavidNiessen/spellbar" },
+  "description": "The official Spellbar marketplace: plugins reviewed by the maintainers and built from source by CI.",
+  "plugins": [
+    { "id": "spellbar.convert", "source": "extensions/spellbar.convert" },
+    { "id": "spellbar.feeds", "source": "extensions/spellbar.feeds" },
+    { "id": "spellbar.github", "source": "extensions/spellbar.github" },
+    { "id": "spellbar.system-monitor", "source": "extensions/spellbar.system-monitor" },
+    { "id": "spellbar.tips", "source": "extensions/spellbar.tips" }
+  ],
+  "themes": []
+}

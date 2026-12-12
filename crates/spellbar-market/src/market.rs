@@ -46,7 +46,7 @@ use crate::source::{
     GitSource, PinnedSource, PluginSource, Spec, display_url, github_url, local_path,
     repository_path,
 };
-use crate::{CATALOGUE_FILE, MARKETPLACE_FILE, OFFICIAL};
+use crate::{CATALOGUE_FILE, MARKETPLACE_FILE, OFFICIAL, OFFICIAL_COPY};
 
 /// The largest catalogue or marketplace manifest read.
 const MAX_INDEX_BYTES: u64 = 16 * 1024 * 1024;
@@ -641,7 +641,7 @@ impl Market {
             auto_update: false,
         };
         let (manifest, origin) = self.read_marketplace(&record)?;
-        let name = manifest.name.clone();
+        let name = added_name(&manifest.name);
         if RESERVED_NAMES.contains(&name.as_str()) {
             return fail(format!("The name \"{name}\" is reserved"));
         }
@@ -709,7 +709,7 @@ impl Market {
             };
             match self.read_marketplace(&record) {
                 Ok((manifest, origin)) => {
-                    if manifest.name != name {
+                    if added_name(&manifest.name) != name {
                         return fail(format!(
                             "The marketplace now calls itself \"{}\"; remove and add it again",
                             manifest.name
@@ -876,7 +876,12 @@ impl Market {
             format: FORMAT_VERSION,
             marketplace: CatalogueMarketplace {
                 name: name.to_owned(),
-                title: manifest.title.clone(),
+                // A copy of the official marketplace must not pass for it.
+                title: if manifest.name == OFFICIAL {
+                    format!("{} (copy)", manifest.title)
+                } else {
+                    manifest.title.clone()
+                },
                 description: manifest.description.clone(),
                 owner: manifest.owner.clone(),
                 homepage: manifest.homepage.clone(),
@@ -1963,6 +1968,18 @@ fn modified_ms(path: &Path) -> Option<u64> {
     let modified = fs::metadata(path).ok()?.modified().ok()?;
     let since = modified.duration_since(UNIX_EPOCH).ok()?;
     u64::try_from(since.as_millis()).ok()
+}
+
+/// The name an added marketplace is kept under: its own, except that a copy of the official
+/// marketplace (a fork or checkout of its repository, whose manifest is named `spellbar`) is
+/// kept as [`OFFICIAL_COPY`], so the official marketplace stays the only `spellbar` and the
+/// copy shows as not reviewed.
+fn added_name(manifest_name: &str) -> String {
+    if manifest_name == OFFICIAL {
+        OFFICIAL_COPY.to_owned()
+    } else {
+        manifest_name.to_owned()
+    }
 }
 
 fn is_repository(path: &Path) -> bool {

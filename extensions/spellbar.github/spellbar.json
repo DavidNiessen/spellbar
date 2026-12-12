@@ -1,0 +1,85 @@
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
+  "id": "spellbar.github",
+  "name": "GitHub",
+  "version": "1.0.0",
+  "description": "Your GitHub repositories, issues, pull requests and notifications, with a notifications widget.",
+  "author": "Spellbar contributors",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["developer-tools", "productivity"],
+  "engine": "^1.0.0",
+  "capabilities": {
+    "network": ["api.github.com"]
+  },
+  "preferences": [
+    {
+      "name": "token",
+      "type": "password",
+      "title": "Personal Access Token",
+      "description": "A classic token with the repo and notifications scopes, or a fine-grained token with read access to issues, pull requests and metadata (write access to create issues). Kept in the system keychain.",
+      "required": true
+    }
+  ],
+  "commands": [
+    {
+      "name": "my-repositories",
+      "title": "My Repositories",
+      "description": "Your repositories, most recently pushed first, with their issues and pull requests.",
+      "mode": "view",
+      "keywords": ["github", "repo", "git", "projects"]
+    },
+    {
+      "name": "search-repositories",
+      "title": "Search GitHub Repositories",
+      "description": "Searches every public repository on GitHub, and your private ones.",
+      "mode": "view",
+      "keywords": ["github", "repo", "find"],
+      "arguments": [{ "name": "query", "type": "text", "placeholder": "Search" }]
+    },
+    {
+      "name": "my-issues",
+      "title": "My Issues",
+      "description": "Open issues assigned to you, opened by you or mentioning you.",
+      "mode": "view",
+      "keywords": ["github", "bug", "ticket"]
+    },
+    {
+      "name": "my-pull-requests",
+      "title": "My Pull Requests",
+      "description": "Open pull requests you opened, are asked to review or are mentioned in.",
+      "mode": "view",
+      "keywords": ["github", "pr", "review", "merge"]
+    },
+    {
+      "name": "notifications",
+      "title": "GitHub Notifications",
+      "description": "Your notifications by repository; opening one marks it read.",
+      "mode": "view",
+      "keywords": ["github", "inbox", "unread"]
+    },
+    {
+      "name": "create-issue",
+      "title": "Create GitHub Issue",
+      "description": "Opens a new issue in one of your repositories.",
+      "mode": "view",
+      "keywords": ["github", "new", "bug", "report"]
+    },
+    {
+      "name": "unread-notifications",
+      "title": "Count Unread GitHub Notifications",
+      "description": "Counts your unread notifications every five minutes and shows the count in root search.",
+      "mode": "background",
+      "interval": "5m"
+    }
+  ],
+  "widgets": [
+    {
+      "name": "notifications",
+      "title": "GitHub Notifications",
+      "description": "Your unread notification count, or the latest unread notifications.",
+      "sizes": ["small", "medium", "large"],
+      "interval": "5m"
+    }
+  ]
+}

@@ -80,6 +80,7 @@ const SDK_CAPABILITIES: [RegExp, string][] = [
   [/\bclipboard\s*\.\s*(copy|paste)\s*\(/g, "clipboard.write"],
   [/\bclipboard\s*\.\s*readText\s*\(/g, "clipboard.read"],
   [/\bgetSelectedText\s*\(/g, "selection"],
+  [/\bgetSystemStats\s*\(|\bspellbar\s*\.\s*system\s*\.\s*stats\s*\(/g, "system.stats"],
   [/(?<![.\w])(fetch|useFetch)\s*\(/g, "network"],
 ];
 
@@ -145,6 +146,8 @@ function declares(capabilities: Capabilities, key: string): boolean {
       return capabilities.clipboard?.includes("read") ?? false;
     case "selection":
       return capabilities.selection === true;
+    case "system.stats":
+      return capabilities["system.stats"] === true;
     case "network":
       return (capabilities.network?.length ?? 0) > 0;
     default:
@@ -156,6 +159,7 @@ const DESCRIPTIONS: Record<string, [string, string]> = {
   "clipboard.write": ["changes the clipboard", '"clipboard": ["write"]'],
   "clipboard.read": ["reads the clipboard", '"clipboard": ["read"]'],
   selection: ["reads the selected text", '"selection": true'],
+  "system.stats": ["reads the system's load", '"system.stats": true'],
   network: ["sends web requests", '"network": ["<host>"]'],
 };
 
@@ -212,6 +216,7 @@ export function capabilityProblems(
       'clipboard "read"',
     ],
     [capabilities.selection === true && !used("selection"), "selection"],
+    [capabilities["system.stats"] === true && !used("system.stats"), "system.stats"],
   ];
   for (const [isUnused, name] of unused) {
     if (!isUnused) continue;

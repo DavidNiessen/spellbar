@@ -1,0 +1,89 @@
+name: Marketplace
+
+# Checks submissions to the official marketplace: the catalogue, every changed plugin (in this
+# repository or fetched at its pinned commit) and the capability diff. The job runs the
+# pull request's code with read-only permissions and no secrets; the comment is posted by
+# marketplace-comment.yml, which never runs that code.
+
+on:
+  pull_request:
+    paths:
+      - "spellbar-marketplace.json"
+      - "extensions/**"
+      - "themes/**"
+      - "scripts/marketplace/**"
+      - "packages/api/**"
+      - "packages/cli/**"
+      - "schemas/**"
+      - ".github/CODEOWNERS"
+      - ".github/workflows/marketplace*.yml"
+      - "pnpm-lock.yaml"
+  push:
+    branches: [master]
+    paths:
+      - "spellbar-marketplace.json"
+      - "extensions/**"
+      - "themes/**"
+      - "scripts/marketplace/**"
+      - "packages/api/**"
+      - "packages/cli/**"
+      - "schemas/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketplace-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Check plugins
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The base branch is needed for the diff.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Check (pull request)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: >
+          pnpm marketplace:check
+          --base "origin/$BASE_REF"
+          --report marketplace-report.md
+          --labels marketplace-labels.json
+      - name: Check (every plugin)
+        if: github.event_name != 'pull_request'
+        run: pnpm marketplace:check --report marketplace-report.md
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f marketplace-report.md ]; then cat marketplace-report.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Keep the report for the comment
+        if: always() && github.event_name == 'pull_request'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p marketplace-comment
+          [ -f marketplace-report.md ] && cp marketplace-report.md marketplace-comment/report.md
+          [ -f marketplace-labels.json ] && cp marketplace-labels.json marketplace-comment/labels.json
+          echo "$PR_NUMBER" > marketplace-comment/pr-number.txt
+          echo "$HEAD_SHA" > marketplace-comment/head-sha.txt
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'pull_request'
+        with:
+          name: marketplace-comment
+          path: marketplace-comment/
+          retention-days: 7

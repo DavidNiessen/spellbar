@@ -236,11 +236,17 @@ impl WidgetsFile {
 
     /// An ID no placed widget has yet.
     pub fn new_id(&self) -> String {
+        self.new_id_except(&HashSet::new())
+    }
+
+    /// An ID no placed widget has yet and that is not in `reserved`.
+    pub fn new_id_except(&self, reserved: &HashSet<&str>) -> String {
         let taken: HashSet<&str> = self
             .placed()
             .map(|(_, placed)| placed.id.as_str())
+            .chain(reserved.iter().copied())
             .collect();
-        // One more number than there are placements is always enough.
+        // One more number than there are taken IDs is always enough.
         (1..=taken.len() + 1)
             .map(|number| format!("w{number}"))
             .find(|id| !taken.contains(id.as_str()))

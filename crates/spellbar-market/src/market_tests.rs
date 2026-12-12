@@ -381,6 +381,69 @@ fn removing_a_marketplace_keeps_or_uninstalls_its_plugins() {
 }
 
 #[test]
+fn a_copy_of_the_official_marketplace_is_added_under_its_own_name() {
+    let fixture = Fixture::new();
+    let repo_path = fixture.path("spellbar.git");
+    let repo = bare_repo(&repo_path);
+    let mut files = plugin_files(
+        "extensions/spellbar.hello",
+        "spellbar.hello",
+        "1.0.0",
+        &json!({}),
+    );
+    let official = |name: &str| {
+        json!({
+            "name": name,
+            "title": "Spellbar",
+            "owner": { "name": "Spellbar" },
+            "plugins": [{
+                "id": "spellbar.hello",
+                "source": "extensions/spellbar.hello",
+                "maintainers": ["octo"]
+            }]
+        })
+        .to_string()
+    };
+    files.push(("spellbar-marketplace.json".into(), official(OFFICIAL)));
+    commit(&repo, &files, "first");
+
+    let url = format!("file://{}", repo_path.display());
+    let info = fixture
+        .market
+        .add_marketplace(&url, Path::new("/"))
+        .expect("add");
+    assert_eq!(info.name, OFFICIAL_COPY);
+    assert_eq!(info.title, "Spellbar (copy)");
+    assert!(!info.official);
+    assert_eq!(info.plugins, 1, "{:?}", info.problems);
+    let refreshed = fixture.market.refresh(OFFICIAL_COPY).expect("refresh");
+    assert_eq!(refreshed.plugins, 1);
+    let plan = fixture
+        .market
+        .prepare(OFFICIAL_COPY, &id("spellbar.hello"))
+        .expect("prepare");
+    fixture.market.commit(plan.token).expect("install");
+    assert_eq!(
+        fixture.market.installed()[0].marketplace.as_deref(),
+        Some(OFFICIAL_COPY)
+    );
+
+    // The other reserved names stay refused.
+    let other_path = fixture.path("official.git");
+    let other = bare_repo(&other_path);
+    commit(
+        &other,
+        &[("spellbar-marketplace.json".into(), official("official"))],
+        "first",
+    );
+    let refused = fixture
+        .market
+        .add_marketplace(&format!("file://{}", other_path.display()), Path::new("/"))
+        .expect_err("reserved");
+    assert!(refused.0.contains("reserved"), "{refused}");
+}
+
+#[test]
 #[expect(clippy::too_many_lines, reason = "one install per kind of source")]
 fn direct_installs() {
     let fixture = Fixture::new();

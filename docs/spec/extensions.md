@@ -129,6 +129,7 @@ Capabilities are declared in the manifest, shown before install and enforced by 
 | `apps` | `true` | List installed apps and the frontmost app. |
 | `windows` | `true` | Read and move windows. |
 | `notifications` | `true` | Show OS notifications. |
+| `system.stats` | `true` | Read how busy the computer is: CPU use, memory, network throughput (`getSystemStats()`, and `spellbar.system.stats()` in canvas widgets). |
 | `ai` | `true` | Call the local model. |
 | `ai.tools` | `true` | Offer tools to the model (each still checked against the plugin's other capabilities). |
 | `oauth` | `["github.com"]` | Run an OAuth PKCE flow with that provider via a loopback redirect. |
@@ -261,7 +262,13 @@ Available now:
   changed), `hideToast`, `confirmAlert`, `closeBar`, `popToRoot`, `Clipboard.copy`,
   `Clipboard.paste`, `Clipboard.readText`, `getSelectedText`, `open`, `reveal`, `fetch`,
   `launchCommand`, `updateCommandMetadata`, `getPreferenceValues`, `environment`,
-  `LocalStorage` and `Cache`.
+  `LocalStorage`, `Cache` and `getSystemStats` (`system.stats`).
+- **System load.** `getSystemStats()` answers `{ timestamp, cpu: { usage }, memory: { used,
+  total }, network: { receivedPerSecond, transmittedPerSecond, receivedTotal,
+  transmittedTotal } }` (bytes; a part is `null` where the OS cannot be read). One sampler in
+  the app serves every plugin: readings less than a second apart are the same reading, and
+  CPU use and network rates are measured since the reading before, so plugins keep their own
+  history for charts. Loopback interfaces do not count.
 - Hooks: `useNavigation`, `usePromise`, `useFetch`, `useLocalStorage`, `usePreferences`,
   `useCachedState`.
 
@@ -318,12 +325,12 @@ preferences and share the plugin's storage.
 served over the `widget-canvas:` scheme with a strict CSP (`connect-src 'none'`, no remote
 scripts, styles, frames or images), `X-Content-Type-Options: nosniff`, no referrer and a
 restrictive `Permissions-Policy`. The page talks to the app only through `window.spellbar`, a
-`postMessage` bridge the app injects: storage, preferences, environment, `open` and `fetch`,
+`postMessage` bridge the app injects: storage, preferences, environment, `open`, `fetch`,
 which goes through the capability broker and so works only for hosts in the plugin's
-`network` capability. Guards: timers are clamped and `requestAnimationFrame` is capped at
-30 fps and paused while the widget is off screen; a widget that stops answering for 10 s,
-floods the bridge or uses more than 64 MB of heap (where the engine reports it) is stopped and
-shows **Restart**. Canvas widgets exist for visuals templates can't express (custom charts,
+`network` capability, and `system.stats()`, which needs `system.stats`. Guards: timers are
+clamped and `requestAnimationFrame` is capped at 30 fps and paused while the widget is off
+screen; a widget that stops answering for 10 s, floods the bridge or uses more than 64 MB of
+heap (where the engine reports it) is stopped and shows **Restart**. Canvas widgets exist for visuals templates can't express (custom charts,
 art, games) and are reviewed more strictly.
 
 Widgets render again on their declared interval (minimum 1 minute; row widgets older than
@@ -342,10 +349,9 @@ and make the command exit with 1.
 | `spellbar-plugin create [folder]` | Scaffolds from a template: `list`, `detail`, `form`, `no-view`, `background`, `tray`, `widget` (a template widget) or `canvas-widget` (a canvas page with its bridge types). Asks for what `--name`, `--id`, `--author`, `--description`, `--template` and `--title` leave out, or nothing with `--yes`. Writes the manifest, `package.json`, `tsconfig.json`, `biome.json`, README, CHANGELOG, a 512 px icon, the command and its test. Inside this repository's workspace it links `@spellbar/api` and `@spellbar/cli` from it. |
 | `spellbar-plugin dev` | Builds on save (esbuild, with source maps), registers the folder with the running app over the control socket (see the architecture spec, §6.3), reloads only this plugin after each build and streams its `console` output and errors, mapped back to `src/`. An open view of the plugin renders again in place; one that cannot (pushed views, a plugin that no longer loads) closes and the bar goes back with a toast. Leaving `dev` unloads the folder. |
 | `spellbar-plugin build` | Validates `spellbar.json` against `schemas/plugin-manifest.v1.json` plus the rules the app applies (engine range, icon, intervals, arguments, preferences), then bundles each command into `dist/<name>.js`: ESM, `@spellbar/api`, `react` and `react/jsx-runtime` left as imports, Node built-ins refused. Capabilities used without a declaration are warnings. |
-| `spellbar-plugin lint` | The checks of `build`, Biome over `src/` and the manifest, the icon (a 512 x 512 PNG or square SVG; 256 px at least), a README, `fetch` hosts outside `capabilities.network`, capabilities used but not declared or declared but unused, imports of Node built-ins or unbundleable packages, and `eval`. |
+| `spellbar-plugin lint` | The checks of `build`, Biome over `src/` and the manifest, the icon (a 512 x 512 PNG or square SVG; 256 px at least), a README, `fetch` hosts outside `capabilities.network`, capabilities used but not declared or declared but unused (in `src/` and in canvas widgets' scripts), imports of Node built-ins or unbundleable packages, and `eval`. |
 | `spellbar-plugin test` | Vitest over `src/**/*.test.ts[x]`. `@spellbar/api/testing` renders a command against a mock host (`render`, `run`) and records toasts, HUDs, clipboard, storage, requests and navigation; views can be searched, their actions invoked and forms submitted. |
 | `spellbar-plugin pack` | Builds, then writes `<id>-<version>.spellbar` (§7.2) and prints its SHA-256. Publishing is not part of it. |
-
 | `spellbar-plugin marketplace init` | Writes a `spellbar-marketplace.json` (`--name`, `--title`, `--owner`). |
 | `spellbar-plugin marketplace check` | Checks `spellbar-marketplace.json` against `schemas/marketplace.v1.json` and the app's rules, and every plugin it lists (manifest, ID, built `dist/`). |
 | `spellbar-plugin marketplace build` | Builds and packs every plugin (in-repository paths from source; external git sources cloned at their pinned commit with the system's git, which CI has; bundles downloaded and checked against `sha256`), then writes the catalogue: `<out>/index.json`, `packages/<id>-<version>.spellbar`, `assets/<id>/` (icon, README, screenshots). With `--key` (or `SPELLBAR_MARKETPLACE_KEY`, the key file's contents) it signs `index.json` and writes each package's build attestation. Options: `--out` (default `marketplace-dist`), `--package-url` (where packages will be served; default `packages/` beside `index.json`), `--repository`, `--commit` (default `git rev-parse HEAD`), `--builder` (the CI run's URL), `--generated`, `--no-build`. The catalogue is validated against `schemas/catalogue.v1.json` before it is written. |
@@ -401,7 +407,10 @@ A marketplace is a git repository or folder with a `spellbar-marketplace.json` a
   "homepage": "https://example.com/spellbar",
   "plugins": [
     // A plugin in the marketplace's own repository, read at the marketplace's commit.
-    { "id": "acme.issues", "source": "plugins/issues", "categories": ["productivity"], "featured": true },
+    // maintainers: who looks after it besides the owner (user names on the git host); the app
+    // ignores it, the official marketplace generates CODEOWNERS from it.
+    { "id": "acme.issues", "source": "plugins/issues", "categories": ["productivity"], "featured": true,
+      "maintainers": ["octo-dev"] },
     // A plugin in another GitHub repository: ref and commit both, the commit wins.
     { "id": "acme.timer", "source": { "type": "github", "repo": "acme/timer", "ref": "v1.4.0", "commit": "3f9c2e1a…" } },
     // Any git host, optionally a folder in it.
@@ -419,6 +428,10 @@ Rules the app and `spellbar-plugin marketplace check` apply alike:
 
 - `name`, `title` and `owner.name` are required. `spellbar`, `official`, `local` and `direct`
   cannot be the name of an added marketplace, and two added marketplaces cannot share one.
+  The one exception is a copy of the official marketplace (a fork or a checkout of this
+  repository, whose file is named `spellbar`): it is added as `spellbar-copy`, titled
+  "<title> (copy)", and shows like any added marketplace, not reviewed, so contributors can
+  browse and install from their branch exactly as users will.
 - Plugin IDs are unique within a marketplace.
 - A path `source` is relative to the repository's root: no leading `/`, no `..`, no `.`
   segments (`./plugins/issues` is accepted and means `plugins/issues`).
@@ -428,6 +441,8 @@ Rules the app and `spellbar-plugin marketplace check` apply alike:
 - A `bundle` source needs an `https://` URL (a relative path in a local folder marketplace) and
   its `sha256` (64 lowercase hex digits).
 - `categories` add to the plugin's own; `featured` lists it first.
+- `maintainers` (plugins and themes) are user names of the git host: letters, digits and
+  single inner hyphens, without `@`, each at most once. The app does not use them.
 
 **Adding one.** Settings › Store › Manage › Add a Marketplace takes:
 
@@ -522,7 +537,7 @@ its cache from `spellbar-marketplace.json`, so the store has one shape to show.
     "icon": "assets/spellbar.hello/icon.png",    // locations are relative to index.json,
     "readme": "assets/spellbar.hello/README.md", // or https:// URLs
     "screenshots": ["assets/spellbar.hello/screenshot-1.png"],
-    "source": { "type": "path", "path": "extensions/hello", "commit": "3f9c2e1a…" },
+    "source": { "type": "path", "path": "extensions/spellbar.hello", "commit": "3f9c2e1a…" },
     "package": { "url": "packages/spellbar.hello-1.0.0.spellbar", "sha256": "…", "size": 4096,
                  "attestation": "packages/spellbar.hello-1.0.0.spellbar.minisig" },
     "featured": false, "updated": "2026-12-12"
@@ -586,8 +601,10 @@ plugins folder lacks (the plugin shows as missing until it is installed again).
 
 ### 7.4 The official marketplace
 
-The official marketplace is this repository's `extensions/` folder. It is always there, cannot
-be removed, and its listings read "Reviewed by Spellbar". Its CI publishes the catalogue at
+The official marketplace is this repository: `spellbar-marketplace.json` at its root lists the
+plugins kept in `extensions/<id>/`, the themes kept in `themes/<id>/` and plugins pinned in
+other repositories. It is always there, cannot be removed, and its listings read "Reviewed by
+Spellbar". Its CI publishes the catalogue at
 `https://davidniessen.github.io/spellbar/extensions/index.json`, built with `spellbar-plugin
 marketplace build`; contribution rules, review and CI are in
 [`extensions/CONTRIBUTING.md`](../../extensions/CONTRIBUTING.md).
@@ -619,6 +636,66 @@ to the old one, CI switches to the new key, and a later release drops the old on
 compromised key is removed in a release of the app; catalogues signed by it stop verifying.
 Debug builds accept `SPELLBAR_OFFICIAL_INDEX` (a URL or path) and `SPELLBAR_OFFICIAL_KEY` (a
 public key) to try the official store against a local catalogue.
+
+**Official catalogue rules.** The official `spellbar-marketplace.json` is a marketplace file
+of section 7.1, checked by `spellbar-plugin marketplace check` like any other (the same schema
+and rules as the app), with these rules on top, which `pnpm marketplace:check` adds:
+
+- `name` is `spellbar` and there is a `description`;
+- an in-repo plugin's source is exactly `"extensions/<id>"` and a theme's `"themes/<id>"`, so
+  folder names equal the IDs; every folder in `extensions/` is listed;
+- an external entry is a `github` or `git` source (HTTPS, no credentials, no `path`: its
+  `spellbar.json` is at the repository's root) with both `ref` and a full lowercase `commit`;
+  `bundle` sources are refused, because CI builds everything from source;
+- entries are sorted by `id`, and IDs are unique across plugins and themes;
+- `maintainers` (section 7.1) become the code owners of an in-repo plugin or theme next to the
+  repository's maintainers, through a generated block of `.github/CODEOWNERS`
+  (`pnpm marketplace:check --write-codeowners`); the check fails when the two disagree.
+
+An in-repo plugin folder holds its source, `spellbar.json`, `package.json`, `README.md` (with a
+`## Permissions` section that names every capability), `CHANGELOG.md` (with a section for the
+current version), `LICENSE` or a `license` in `package.json`, tests, the icon, one to six
+landscape PNG screenshots at least 800 px wide in `metadata/`, and the committed `dist/`
+(section 7.2), which must be byte-identical to a fresh build.
+
+Both ways get the same review. CI (`.github/workflows/marketplace.yml`) runs
+`pnpm marketplace:check`, which works the same on a laptop, for every changed plugin (all of
+them when the catalogue tooling changes); an external entry is fetched at its pinned commit,
+which must match `ref`, and checked like an in-repo one:
+
+- `spellbar-plugin marketplace check` (schema, IDs, manifests), the official rules above and
+  the folder layout;
+- licence check: the plugin and every runtime dependency must use one of the open-source
+  licences listed in `extensions/CONTRIBUTING.md`, all compatible with the repository's MIT
+  licence;
+- `spellbar-plugin lint`, a TypeScript check and `spellbar-plugin test` (tests are required);
+- a reproducible build: the package is built twice and both SHA-256 hashes must match (for
+  external entries, from the pinned commit);
+- a capability diff against the base branch, printed as Markdown for the pull request, with the
+  labels `new-plugin`, `capabilities-widened`, `maintainer-review` and `checks-failed`;
+- static checks: no minified or obfuscated source, no `eval` or `new Function`, no secrets,
+  network requests only to hosts declared in `network`, no remote scripts in canvas pages, and
+  size limits (256 KB per source file, 1 MB per command bundle, 5 MB per package, 2 MB per
+  screenshot, 512 KB for the icon);
+- asset checks: icon, screenshots, README, changelog.
+
+A separate workflow (`marketplace-comment.yml`) posts the report as one pull request comment and
+sets the labels, so code from a pull request never runs with write access.
+
+A maintainer reviews. `CODEOWNERS` lets authors approve updates to their in-repo plugin;
+new plugins, external commit bumps and widened capabilities always need a maintainer.
+
+On merge, CI builds every changed plugin from source (never trusting a committed `dist/`),
+records the SHA-256, creates a signed build attestation, uploads the `.spellbar` package to the
+marketplace release, and regenerates `index.json` on GitHub Pages. The app reads the official
+catalogue from that index (fast, no clone needed) and verifies hash and attestation before
+installing. The marketplace web page is generated from the same index.
+
+Policies (naming, quality bar, review times, removal, reporting a malicious plugin) are in
+[`extensions/CONTRIBUTING.md`](../../extensions/CONTRIBUTING.md). The first plugins in the
+official marketplace are maintained in this repository and double as examples of the API:
+`spellbar.github`, `spellbar.feeds`, `spellbar.system-monitor`, `spellbar.convert` and
+`spellbar.tips`.
 
 ### 7.5 Direct installs
 

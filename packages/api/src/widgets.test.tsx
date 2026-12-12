@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Action, ActionPanel } from "./components";
 import { cleanup, renderWidget } from "./testing";
 import { Widget, type WidgetProps } from "./widgets";
 
-afterEach(cleanup);
+// The counter ticks on an interval; only the tests move it, so no tick lands between a render
+// and its assertion however busy the machine is. Promises and the settling timeouts stay real.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 function Counter({ size }: WidgetProps) {
   const [count, setCount] = useState(0);
@@ -70,9 +78,10 @@ describe("Widget", () => {
 
   it("renders again on its own", async () => {
     const { view } = await renderWidget(Counter);
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(view.find("widget-stat")?.props.value).toBe("0");
+    vi.advanceTimersByTime(30);
     await view.settle();
-    expect(Number(view.find("widget-stat")?.props.value)).toBeGreaterThan(0);
+    expect(view.find("widget-stat")?.props.value).toBe("3");
     await view.action("Reset");
     expect(view.find("widget-stat")?.props.value).toBe("0");
   });

@@ -28,6 +28,7 @@ pub mod preferences;
 mod privacy;
 pub mod scheduler;
 pub mod storage;
+mod system;
 pub mod tray;
 pub mod view;
 pub mod widget;
@@ -382,6 +383,9 @@ struct Inner {
     widgets: Mutex<HashMap<String, widgets::Mount>>,
     /// The widget service, told when a placed widget must be drawn again.
     widget_listener: RwLock<Option<widgets::WidgetListener>>,
+    /// Placed widgets whose plugin was not loaded when they were drawn, by instance: drawn
+    /// again once plugins load (desktop widgets can be drawn before that at start).
+    unloaded_widgets: Mutex<HashSet<String>>,
 }
 
 /// The loaded plugins, their host and their root search items. Cheap to clone.
@@ -424,6 +428,7 @@ impl Plugins {
             asking: Mutex::default(),
             listeners: Mutex::default(),
             widget_rendered: RwLock::default(),
+            system: system::SystemStats::default(),
         });
         let host = PluginHost::new(config, Arc::clone(&api) as Arc<dyn ApiHandler>);
         let timetable = Arc::new(Timetable::default());
@@ -445,6 +450,7 @@ impl Plugins {
                 runs: Mutex::default(),
                 widgets: Mutex::default(),
                 widget_listener: RwLock::default(),
+                unloaded_widgets: Mutex::default(),
             }),
         };
         let weak = Arc::downgrade(&plugins.inner);
@@ -628,6 +634,7 @@ impl Plugins {
         self.rebuild_items();
         api.ui.plugins_changed();
         api.ui.trays_changed();
+        self.redraw_unloaded_widgets();
         self.render_again(&restarted)
     }
 
@@ -904,22 +911,21 @@ impl Plugins {
             self.inner.limits,
             Launch { arguments },
         );
+        let opened = open_bar_view(api, plugin, &package.root, &result);
         let effects = api.end(plugin);
         self.discard(plugin, &effects);
-        match result {
-            Ok(RunOutcome::View { view, content }) => {
-                let state = Arc::new(ViewState::new(content, ViewKind::Bar, package.root.clone()));
-                lock(&api.views).insert((plugin.clone(), view), Arc::clone(&state));
+        match (result, opened) {
+            (Ok(RunOutcome::View { view, .. }), Some(state)) => {
                 open.rebind(view, state);
                 Ok(())
             }
-            Ok(RunOutcome::Done) => {
+            (Ok(RunOutcome::Done | RunOutcome::View { .. }), _) => {
                 Err(Some(format!("{name}: {} rendered no view", command.title)))
             }
-            Ok(RunOutcome::Failed { error }) => {
+            (Ok(RunOutcome::Failed { error }), _) => {
                 Err(Some(self.failure_message(plugin, name, &error)))
             }
-            Err(error) => Err(Some(self.host_failure_message(plugin, name, &error))),
+            (Err(error), _) => Err(Some(self.host_failure_message(plugin, name, &error))),
         }
     }
 
@@ -1145,6 +1151,7 @@ impl Plugins {
                 arguments: arguments.clone(),
             },
         );
+        let opened = open_bar_view(api, plugin, &package.root, &result);
         let effects = api.end(plugin);
         match result {
             Ok(RunOutcome::Done) => {
@@ -1161,8 +1168,9 @@ impl Plugins {
                     .unwrap_or_else(|| otherwise.into())
             }
             Ok(RunOutcome::View { view, content }) => {
-                let state = Arc::new(ViewState::new(content, ViewKind::Bar, package.root.clone()));
-                lock(&api.views).insert((plugin.clone(), view), Arc::clone(&state));
+                let state = opened.unwrap_or_else(|| {
+                    Arc::new(ViewState::new(content, ViewKind::Bar, package.root.clone()))
+                });
                 self.open_view(
                     plugin,
                     &command.name,
@@ -1937,6 +1945,27 @@ impl ViewController for ProblemsView {
             action: action_id.to_owned(),
         })
     }
+}
+
+/// Registers the bar view a run opened before the run ends. The calls the view makes while
+/// it loads are answered on other threads and may arrive after the run: they still come from
+/// a view the user opened, so they may ask for permission.
+fn open_bar_view(
+    api: &Api,
+    plugin: &PluginId,
+    root: &Path,
+    result: &Result<RunOutcome, HostError>,
+) -> Option<Arc<ViewState>> {
+    let Ok(RunOutcome::View { view, content }) = result else {
+        return None;
+    };
+    let state = Arc::new(ViewState::new(
+        content.clone(),
+        ViewKind::Bar,
+        root.to_path_buf(),
+    ));
+    lock(&api.views).insert((plugin.clone(), *view), Arc::clone(&state));
+    Some(state)
 }
 
 #[cfg(test)]

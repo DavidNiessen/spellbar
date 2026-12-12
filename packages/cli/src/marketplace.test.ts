@@ -110,7 +110,7 @@ describe("marketplace check", () => {
         name: "acme-tools",
         title: "Acme Tools",
         owner: { name: "Acme" },
-        plugins: [{ id: "acme.todo", source: "./plugins/todo" }],
+        plugins: [{ id: "acme.todo", source: "./plugins/todo", maintainers: ["octo-dev"] }],
       },
     });
     const { manifest: found, problems } = checkMarketplace(root);
@@ -136,6 +136,10 @@ describe("marketplace check", () => {
       "plugins[0].source",
     ],
     [{ owner: { name: "Acme" }, colour: "red" }, ""],
+    [
+      { plugins: [{ id: "acme.todo", source: "./plugins/todo", maintainers: ["@octo"] }] },
+      "plugins[0].maintainers[0]",
+    ],
   ])("reports %j at %s", (overrides, path) => {
     const root = tempFolder();
     write(root, {

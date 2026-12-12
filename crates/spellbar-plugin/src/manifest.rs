@@ -270,6 +270,9 @@ pub struct Capabilities {
     /// Showing OS notifications.
     #[serde(default, skip_serializing_if = "is_false")]
     pub notifications: bool,
+    /// Reading how busy the computer is: CPU, memory and network throughput.
+    #[serde(rename = "system.stats", default, skip_serializing_if = "is_false")]
+    pub system_stats: bool,
     /// Calling the on-device model.
     #[serde(default, skip_serializing_if = "is_false")]
     pub ai: bool,
@@ -394,6 +397,11 @@ impl Capabilities {
             ),
             (self.windows, "windows", "See and move your windows"),
             (self.notifications, "notifications", "Show notifications"),
+            (
+                self.system_stats,
+                "system.stats",
+                "See how busy your computer's processor, memory and network are",
+            ),
             (self.ai, "ai", "Use the on-device model"),
             (
                 self.ai_tools,

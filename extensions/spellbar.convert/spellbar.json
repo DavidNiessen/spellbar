@@ -1,0 +1,38 @@
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
+  "id": "spellbar.convert",
+  "name": "Convert",
+  "version": "1.0.0",
+  "description": "Convert lengths, weights, temperatures, volumes, data sizes and more, from a form or a single line, on this computer.",
+  "author": "Spellbar contributors",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["productivity"],
+  "engine": "^1.0.0",
+  "commands": [
+    {
+      "name": "convert-units",
+      "title": "Convert Units",
+      "description": "A form for a value and two units; the result opens with the value in every unit.",
+      "mode": "view",
+      "keywords": ["units", "measure", "length", "weight", "temperature", "metric", "imperial"]
+    },
+    {
+      "name": "convert",
+      "title": "Convert",
+      "description": "Converts what you type, such as “5 km to mi” or “72 °F in C”.",
+      "mode": "view",
+      "keywords": ["units", "to", "in"],
+      "arguments": [
+        { "name": "expression", "type": "text", "placeholder": "5 km to mi", "required": true }
+      ]
+    },
+    {
+      "name": "conversion-history",
+      "title": "Conversion History",
+      "description": "The last 30 conversions.",
+      "mode": "view",
+      "keywords": ["units", "recent"]
+    }
+  ]
+}
