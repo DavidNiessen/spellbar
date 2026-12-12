@@ -111,6 +111,18 @@ impl ApplicationsProvider {
         self.state().entries.get(app_id).cloned()
     }
 
+    /// Every application, sorted by name, for pickers such as "Open With".
+    pub fn entries(&self) -> Vec<AppEntry> {
+        let mut entries: Vec<AppEntry> = self.state().entries.values().cloned().collect();
+        entries.sort_by(|a, b| {
+            a.name
+                .to_lowercase()
+                .cmp(&b.name.to_lowercase())
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        entries
+    }
+
     /// The application with the smallest app ID among those `matches` accepts, for finding
     /// the application of a window or a process.
     pub fn find_entry(&self, matches: impl Fn(&AppEntry) -> bool) -> Option<AppEntry> {
@@ -261,6 +273,12 @@ mod tests {
         let found = provider.find_entry(|entry| entry.name == "Terminal");
         assert_eq!(found.map(|entry| entry.id), Some(AppId::new("a.desktop")));
         assert_eq!(provider.find_entry(|entry| entry.name == "Mail"), None);
+        let names: Vec<_> = provider
+            .entries()
+            .into_iter()
+            .map(|entry| entry.id.to_string())
+            .collect();
+        assert_eq!(names, ["c.desktop", "a.desktop", "b.desktop"]);
     }
 
     #[test]
