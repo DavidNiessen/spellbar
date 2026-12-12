@@ -60,7 +60,10 @@ export function describeStatus(status: DevStatus, reloaded: boolean): string[] {
 /** Formats a log line of the plugin. */
 export function describeLog(log: PluginLog, maps: SourceMaps): string {
   const message = maps.rewrite(log.message);
-  const [first = "", ...rest] = message.split("\n");
+  // Frames inside the preloaded SDK say nothing about the plugin's code.
+  const [first = "", ...rest] = message
+    .split("\n")
+    .filter((line) => !/^\s*at .*\(eval_script:\d+:\d+\)\s*$/.test(line));
   const label =
     log.level === "error"
       ? red("error")

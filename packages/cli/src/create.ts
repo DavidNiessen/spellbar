@@ -168,6 +168,10 @@ export async function createCommand(options: CreateOptions): Promise<number> {
   say(`  cd ${shown}`);
   say("  npm install");
   say(`  npm run dev     ${dim(`# then run “${spec.commandTitle}” in ${PRODUCT}`)}`);
-  say(dim(`Its command lives in src/${commandName(spec)}; edit it and the bar updates.`));
+  const source =
+    written.find(
+      (path) => path.startsWith(`src/${commandName(spec)}.`) && !path.includes(".test."),
+    ) ?? `src/${commandName(spec)}`;
+  say(dim(`Its command lives in ${source}; edit it and the bar updates.`));
   return 0;
 }

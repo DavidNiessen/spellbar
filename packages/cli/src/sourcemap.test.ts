@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 import { bundleOptions } from "./bundle";
+import { describeLog } from "./dev";
 import { tempFolder } from "./fixtures.test-utils";
 import { decodeVlq, SourceMaps } from "./sourcemap";
 
@@ -45,5 +46,19 @@ describe("source maps", () => {
     );
     // Modules without a map stay as they are.
     expect(maps.rewrite("at x (other.js:1:1)")).toBe("at x (other.js:1:1)");
+  });
+
+  it("leaves frames inside the SDK out of dev logs", () => {
+    const shown = describeLog(
+      {
+        plugin: "acme.todos",
+        level: "error",
+        message:
+          "Error: boom\n    at broken (src/todos.tsx:4:3)\n    at invoke (eval_script:22:623)",
+      },
+      new SourceMaps(tempFolder()),
+    );
+    expect(shown).toContain("at broken (src/todos.tsx:4:3)");
+    expect(shown).not.toContain("eval_script");
   });
 });
