@@ -35,6 +35,7 @@ use glinto_placeholders::jiff::ZonedDateTime;
 use glinto_placeholders::{ArgumentId, ArgumentSpec, Arguments, Context, Rendered, Template};
 
 use crate::clipboard::ClipboardService;
+pub use crate::dialogs::FileDialogs;
 
 pub use expander::{Expander, KeywordMatcher, Match};
 pub use file::{ExpansionSettings, Problem, Snippet, SnippetFields, Trigger};
@@ -591,14 +592,6 @@ pub fn commands(snippets: &Arc<Snippets>, files: Arc<dyn FileDialogs>) -> Comman
         .with_keywords(&["snippets", "toml", "config", "expansion", "settings"]),
     ];
     CommandsProvider::new("snippet-commands", SectionKind::Commands, commands)
-}
-
-/// Native file dialogs, which the app provides.
-pub trait FileDialogs: Send + Sync {
-    /// Asks for a file to open; `None` when the user cancels.
-    fn pick_file(&self, title: &str, extensions: &[&str]) -> Option<std::path::PathBuf>;
-    /// Asks where to save a file; `None` when the user cancels.
-    fn save_file(&self, title: &str, default_name: &str) -> Option<std::path::PathBuf>;
 }
 
 fn import_snippets(snippets: &Snippets, files: &dyn FileDialogs) -> Result<Outcome, ActionError> {

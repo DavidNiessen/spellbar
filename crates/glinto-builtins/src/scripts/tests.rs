@@ -1,0 +1,630 @@
+use std::time::Duration;
+
+use glinto_config::UserFile;
+use glinto_core::ViewController as _;
+use glinto_core::protocol::{FormValues, View};
+
+use super::*;
+
+/// Records what scripts ask of the app.
+#[derive(Default)]
+struct TestHost {
+    huds: Mutex<Vec<String>>,
+    changes: AtomicU64,
+    edited: Mutex<Vec<PathBuf>>,
+}
+
+impl ScriptHost for TestHost {
+    fn show_hud(&self, message: &str) {
+        lock(&self.huds).push(message.to_owned());
+    }
+
+    fn results_changed(&self) {
+        self.changes.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn edit_file(&self, path: &Path) -> Result<(), String> {
+        lock(&self.edited).push(path.to_path_buf());
+        Ok(())
+    }
+}
+
+struct Fixture {
+    dir: tempfile::TempDir,
+    host: Arc<TestHost>,
+    scripts: Arc<Scripts>,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let library = ScriptLibrary::open(
+            UserFile::new(dir.path().join("config/scripts.toml")),
+            dir.path().join("config/scripts"),
+        );
+        let host = Arc::new(TestHost::default());
+        let scripts = Scripts::new(library, Arc::clone(&host) as Arc<dyn ScriptHost>);
+        Self { dir, host, scripts }
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.scripts.library().default_folder().to_path_buf()
+    }
+
+    /// Writes a script into the default folder and rescans.
+    fn script(&self, name: &str, header: &str, body: &str) -> PathBuf {
+        let path = self.folder().join(name);
+        let text = format!("#!/bin/sh\n# @glinto.schemaVersion 1\n{header}\n{body}\n");
+        std::fs::write(&path, text).expect("written");
+        set_executable(&path, true);
+        self.scripts.library().rescan();
+        path
+    }
+
+    fn item(&self, title: &str) -> Item {
+        self.scripts
+            .items()
+            .iter()
+            .find(|item| item.title == title)
+            .cloned()
+            .unwrap_or_else(|| panic!("no item {title}"))
+    }
+
+    fn perform(&self, title: &str, action: &str, arguments: &[&str], confirmed: bool) -> Outcome {
+        let item = self.item(title);
+        let context = ActionContext {
+            arguments: arguments.iter().map(|&a| a.to_owned()).collect(),
+            confirmed,
+            ..ActionContext::default()
+        };
+        ScriptsProvider::new(&self.scripts)
+            .perform(&item, action, &context)
+            .expect("performed")
+    }
+
+    #[cfg(unix)]
+    fn wait_for_hud(&self) -> String {
+        wait_until(|| lock(&self.host.huds).first().cloned())
+    }
+}
+
+fn wait_until<T>(mut check: impl FnMut() -> Option<T>) -> T {
+    let started = Instant::now();
+    loop {
+        if let Some(value) = check() {
+            return value;
+        }
+        assert!(started.elapsed() < Duration::from_secs(10), "timed out");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn set_executable(path: &Path, executable: bool) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = if executable { 0o755 } else { 0o644 };
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("chmod");
+    }
+    #[cfg(not(unix))]
+    let _ = (path, executable);
+}
+
+#[test]
+fn a_new_scripts_folder_gets_an_example_and_a_config_template() {
+    let fixture = Fixture::new();
+    let titles: Vec<String> = fixture
+        .scripts
+        .items()
+        .iter()
+        .map(|i| i.title.clone())
+        .collect();
+    assert_eq!(titles, ["Hello World"]);
+    let config = std::fs::read_to_string(fixture.dir.path().join("config/scripts.toml"))
+        .expect("config written");
+    assert_eq!(config, library::CONFIG_TEMPLATE);
+    let item = fixture.item("Hello World");
+    assert_eq!(
+        item.icon,
+        Icon::Emoji {
+            emoji: "👋".into()
+        }
+    );
+    assert_eq!(item.subtitle.as_deref(), Some("Examples"));
+    assert_eq!(item.arguments.len(), 1);
+    assert!(!item.arguments[0].required);
+    assert!(item.id.as_str().starts_with("scripts:"));
+}
+
+#[test]
+fn files_without_headers_are_skipped_and_broken_headers_are_reported() {
+    let fixture = Fixture::new();
+    std::fs::write(fixture.folder().join("notes.txt"), "just text").expect("written");
+    std::fs::write(
+        fixture.folder().join(".hidden.sh"),
+        "# @glinto.title Hidden",
+    )
+    .expect("written");
+    std::fs::write(fixture.folder().join("binary"), b"\0\x01# @glinto.title X").expect("written");
+    let broken = fixture.folder().join("broken.sh");
+    std::fs::write(
+        &broken,
+        "#!/bin/sh\n# @glinto.title Broken\n# @glinto.mode loud\n",
+    )
+    .expect("written");
+    fixture.scripts.library().rescan();
+
+    let titles: Vec<String> = fixture
+        .scripts
+        .items()
+        .iter()
+        .map(|i| i.title.clone())
+        .collect();
+    assert_eq!(titles, ["broken.sh", "Hello World"]);
+    let item = fixture.item("broken.sh");
+    assert_eq!(
+        item.accessories,
+        [Accessory::Tag {
+            text: "Error".into()
+        }]
+    );
+    assert_eq!(
+        item.subtitle.as_deref(),
+        Some("Line 3: Unknown mode “loud”; use full, compact, silent or inline")
+    );
+    assert_eq!(item.actions[0].id, SHOW_PROBLEMS);
+    assert!(matches!(
+        fixture.perform("broken.sh", RUN, &[], false),
+        Outcome::Push(_)
+    ));
+}
+
+#[test]
+fn arguments_and_keywords_come_from_the_header() {
+    let fixture = Fixture::new();
+    fixture.script(
+        "search.sh",
+        "# @glinto.title Search Docs\n# @glinto.mode silent\n# @glinto.packageName Docs\n# @glinto.keywords manual\n# @glinto.icon terminal\n# @glinto.argument1 {\"type\": \"text\", \"placeholder\": \"Query\", \"percentEncoded\": true}\n# @glinto.argument2 {\"type\": \"dropdown\", \"placeholder\": \"Site\", \"data\": [{\"title\": \"API\", \"value\": \"api\"}]}\n# @glinto.argument3 {\"type\": \"password\", \"placeholder\": \"Token\", \"optional\": true}",
+        "true",
+    );
+    let item = fixture.item("Search Docs");
+    assert_eq!(
+        item.icon,
+        Icon::Glyph {
+            name: "terminal".into()
+        }
+    );
+    assert!(item.keywords.iter().any(|k| k == "manual"));
+    assert!(item.keywords.iter().any(|k| k == "Docs"));
+    assert!(item.keywords.iter().any(|k| k == "search"));
+    let kinds: Vec<_> = item.arguments.iter().map(|a| a.kind.clone()).collect();
+    assert_eq!(
+        kinds,
+        [
+            ArgumentKind::Text,
+            ArgumentKind::Dropdown {
+                options: vec![DropdownOption::new("api", "API")]
+            },
+            ArgumentKind::Password,
+        ]
+    );
+    assert_eq!(item.arguments[0].placeholder, "Query");
+    assert!(item.arguments[1].required && !item.arguments[2].required);
+    let actions: Vec<_> = item.actions.iter().map(|a| a.id.as_str()).collect();
+    assert_eq!(actions, [RUN, RUN_WITH_OUTPUT, EDIT, REVEAL]);
+}
+
+#[test]
+fn values_are_passed_one_per_argument_and_encoded_on_request() {
+    let header = match header::parse(
+        "# @glinto.schemaVersion 1\n# @glinto.title X\n# @glinto.argument1 {\"type\": \"text\", \"percentEncoded\": true}\n# @glinto.argument2 {\"type\": \"text\", \"optional\": true}\n",
+    ) {
+        Some(header::Parsed {
+            header: Some(header),
+            ..
+        }) => header,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        script_arguments(&header, &["a b/ä?".into()]),
+        ["a%20b%2F%C3%A4%3F", ""]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn full_scripts_open_their_output_and_compact_ones_report_in_the_hud() {
+    let fixture = Fixture::new();
+    fixture.script("full.sh", "# @glinto.title Full", "echo \"full $1\"");
+    let Outcome::Push(mut view) = fixture.perform("Full", RUN, &[], false) else {
+        panic!("full scripts open a view");
+    };
+    assert_eq!(view.title(), "Full");
+    let markdown = wait_until(|| match view.render("") {
+        View::Detail(detail) if !detail.loading => Some(detail.markdown),
+        _ => None,
+    });
+    assert_eq!(markdown, "```text\nfull \n```");
+
+    fixture.script(
+        "compact.sh",
+        "# @glinto.title Compact\n# @glinto.mode compact\n# @glinto.argument1 {\"type\": \"text\"}",
+        "echo working\necho \"done with $1\"",
+    );
+    let outcome = fixture.perform("Compact", RUN, &["files"], false);
+    assert!(matches!(outcome, Outcome::Action(ActionOutcome::Close)));
+    assert_eq!(fixture.wait_for_hud(), "done with files");
+}
+
+#[cfg(unix)]
+#[test]
+fn silent_scripts_only_report_failures() {
+    let fixture = Fixture::new();
+    fixture.script(
+        "ok.sh",
+        "# @glinto.title Quiet\n# @glinto.mode silent",
+        "echo fine",
+    );
+    fixture.script(
+        "bad.sh",
+        "# @glinto.title Loud\n# @glinto.mode silent",
+        "echo output\necho 'disk is full' >&2\nexit 1",
+    );
+    assert!(matches!(
+        fixture.perform("Quiet", RUN, &[], false),
+        Outcome::Action(ActionOutcome::Close)
+    ));
+    assert!(matches!(
+        fixture.perform("Loud", RUN, &[], false),
+        Outcome::Action(ActionOutcome::Close)
+    ));
+    assert_eq!(fixture.wait_for_hud(), "disk is full");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(lock(&fixture.host.huds).len(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn scripts_can_ask_first() {
+    let fixture = Fixture::new();
+    fixture.script(
+        "ask.sh",
+        "# @glinto.title Careful\n# @glinto.mode compact\n# @glinto.needsConfirmation true\n# @glinto.description Deletes the cache",
+        "echo deleted",
+    );
+    let Outcome::Action(ActionOutcome::Confirm { confirmation }) =
+        fixture.perform("Careful", RUN, &[], false)
+    else {
+        panic!("asks first");
+    };
+    assert_eq!(confirmation.title, "Run “Careful”?");
+    assert_eq!(confirmation.message.as_deref(), Some("Deletes the cache"));
+    assert!(lock(&fixture.host.huds).is_empty());
+    fixture.perform("Careful", RUN, &[], true);
+    assert_eq!(fixture.wait_for_hud(), "deleted");
+}
+
+#[cfg(unix)]
+#[test]
+fn scripts_without_the_executable_bit_offer_to_fix_it() {
+    let fixture = Fixture::new();
+    let path = fixture.script(
+        "plain.sh",
+        "# @glinto.title Plain\n# @glinto.mode compact",
+        "echo ran",
+    );
+    set_executable(&path, false);
+    fixture.scripts.library().rescan();
+    let item = fixture.item("Plain");
+    assert!(item.accessories.contains(&Accessory::Tag {
+        text: "Not Executable".into()
+    }));
+    assert!(item.actions.iter().any(|a| a.id == MAKE_EXECUTABLE));
+    let Outcome::Action(ActionOutcome::Confirm { confirmation }) =
+        fixture.perform("Plain", RUN, &[], false)
+    else {
+        panic!("offers to fix it");
+    };
+    assert_eq!(confirmation.confirm_title, "Make Executable and Run");
+    fixture.perform("Plain", RUN, &[], true);
+    assert_eq!(fixture.wait_for_hud(), "ran");
+    assert!(glinto_platform::script::is_executable(&path));
+    assert!(fixture.item("Plain").accessories.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn inline_scripts_show_their_output_in_the_subtitle() {
+    let fixture = Fixture::new();
+    let marker = fixture.dir.path().join("count");
+    fixture.script(
+        "inline.sh",
+        "# @glinto.title Weather\n# @glinto.mode inline",
+        &format!(
+            "echo x >> '{}'\necho \"Sunny, 21°\"\necho second line",
+            marker.display()
+        ),
+    );
+    let subtitle = wait_until(|| {
+        let item = fixture.item("Weather");
+        (item.subtitle.as_deref() == Some("Sunny, 21°")).then_some(item.subtitle)
+    });
+    assert_eq!(subtitle.as_deref(), Some("Sunny, 21°"));
+    assert!(fixture.host.changes.load(Ordering::SeqCst) > 0);
+    // Without a refresh time it ran once; running it again is up to the user.
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(
+        std::fs::read_to_string(&marker)
+            .expect("ran")
+            .lines()
+            .count(),
+        1
+    );
+    assert!(matches!(
+        fixture.perform("Weather", RUN, &[], false),
+        Outcome::Action(ActionOutcome::KeepOpen)
+    ));
+    wait_until(|| {
+        (std::fs::read_to_string(&marker).ok()?.lines().count() == 2
+            && fixture.item("Weather").subtitle.as_deref() == Some("Sunny, 21°"))
+        .then_some(())
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn failing_inline_scripts_say_so() {
+    let fixture = Fixture::new();
+    fixture.script(
+        "inline.sh",
+        "# @glinto.title Status\n# @glinto.mode inline\n# @glinto.refreshTime 1h",
+        "echo 'no network' >&2\nexit 2",
+    );
+    let item = wait_until(|| {
+        let item = fixture.item("Status");
+        (item.subtitle.as_deref() == Some("no network")).then_some(item)
+    });
+    assert_eq!(
+        item.accessories,
+        [Accessory::Tag {
+            text: "Failed".into()
+        }]
+    );
+    let state = lock(&fixture.scripts.inline)
+        .get(&fixture.folder().join("inline.sh"))
+        .map(|s| (s.failures, s.next.is_some()));
+    assert_eq!(state, Some((1, true)));
+}
+
+#[test]
+fn failures_back_off_exponentially_up_to_an_hour() {
+    let minute = Duration::from_mins(1);
+    assert_eq!(backoff(minute, 1), minute * 2);
+    assert_eq!(backoff(minute, 3), minute * 8);
+    assert_eq!(backoff(minute, 10), MAX_BACKOFF);
+    let day = Duration::from_hours(24);
+    assert_eq!(backoff(day, 2), day);
+}
+
+#[test]
+fn folders_are_added_to_the_config_file_and_removed_again() {
+    let fixture = Fixture::new();
+    let library = fixture.scripts.library();
+    let extra = fixture.dir.path().join("my scripts");
+    std::fs::create_dir_all(&extra).expect("created");
+    std::fs::write(
+        extra.join("tool.sh"),
+        "#!/bin/sh\n# @glinto.schemaVersion 1\n# @glinto.title Tool\n",
+    )
+    .expect("written");
+
+    assert_eq!(library.add_folder(&extra), Ok(true));
+    assert_eq!(library.add_folder(&extra), Ok(false));
+    assert_eq!(library.add_folder(&fixture.folder()), Ok(false));
+    let config = std::fs::read_to_string(library.config_path()).expect("read");
+    assert!(
+        config.starts_with("# Folders with script commands."),
+        "{config}"
+    );
+    assert!(
+        config.contains(&format!("\"{}\"", extra.display())),
+        "{config}"
+    );
+    assert!(
+        fixture
+            .scripts
+            .items()
+            .iter()
+            .any(|item| item.title == "Tool")
+    );
+    let folders = library.folders();
+    assert_eq!(folders.len(), 2);
+    assert!(folders[0].is_default && !folders[1].is_default);
+
+    assert_eq!(library.remove_folder(&extra), Ok(true));
+    assert_eq!(library.remove_folder(&extra), Ok(false));
+    assert!(
+        !fixture
+            .scripts
+            .items()
+            .iter()
+            .any(|item| item.title == "Tool")
+    );
+}
+
+#[test]
+fn a_broken_config_keeps_the_last_folders() {
+    let fixture = Fixture::new();
+    let library = fixture.scripts.library();
+    let missing = fixture.dir.path().join("missing");
+    assert_eq!(library.add_folder(&missing), Ok(true));
+    assert_eq!(
+        library.folders()[1].problem.as_deref(),
+        Some("The folder does not exist")
+    );
+    std::fs::write(library.config_path(), "directories = [").expect("written");
+    let error = library.add_folder(fixture.dir.path()).expect_err("refused");
+    assert!(matches!(error, EditError::Invalid(_)), "{error:?}");
+}
+
+#[test]
+fn paths_resolve_home_and_relative_folders() {
+    let base = Path::new("/base");
+    assert_eq!(library::resolve("/abs", base), PathBuf::from("/abs"));
+    assert_eq!(
+        library::resolve("rel/dir", base),
+        PathBuf::from("/base/rel/dir")
+    );
+    if let Some(home) = std::env::home_dir() {
+        assert_eq!(library::resolve("~/x", base), home.join("x"));
+        assert_eq!(library::resolve("~", base), home);
+    }
+}
+
+#[test]
+fn changes_in_the_folders_are_picked_up() {
+    let fixture = Fixture::new();
+    let _watch = fixture.scripts.library().watch().expect("watching");
+    std::fs::write(
+        fixture.folder().join("new.sh"),
+        "#!/bin/sh\n# @glinto.schemaVersion 1\n# @glinto.title Fresh\n",
+    )
+    .expect("written");
+    wait_until(|| {
+        fixture
+            .scripts
+            .items()
+            .iter()
+            .any(|item| item.title == "Fresh")
+            .then_some(())
+    });
+    std::fs::remove_file(fixture.folder().join("new.sh")).expect("removed");
+    wait_until(|| {
+        (!fixture
+            .scripts
+            .items()
+            .iter()
+            .any(|item| item.title == "Fresh"))
+        .then_some(())
+    });
+}
+
+#[test]
+fn the_create_form_writes_a_script_and_opens_it() {
+    let fixture = Fixture::new();
+    let mut form = CreateScriptForm::new(Arc::clone(&fixture.scripts));
+    let View::Form(rendered) = form.render("") else {
+        panic!("a form");
+    };
+    assert_eq!(
+        rendered.submit_action().map(|a| a.id.as_str()),
+        Some("create")
+    );
+    let language = Language::available()[0];
+    let values = FormValues::new()
+        .with("title", "Open Pull Requests")
+        .with("mode", "compact")
+        .with("language", language.id())
+        .with("package", "Dev")
+        .with("description", "");
+    let context = ActionContext {
+        form: Some(values),
+        ..ActionContext::default()
+    };
+    let outcome = form.perform("", "create", &context).expect("created");
+    let name = format!("open-pull-requests.{}", language.extension());
+    assert!(matches!(
+        outcome,
+        Outcome::Action(ActionOutcome::Hud { ref message }) if *message == format!("Created {name}")
+    ));
+    let path = fixture.folder().join(&name);
+    assert_eq!(*lock(&fixture.host.edited), std::slice::from_ref(&path));
+    let item = fixture.item("Open Pull Requests");
+    assert_eq!(item.subtitle.as_deref(), Some("Dev"));
+
+    let empty = ActionContext {
+        form: Some(
+            FormValues::new()
+                .with("title", " ")
+                .with("language", language.id()),
+        ),
+        ..ActionContext::default()
+    };
+    assert!(matches!(
+        form.perform("", "create", &empty).expect("answered"),
+        Outcome::Action(ActionOutcome::Invalid { .. })
+    ));
+}
+
+#[test]
+fn the_overview_lists_scripts_folders_and_problems() {
+    let fixture = Fixture::new();
+    std::fs::write(
+        fixture.folder().join("broken.sh"),
+        "# @glinto.title Broken\n",
+    )
+    .expect("written");
+    fixture.scripts.library().rescan();
+    let mut view = ScriptsView::new(Arc::clone(&fixture.scripts));
+    let View::List(list) = view.render("") else {
+        panic!("a list");
+    };
+    let sections: Vec<_> = list
+        .sections
+        .iter()
+        .map(|s| (s.title.clone().unwrap_or_default(), s.items.len()))
+        .collect();
+    assert_eq!(
+        sections,
+        [
+            ("Need Attention".to_owned(), 1),
+            ("Script Commands".to_owned(), 1),
+            ("Script Directories".to_owned(), 1),
+        ]
+    );
+    let broken = &list.sections[0].items[0];
+    let detail = broken
+        .detail
+        .as_ref()
+        .and_then(|d| d.markdown.clone())
+        .unwrap_or_default();
+    assert!(
+        detail.contains("Add “@glinto.schemaVersion 1” to the header"),
+        "{detail}"
+    );
+}
+
+#[test]
+fn icons_are_known_glyphs() {
+    struct NoDialogs;
+    impl FileDialogs for NoDialogs {
+        fn pick_file(&self, _: &str, _: &[&str]) -> Option<PathBuf> {
+            None
+        }
+        fn save_file(&self, _: &str, _: &str) -> Option<PathBuf> {
+            None
+        }
+        fn pick_folder(&self, _: &str) -> Option<PathBuf> {
+            None
+        }
+    }
+    let known = crate::testing::known_glyphs();
+    let fixture = Fixture::new();
+    let provider = commands(&fixture.scripts, Arc::new(NoDialogs));
+    let mut glyphs: Vec<String> = provider
+        .items()
+        .iter()
+        .filter_map(|item| match &item.icon {
+            Icon::Glyph { name } => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
+    glyphs.extend([
+        "script".to_owned(),
+        "warning".to_owned(),
+        "folder".to_owned(),
+    ]);
+    for glyph in glyphs {
+        assert!(known.contains(&glyph), "unknown glyph {glyph}");
+    }
+}
