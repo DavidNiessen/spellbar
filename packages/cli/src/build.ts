@@ -70,10 +70,12 @@ export async function buildCommand(folder: string): Promise<number> {
   const widgets = names.filter((name) => name.startsWith("widgets/")).length;
   const count = names.length - widgets;
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const built = [
+    count || !widgets ? plural(count, "command") : null,
+    widgets ? plural(widgets, "widget") : null,
+  ].filter(Boolean);
   say(
-    `${green("✓")} built ${bold(project.manifest?.name ?? project.root)}: ${plural(count, "command")}${
-      widgets ? ` and ${plural(widgets, "widget")}` : ""
-    } in dist/`,
+    `${green("✓")} built ${bold(project.manifest?.name ?? project.root)}: ${built.join(" and ")} in dist/`,
   );
   return 0;
 }

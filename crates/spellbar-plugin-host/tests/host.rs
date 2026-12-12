@@ -897,3 +897,39 @@ fn the_example_plugin_runs() {
     assert_eq!(content["type"], "form");
     assert_eq!(all(&content, "text-field")[0]["props"]["id"], "title");
 }
+
+#[test]
+fn the_widget_example_renders_at_every_size() {
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins/widgets");
+    let package = spellbar_plugin::Package::load(&root).expect("the widget example is valid");
+    let plugin = package.manifest.id.clone();
+    let (host, _recorder) = host();
+    for (size, template) in [
+        ("small", "widget-gauge"),
+        ("medium", "widget-chart"),
+        ("large", "widget-tiles"),
+    ] {
+        let outcome = host
+            .run(
+                &plugin,
+                "widget:focus",
+                RunMode::Widget,
+                package.read_widget("focus").expect("module"),
+                limits(),
+                Launch {
+                    arguments: json!({ "size": size })
+                        .as_object()
+                        .cloned()
+                        .unwrap_or_default(),
+                },
+            )
+            .expect("answer");
+        let RunOutcome::View { view, content } = outcome else {
+            panic!("expected a widget, got {outcome:?}");
+        };
+        assert_eq!(content["type"], "widget", "{size}");
+        assert_eq!(all(&content, template).len(), 1, "{size}: {content}");
+        host.release(&plugin, view);
+    }
+}
