@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    glinto_desktop_lib::run();
+    std::process::exit(glinto_desktop_lib::main());
 }

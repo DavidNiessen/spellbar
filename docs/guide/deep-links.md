@@ -1,0 +1,124 @@
+# Deep links and the command line
+
+Every command in root search can be started from outside Glinto: with a `glinto://` link from
+a web page, a note or another app, or with the `glinto` command in a terminal, a script or a
+keyboard shortcut of your desktop.
+
+## Finding a command's link
+
+Select the command in root search, open the action panel with **⌘K** (**Ctrl+K** on Windows
+and Linux) and choose **Copy Deep Link**, or press **⌘⇧.** (**Ctrl+Shift+.**). If you typed
+values into the command's fields, the link carries them (except passwords):
+
+```text
+glinto://commands/web/search?query=rust%20ownership
+```
+
+Applications, commands, quicklinks, snippets, settings and script commands have links.
+Calculator answers, files and folders do not.
+
+## Links
+
+| Link | What it does |
+| --- | --- |
+| `glinto://` or `glinto://show` | Shows the bar. |
+| `glinto://hide` | Hides the bar. |
+| `glinto://toggle` | Shows the bar, or hides it when it is in front. |
+| `glinto://search?q=calc` | Shows the bar searching for “calc”. |
+| `glinto://commands/<provider>/<key>` | Runs the command with the ID `<provider>:<key>`. |
+| `glinto://extensions/<publisher>/<plugin>/<command>` | Reserved for plugins, which are not available yet. |
+
+Write spaces and special characters percent-encoded (`%20`) or, in values, as `+`. A command's
+key may contain `/`, as script command keys do; the copied link encodes it as `%2F`.
+
+### Filling in arguments
+
+Commands with arguments take them as link parameters, by name or by position:
+
+```text
+glinto://commands/web/search?query=tauri
+glinto://commands/web/search?argument1=tauri
+```
+
+The name is the argument's name: for script commands, the order of `argument1` to `argument3`
+in the header. When a required argument is missing or empty, the command does not run: the bar
+opens with the command selected, the values the link brought filled in, and the cursor in the
+first empty field. Press ↵ when you are done.
+
+A link with a parameter the command does not have, the same value twice, or a value a dropdown
+does not offer is refused with a message at the bottom of the screen.
+
+### Links that ask first
+
+Any web page can open a `glinto://` link (your browser asks you the first time), so a link
+never runs something that could do harm without asking. These open the bar with the question
+“Run “…” from a link?” first:
+
+- script commands, which run code on your computer,
+- system commands such as Restart, Lock Screen or Empty Trash,
+- snippets, which type into the app in front,
+- commands whose main action deletes something.
+
+**Run** then starts the command as if you had pressed ↵ in the bar, so commands that always
+confirm, such as Restart, still ask their own question. Applications, quicklinks, settings and
+the other commands run right away.
+
+## The command line
+
+The `glinto` command talks to the running app and starts it when it is not running.
+
+| Command | What it does |
+| --- | --- |
+| `glinto` | Starts Glinto, or shows the bar. |
+| `glinto toggle` | Shows the bar, or hides it when it is in front (`glinto --toggle` also works). |
+| `glinto show`, `glinto hide` | Shows or hides the bar. |
+| `glinto search <query>` | Shows the bar searching for the query. |
+| `glinto run <command> [values…]` | Runs a command by its ID or link; values fill its arguments in order. |
+| `glinto choose` | Lets you pick one of the lines on standard input and prints it. |
+| `glinto <link>` | Opens a `glinto://` link. |
+
+```bash
+glinto run apps:org.gnome.Terminal.desktop
+glinto run web:search "rust ownership"
+glinto run 'glinto://commands/web/search?query=rust'
+glinto search 12 usd in eur
+```
+
+The IDs are the part of a copied link after `commands/`, with the first `/` replaced by `:`
+and decoded: `glinto://commands/web/search` is `web:search`. `glinto run` asks no extra
+question for script or system commands, since only programs on your computer can use it; the
+commands' own confirmations still apply.
+
+On Wayland, where apps cannot register global shortcuts, bind `glinto toggle` to a key in
+your desktop's keyboard settings.
+
+### Exit codes
+
+`glinto toggle`, `show`, `hide`, `search` and `run` exit with 0 once the app took the request,
+1 when it failed (for example, no command has that ID; the message goes to standard error and
+the screen), and 2 when the command line itself is wrong.
+
+## Choosing from a list
+
+`glinto choose` works like dmenu: it shows the lines it reads in the bar, lets you search them,
+and prints the line you pick.
+
+```bash
+git branch --format='%(refname:short)' | glinto choose --prompt "Switch to branch" | xargs git switch
+```
+
+| Option | Meaning |
+| --- | --- |
+| `-p`, `--prompt <text>` | Title and placeholder of the list. |
+| `-m`, `--multi` | Mark several lines with ↵, then finish with **⌘↵** (**Ctrl+↵**). Each chosen line is printed on its own line, in input order. Without marks, the selected line is taken. |
+
+`glinto dmenu` is the same command. It exits with 0 after a choice, with 1 when you leave the
+list (Escape, hiding the bar) or there were no lines, and with 2 on errors. Pressing Ctrl+C in
+the terminal cancels the choice in the bar too.
+
+## How it works
+
+The app listens on a channel only your user account can reach: a socket in a private folder on
+macOS and Linux, a named pipe on Windows. Nothing listens on the network. Installers register
+the `glinto://` scheme with the system; when you run Glinto without installing it (an AppImage
+or a development build), it registers the scheme when it starts.

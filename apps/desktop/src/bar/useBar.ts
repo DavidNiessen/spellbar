@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { type Backend, type BarShownState, errorMessage } from "../ipc/backend";
+import { type Backend, errorMessage } from "../ipc/backend";
 import type {
   ActionOutcome,
   ActionSpec,
   ArgumentSpec,
+  BarShown,
   Confirmation,
   FormValue,
   FormValues,
   Icon,
+  PendingConfirmation as LinkConfirmation,
   SearchResponse,
   View,
   ViewHandle,
   ViewId,
 } from "../ipc/types";
 import {
+  COPY_DEEP_LINK,
   fieldErrors,
   flatResults,
   formValues,
@@ -119,8 +122,20 @@ export interface BarModel {
   setArgumentValue(index: number, value: string): void;
   /** Index of the first required argument without a value, or -1. */
   missingArgument: number;
-  /** Runs an action of the selection; resolves to the argument to focus if one is missing. */
-  run(action: ActionSpec, index?: number): Promise<number | null>;
+  /**
+   * An argument field to focus because a link or the command line opened the bar with its
+   * command and the field still needs a value. A new object for every request.
+   */
+  argumentFocus: { index: number } | null;
+  /**
+   * Runs an action of the selection; resolves to the argument to focus if one is missing.
+   * `confirmed` runs it as if the user already agreed to the question it asks.
+   */
+  run(
+    action: ActionSpec,
+    index?: number,
+    options?: { confirmed?: boolean },
+  ): Promise<number | null>;
   pending: PendingConfirmation | null;
   /** Leaves the current view. */
   pop(): void;
@@ -138,11 +153,6 @@ export interface BarModel {
   requestHide(): void;
   /** Increases every time the bar is shown, so views can refocus and reset. */
   showCount: number;
-  /**
-   * Increases when the main process opened the bar on one command that needs its arguments,
-   * so the bar focuses them.
-   */
-  argumentFocus: number;
 }
 
 /** The item ID of a detail or form view's actions, which belong to no row. */
@@ -159,11 +169,15 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
   const [toast, setToast] = useState<Toast | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [showCount, setShowCount] = useState(0);
-  const [argumentFocus, setArgumentFocus] = useState(0);
   const [pending, setPending] = useState<PendingConfirmation | null>(null);
   const [argumentState, setArgumentState] = useState<{ itemId: string; values: string[] } | null>(
     null,
   );
+  /** A question a link asks before its command runs; answered with the selection's ↵ action. */
+  const [linkQuestion, setLinkQuestion] = useState<LinkConfirmation | null>(null);
+  const [argumentFocus, setArgumentFocus] = useState<{ index: number } | null>(null);
+  /** Argument values a link brought, applied instead of the remembered ones. */
+  const presetArguments = useRef<{ itemId: string; values: string[] } | null>(null);
   const sequence = useRef(0);
   /** A form submission is on its way; a second one would, for example, create twice. */
   const submitting = useRef(false);
@@ -246,6 +260,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       setToast(null);
       setPanelOpen(false);
       presentedResults.current = false;
+      setLinkQuestion(null);
       if (top) {
         const id = top.id;
         setStack((current) =>
@@ -276,6 +291,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     });
     setPanelOpen(false);
     setPending(null);
+    setLinkQuestion(null);
     // Root results may be stale after what happened in the views.
     searchRoot(rootQuery);
   }, [backend, rootQuery, searchRoot]);
@@ -317,6 +333,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     setPhase("hidden");
     setPanelOpen(false);
     setPending(null);
+    setLinkQuestion(null);
     setStack((current) => {
       if (current.length) void backend.closeAllViews();
       return [];
@@ -325,46 +342,59 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     searchRoot("");
   }, [backend, searchRoot]);
 
-  const onShown = useEffectEvent(
-    ({ view: presented, results: shownResults, reset }: BarShownState) => {
-      if (presented) {
-        // The main process opened a view for the bar; it replaces whatever was showing, and
-        // leaving it returns to an empty root search. The same view can be reported twice
-        // when the bar was shown while the page loaded.
-        const { id } = presented.view;
-        if (top?.id !== id) {
-          for (const entry of stack) if (entry.id !== id) void backend.closeView(entry.id);
-          setStack([openedEntry(presented.view, presented.icon)]);
-          setRootQuery("");
-          searchRoot("");
-        }
-      } else if (shownResults) {
-        // One command to fill in: shown alone, selected, until the user types.
-        if (stack.length) void backend.closeAllViews();
-        setStack([]);
-        setRootQuery("");
-        sequence.current += 1;
+  const onShown = useEffectEvent(({ view: presented, search, reset }: BarShown) => {
+    setLinkQuestion(null);
+    if (search) {
+      // A link, the command line or an item hotkey opened the bar at root search; it
+      // replaces whatever was showing.
+      if (stack.length) void backend.closeAllViews();
+      setStack([]);
+      setRootQuery(search.query);
+      const { item } = search;
+      const first = item?.results.sections[0]?.items[0]?.item;
+      if (item && first) {
+        // One item to fill in or confirm: shown alone, selected, until the user types. Drop
+        // answers of searches still on their way.
+        sequence.current++;
         setLoading(false);
-        setResponse(shownResults);
+        setResponse(item.results);
         setRootSelected(0);
         presentedResults.current = true;
-        setArgumentFocus((count) => count + 1);
-      } else if (reset) {
-        if (stack.length) void backend.closeAllViews();
-        setStack([]);
+        const preset = { itemId: first.id, values: item.arguments };
+        presetArguments.current = preset;
+        setArgumentState(preset);
+        setLinkQuestion(item.confirmation);
+        if (item.focus !== null) setArgumentFocus({ index: item.focus });
+      } else {
+        searchRoot(search.query);
+      }
+    } else if (presented) {
+      // The main process opened a view for the bar; it replaces whatever was showing, and
+      // leaving it returns to an empty root search. The same view can be reported twice
+      // when the bar was shown while the page loaded.
+      const { id } = presented.view;
+      if (top?.id !== id) {
+        for (const entry of stack) if (entry.id !== id) void backend.closeView(entry.id);
+        setStack([openedEntry(presented.view, presented.icon)]);
         setRootQuery("");
         searchRoot("");
-      } else if (!top && !rootQuery.trim()) {
-        // Refresh the empty state so recents are current.
-        searchRoot("");
       }
-      setToast(null);
-      setPanelOpen(false);
-      setPending(null);
-      setPhase("shown");
-      setShowCount((count) => count + 1);
-    },
-  );
+    } else if (reset) {
+      // Hidden longer than the pop-to-root delay: start over.
+      if (stack.length) void backend.closeAllViews();
+      setStack([]);
+      setRootQuery("");
+      searchRoot("");
+    } else if (!top && !rootQuery.trim()) {
+      // Refresh the empty state so recents are current.
+      searchRoot("");
+    }
+    setToast(null);
+    setPanelOpen(false);
+    setPending(null);
+    setPhase("shown");
+    setShowCount((count) => count + 1);
+  });
 
   /** Latest refresh per view, so an older answer never replaces a newer one. */
   const viewRefreshes = useRef(new Map<ViewId, number>());
@@ -409,6 +439,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       setPhase("hidden");
       setPanelOpen(false);
       setPending(null);
+      setLinkQuestion(null);
     });
     const unlistenView = backend.onViewChanged((id) => onViewChanged(id));
     const unlistenResults = backend.onResultsChanged(() => onResultsChanged());
@@ -456,6 +487,13 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
   const argumentItem = selection?.arguments.length ? selection.id : null;
   useEffect(() => {
     if (!argumentItem) return;
+    const preset = presetArguments.current;
+    presetArguments.current = null;
+    if (preset?.itemId === argumentItem) {
+      // A link brought the values; they win over the remembered ones.
+      setArgumentState(preset);
+      return;
+    }
     let active = true;
     setArgumentState({ itemId: argumentItem, values: [] });
     backend
@@ -618,7 +656,11 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
   );
 
   const run = useCallback(
-    async (action: ActionSpec, index: number = selected): Promise<number | null> => {
+    async (
+      action: ActionSpec,
+      index: number = selected,
+      options: { confirmed?: boolean } = {},
+    ): Promise<number | null> => {
       setPanelOpen(false);
       const entry = top;
       const rowless = entry?.view.type === "detail" || entry?.view.type === "form";
@@ -658,7 +700,8 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
               specs.findIndex((spec) => spec.required),
             );
           }
-          if (missingArgument !== -1) return missingArgument;
+          // A link can be copied before every field is filled.
+          if (missingArgument !== -1 && action.id !== COPY_DEEP_LINK) return missingArgument;
           values = argumentValues;
         }
       }
@@ -702,7 +745,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
 
       if (form) submitting.current = true;
       try {
-        await execute(false);
+        await execute(options.confirmed ?? false);
       } catch (error) {
         setToast({ style: "failure", message: errorMessage(error) });
       } finally {
@@ -724,6 +767,21 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       top,
     ],
   );
+
+  /** The question a link asks, answered by running the selected item's primary action. */
+  const linkPending = useMemo((): PendingConfirmation | null => {
+    const action = selection?.actions[0];
+    if (!linkQuestion || top || !action) return null;
+    const { confirmation, fromAction } = linkQuestion;
+    return {
+      confirmation,
+      confirm: () => {
+        setLinkQuestion(null);
+        void run(action, selected, { confirmed: fromAction });
+      },
+      cancel: () => setLinkQuestion(null),
+    };
+  }, [linkQuestion, top, selection, run, selected]);
 
   const actionsAt = useCallback(
     (index: number): ActionSpec[] => {
@@ -817,8 +875,9 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     argumentValues,
     setArgumentValue,
     missingArgument,
+    argumentFocus,
     run,
-    pending,
+    pending: pending ?? linkPending,
     pop,
     popToRoot,
     setDropdown,
@@ -829,7 +888,6 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     openUrl,
     requestHide,
     showCount,
-    argumentFocus,
   };
 }
 

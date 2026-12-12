@@ -538,22 +538,28 @@ impl SearchEngine {
             })
     }
 
-    /// The item alone, in its provider's section, as root search shows it: for a bar that
-    /// opens on one item, such as a command whose hotkey was pressed but that needs its
-    /// arguments first.
-    pub fn item_response(&self, item_id: &ItemId) -> Option<SearchResponse> {
-        let kind = self.provider_for(item_id)?.section;
-        let item = self.item(item_id)?;
+    /// A response with one item alone, in its provider's section, as root search shows it:
+    /// for showing an item that was not searched for, such as one a link opened or a command
+    /// whose hotkey was pressed but that needs its arguments first. `None` when no provider
+    /// has the item in its current snapshot.
+    pub fn single(&self, item_id: &ItemId) -> Option<SearchResponse> {
+        let provider = self.provider_for(item_id)?;
+        let index = self.index(&provider);
+        let (item, entry) = index.get(item_id)?;
+        let customizable = read(&self.customizer).is_some();
+        let user = read(&self.user);
+        let decor = customizable.then_some(&*user);
         Some(SearchResponse {
             sections: vec![Section {
-                kind,
-                title: kind.title().to_owned(),
-                items: vec![ScoredItem {
+                kind: provider.section,
+                title: provider.section.title().to_owned(),
+                items: vec![result(
                     item,
-                    score: 0.0,
-                    explanation: ScoreBreakdown::default(),
-                    match_ranges: Vec::new(),
-                }],
+                    entry,
+                    ScoreBreakdown::default(),
+                    Vec::new(),
+                    decor,
+                )],
             }],
         })
     }

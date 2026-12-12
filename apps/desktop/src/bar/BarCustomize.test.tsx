@@ -180,7 +180,7 @@ describe("opening the bar", () => {
     const backend = createMockBackend();
     setup(backend);
     await waitFor(() => expect(lines()).toContain("Terminal"));
-    await act(() => backend.presentItem("web:search"));
+    await act(() => backend.presentSearch("", { id: "web:search", focus: 0 }));
     await waitFor(() => expect(lines()).toEqual(["[Commands]", "Search the Web"]));
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Query" })),

@@ -123,6 +123,7 @@ describe("BarApp", () => {
       expect.stringMatching(/^Add to Favorites/),
       "Set Alias…",
       "Set Hotkey…",
+      expect.stringMatching(/^Copy Deep Link/),
     ]);
 
     await user.keyboard("{Escape}");
@@ -131,7 +132,7 @@ describe("BarApp", () => {
     expect(input).toHaveProperty("value", "term");
 
     await user.keyboard("{Control>}k{/Control}");
-    await user.keyboard("copy");
+    await user.keyboard("copy p");
     const options = within(screen.getByRole("dialog")).getAllByRole("option");
     expect(options).toHaveLength(1);
     await user.keyboard("{Enter}");
@@ -204,7 +205,7 @@ describe("BarApp", () => {
 
   it("appears when the bar was shown before the page could listen", async () => {
     const backend = createMockBackend();
-    // As with `--toggle` at startup: the window is shown while the page is still loading.
+    // As with `glinto toggle` at startup: the window is shown while the page is still loading.
     backend.show();
     render(<BarApp backend={backend} platform="linux" vibrancy={false} />);
     await waitFor(() =>

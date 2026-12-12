@@ -1,11 +1,15 @@
-import type { Backend, BarShownState } from "./backend";
+import { COPY_DEEP_LINK } from "../bar/model";
+import type { Backend } from "./backend";
 import { isHexColor, isMediaPath } from "./media";
 import { type MockCommand, type MockScripts, type MockView, mockCommands } from "./mockCommands";
 import { customizeAction, customized, type MockCustomizations } from "./mockCustomize";
 import type {
   ActionOutcome,
+  BarShown,
   Icon,
   Item,
+  PendingConfirmation,
+  RunAction,
   ScoredItem,
   SearchResponse,
   Section,
@@ -219,6 +223,34 @@ function evaluate(input: string): number | null {
   return i === tokens.length && Number.isFinite(value) ? value : null;
 }
 
+/** Adds "Copy Deep Link" to the results a link can run, like the main process does. */
+function withLinkActions(response: SearchResponse): SearchResponse {
+  return {
+    sections: response.sections.map((section) =>
+      section.kind === "answer"
+        ? section
+        : {
+            ...section,
+            items: section.items.map((result) => ({
+              ...result,
+              item: {
+                ...result.item,
+                actions: [
+                  ...result.item.actions,
+                  {
+                    id: COPY_DEEP_LINK,
+                    title: "Copy Deep Link",
+                    shortcut: "mod+shift+.",
+                    style: "regular",
+                  },
+                ],
+              },
+            })),
+          },
+    ),
+  };
+}
+
 function answerSection(query: string): Section | null {
   const value = evaluate(query.trim());
   if (value === null) return null;
@@ -303,14 +335,19 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
    */
   show(options?: { reset?: boolean }): void;
   /**
-   * Simulates a command's hotkey that needs arguments: the bar opens on that command alone.
-   */
-  presentItem(itemId: string): void;
-  /**
    * Simulates the main process showing the bar with a view it opened, as a typed snippet
    * keyword with arguments does.
    */
   present(view: MockView, icon: Icon): void;
+  /**
+   * Simulates the main process showing the bar with a root search, as a link, the command
+   * line or an item hotkey whose command needs input does; `item` shows one item alone with
+   * its argument values and question.
+   */
+  presentSearch(
+    query: string,
+    item?: { id: string; arguments?: string[]; focus?: number; confirmation?: PendingConfirmation },
+  ): void;
   /** Simulates the main process sending a HUD message, marked as a failure if `failed`. */
   hud(message: string, failed?: boolean): void;
   /**
@@ -320,7 +357,7 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
    */
   advanceScripts(step: { line?: string; finish?: boolean; inline?: string }): void;
 } {
-  const shown = new Set<(state: BarShownState) => void>();
+  const shown = new Set<(shown: BarShown) => void>();
   const hidden = new Set<() => void>();
   const hudListeners = new Set<(message: string, failed: boolean) => void>();
   const viewListeners = new Set<(viewId: number) => void>();
@@ -331,7 +368,7 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
   const views = new Map<number, MockView & { query: string }>();
   let nextViewId = 1;
   let visible = false;
-  let presented: BarShownState = { view: null, results: null, reset: false };
+  let presented: BarShown = { view: null, search: null, reset: false };
   const settings: MockCustomizations = {
     favorites: [...favorites],
     aliases: new Map(),
@@ -349,7 +386,7 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
   };
   const hideWindow = () => {
     visible = false;
-    presented = { view: null, results: null, reset: false };
+    presented = { view: null, search: null, reset: false };
     for (const listener of hidden) listener();
   };
   const delay = () => new Promise((resolve) => setTimeout(resolve, latencyMs));
@@ -387,106 +424,139 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
     };
   };
 
-  return {
-    async search(query): Promise<SearchResponse> {
-      await delay();
-      const sections: Section[] = [];
-      const answer = answerSection(query);
-      if (answer) sections.push(answer);
-      const apps = ITEMS.flatMap((item) => matchItem(query, customized(item, settings)) ?? [])
+  const searchMock = async (query: string): Promise<SearchResponse> => {
+    await delay();
+    const sections: Section[] = [];
+    const answer = answerSection(query);
+    if (answer) sections.push(answer);
+    const apps = ITEMS.flatMap((item) => matchItem(query, customized(item, settings)) ?? [])
+      .sort(byScore)
+      .slice(0, 8);
+    if (apps.length) sections.push({ kind: "applications", title: "Applications", items: apps });
+    for (const [kind, title] of [
+      ["commands", "Commands"],
+      ["systemCommands", "System"],
+    ] as const) {
+      const items = commands
+        .filter((command) => command.section === kind)
+        .flatMap((command) => matchItem(query, customized(command.item, settings)) ?? [])
         .sort(byScore)
         .slice(0, 8);
-      if (apps.length) sections.push({ kind: "applications", title: "Applications", items: apps });
-      for (const [kind, title] of [
-        ["commands", "Commands"],
-        ["systemCommands", "System"],
-      ] as const) {
-        const items = commands
-          .filter((command) => command.section === kind)
-          .flatMap((command) => matchItem(query, customized(command.item, settings)) ?? [])
-          .sort(byScore)
-          .slice(0, 8);
-        if (items.length) sections.push({ kind, title, items });
-      }
-      const fallbacks = commands.filter((command) => command.fallback);
-      if (fallbacks.length) {
-        sections.push({
-          kind: "fallback",
-          title: `Use “${query.trim()}” with…`,
-          items: fallbacks.map((command) => scored(command.item, 0, [])),
-        });
-      }
-      return { sections };
-    },
-    async emptyState() {
-      await delay();
-      const sections: Section[] = [];
-      const pinned = settings.favorites.flatMap((id) => findItem(id) ?? []);
-      if (pinned.length) {
-        sections.push({
-          kind: "favorites",
-          title: "Favorites",
-          items: pinned.map((item) => scored(item, 0, [])),
-        });
-      }
-      const items = (
-        recent.length
-          ? recent
-          : ["apps:terminal", "apps:web-browser", "apps:notes", "apps:calendar", "apps:code-editor"]
-      )
-        .filter((id) => !settings.favorites.includes(id))
-        .flatMap((id) => findItem(id) ?? [])
-        .map((item) => scored(item, 0, []));
-      if (items.length) sections.push({ kind: "recent", title: "Recent", items });
-      return { sections };
-    },
-    async runAction({ query, itemId, actionId, arguments: values, confirmed }) {
-      await delay();
-      if (itemId === "calculator:answer") {
-        const value = answerSection(query)?.items[0]?.item.title ?? "";
-        return carryOut(
-          actionId === "paste"
-            ? { type: "pasteText", text: value }
-            : { type: "copyText", text: value },
+      if (items.length) sections.push({ kind, title, items });
+    }
+    const fallbacks = commands.filter((command) => command.fallback);
+    if (fallbacks.length) {
+      sections.push({
+        kind: "fallback",
+        title: `Use “${query.trim()}” with…`,
+        items: fallbacks.map((command) => scored(command.item, 0, [])),
+      });
+    }
+    return { sections };
+  };
+
+  const emptyStateMock = async (): Promise<SearchResponse> => {
+    await delay();
+    const sections: Section[] = [];
+    const pinned = settings.favorites.flatMap((id) => findItem(id) ?? []);
+    if (pinned.length) {
+      sections.push({
+        kind: "favorites",
+        title: "Favorites",
+        items: pinned.map((item) => scored(item, 0, [])),
+      });
+    }
+    const items = (
+      recent.length
+        ? recent
+        : ["apps:terminal", "apps:web-browser", "apps:notes", "apps:calendar", "apps:code-editor"]
+    )
+      .filter((id) => !settings.favorites.includes(id))
+      .flatMap((id) => findItem(id) ?? [])
+      .map((item) => scored(item, 0, []));
+    if (items.length) sections.push({ kind: "recent", title: "Recent", items });
+    return { sections };
+  };
+
+  const runActionMock = async ({
+    query,
+    itemId,
+    actionId,
+    arguments: values,
+    confirmed,
+  }: RunAction): Promise<ActionOutcome> => {
+    await delay();
+    if (itemId === "calculator:answer") {
+      const value = answerSection(query)?.items[0]?.item.title ?? "";
+      return carryOut(
+        actionId === "paste"
+          ? { type: "pasteText", text: value }
+          : { type: "copyText", text: value },
+      );
+    }
+    if (actionId.startsWith("user.")) {
+      const item = findItem(itemId) ?? notFound(itemId);
+      const outcome = customizeAction(actionId, item, {
+        settings,
+        titleOf: (id) => findItem(id)?.title ?? id,
+        changed: resultsChanged,
+        push: (view) => ({ type: "push", view: openView(view) }),
+      });
+      return outcome ?? notFound(actionId);
+    }
+    const command = commands.find((c) => c.item.id === itemId);
+    if (command) {
+      command.item.arguments.forEach((spec, index) => {
+        if (spec.required && !values[index]?.trim())
+          throw { kind: "invalidArgument", message: `${spec.placeholder} is required` };
+      });
+      const outcome = command.run({ arguments: values, confirmed, openView });
+      if (outcome.type !== "confirm") {
+        remember(itemId);
+        rememberedValues.set(
+          itemId,
+          command.item.arguments.map((spec, index) =>
+            spec.kind.type === "password" ? "" : (values[index] ?? ""),
+          ),
         );
       }
-      if (actionId.startsWith("user.")) {
-        const item = findItem(itemId) ?? notFound(itemId);
-        const outcome = customizeAction(actionId, item, {
-          settings,
-          titleOf: (id) => findItem(id)?.title ?? id,
-          changed: resultsChanged,
-          push: (view) => ({ type: "push", view: openView(view) }),
+      return carryOut(outcome);
+    }
+    if (!itemId.startsWith("apps:")) notFound(itemId);
+    remember(itemId);
+    if (actionId === "copy-path") {
+      return carryOut({
+        type: "copyText",
+        text: `/usr/share/applications/${itemId.slice(5)}.desktop`,
+      });
+    }
+    return carryOut({ type: "close" });
+  };
+
+  return {
+    async search(query) {
+      return withLinkActions(await searchMock(query));
+    },
+    async emptyState() {
+      return withLinkActions(await emptyStateMock());
+    },
+    async runAction(request) {
+      if (request.actionId === COPY_DEEP_LINK) {
+        await delay();
+        const [provider, ...key] = request.itemId.split(":");
+        const values = new URLSearchParams();
+        const specs = commands.find((c) => c.item.id === request.itemId)?.item.arguments ?? [];
+        specs.forEach((spec, index) => {
+          const value = request.arguments[index];
+          if (value && spec.kind.type !== "password") values.set(spec.name, value);
         });
-        return outcome ?? notFound(actionId);
-      }
-      const command = commands.find((c) => c.item.id === itemId);
-      if (command) {
-        command.item.arguments.forEach((spec, index) => {
-          if (spec.required && !values[index]?.trim())
-            throw { kind: "invalidArgument", message: `${spec.placeholder} is required` };
-        });
-        const outcome = command.run({ arguments: values, confirmed, openView });
-        if (outcome.type !== "confirm") {
-          remember(itemId);
-          rememberedValues.set(
-            itemId,
-            command.item.arguments.map((spec, index) =>
-              spec.kind.type === "password" ? "" : (values[index] ?? ""),
-            ),
-          );
-        }
-        return carryOut(outcome);
-      }
-      if (!itemId.startsWith("apps:")) notFound(itemId);
-      remember(itemId);
-      if (actionId === "copy-path") {
+        const query = values.size ? `?${values}` : "";
         return carryOut({
           type: "copyText",
-          text: `/usr/share/applications/${itemId.slice(5)}.desktop`,
+          text: `glinto://commands/${encodeURIComponent(provider ?? "")}/${encodeURIComponent(key.join(":"))}${query}`,
         });
       }
-      return carryOut({ type: "close" });
+      return runActionMock(request);
     },
     async rememberedArguments(itemId) {
       return rememberedValues.get(itemId) ?? [];
@@ -539,23 +609,42 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
     openViews: () => views.size,
     show({ reset = false } = {}) {
       visible = true;
-      presented = { view: null, results: null, reset };
+      presented = { view: null, search: null, reset };
       for (const listener of shown) listener(presented);
     },
     present(view, icon) {
       visible = true;
-      presented = { view: { view: openView(view), icon }, results: null, reset: false };
+      presented = { view: { view: openView(view), icon }, search: null, reset: false };
       for (const listener of shown) listener(presented);
     },
-    presentItem(itemId) {
-      const item = findItem(itemId) ?? notFound(itemId);
-      const kind =
-        commands.find((command) => command.item.id === itemId)?.section ?? "applications";
-      const results: SearchResponse = {
-        sections: [{ kind, title: "Commands", items: [scored(item, 0, [])] }],
-      };
+    presentSearch(query, item) {
+      const command = item && commands.find((candidate) => candidate.item.id === item.id);
+      const kind = command?.section ?? "commands";
+      const shownItem = command && customized(command.item, settings);
       visible = true;
-      presented = { view: null, results, reset: false };
+      presented = {
+        view: null,
+        reset: false,
+        search: {
+          query,
+          item: shownItem
+            ? {
+                results: withLinkActions({
+                  sections: [
+                    {
+                      kind,
+                      title: kind === "systemCommands" ? "System" : "Commands",
+                      items: [scored(shownItem, 0, [])],
+                    },
+                  ],
+                }),
+                arguments: item.arguments ?? [],
+                focus: item.focus ?? null,
+                confirmation: item.confirmation ?? null,
+              }
+            : null,
+        },
+      };
       for (const listener of shown) listener(presented);
     },
     hud(message, failed = false) {

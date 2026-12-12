@@ -53,6 +53,25 @@ describe("matchesShortcut", () => {
       ),
     ).toBe(true);
   });
+
+  it("finds punctuation by its physical key when Shift changes it", () => {
+    const link = parseShortcut("mod+shift+.");
+    if (!link) throw new Error("parse failed");
+    expect(
+      matchesShortcut(
+        key({ key: ">", code: "Period", ctrlKey: true, shiftKey: true }),
+        link,
+        "linux",
+      ),
+    ).toBe(true);
+    expect(
+      matchesShortcut(
+        key({ key: "<", code: "Comma", ctrlKey: true, shiftKey: true }),
+        link,
+        "linux",
+      ),
+    ).toBe(false);
+  });
 });
 
 describe("shortcutKeys", () => {

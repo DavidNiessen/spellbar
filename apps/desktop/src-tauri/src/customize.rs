@@ -19,9 +19,10 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 use tauri_specta::Event as _;
 
-use crate::ipc::{PresentedView, ResultsChanged};
+use crate::ipc::{PendingConfirmation, PresentedView, ResultsChanged};
+use crate::links::{self, Origin, Plan};
 use crate::state::AppState;
-use crate::{bar, commands, hud};
+use crate::{bar, commands, hud, route};
 
 /// Name of the commands file in the app's config folder.
 const COMMANDS_FILE: &str = "commands.toml";
@@ -294,8 +295,14 @@ fn run_item(app: &AppHandle, binding: &Binding) {
     {
         return;
     }
-    if item.arguments.iter().any(|argument| argument.required) {
-        present_item(app, engine, &item.id);
+    // A command that needs its arguments opens the bar on them, prefilled with the values it
+    // last ran with, as a link without values would.
+    let remembered = engine.remembered_arguments(&item.id);
+    if let Ok(Plan::Present {
+        arguments, missing, ..
+    }) = links::plan(&item, &[], Origin::CommandLine, &remembered)
+    {
+        route::present_item(app, engine, &item, arguments, missing, None);
         return;
     }
     let Some(action) = item.primary_action() else {
@@ -306,7 +313,15 @@ fn run_item(app: &AppHandle, binding: &Binding) {
         state.windows.note_front_window();
     }
     match engine.perform(&item.id, &action.id, &ActionContext::default()) {
-        Ok(ActionOutcome::Confirm { .. }) => present_item(app, engine, &item.id),
+        Ok(ActionOutcome::Confirm { confirmation }) => {
+            // Ask in the bar; agreeing runs the action confirmed.
+            let pending = PendingConfirmation {
+                confirmation,
+                from_action: true,
+            };
+            let arguments = vec![String::new(); item.arguments.len()];
+            route::present_item(app, engine, &item, arguments, None, Some(pending));
+        }
         Ok(outcome) => {
             if let Err(error) = engine.record_selection("", &item.id) {
                 log::warn!("could not record the use of {}: {error}", item.id);
@@ -343,14 +358,6 @@ fn show_outcome(app: &AppHandle, state: &AppState, item: &Item, outcome: ActionO
                 hud::show_failure(app, &error.to_string());
             }
         }
-    }
-}
-
-/// Opens the bar on one item, selected, so the user can fill in its arguments or confirm.
-fn present_item(app: &AppHandle, engine: &SearchEngine, id: &ItemId) {
-    match engine.item_response(id) {
-        Some(results) => bar::present_results(app, results),
-        None => hud::show_failure(app, "The Command Is No Longer Available"),
     }
 }
 

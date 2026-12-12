@@ -16,7 +16,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 ## M1 · The bar 🚧
 
 - ✅ Window: pre-warmed translucent panel, show/hide animation, multi-display placement (BAR-13)
-- 🚧 Global hotkey on every platform (done: macOS, Windows, X11 and `--toggle`; to do: Wayland portal) (BAR-1, SET-7)
+- 🚧 Global hotkey on every platform (done: macOS, Windows, X11 and `glinto toggle`; to do: Wayland portal) (BAR-1, SET-7)
 - ✅ Search core in Rust: providers, fuzzy matching, ranking with explanations, frecency (BAR-2, BAR-3)
 - 🚧 Applications provider and actions (done: APP-1 open, reveal, copy path; APP-2 alias and hotkey with open or toggle; to do: quit, APP-2 run as administrator, launch arguments and environment presets)
 - ✅ List UI: sections, selection animation, footer, action panel (BAR-9)
@@ -45,7 +45,8 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Script commands: header with arguments and four output modes, script folders followed live, create from templates (SCRIPT-1)
 - ✅ Fallback commands, web search and command arguments with remembered values (BAR-6, BAR-7)
 - Fallback order in settings (BAR-7)
-- Deep links (SET-6)
+- ✅ Deep links (SET-6)
+- ✅ Command line: `glinto toggle`, `run`, `search` and `choose` for choices from stdin, through a per-user control socket (SET-7)
 
 ## M2.5 · More built-in commands ⏳
 

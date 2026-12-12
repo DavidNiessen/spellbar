@@ -54,8 +54,9 @@ export const commands = {
 	hideBar: (options?: InvokeOptions) => __TAURI_INVOKE<void>("hide_bar", undefined, options),
 	/**
 	 * How the bar is showing: `None` while it is hidden. The UI asks once it listens for
-	 * [`crate::ipc::BarShown`], because the bar can be shown (by `--toggle`, an early hotkey
-	 * press or a typed snippet keyword) before its page has loaded, and that event would be lost.
+	 * [`crate::ipc::BarShown`], because the bar can be shown (by `glinto toggle`, a link, an
+	 * early hotkey press or a typed snippet keyword) before its page has loaded, and that event
+	 * would be lost.
 	 */
 	barState: (options?: InvokeOptions) => __TAURI_INVOKE<BarShown_Serialize | null>("bar_state", undefined, options),
 	/** The HUD finished its fade-out and can be hidden. */
@@ -317,13 +318,14 @@ export type BarShown_Deserialize = {
 	 */
 	view?: PresentedView_Deserialize | null,
 	/**
-	 *  Root search results to show instead of the empty state, the first one selected and
-	 *  its arguments focused: a command whose hotkey was pressed but that needs input.
+	 *  A root search the bar opens with, from a link, the command line or an item hotkey
+	 *  whose command needs input.
 	 */
-	results?: SearchResponse_Deserialize | null,
+	search?: PresentedSearch_Deserialize | null,
 	/**
 	 *  The bar was hidden longer than the pop-to-root delay: start over at root search with
-	 *  an empty query (BAR-10).
+	 *  an empty query (BAR-10). Never set with `view` or `search`, which replace what the bar
+	 *  showed anyway.
 	 */
 	reset: boolean,
 };
@@ -336,13 +338,14 @@ export type BarShown_Serialize = {
 	 */
 	view: PresentedView_Serialize | null,
 	/**
-	 *  Root search results to show instead of the empty state, the first one selected and
-	 *  its arguments focused: a command whose hotkey was pressed but that needs input.
+	 *  A root search the bar opens with, from a link, the command line or an item hotkey
+	 *  whose command needs input.
 	 */
-	results: SearchResponse_Serialize | null,
+	search: PresentedSearch_Serialize | null,
 	/**
 	 *  The bar was hidden longer than the pop-to-root delay: start over at root search with
-	 *  an empty query (BAR-10).
+	 *  an empty query (BAR-10). Never set with `view` or `search`, which replace what the bar
+	 *  showed anyway.
 	 */
 	reset: boolean,
 };
@@ -1200,6 +1203,85 @@ title: string;
 tags: string[] } | 
 /**  A thin line between groups of entries. */
 { type: "separator" };
+
+/**  A question asked before running an item that a link or the command line opened. */
+export type PendingConfirmation = PendingConfirmation_Serialize | PendingConfirmation_Deserialize;
+
+/**  A question asked before running an item that a link or the command line opened. */
+export type PendingConfirmation_Deserialize = {
+	/**  The question. */
+	confirmation: Confirmation_Deserialize,
+	/**
+	 *  `true`: the action asked it, so agreeing runs the action confirmed. `false`: a link
+	 *  asks first, and the action then runs as if started in the bar, with any confirmation
+	 *  of its own.
+	 */
+	fromAction: boolean,
+};
+
+/**  A question asked before running an item that a link or the command line opened. */
+export type PendingConfirmation_Serialize = {
+	/**  The question. */
+	confirmation: Confirmation_Serialize,
+	/**
+	 *  `true`: the action asked it, so agreeing runs the action confirmed. `false`: a link
+	 *  asks first, and the action then runs as if started in the bar, with any confirmation
+	 *  of its own.
+	 */
+	fromAction: boolean,
+};
+
+/**  An item shown alone at root search, selected, with its arguments filled in. */
+export type PresentedItem = PresentedItem_Serialize | PresentedItem_Deserialize;
+
+/**  An item shown alone at root search, selected, with its arguments filled in. */
+export type PresentedItem_Deserialize = {
+	/**  The item, alone in its section. */
+	results: SearchResponse_Deserialize,
+	/**  Values of its argument fields, one per argument. */
+	arguments: string[],
+	/**  The argument field to focus, because it is required and empty. */
+	focus?: number | null,
+	/**  A question to ask before running the item's primary action. */
+	confirmation?: PendingConfirmation_Deserialize | null,
+};
+
+/**  An item shown alone at root search, selected, with its arguments filled in. */
+export type PresentedItem_Serialize = {
+	/**  The item, alone in its section. */
+	results: SearchResponse_Serialize,
+	/**  Values of its argument fields, one per argument. */
+	arguments: string[],
+	/**  The argument field to focus, because it is required and empty. */
+	focus: number | null,
+	/**  A question to ask before running the item's primary action. */
+	confirmation: PendingConfirmation_Serialize | null,
+};
+
+/**  A root search the main process opened the bar with. It replaces whatever the bar showed. */
+export type PresentedSearch = PresentedSearch_Serialize | PresentedSearch_Deserialize;
+
+/**  A root search the main process opened the bar with. It replaces whatever the bar showed. */
+export type PresentedSearch_Deserialize = {
+	/**  The search text. */
+	query: string,
+	/**
+	 *  One item shown alone instead of the results for `query`, such as one a link asked to
+	 *  run that needs input or confirmation first.
+	 */
+	item?: PresentedItem_Deserialize | null,
+};
+
+/**  A root search the main process opened the bar with. It replaces whatever the bar showed. */
+export type PresentedSearch_Serialize = {
+	/**  The search text. */
+	query: string,
+	/**
+	 *  One item shown alone instead of the results for `query`, such as one a link asked to
+	 *  run that needs input or confirmation first.
+	 */
+	item: PresentedItem_Serialize | null,
+};
 
 /**  A view the main process opened for the bar to show on its own. */
 export type PresentedView = PresentedView_Serialize | PresentedView_Deserialize;

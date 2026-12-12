@@ -17,6 +17,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build.workspace = true
 
 [dependencies]
+clap.workspace = true
 glinto-calc.workspace = true
 glinto-core = { workspace = true, features = ["specta"] }
 glinto-builtins.workspace = true
@@ -25,13 +26,16 @@ glinto-emoji.workspace = true
 glinto-index.workspace = true
 glinto-platform.workspace = true
 glinto-store.workspace = true
+interprocess.workspace = true
 log.workspace = true
 lru.workspace = true
+percent-encoding.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 specta-typescript.workspace = true
 specta.workspace = true
 tauri = { workspace = true, features = ["tray-icon", "image-png", "macos-private-api"] }
+tauri-plugin-deep-link.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-global-shortcut.workspace = true
 tauri-plugin-log.workspace = true
@@ -40,6 +44,12 @@ tauri-specta.workspace = true
 thiserror.workspace = true
 window-vibrancy.workspace = true
 zeroize.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -106,8 +106,27 @@ export function matchesShortcut(
   if (key === shortcut.key) return true;
   // With Alt or Shift held, `key` may be a different character; fall back to the physical key.
   const code = event.code.toLowerCase();
-  return code === `key${shortcut.key}` || code === `digit${shortcut.key}`;
+  return (
+    code === `key${shortcut.key}` ||
+    code === `digit${shortcut.key}` ||
+    code === PUNCTUATION_CODES[shortcut.key]
+  );
 }
+
+/** Physical keys of punctuation on a US layout, for shortcuts such as `mod+shift+.`. */
+const PUNCTUATION_CODES: Record<string, string> = {
+  ".": "period",
+  ",": "comma",
+  "/": "slash",
+  ";": "semicolon",
+  "'": "quote",
+  "[": "bracketleft",
+  "]": "bracketright",
+  "\\": "backslash",
+  "-": "minus",
+  "=": "equal",
+  "`": "backquote",
+};
 
 /** Names of keys that are words, shared by every platform. */
 const KEY_NAMES: Record<string, string> = {

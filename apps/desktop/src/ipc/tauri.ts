@@ -1,6 +1,6 @@
 import type { Platform } from "@glinto/ui";
-import { type Backend, type BarShownState, deferUnlisten } from "./backend";
-import { type BarShown_Serialize, commands, events } from "./bindings.gen";
+import { type Backend, deferUnlisten } from "./backend";
+import { commands, events } from "./bindings.gen";
 import { isMediaPath } from "./media";
 
 /** The real backend: typed commands and events from the main process. */
@@ -35,11 +35,11 @@ export function createTauriBackend(platform: Platform): Backend {
     onBarShown: (listener) => {
       let active = true;
       const registration = events.barShown
-        .listen((event) => listener(shownState(event.payload)))
+        .listen((event) => listener(event.payload))
         .then(async (unlisten) => {
           // Ask only once listening, so a show can't slip between the answer and the listener.
           const shown = await commands.barState();
-          if (shown && active) listener(shownState(shown));
+          if (shown && active) listener(shown);
           return unlisten;
         });
       const unlisten = deferUnlisten(registration);
@@ -66,9 +66,4 @@ export function createTauriBackend(platform: Platform): Backend {
     },
     mediaUrl: (path) => (isMediaPath(path) ? `${mediaBase}/${path}` : null),
   };
-}
-
-/** The show event as the UI uses it, with absent fields filled in. */
-function shownState(shown: BarShown_Serialize): BarShownState {
-  return { view: shown.view ?? null, results: shown.results ?? null, reset: shown.reset };
 }

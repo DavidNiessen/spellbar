@@ -193,9 +193,9 @@ fn alias_owners_are_found_by_folded_alias() {
 #[test]
 fn one_item_can_be_shown_alone() {
     let engine = engine();
-    let response = engine.item_response(&id("cmd:translate")).expect("known");
+    let response = engine.single(&id("cmd:translate")).expect("known");
     assert_eq!(response.sections.len(), 1);
     assert_eq!(response.sections[0].kind, SectionKind::Commands);
     assert_eq!(response.sections[0].items[0].item.title, "Translate");
-    assert!(engine.item_response(&id("cmd:gone")).is_none());
+    assert!(engine.single(&id("cmd:gone")).is_none());
 }
