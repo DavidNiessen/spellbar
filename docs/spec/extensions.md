@@ -429,9 +429,9 @@ Rules the app and `spellbar-plugin marketplace check` apply alike:
 - `name`, `title` and `owner.name` are required. `spellbar`, `official`, `local` and `direct`
   cannot be the name of an added marketplace, and two added marketplaces cannot share one.
   The one exception is a copy of the official marketplace (a fork or a checkout of this
-  repository, whose file is named `spellbar`): it is added as `spellbar-copy` and shows like
-  any added marketplace, not reviewed, so contributors can browse and install from their
-  branch exactly as users will.
+  repository, whose file is named `spellbar`): it is added as `spellbar-copy`, titled
+  "<title> (copy)", and shows like any added marketplace, not reviewed, so contributors can
+  browse and install from their branch exactly as users will.
 - Plugin IDs are unique within a marketplace.
 - A path `source` is relative to the repository's root: no leading `/`, no `..`, no `.`
   segments (`./plugins/issues` is accepted and means `plugins/issues`).

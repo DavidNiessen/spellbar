@@ -51,7 +51,7 @@ dev-folders = ["~/code/spellbar/extensions"]
 To browse them the way the store shows them, add your checkout as a marketplace in
 **Settings › Store › Manage › Add a Marketplace** (`/path/to/spellbar` or
 `file:///path/to/spellbar`). The store reads the committed files at the checkout's current
-commit and lists it as `spellbar-copy`, not reviewed, beside the official marketplace.
+commit and lists it as "Spellbar (copy)", not reviewed, beside the official marketplace.
 
 ## Checks
 

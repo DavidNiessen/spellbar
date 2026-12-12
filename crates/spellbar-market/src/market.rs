@@ -876,7 +876,12 @@ impl Market {
             format: FORMAT_VERSION,
             marketplace: CatalogueMarketplace {
                 name: name.to_owned(),
-                title: manifest.title.clone(),
+                // A copy of the official marketplace must not pass for it.
+                title: if manifest.name == OFFICIAL {
+                    format!("{} (copy)", manifest.title)
+                } else {
+                    manifest.title.clone()
+                },
                 description: manifest.description.clone(),
                 owner: manifest.owner.clone(),
                 homepage: manifest.homepage.clone(),

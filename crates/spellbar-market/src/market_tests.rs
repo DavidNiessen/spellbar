@@ -413,6 +413,7 @@ fn a_copy_of_the_official_marketplace_is_added_under_its_own_name() {
         .add_marketplace(&url, Path::new("/"))
         .expect("add");
     assert_eq!(info.name, OFFICIAL_COPY);
+    assert_eq!(info.title, "Spellbar (copy)");
     assert!(!info.official);
     assert_eq!(info.plugins, 1, "{:?}", info.problems);
     let refreshed = fixture.market.refresh(OFFICIAL_COPY).expect("refresh");
