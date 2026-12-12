@@ -10,6 +10,7 @@ import type {
   FormValues,
   Icon,
   PendingConfirmation as LinkConfirmation,
+  ScopeInfo,
   SearchResponse,
   View,
   ViewHandle,
@@ -150,6 +151,19 @@ export interface BarModel {
   /** Changes a field of the form on top and clears its error. */
   setFormValue(id: string, value: FormValue): void;
   openUrl(url: string): void;
+  /** The scope root search is narrowed to (BAR-17), shown as a chip; `null` for all. */
+  scope: ScopeInfo | null;
+  /**
+   * Leaves the scope. With `keepKeyword` the search text becomes its keyword, as if the space
+   * after it was deleted; otherwise root search starts over.
+   */
+  leaveScope(keepKeyword: boolean): void;
+  /**
+   * Tab at root search: enters the scope the text names (`fil` → Files), or with nothing
+   * typed goes to the next scope (`backwards`: the previous one). Resolves to whether a scope
+   * was entered.
+   */
+  tabScope(backwards: boolean): Promise<boolean>;
   requestHide(): void;
   /** Increases every time the bar is shown, so views can refocus and reset. */
   showCount: number;
@@ -162,6 +176,13 @@ const VIEW_SELECTION_ID = "";
 export function useBar(backend: Backend, { startShown }: { startShown: boolean }): BarModel {
   const [phase, setPhase] = useState<Phase>(startShown ? "shown" : "hidden");
   const [rootQuery, setRootQuery] = useState("");
+  const [scope, setScopeState] = useState<ScopeInfo | null>(null);
+  /** The scope, for searches started before the state updates. */
+  const scopeRef = useRef<ScopeInfo | null>(null);
+  const setScope = useCallback((next: ScopeInfo | null) => {
+    scopeRef.current = next;
+    setScopeState(next);
+  }, []);
   const [response, setResponse] = useState<SearchResponse | null>(null);
   const [rootSelected, setRootSelected] = useState(0);
   const [stack, setStack] = useState<ViewEntry[]>([]);
@@ -227,8 +248,10 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
   const searchRoot = useCallback(
     (text: string) => {
       presentedResults.current = false;
+      const within = scopeRef.current?.id ?? null;
       track(
-        () => (text.trim() ? backend.search(text) : backend.emptyState()),
+        () =>
+          within !== null || text.trim() ? backend.search(text, within) : backend.emptyState(),
         (next) => {
           setResponse(next);
           setRootSelected(0);
@@ -236,6 +259,16 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       );
     },
     [backend, track],
+  );
+
+  /** Root search with the scope chip removed or replaced first. */
+  const resetRoot = useCallback(
+    (text: string, next: ScopeInfo | null = null) => {
+      setScope(next);
+      setRootQuery(text);
+      searchRoot(text);
+    },
+    [searchRoot, setScope],
   );
 
   /** Replaces the top view's rendering, choosing the selection like the view asks. */
@@ -305,7 +338,8 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     const started = sequence.current;
     const text = rootQuery;
     const previous = results[rootSelected]?.result.item.id;
-    (text.trim() ? backend.search(text) : backend.emptyState())
+    const within = scopeRef.current?.id ?? null;
+    (within !== null || text.trim() ? backend.search(text, within) : backend.emptyState())
       .then((next) => {
         // A search the user started meanwhile wins.
         if (sequence.current !== started) return;
@@ -338,9 +372,8 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       if (current.length) void backend.closeAllViews();
       return [];
     });
-    setRootQuery("");
-    searchRoot("");
-  }, [backend, searchRoot]);
+    resetRoot("");
+  }, [backend, resetRoot]);
 
   const onShown = useEffectEvent(({ view: presented, search, reset }: BarShown) => {
     setLinkQuestion(null);
@@ -349,6 +382,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       // replaces whatever was showing.
       if (stack.length) void backend.closeAllViews();
       setStack([]);
+      setScope(null);
       setRootQuery(search.query);
       const { item } = search;
       const first = item?.results.sections[0]?.items[0]?.item;
@@ -376,15 +410,13 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       if (top?.id !== id) {
         for (const entry of stack) if (entry.id !== id) void backend.closeView(entry.id);
         setStack([openedEntry(presented.view, presented.icon)]);
-        setRootQuery("");
-        searchRoot("");
+        resetRoot("");
       }
     } else if (reset) {
       // Hidden longer than the pop-to-root delay: start over.
       if (stack.length) void backend.closeAllViews();
       setStack([]);
-      setRootQuery("");
-      searchRoot("");
+      resetRoot("");
     } else if (!top && !rootQuery.trim()) {
       // Refresh the empty state so recents are current.
       searchRoot("");
@@ -876,6 +908,96 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
 
   const stackTitles = useMemo(() => stack.map((entry) => entry.title), [stack]);
 
+  /**
+   * Enters a scope (BAR-17): a chip for scopes that narrow root search, or the command's view
+   * for scopes that search a view (clipboard history), with `rest` as the search text.
+   */
+  const enterScope = useCallback(
+    (next: ScopeInfo, rest: string) => {
+      setToast(null);
+      setPanelOpen(false);
+      if (next.command === null) {
+        resetRoot(rest, next);
+        return;
+      }
+      setScope(null);
+      setRootQuery("");
+      track(
+        () => backend.openScope(next.id, rest),
+        (outcome) => {
+          if (outcome.type === "push") {
+            setStack((current) => [
+              ...current,
+              { ...openedEntry(outcome.view, next.icon), query: rest },
+            ]);
+          } else apply(outcome, null, next.icon);
+        },
+      );
+    },
+    [apply, backend, resetRoot, setScope, track],
+  );
+
+  // A query that starts with a scope keyword came back searched in that scope: show the chip
+  // (or open the scope's view) and keep only the rest of the query.
+  useEffect(() => {
+    const found = response?.scope;
+    if (!found || top || scopeRef.current) return;
+    // Taken in once, so leaving the scope's view does not open it again.
+    setResponse({ ...response, scope: null });
+    if (found.scope.command === null) {
+      setScope(found.scope);
+      setRootQuery(found.rest);
+    } else enterScope(found.scope, found.rest);
+  }, [enterScope, response, setScope, top]);
+
+  const leaveScope = useCallback(
+    (keepKeyword: boolean) => {
+      const current = scopeRef.current;
+      if (!current) return;
+      resetRoot(keepKeyword ? (current.keywords[0] ?? "") : "");
+    },
+    [resetRoot],
+  );
+
+  const [scopes, setScopes] = useState<ScopeInfo[]>([]);
+  useEffect(() => {
+    if (phase !== "shown") return;
+    // Fetched whenever the bar shows: the user may have changed the keywords.
+    backend
+      .scopes()
+      .then(setScopes)
+      .catch(() => {});
+  }, [backend, phase]);
+
+  const tabScope = useCallback(
+    async (backwards: boolean): Promise<boolean> => {
+      if (top) return false;
+      const text = rootQuery.trim();
+      if (text) {
+        if (scopeRef.current) return false;
+        const found = await backend.completeScope(text).catch(() => null);
+        if (!found) return false;
+        enterScope(found, "");
+        return true;
+      }
+      // Nothing typed: go through the scopes that narrow root search.
+      const cycle = scopes.filter((candidate) => candidate.command === null);
+      if (!cycle.length) return false;
+      const at = cycle.findIndex((candidate) => candidate.id === scopeRef.current?.id);
+      const index =
+        at === -1
+          ? backwards
+            ? cycle.length - 1
+            : 0
+          : (at + (backwards ? -1 : 1) + cycle.length) % cycle.length;
+      const next = cycle[index];
+      if (!next) return false;
+      enterScope(next, "");
+      return true;
+    },
+    [backend, enterScope, rootQuery, scopes, top],
+  );
+
   return {
     phase,
     query,
@@ -910,6 +1032,9 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     formRejections: top?.form.rejections ?? 0,
     setFormValue,
     openUrl,
+    scope,
+    leaveScope,
+    tabScope,
     requestHide,
     showCount,
   };

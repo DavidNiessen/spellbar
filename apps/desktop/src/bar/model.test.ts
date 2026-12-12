@@ -19,6 +19,7 @@ import {
 const result = (id: string) =>
   ({ item: { id, title: id, actions: [] }, matchRanges: [] }) as unknown as ScoredItem;
 const response: SearchResponse = {
+  scope: null,
   sections: [
     { kind: "answer", title: "Calculator", items: [result("a")] },
     { kind: "applications", title: "Applications", items: [result("b"), result("c"), result("d")] },

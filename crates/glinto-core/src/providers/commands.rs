@@ -12,6 +12,7 @@ use glinto_protocol::ArgumentSpec;
 
 use crate::item::{ActionSpec, Icon, Item, ItemId, ItemKind};
 use crate::provider::{ActionContext, ActionError, Outcome, Provider, SectionKind};
+use crate::scope::ScopeSpec;
 
 /// The ID of the action that runs a command when it declares no actions of its own.
 pub const RUN_ACTION: &str = "run";
@@ -195,6 +196,7 @@ pub struct CommandsProvider {
     section: SectionKind,
     commands: Vec<Command>,
     items: Arc<[Item]>,
+    scopes: Vec<ScopeSpec>,
 }
 
 impl CommandsProvider {
@@ -218,7 +220,16 @@ impl CommandsProvider {
             section,
             commands,
             items,
+            scopes: Vec::new(),
         }
+    }
+
+    /// Declares a scope (BAR-17), such as one that searches the view of one of the
+    /// commands.
+    #[must_use]
+    pub fn with_scope(mut self, scope: ScopeSpec) -> Self {
+        self.scopes.push(scope);
+        self
     }
 
     fn command(&self, item: &Item) -> Option<&Command> {
@@ -237,6 +248,10 @@ impl Provider for CommandsProvider {
 
     fn items(&self) -> Arc<[Item]> {
         Arc::clone(&self.items)
+    }
+
+    fn scopes(&self) -> Vec<ScopeSpec> {
+        self.scopes.clone()
     }
 
     fn fallbacks(&self) -> Vec<Item> {

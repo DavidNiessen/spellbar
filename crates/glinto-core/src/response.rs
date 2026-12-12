@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::item::Item;
 use crate::provider::SectionKind;
 use crate::ranking::ScoreBreakdown;
+use crate::scope::ScopeMatch;
 
 /// The result of [`SearchEngine::search`](crate::SearchEngine::search) or
 /// [`SearchEngine::empty_state`](crate::SearchEngine::empty_state).
@@ -16,6 +17,11 @@ use crate::ranking::ScoreBreakdown;
 pub struct SearchResponse {
     /// Non-empty sections in display order.
     pub sections: Vec<Section>,
+    /// Set when the query started with a scope keyword (BAR-17): the scope the results come
+    /// from and the query after the keyword. The bar shows the scope as a chip and searches
+    /// the rest within it from then on.
+    #[serde(default)]
+    pub scope: Option<ScopeMatch>,
 }
 
 impl SearchResponse {

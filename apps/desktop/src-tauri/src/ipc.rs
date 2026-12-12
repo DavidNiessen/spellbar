@@ -109,6 +109,9 @@ pub fn builder() -> Builder<tauri::Wry> {
     let builder = Builder::<tauri::Wry>::new()
         .commands(collect_commands![
             commands::search,
+            commands::scopes,
+            commands::complete_scope,
+            commands::open_scope,
             commands::empty_state,
             commands::run_action,
             commands::remembered_arguments,

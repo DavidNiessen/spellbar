@@ -20,7 +20,17 @@ pub fn commands() -> CommandsProvider {
 
 fn provider(pages: &[SettingsPageInfo]) -> CommandsProvider {
     let commands = pages.iter().map(command).collect();
-    CommandsProvider::new(PROVIDER_ID, SectionKind::Settings, commands)
+    CommandsProvider::new(PROVIDER_ID, SectionKind::Settings, commands).with_scope(
+        glinto_core::ScopeSpec::new(
+            "settings",
+            "System Settings",
+            &["os"],
+            glinto_core::ScopeTarget::provider(PROVIDER_ID),
+        )
+        .with_icon(Icon::Glyph {
+            name: "settings".into(),
+        }),
+    )
 }
 
 fn command(page: &SettingsPageInfo) -> Command {

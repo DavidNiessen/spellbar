@@ -11,7 +11,10 @@ export function createTauriBackend(platform: Platform): Backend {
   const density = Math.max(1, Math.round(window.devicePixelRatio || 1));
 
   return {
-    search: (query) => commands.search(query),
+    search: (query, scope) => commands.search(query, scope),
+    scopes: () => commands.scopes(),
+    completeScope: (text) => commands.completeScope(text),
+    openScope: (scope, query) => commands.openScope(scope, query),
     emptyState: () => commands.emptyState(),
     runAction: (request) => commands.runAction(request),
     rememberedArguments: (itemId) => commands.rememberedArguments(itemId),

@@ -33,6 +33,8 @@ const ALIAS: &str = "alias";
 const HOTKEY: &str = "hotkey";
 const HOTKEY_MODE: &str = "hotkey-mode";
 const ENABLED: &str = "enabled";
+/// The table of scope keywords (BAR-17).
+const SCOPES: &str = "scopes";
 
 /// Header of a new commands file.
 const HEADER: &str = "\
@@ -46,6 +48,13 @@ const HEADER: &str = "\
 #   hotkey = \"Ctrl+Alt+F\"   a global hotkey that runs the item (Ctrl, Alt, Shift, Super)
 #   hotkey-mode = \"toggle\"  apps only: hide the app when it is in front (\"open\" by default)
 #   enabled = false         leave the item out of search
+#
+# A [scopes] table changes the keywords that narrow search to one source when typed with a
+# space after them (`f invoice` searches files), by scope ID: files (f), apps (a), clipboard (c),
+# emoji (e), snippets (s), quicklinks (q), bookmarks (b), settings (os), commands (cmd) and
+# run (>). For example:
+#   files = [\"f\", \"file\"]
+#   clipboard = false       turn the scope off
 ";
 
 /// What a hotkey does to an application that is already in front (APP-2).
@@ -156,6 +165,7 @@ pub struct CommandsFile {
     document: DocumentMut,
     favorites: Vec<ItemId>,
     commands: Vec<CommandSettings>,
+    scopes: HashMap<String, Vec<String>>,
     problems: Vec<String>,
 }
 
@@ -202,6 +212,7 @@ impl CommandsFile {
             document,
             favorites: Vec::new(),
             commands: Vec::new(),
+            scopes: HashMap::new(),
             problems: Vec::new(),
         };
         file.read();
@@ -240,6 +251,7 @@ impl CommandsFile {
     pub fn customizations(&self) -> Customizations {
         let mut customizations = Customizations {
             favorites: self.favorites.clone(),
+            scopes: self.scopes.clone(),
             ..Customizations::default()
         };
         for command in &self.commands {
@@ -265,8 +277,59 @@ impl CommandsFile {
         self.favorites.clear();
         self.commands.clear();
         self.problems.clear();
+        self.scopes.clear();
         self.read_favorites();
         self.read_commands();
+        self.read_scopes();
+    }
+
+    /// The user's scope keywords, by scope ID; an empty list turns a scope off.
+    pub fn scopes(&self) -> &HashMap<String, Vec<String>> {
+        &self.scopes
+    }
+
+    fn read_scopes(&mut self) {
+        let Some(item) = self.document.get(SCOPES) else {
+            return;
+        };
+        let Some(table) = item.as_table_like() else {
+            self.problems
+                .push(format!("`{SCOPES}` must be a table of scope keywords"));
+            return;
+        };
+        for (id, value) in table.iter() {
+            let keywords: Option<Vec<String>> = if value.as_bool() == Some(false) {
+                Some(Vec::new())
+            } else if let Some(keyword) = value.as_str() {
+                Some(vec![keyword.to_owned()])
+            } else {
+                value.as_array().and_then(|array| {
+                    array
+                        .iter()
+                        .map(|keyword| keyword.as_str().map(str::to_owned))
+                        .collect()
+                })
+            };
+            let Some(keywords) = keywords else {
+                self.problems.push(format!(
+                    "`{SCOPES}.{id}` must be a keyword, a list of keywords or false, not {}",
+                    show(value)
+                ));
+                continue;
+            };
+            let keywords: Vec<String> = keywords
+                .into_iter()
+                .map(|keyword| keyword.trim().to_owned())
+                .filter(|keyword| !keyword.is_empty())
+                .collect();
+            if let Some(bad) = keywords.iter().find(|k| k.chars().any(char::is_whitespace)) {
+                self.problems.push(format!(
+                    "`{SCOPES}.{id}`: the keyword “{bad}” has spaces, so it can't be typed"
+                ));
+                continue;
+            }
+            self.scopes.insert(id.to_owned(), keywords);
+        }
     }
 
     fn read_favorites(&mut self) {

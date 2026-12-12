@@ -8,8 +8,24 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	/** Searches every provider. Runs on a worker thread so typing never blocks the main thread. */
-	search: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<SearchResponse_Serialize>("search", { query }, options),
+	/**
+	 * Searches every provider, or only the scope with ID `scope` (BAR-17). A query that starts
+	 * with a scope keyword searches that scope and says so in the response. Runs on a worker
+	 * thread so typing never blocks the main thread.
+	 */
+	search: (query: string, scope: string | null, options?: InvokeOptions) => __TAURI_INVOKE<SearchResponse_Serialize>("search", { query, scope }, options),
+	/** The scopes root search can be narrowed to (BAR-17), in the order Tab goes through them. */
+	scopes: (options?: InvokeOptions) => __TAURI_INVOKE<ScopeInfo_Serialize[]>("scopes", undefined, options),
+	/**
+	 * The scope Tab enters after `text`: the one with this keyword, else the first whose name
+	 * starts with it.
+	 */
+	completeScope: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<ScopeInfo_Serialize | null>("complete_scope", { text }, options),
+	/**
+	 * Opens a scope that searches a command's view (BAR-17), such as clipboard history, with
+	 * `query` as the view's search text.
+	 */
+	openScope: (scope: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<ActionOutcome_Serialize>("open_scope", { scope, query }, options),
 	/** What the bar shows before the user types: favorites, then recently used items. */
 	emptyState: (options?: InvokeOptions) => __TAURI_INVOKE<SearchResponse_Serialize>("empty_state", undefined, options),
 	/**
@@ -2007,6 +2023,62 @@ export type RunAction = {
 	confirmed: boolean,
 };
 
+/**  A scope as the bar shows it. */
+export type ScopeInfo = ScopeInfo_Serialize | ScopeInfo_Deserialize;
+
+/**  A scope as the bar shows it. */
+export type ScopeInfo_Deserialize = {
+	/**  Stable ID; pass it to [`SearchEngine::search_in`](crate::SearchEngine::search_in). */
+	id: string,
+	/**  "Files". */
+	title: string,
+	/**  The keywords in effect, the user's if set; the first is the one to show. */
+	keywords: string[],
+	/**  Icon for the chip. */
+	icon: Icon,
+	/**
+	 *  For scopes that search a command's view: the command to run. The bar runs it and
+	 *  searches the view it opens.
+	 */
+	command?: ItemId | null,
+};
+
+/**  A scope as the bar shows it. */
+export type ScopeInfo_Serialize = {
+	/**  Stable ID; pass it to [`SearchEngine::search_in`](crate::SearchEngine::search_in). */
+	id: string,
+	/**  "Files". */
+	title: string,
+	/**  The keywords in effect, the user's if set; the first is the one to show. */
+	keywords: string[],
+	/**  Icon for the chip. */
+	icon: Icon,
+	/**
+	 *  For scopes that search a command's view: the command to run. The bar runs it and
+	 *  searches the view it opens.
+	 */
+	command: ItemId | null,
+};
+
+/**  A query that starts with a scope keyword. */
+export type ScopeMatch = ScopeMatch_Serialize | ScopeMatch_Deserialize;
+
+/**  A query that starts with a scope keyword. */
+export type ScopeMatch_Deserialize = {
+	/**  The scope. */
+	scope: ScopeInfo_Deserialize,
+	/**  The query after the keyword and the space after it. */
+	rest: string,
+};
+
+/**  A query that starts with a scope keyword. */
+export type ScopeMatch_Serialize = {
+	/**  The scope. */
+	scope: ScopeInfo_Serialize,
+	/**  The query after the keyword and the space after it. */
+	rest: string,
+};
+
 /**
  *  How a result's score came about, for the "why is this first?" view. The numeric
  *  components add up to the score.
@@ -2162,6 +2234,12 @@ export type SearchResponse = SearchResponse_Serialize | SearchResponse_Deseriali
 export type SearchResponse_Deserialize = {
 	/**  Non-empty sections in display order. */
 	sections: Section_Deserialize[],
+	/**
+	 *  Set when the query started with a scope keyword (BAR-17): the scope the results come
+	 *  from and the query after the keyword. The bar shows the scope as a chip and searches
+	 *  the rest within it from then on.
+	 */
+	scope?: ScopeMatch_Deserialize | null,
 };
 
 /**
@@ -2171,6 +2249,12 @@ export type SearchResponse_Deserialize = {
 export type SearchResponse_Serialize = {
 	/**  Non-empty sections in display order. */
 	sections: Section_Serialize[],
+	/**
+	 *  Set when the query started with a scope keyword (BAR-17): the scope the results come
+	 *  from and the query after the keyword. The bar shows the scope as a chip and searches
+	 *  the rest within it from then on.
+	 */
+	scope: ScopeMatch_Serialize | null,
 };
 
 /**  A group of results under one heading. */

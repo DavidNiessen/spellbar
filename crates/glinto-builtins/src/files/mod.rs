@@ -201,6 +201,24 @@ impl Provider for FileSearch {
         MIN_SCORE
     }
 
+    fn scopes(&self) -> Vec<glinto_core::ScopeSpec> {
+        // Recent files come along: they are what an empty files scope shows.
+        vec![
+            glinto_core::ScopeSpec::new(
+                "files",
+                "Files",
+                &["f"],
+                glinto_core::ScopeTarget::Search {
+                    providers: vec![PROVIDER.to_owned(), crate::recent::PROVIDER.to_owned()],
+                    sections: Vec::new(),
+                },
+            )
+            .with_icon(Icon::Glyph {
+                name: "file-search".into(),
+            }),
+        ]
+    }
+
     fn min_query_chars(&self) -> usize {
         MIN_QUERY_CHARS
     }

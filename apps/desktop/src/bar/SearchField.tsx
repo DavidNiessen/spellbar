@@ -1,6 +1,7 @@
-import { ArrowLeft, ChevronDown, Search } from "lucide-react";
+import { Glyph } from "@glinto/ui";
+import { ArrowLeft, ChevronDown, Search, X } from "lucide-react";
 import { forwardRef, type KeyboardEvent, type Ref } from "react";
-import type { ArgumentSpec, SearchDropdown } from "../ipc/types";
+import type { ArgumentSpec, ScopeInfo, SearchDropdown } from "../ipc/types";
 import styles from "./SearchField.module.css";
 
 export interface SearchFieldProps {
@@ -19,6 +20,10 @@ export interface SearchFieldProps {
   /** Title of the view to go back to, shown on the back button; `null` at the root. */
   back: string | null;
   onBack(): void;
+  /** The scope root search is narrowed to (BAR-17), shown as a chip before the text. */
+  scope: ScopeInfo | null;
+  /** The chip's remove button. */
+  onLeaveScope(): void;
   /** Inline arguments of the selected command. */
   arguments: ArgumentSpec[];
   argumentValues: string[];
@@ -50,6 +55,8 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
     readOnly = false,
     back,
     onBack,
+    scope,
+    onLeaveScope,
     arguments: specs,
     argumentValues,
     invalidArgument,
@@ -79,6 +86,22 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
           <ArrowLeft size={16} strokeWidth={2} aria-hidden="true" />
         </button>
       )}
+      {scope ? (
+        <span className={styles.scope} data-scope={scope.id}>
+          {scope.icon.type === "glyph" ? <Glyph name={scope.icon.name} size={13} /> : null}
+          <span>{scope.title}</span>
+          <button
+            type="button"
+            className={styles.scopeRemove}
+            onClick={onLeaveScope}
+            tabIndex={-1}
+            aria-label={`Search everything, not only ${scope.title}`}
+            title="Search everything (Backspace)"
+          >
+            <X size={12} strokeWidth={2.25} aria-hidden="true" />
+          </button>
+        </span>
+      ) : null}
       <input
         ref={ref}
         className={styles.input}

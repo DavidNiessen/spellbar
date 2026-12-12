@@ -398,6 +398,20 @@ impl Provider for QuicklinksProvider {
         SectionKind::Quicklinks
     }
 
+    fn scopes(&self) -> Vec<glinto_core::ScopeSpec> {
+        vec![
+            glinto_core::ScopeSpec::new(
+                "quicklinks",
+                "Quicklinks",
+                &["q"],
+                glinto_core::ScopeTarget::provider(PROVIDER),
+            )
+            .with_icon(Icon::Glyph {
+                name: "link".into(),
+            }),
+        ]
+    }
+
     fn items(&self) -> Arc<[Item]> {
         self.0.items()
     }

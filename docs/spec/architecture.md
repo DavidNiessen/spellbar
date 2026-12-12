@@ -195,6 +195,25 @@ Frecency is stored per (query prefix, item) with exponential decay, so typing "t
    in that order; built-in fallbacks the list leaves out follow in their default order; any
    root item whose first argument is text can be listed; disabled ones are left out.
 
+7. **Scopes** (BAR-17) narrow root search to one source. Providers declare them
+   (`Provider::scopes`), the engine adds the ones that span providers (Commands, `cmd`), and
+   the user's `[scopes]` table in `commands.toml` replaces their keywords or turns them off. A
+   query that starts with a keyword and a space (`f invoice`), or a symbol keyword alone
+   (`>ls`), is searched in that scope and the response names it, so the bar turns the keyword
+   into a chip and keeps only the rest; from then on it searches with the scope's ID. A scope
+   either searches some providers or sections, without answers and fallbacks and with the
+   thresholds for short and weak matches lifted (one letter finds files), or opens a
+   command's view with the rest as its search text (clipboard history `c`, emoji `e`, the run
+   dialog `>`). An empty scope lists its recently used items, then its first items. Tab
+   enters the scope whose keyword or name the text starts with, or, with nothing typed, goes
+   through the scopes; Backspace on an empty query removes the chip and leaves the keyword,
+   Escape removes it. Default keywords: `a` applications, `f` files, `c` clipboard, `e` emoji,
+   `s` snippets, `q` quicklinks, `b` bookmarks, `os` system settings, `cmd` commands, `>` run.
+8. **Claimed queries**: a provider may claim a query meant for it alone
+   (`Provider::claim_query`), such as one with file search operators (`kind:pdf invoice`).
+   Root search then searches only that provider, hands it the whole query, and ranks its items
+   against the text it gives back (`invoice`); with no text left, the provider's order stands.
+
 ### 4.1 Actions, arguments and views
 
 Running an action returns an outcome: close the bar, copy or paste text, show a HUD message,
@@ -761,7 +780,9 @@ snapshot. These actions never record a selection and run without the item's argu
 Edits go through `toml_edit`: comments survive, and a favorite that moves takes the comments
 on its line and above it along. Problems in single settings (an alias with spaces or used
 twice, a hotkey that does not parse or is used twice, an unknown key) are logged and leave
-that setting out; unknown keys are kept. The alias form refuses an alias that any other item
+that setting out; unknown keys are kept. A `[scopes]` table sets the keywords of search
+scopes (section 4) by scope ID: a keyword, a list of keywords, or `false` to turn the scope
+off. The alias form refuses an alias that any other item
 has, its own or the user's, and names that item; the hotkey form refuses a chord another
 item has, Glinto's own hotkey, and one the OS will not register (Glinto registers and
 releases it to find out).

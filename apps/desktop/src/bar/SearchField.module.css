@@ -48,6 +48,45 @@
   animation: pop-in var(--g-duration-normal) var(--g-ease-out);
 }
 
+.scope {
+  display: inline-flex;
+  flex: none;
+  gap: var(--g-space-1);
+  align-items: center;
+  height: 26px;
+  margin-left: -3px;
+  padding: 0 var(--g-space-1) 0 var(--g-space-2);
+  border-radius: var(--g-radius-sm);
+  background: color-mix(in srgb, var(--g-accent) 16%, transparent);
+  color: var(--g-text-primary);
+  font-size: var(--g-text-md);
+  font-weight: 500;
+  white-space: nowrap;
+  animation: pop-in var(--g-duration-normal) var(--g-ease-out);
+}
+
+.scope > svg {
+  color: var(--g-accent);
+}
+
+.scopeRemove {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--g-radius-sm);
+  background: transparent;
+  color: var(--g-text-secondary);
+  cursor: default;
+}
+
+.scopeRemove:hover {
+  background: var(--g-row-hover);
+  color: var(--g-text-primary);
+}
+
 .back:hover {
   background: var(--g-row-selected);
   color: var(--g-text-primary);

@@ -69,6 +69,7 @@ mod provider;
 pub mod providers;
 pub mod ranking;
 mod response;
+mod scope;
 mod text;
 pub mod views;
 
@@ -87,6 +88,7 @@ pub use provider::{
 };
 pub use ranking::{MatchedField, RankingSettings, ScoreBreakdown, Weights};
 pub use response::{ScoredItem, SearchResponse, Section};
+pub use scope::{ScopeInfo, ScopeMatch, ScopeSpec, ScopeTarget, builtin_scopes};
 pub use views::{ViewController, ViewHandle, ViewHost, ViewId, ViewNotifier};
 
 /// Errors of the search engine.
