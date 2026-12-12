@@ -97,6 +97,7 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 semver = { version = "1.0.28", features = ["serde"] }
 regex = "1.13"
+globset = "0.4.16"
 serde_path_to_error = "0.1.20"
 rquickjs = { version = "0.15", default-features = false, features = ["std", "loader"] }
 jsonschema = { version = "0.65", default-features = false }

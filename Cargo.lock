@@ -2049,6 +2049,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "glinto-broker"
+version = "0.0.0"
+dependencies = [
+ "glinto-plugin",
+ "globset",
+ "log",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "glinto-builtins"
 version = "0.0.0"
 dependencies = [
