@@ -229,6 +229,49 @@ export const commands = {
 	setPluginEnabled: (plugin: string, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_plugin_enabled", { plugin, enabled }, options),
 	/** Clears one kind of Spellbar's own data. The file index is read again from scratch. */
 	clearDataStore: (kind: DataStoreKind, options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_data_store", { kind }, options),
+	/**
+	 * The marketplaces and their listings. The first call after the app started fetches the
+	 * official catalogue: it is fetched only once someone opens the store.
+	 */
+	storeCatalogue: (refresh: boolean, options?: InvokeOptions) => __TAURI_INVOKE<StoreCatalogue_Serialize>("store_catalogue", { refresh }, options),
+	/** A plugin's page: README, screenshots, capabilities and commands. */
+	storeDetail: (marketplace: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<StoreDetail_Serialize>("store_detail", { marketplace, id }, options),
+	/** Adds a marketplace: a git URL, `owner/repo` on GitHub, or a folder. */
+	storeAddMarketplace: (source: string, options?: InvokeOptions) => __TAURI_INVOKE<StoreMarketplace_Serialize>("store_add_marketplace", { source }, options),
+	/**
+	 * Removes an added marketplace; its plugins are uninstalled when `uninstall`, and kept as
+	 * direct installs otherwise.
+	 */
+	storeRemoveMarketplace: (name: string, uninstall: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("store_remove_marketplace", { name, uninstall }, options),
+	/** Fetches a marketplace again, or every one when `name` is `null`. */
+	storeRefresh: (name: string | null, options?: InvokeOptions) => __TAURI_INVOKE<StoreMarketplace_Serialize[]>("store_refresh", { name }, options),
+	/**
+	 * Turns automatic updates of a marketplace's plugins on or off. Updates that ask for more
+	 * always wait for the user.
+	 */
+	storeSetAutoUpdate: (name: string, on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("store_set_auto_update", { name, on }, options),
+	/** Downloads and checks a plugin of a marketplace, and says what installing it means. */
+	storePrepare: (marketplace: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<StorePlan_Serialize>("store_prepare", { marketplace, id }, options),
+	/** Downloads and checks a plugin from a git repository, a folder or a `.spellbar` package. */
+	storePrepareDirect: (source: string, options?: InvokeOptions) => __TAURI_INVOKE<StorePlan_Serialize>("store_prepare_direct", { source }, options),
+	/** Prepares updating an installed plugin from where it came from. */
+	storePrepareUpdate: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<StorePlan_Serialize>("store_prepare_update", { id }, options),
+	/** The user said no to a prepared install. */
+	storeCancel: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("store_cancel", { token }, options),
+	/**
+	 * The user agreed: installs the prepared plugin, allows what it declares, records it in
+	 * `plugins.lock` and loads it.
+	 */
+	storeInstall: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<StorePlan_Serialize>("store_install", { token }, options),
+	/**
+	 * Uninstalls a plugin and forgets what it was allowed; deletes what it stored when
+	 * `clear_data`.
+	 */
+	storeUninstall: (id: string, clearData: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("store_uninstall", { id, clearData }, options),
+	/** The installed plugins, for Settings › Extensions. */
+	storeInstalled: (options?: InvokeOptions) => __TAURI_INVOKE<InstalledPlugin_Serialize[]>("store_installed", undefined, options),
+	/** Where a link asked the store to open, once. */
+	storeTakeTarget: (options?: InvokeOptions) => __TAURI_INVOKE<StoreTarget_Serialize | null>("store_take_target", undefined, options),
 	/** The widgets that can be placed and the bar's widget row. */
 	widgetRow: (options?: InvokeOptions) => __TAURI_INVOKE<WidgetRow_Serialize>("widget_row", undefined, options),
 	/**
@@ -288,6 +331,8 @@ export const events = {
 	resultsChanged: makeEvent<ResultsChanged, ResultsChanged>("results-changed"),
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	showSettingsPage: makeEvent<ShowSettingsPage, ShowSettingsPage>("show-settings-page"),
+	storeChanged: makeEvent<StoreChanged, StoreChanged>("store-changed"),
+	storeTargetChanged: makeEvent<StoreTargetChanged_Serialize, StoreTargetChanged_Deserialize>("store-target-changed"),
 	viewChanged: makeEvent<ViewChanged, ViewChanged>("view-changed"),
 	viewToast: makeEvent<ViewToast_Serialize, ViewToast_Deserialize>("view-toast"),
 	viewsClosed: makeEvent<ViewsClosed, ViewsClosed>("views-closed"),
@@ -2359,6 +2404,49 @@ export type IndexPhase =
 /**  Complete and following changes. */
 "ready";
 
+/**  An installed plugin, as `plugins.lock` records it. */
+export type InstalledPlugin = InstalledPlugin_Serialize | InstalledPlugin_Deserialize;
+
+/**  An installed plugin, as `plugins.lock` records it. */
+export type InstalledPlugin_Deserialize = {
+	/**  Its ID. */
+	id: string,
+	/**  Its version. */
+	version: string,
+	/**  Its marketplace, or `None` for a direct install. */
+	marketplace?: string | null,
+	/**  Where it came from. */
+	source: string,
+	/**  The commit or checksum installed. */
+	pinned: string,
+	/**  A newer version its marketplace lists. */
+	update?: string | null,
+	/**  Why its marketplace withdrew this version. */
+	revoked?: string | null,
+	/**  Its folder is gone. */
+	missing: boolean,
+};
+
+/**  An installed plugin, as `plugins.lock` records it. */
+export type InstalledPlugin_Serialize = {
+	/**  Its ID. */
+	id: string,
+	/**  Its version. */
+	version: string,
+	/**  Its marketplace, or `None` for a direct install. */
+	marketplace: string | null,
+	/**  Where it came from. */
+	source: string,
+	/**  The commit or checksum installed. */
+	pinned: string,
+	/**  A newer version its marketplace lists. */
+	update: string | null,
+	/**  Why its marketplace withdrew this version. */
+	revoked: string | null,
+	/**  Its folder is gone. */
+	missing: boolean,
+};
+
 /**  One searchable thing: an app, a command, a file, an answer... */
 export type Item = Item_Serialize | Item_Deserialize;
 
@@ -3652,6 +3740,377 @@ export type StatBody_Serialize = {
 	icon: Icon,
 	/**  The value's color. */
 	tone: Tone,
+};
+
+/**  A capability in words. */
+export type StoreCapability = {
+	/**  The manifest key. */
+	key: string,
+	/**  One sentence for the user. */
+	summary: string,
+	/**  Worth a warning. */
+	warning: boolean,
+};
+
+/**  The store's list. */
+export type StoreCatalogue = StoreCatalogue_Serialize | StoreCatalogue_Deserialize;
+
+/**  The store's list. */
+export type StoreCatalogue_Deserialize = {
+	/**  The marketplaces. */
+	marketplaces: StoreMarketplace_Deserialize[],
+	/**  Every listing of every marketplace. */
+	listings: StoreListing_Deserialize[],
+	/**  The categories with listings. */
+	categories: string[],
+};
+
+/**  The store's list. */
+export type StoreCatalogue_Serialize = {
+	/**  The marketplaces. */
+	marketplaces: StoreMarketplace_Serialize[],
+	/**  Every listing of every marketplace. */
+	listings: StoreListing_Serialize[],
+	/**  The categories with listings. */
+	categories: string[],
+};
+
+/**  Marketplaces were refreshed or plugins installed in the background. */
+export type StoreChanged = null;
+
+/**  A command of a listed plugin. */
+export type StoreCommand = StoreCommand_Serialize | StoreCommand_Deserialize;
+
+/**  A command of a listed plugin. */
+export type StoreCommand_Deserialize = {
+	/**  Its name. */
+	name: string,
+	/**  Its title. */
+	title: string,
+	/**  `view`, `no-view`, `background` or `tray`. */
+	mode: string,
+	/**  What it does. */
+	description?: string | null,
+};
+
+/**  A command of a listed plugin. */
+export type StoreCommand_Serialize = {
+	/**  Its name. */
+	name: string,
+	/**  Its title. */
+	title: string,
+	/**  `view`, `no-view`, `background` or `tray`. */
+	mode: string,
+	/**  What it does. */
+	description: string | null,
+};
+
+/**  A plugin's page in the store. */
+export type StoreDetail = StoreDetail_Serialize | StoreDetail_Deserialize;
+
+/**  A plugin's page in the store. */
+export type StoreDetail_Deserialize = {
+	/**  The listing. */
+	listing: StoreListing_Deserialize,
+	/**  How far to trust it. */
+	trust: StoreTrust_Deserialize,
+	/**  Its README as Markdown. */
+	readme?: string | null,
+	/**  Its screenshots as `data:` URLs. */
+	screenshots: string[],
+	/**  What it may do. */
+	capabilities: StoreCapability[],
+	/**  Its commands. */
+	commands: StoreCommand_Deserialize[],
+	/**  Where it comes from. */
+	source: string,
+	/**  Its license. */
+	license?: string | null,
+	/**  When it was published. */
+	updated?: string | null,
+};
+
+/**  A plugin's page in the store. */
+export type StoreDetail_Serialize = {
+	/**  The listing. */
+	listing: StoreListing_Serialize,
+	/**  How far to trust it. */
+	trust: StoreTrust_Serialize,
+	/**  Its README as Markdown. */
+	readme: string | null,
+	/**  Its screenshots as `data:` URLs. */
+	screenshots: string[],
+	/**  What it may do. */
+	capabilities: StoreCapability[],
+	/**  Its commands. */
+	commands: StoreCommand_Serialize[],
+	/**  Where it comes from. */
+	source: string,
+	/**  Its license. */
+	license: string | null,
+	/**  When it was published. */
+	updated: string | null,
+};
+
+/**  A plugin in the store's list. */
+export type StoreListing = StoreListing_Serialize | StoreListing_Deserialize;
+
+/**  A plugin in the store's list. */
+export type StoreListing_Deserialize = {
+	/**  Its marketplace. */
+	marketplace: string,
+	/**  That marketplace's title. */
+	marketplaceTitle: string,
+	/**  Its ID. */
+	id: string,
+	/**  Its name. */
+	name: string,
+	/**  The listed version. */
+	version: string,
+	/**  What it does. */
+	description: string,
+	/**  Who made it. */
+	author: string,
+	/**  Its categories, as manifests spell them. */
+	categories: string[],
+	/**  Its icon. */
+	icon: Icon,
+	/**  The installed version, from any source. */
+	installed?: string | null,
+	/**  Whether the installed copy came from this marketplace. */
+	installedHere: boolean,
+	/**  Whether the listed version is newer than the installed one from here. */
+	update: boolean,
+	/**  Why the listed version was withdrawn, if it was. */
+	revoked?: string | null,
+	/**  Why it cannot be installed here. */
+	incompatible?: string | null,
+	/**  Shown first. */
+	featured: boolean,
+	/**  Asks for something worth a warning. */
+	warning: boolean,
+};
+
+/**  A plugin in the store's list. */
+export type StoreListing_Serialize = {
+	/**  Its marketplace. */
+	marketplace: string,
+	/**  That marketplace's title. */
+	marketplaceTitle: string,
+	/**  Its ID. */
+	id: string,
+	/**  Its name. */
+	name: string,
+	/**  The listed version. */
+	version: string,
+	/**  What it does. */
+	description: string,
+	/**  Who made it. */
+	author: string,
+	/**  Its categories, as manifests spell them. */
+	categories: string[],
+	/**  Its icon. */
+	icon: Icon,
+	/**  The installed version, from any source. */
+	installed: string | null,
+	/**  Whether the installed copy came from this marketplace. */
+	installedHere: boolean,
+	/**  Whether the listed version is newer than the installed one from here. */
+	update: boolean,
+	/**  Why the listed version was withdrawn, if it was. */
+	revoked: string | null,
+	/**  Why it cannot be installed here. */
+	incompatible: string | null,
+	/**  Shown first. */
+	featured: boolean,
+	/**  Asks for something worth a warning. */
+	warning: boolean,
+};
+
+/**  A marketplace, for the store's tabs and its settings. */
+export type StoreMarketplace = StoreMarketplace_Serialize | StoreMarketplace_Deserialize;
+
+/**  A marketplace, for the store's tabs and its settings. */
+export type StoreMarketplace_Deserialize = {
+	/**  Its name, as links name it. */
+	name: string,
+	/**  Its title. */
+	title: string,
+	/**  What it is. */
+	description: string,
+	/**  Who runs it. */
+	owner: string,
+	/**  Where it comes from. */
+	source: string,
+	/**  The official marketplace: reviewed and signed. */
+	official: boolean,
+	/**  How many plugins it lists. */
+	plugins: number,
+	/**  The commit its catalogue was read at. */
+	commit?: string | null,
+	/**  When it was last fetched, in milliseconds since the Unix epoch. */
+	fetchedAt?: number | null,
+	/**  Why its last refresh failed, or entries it left out. */
+	problems: string[],
+	/**  Whether updates that ask for nothing new install on their own. */
+	autoUpdate: boolean,
+};
+
+/**  A marketplace, for the store's tabs and its settings. */
+export type StoreMarketplace_Serialize = {
+	/**  Its name, as links name it. */
+	name: string,
+	/**  Its title. */
+	title: string,
+	/**  What it is. */
+	description: string,
+	/**  Who runs it. */
+	owner: string,
+	/**  Where it comes from. */
+	source: string,
+	/**  The official marketplace: reviewed and signed. */
+	official: boolean,
+	/**  How many plugins it lists. */
+	plugins: number,
+	/**  The commit its catalogue was read at. */
+	commit: string | null,
+	/**  When it was last fetched, in milliseconds since the Unix epoch. */
+	fetchedAt: number | null,
+	/**  Why its last refresh failed, or entries it left out. */
+	problems: string[],
+	/**  Whether updates that ask for nothing new install on their own. */
+	autoUpdate: boolean,
+};
+
+/**  What an install or update will do; the user agrees with `store_install`. */
+export type StorePlan = StorePlan_Serialize | StorePlan_Deserialize;
+
+/**  What an install or update will do; the user agrees with `store_install`. */
+export type StorePlan_Deserialize = {
+	/**  Pass it to `store_install` or `store_cancel`. */
+	token: string,
+	/**  The plugin's ID. */
+	id: string,
+	/**  Its name. */
+	name: string,
+	/**  The version to install. */
+	version: string,
+	/**  Who made it. */
+	author: string,
+	/**  The installed version, for an update. */
+	installedVersion?: string | null,
+	/**  The marketplace, or `None` for a direct install. */
+	marketplace?: string | null,
+	/**  How far to trust it. */
+	trust: StoreTrust_Deserialize,
+	/**  Where it comes from. */
+	source: string,
+	/**  The git commit installed. */
+	commit?: string | null,
+	/**  The package's SHA-256. */
+	sha256?: string | null,
+	/**  Whether the official build attestation was checked. */
+	attested: boolean,
+	/**  Everything it may do once installed. */
+	capabilities: StoreCapability[],
+	/**  What is new or wider than what the user allowed before. */
+	added: StoreCapability[],
+	/**  What the new version no longer asks for. */
+	removed: string[],
+	/**  The source of the copy from elsewhere this replaces. */
+	replaces?: string | null,
+};
+
+/**  What an install or update will do; the user agrees with `store_install`. */
+export type StorePlan_Serialize = {
+	/**  Pass it to `store_install` or `store_cancel`. */
+	token: string,
+	/**  The plugin's ID. */
+	id: string,
+	/**  Its name. */
+	name: string,
+	/**  The version to install. */
+	version: string,
+	/**  Who made it. */
+	author: string,
+	/**  The installed version, for an update. */
+	installedVersion: string | null,
+	/**  The marketplace, or `None` for a direct install. */
+	marketplace: string | null,
+	/**  How far to trust it. */
+	trust: StoreTrust_Serialize,
+	/**  Where it comes from. */
+	source: string,
+	/**  The git commit installed. */
+	commit: string | null,
+	/**  The package's SHA-256. */
+	sha256: string | null,
+	/**  Whether the official build attestation was checked. */
+	attested: boolean,
+	/**  Everything it may do once installed. */
+	capabilities: StoreCapability[],
+	/**  What is new or wider than what the user allowed before. */
+	added: StoreCapability[],
+	/**  What the new version no longer asks for. */
+	removed: string[],
+	/**  The source of the copy from elsewhere this replaces. */
+	replaces: string | null,
+};
+
+/**  Where the store should open. */
+export type StoreTarget = StoreTarget_Serialize | StoreTarget_Deserialize;
+
+/**  A link asked the store to show something; take it with `store_take_target`. */
+export type StoreTargetChanged = StoreTargetChanged_Serialize | StoreTargetChanged_Deserialize;
+
+/**  A link asked the store to show something; take it with `store_take_target`. */
+export type StoreTargetChanged_Deserialize = StoreTarget_Deserialize;
+
+/**  A link asked the store to show something; take it with `store_take_target`. */
+export type StoreTargetChanged_Serialize = StoreTarget_Serialize;
+
+/**  Where the store should open. */
+export type StoreTarget_Deserialize = {
+	/**  A marketplace's name. */
+	marketplace?: string | null,
+	/**  A plugin's ID. */
+	plugin?: string | null,
+};
+
+/**  Where the store should open. */
+export type StoreTarget_Serialize = {
+	/**  A marketplace's name. */
+	marketplace: string | null,
+	/**  A plugin's ID. */
+	plugin: string | null,
+};
+
+/**  How far to trust a plugin, for the user. */
+export type StoreTrust = StoreTrust_Serialize | StoreTrust_Deserialize;
+
+/**  How far to trust a plugin. */
+export type StoreTrustKind = 
+/**  The official marketplace. */
+"official" | 
+/**  A marketplace the user added. */
+"marketplace" | 
+/**  Installed straight from a source. */
+"direct";
+
+/**  How far to trust a plugin, for the user. */
+export type StoreTrust_Deserialize = {
+	/**  Which kind. */
+	kind: StoreTrustKind,
+	/**  The marketplace's title, if any. */
+	title?: string | null,
+};
+
+/**  How far to trust a plugin, for the user. */
+export type StoreTrust_Serialize = {
+	/**  Which kind. */
+	kind: StoreTrustKind,
+	/**  The marketplace's title, if any. */
+	title: string | null,
 };
 
 /**  What the system lets Spellbar do, for the permissions step. */

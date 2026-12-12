@@ -15,8 +15,10 @@ import type {
   SettingChange,
   Settings,
   SettingsState,
+  StoreTarget,
 } from "../settings/types";
 import { createMockPrivacy } from "./mockPrivacy";
+import { createMockStore } from "./mockStore";
 
 /** Rejects like a command does: `{ kind, message }`. */
 function invalid(message: string): never {
@@ -500,6 +502,8 @@ export function createMockSettingsBackend({
   current(): Settings;
   /** The pages the window was asked to show. */
   showPage(page: string): void;
+  /** Simulates a `spellbar://store/…` link. */
+  openStoreTarget(target: StoreTarget): void;
 } {
   let state: SettingsState = {
     settings: { ...structuredClone(DEFAULT_SETTINGS), ...overrides },
@@ -509,6 +513,7 @@ export function createMockSettingsBackend({
   };
   const groups = initialGroups();
   const extensions = mockExtensions();
+  const store = createMockStore();
   const privacy = createMockPrivacy((ids) => {
     state = {
       ...state,
@@ -813,6 +818,7 @@ export function createMockSettingsBackend({
         dataDir: "/home/ada/.local/share/spellbar",
       };
     },
+    ...store,
     async openUrl() {},
     async openOnboarding() {
       await wait();

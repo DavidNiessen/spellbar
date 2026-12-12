@@ -8,7 +8,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -45,6 +45,8 @@ const MAX_RESPONSE: u64 = 10 * 1024 * 1024;
 const TRAY_ITEM: &str = "plugin-tray:";
 /// Prefix of the IDs of plugins' tray icons.
 const TRAY_ICON: &str = "plugin:";
+/// The folder in the app's data folder where the store installs plugins.
+pub const INSTALLED_FOLDER: &str = "plugins";
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -63,19 +65,23 @@ fn host_program() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(name))
 }
 
+/// The folder of plugins the store installed, loaded after the development folders.
+static INSTALLED: OnceLock<PathBuf> = OnceLock::new();
+
 /// Opens the broker, starts plugins (the host itself starts on the first command) and
-/// registers their provider.
+/// registers their provider. Returns the broker too, for the store.
 pub fn start(
     app: &AppHandle,
     engine: &SearchEngine,
     output: Arc<Output>,
     settings: &PluginSettings,
-) -> Result<Plugins, Box<dyn std::error::Error>> {
+) -> Result<(Plugins, Arc<Broker>), Box<dyn std::error::Error>> {
     let config_dir = app.path().app_config_dir()?;
     let data_dir = app.path().app_data_dir()?;
     let cache_dir = app.path().app_cache_dir()?;
     let home = app.path().home_dir().unwrap_or_default();
     let broker = Arc::new(Broker::open_in(&config_dir, &data_dir, home)?);
+    let _ = INSTALLED.set(data_dir.join(INSTALLED_FOLDER));
     let program = host_program();
     log::info!("plugin host: {}", program.display());
     let secrets = Arc::new(DesktopSecrets {
@@ -86,7 +92,7 @@ pub fn start(
     });
     let plugins = Plugins::new(
         HostConfig::new(program),
-        broker,
+        Arc::clone(&broker),
         Arc::new(DesktopUi {
             app: app.clone(),
             output,
@@ -105,11 +111,11 @@ pub fn start(
         }
     });
     apply(&plugins, settings);
-    Ok(plugins)
+    Ok((plugins, broker))
 }
 
-/// Loads the plugins of the development folders and turns off the ones the user turned
-/// off, after a change of the settings too.
+/// Loads the plugins of the development folders, then the ones the store installed, and
+/// turns off the ones the user turned off, after a change of the settings too.
 pub fn apply(plugins: &Plugins, settings: &PluginSettings) {
     plugins.set_disabled(&settings.disabled);
     let home = std::env::home_dir();
@@ -117,6 +123,7 @@ pub fn apply(plugins: &Plugins, settings: &PluginSettings) {
         .dev_folders
         .iter()
         .map(|folder| expand_root(folder, home.as_deref()))
+        .chain(INSTALLED.get().cloned())
         .collect();
     let plugins = plugins.clone();
     // Reading manifests touches the disk; keep it off the thread applying settings.

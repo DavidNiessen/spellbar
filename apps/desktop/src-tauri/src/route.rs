@@ -15,7 +15,7 @@ use tauri::{AppHandle, Manager};
 use crate::cli::Invocation;
 use crate::control::{Development, Handler};
 use crate::ipc::{PendingConfirmation, PresentedItem, PresentedSearch, PresentedView};
-use crate::links::{self, ArgumentValue, LinkError, Origin, Plan, Request};
+use crate::links::{self, ArgumentValue, Origin, Plan, Request};
 use crate::state::AppState;
 use crate::{bar, hud};
 
@@ -92,7 +92,25 @@ pub fn handle(app: &AppHandle, request: Request, origin: Origin) -> Result<(), S
             Ok(())
         }
         Request::Invalid { reason } => Err(reason),
-        Request::Extension { .. } => Err(LinkError::ExtensionsUnavailable.to_string()),
+        Request::Extension {
+            publisher,
+            plugin,
+            command,
+            arguments,
+        } => {
+            let item = ItemId::new(
+                links::PLUGINS_PROVIDER,
+                &format!("{publisher}.{plugin}/{command}"),
+            );
+            run_item(app, &item, &arguments, origin)
+        }
+        Request::Store {
+            marketplace,
+            plugin,
+        } => {
+            crate::store::open(app, marketplace, plugin);
+            Ok(())
+        }
     };
     if let Err(message) = &result {
         log::warn!("request failed: {message}");

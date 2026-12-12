@@ -713,3 +713,243 @@
 .auditCell[data-tone="ok"] {
   color: var(--g-text-secondary);
 }
+
+/* Settings › Store: marketplace tabs, the plugin list, a plugin's page and the install dialog. */
+.store {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-3);
+}
+
+.storeTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-1);
+  padding-bottom: var(--g-space-2);
+  border-bottom: 1px solid var(--g-panel-border);
+}
+
+.storeTab {
+  padding: var(--g-space-1) var(--g-space-3);
+  border: 0;
+  border-radius: var(--g-radius-md);
+  background: none;
+  color: var(--g-text-secondary);
+  font: inherit;
+  font-size: var(--g-text-sm);
+  cursor: default;
+}
+
+.storeTab:hover {
+  background: var(--g-row-hover);
+}
+
+.storeTab[aria-selected="true"] {
+  background: var(--g-row-selected);
+  color: var(--g-text-primary);
+  font-weight: var(--g-weight-medium);
+}
+
+.storeTab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--g-accent-soft);
+}
+
+.storeFilters {
+  display: flex;
+  gap: var(--g-space-3);
+  align-items: flex-start;
+}
+
+.storeFilters .filter {
+  flex: 1;
+}
+
+.storeList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.storeRow {
+  display: flex;
+  gap: var(--g-space-3);
+  align-items: center;
+  padding-right: var(--g-space-3);
+  border-radius: var(--g-radius-md);
+}
+
+.storeRow:hover {
+  background: var(--g-row-hover);
+}
+
+.storeRowMain {
+  display: flex;
+  flex: 1;
+  gap: var(--g-space-3);
+  align-items: center;
+  min-width: 0;
+  padding: var(--g-space-2) var(--g-space-3);
+  border: 0;
+  border-radius: var(--g-radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: default;
+}
+
+.storeRowMain:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--g-accent-soft);
+}
+
+.storeRowText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.storeRowTitle {
+  display: flex;
+  gap: var(--g-space-2);
+  align-items: center;
+  color: var(--g-text-primary);
+  font-size: var(--g-text-sm);
+  font-weight: var(--g-weight-medium);
+}
+
+.storeMeta {
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-xs);
+}
+
+.storeBadges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-1);
+}
+
+.storeBadge {
+  padding: 0 6px;
+  border-radius: var(--g-radius-sm);
+  background: var(--g-row-hover);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-xs);
+  font-weight: var(--g-weight-regular);
+  line-height: 18px;
+}
+
+.storeBadge[data-tone="accent"] {
+  background: var(--g-accent-soft);
+  color: var(--g-accent);
+}
+
+.storeBadge[data-tone="warning"] {
+  color: var(--g-warning);
+}
+
+.storeBadge[data-tone="danger"] {
+  color: var(--g-danger);
+}
+
+.storeBack {
+  align-self: flex-start;
+}
+
+.storeDetail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-3);
+}
+
+.storeHeader {
+  display: flex;
+  gap: var(--g-space-4);
+  align-items: flex-start;
+}
+
+.storeName {
+  margin: 0;
+  font-size: var(--g-text-lg);
+  font-weight: var(--g-weight-semibold);
+}
+
+.storeActions {
+  display: flex;
+  gap: var(--g-space-2);
+}
+
+.storeShots {
+  display: flex;
+  gap: var(--g-space-3);
+  overflow-x: auto;
+}
+
+.storeShots img {
+  max-height: 220px;
+  border-radius: var(--g-radius-md);
+  box-shadow: inset 0 0 0 1px var(--g-panel-border);
+}
+
+.storeReadme {
+  padding: var(--g-space-3) var(--g-space-4);
+  border-radius: var(--g-radius-md);
+  background: var(--g-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--g-panel-border);
+  font-size: var(--g-text-sm);
+}
+
+.capabilityList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-2);
+  margin: 0;
+  padding: var(--g-space-3) var(--g-space-4);
+  list-style: none;
+  font-size: var(--g-text-sm);
+}
+
+.capabilityList li {
+  display: flex;
+  gap: var(--g-space-2);
+  align-items: baseline;
+}
+
+.capabilityList li[data-warning] > svg {
+  color: var(--g-warning);
+}
+
+.installBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-2);
+}
+
+.installBody .capabilityList {
+  padding: 0;
+}
+
+.dialogText {
+  margin: 0;
+  font-size: var(--g-text-sm);
+}
+
+.installFacts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px var(--g-space-3);
+  margin: 0;
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-xs);
+}
+
+.installFacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

@@ -18,6 +18,7 @@ tauri-build.workspace = true
 
 [dependencies]
 auto-launch.workspace = true
+base64.workspace = true
 clap.workspace = true
 dirs.workspace = true
 spellbar-calc.workspace = true
@@ -29,6 +30,7 @@ spellbar-index.workspace = true
 spellbar-platform.workspace = true
 spellbar-plugin.workspace = true
 spellbar-broker.workspace = true
+spellbar-market.workspace = true
 spellbar-store.workspace = true
 interprocess.workspace = true
 jiff.workspace = true

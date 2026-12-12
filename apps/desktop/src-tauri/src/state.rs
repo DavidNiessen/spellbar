@@ -64,6 +64,8 @@ pub struct AppState {
     pub pim: crate::pim::PimRuntime,
     /// Plugins and their host; `None` when the broker's files could not be opened.
     pub plugins: Option<spellbar_builtins::plugins::Plugins>,
+    /// The store; `None` without plugins or when its folders could not be made.
+    pub store: Option<Arc<crate::store::StoreRuntime>>,
     /// Timers and stopwatches, ticking; `None` when they could not start.
     #[expect(
         dead_code,
@@ -160,9 +162,7 @@ impl AppState {
         .ok();
 
         let (scripts, automations) = start_automations(app, &engine, &output, &initial);
-        let plugins = crate::plugins::start(app, &engine, Arc::clone(&output), &initial.plugins)
-            .inspect_err(|error| log::error!("plugins are unavailable: {error}"))
-            .ok();
+        let (plugins, store) = start_plugins(app, &engine, &output, &initial);
         let widgets = crate::widgets::start(
             app,
             crate::widgets::Sources {
@@ -194,6 +194,7 @@ impl AppState {
             browsers,
             pim,
             plugins,
+            store,
             timers,
             widgets,
             keyboard,
@@ -434,6 +435,32 @@ fn start_automations(
     (scripts, automations)
 }
 
+/// Starts plugins and the store that installs them.
+fn start_plugins(
+    app: &AppHandle,
+    engine: &SearchEngine,
+    output: &Arc<Output>,
+    initial: &spellbar_builtins::general::Settings,
+) -> (
+    Option<spellbar_builtins::plugins::Plugins>,
+    Option<Arc<crate::store::StoreRuntime>>,
+) {
+    let (plugins, broker) =
+        crate::plugins::start(app, engine, Arc::clone(output), &initial.plugins)
+            .inspect_err(|error| log::error!("plugins are unavailable: {error}"))
+            .ok()
+            .unzip();
+    let store = broker.and_then(|broker| {
+        crate::store::start(app, broker)
+            .inspect_err(|error| log::error!("the store is unavailable: {error}"))
+            .ok()
+    });
+    if let (Some(store), Some(plugins)) = (&store, &plugins) {
+        crate::store::watch(app, store, plugins);
+    }
+    (plugins, store)
+}
+
 fn register_basics(app: &AppHandle, engine: &SearchEngine) {
     engine.register(Arc::new(CalculatorProvider::new(
         spellbar_calc::Settings::default(),
@@ -441,6 +468,7 @@ fn register_basics(app: &AppHandle, engine: &SearchEngine) {
     engine.register(Arc::new(spellbar_builtins::spellbar_commands_with([
         crate::settings::ipc::open_settings_command(app),
         crate::privacy::dashboard_command(app),
+        crate::store::store_command(app),
         crate::widgets::customize_command(app),
         crate::widgets::unlock_command(app),
     ])));
