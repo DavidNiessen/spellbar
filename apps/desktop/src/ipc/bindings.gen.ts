@@ -210,6 +210,7 @@ export const events = {
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	showSettingsPage: makeEvent<ShowSettingsPage, ShowSettingsPage>("show-settings-page"),
 	viewChanged: makeEvent<ViewChanged, ViewChanged>("view-changed"),
+	viewsClosed: makeEvent<ViewsClosed, ViewsClosed>("views-closed"),
 };
 
 /** Built-in Tauri events */
@@ -3063,6 +3064,20 @@ export type View_Serialize =
 {
 	type: "form",
 } & FormView_Serialize;
+
+/**
+ *  Open views that cannot be shown any more, because the plugin that rendered them was
+ *  reloaded during development. The bar goes back to the view below the first of them, or to
+ *  root search, and shows the toast.
+ */
+export type ViewsClosed = {
+	/**  The views. */
+	views: ViewId[],
+	/**  How the toast looks. */
+	style: ToastStyle,
+	/**  What the toast says. */
+	message: string,
+};
 
 /**  Window management (WIN-1). */
 export type WindowManagement = {

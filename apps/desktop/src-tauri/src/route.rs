@@ -13,7 +13,7 @@ use glinto_core::{
 use tauri::{AppHandle, Manager};
 
 use crate::cli::Invocation;
-use crate::control::Handler;
+use crate::control::{Development, Handler};
 use crate::ipc::{PendingConfirmation, PresentedItem, PresentedSearch, PresentedView};
 use crate::links::{self, ArgumentValue, LinkError, Origin, Plan, Request};
 use crate::state::AppState;
@@ -294,5 +294,37 @@ impl Handler for AppHandler {
         choices.retain(|choice| !choice.is_answered());
         choices.push(receiver.handle());
         Ok(receiver)
+    }
+
+    fn develop(&self, folder: std::path::PathBuf) -> Result<Box<dyn Development>, String> {
+        let state = self.app.state::<AppState>();
+        let plugins = state
+            .plugins
+            .as_ref()
+            .ok_or("plugins are not available in this app; see its log")?;
+        let session = plugins.develop(&folder)?;
+        log::info!("developing the plugin in {}", session.folder().display());
+        Ok(Box::new(DevelopmentSession(session)))
+    }
+}
+
+/// A plugin folder `glinto dev` loaded.
+struct DevelopmentSession(glinto_builtins::plugins::DevSession);
+
+impl Development for DevelopmentSession {
+    fn status(&self) -> glinto_builtins::plugins::DevStatus {
+        self.0.status()
+    }
+
+    fn reload(&self) -> glinto_builtins::plugins::DevStatus {
+        self.0.reload()
+    }
+
+    fn next_log(&self, timeout: Duration) -> Option<glinto_builtins::plugins::PluginLog> {
+        if timeout.is_zero() {
+            self.0.logs().try_recv().ok()
+        } else {
+            self.0.logs().recv_timeout(timeout).ok()
+        }
     }
 }

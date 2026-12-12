@@ -20,6 +20,7 @@ import type {
   Section,
   View,
   ViewHandle,
+  ViewsClosed,
 } from "./types";
 
 /** The scopes of the mock (BAR-17): apps and commands search root, emoji and clipboard open views. */
@@ -444,6 +445,8 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
    * picked choice, or `null` when it was dismissed.
    */
   ask(question: Omit<PluginQuestion, "id">): Promise<string | null>;
+  /** Simulates a plugin reload that closes open views, as `glinto-plugin dev` causes. */
+  closeViews(closed: ViewsClosed): void;
 } {
   const shown = new Set<(shown: BarShown) => void>();
   const hidden = new Set<() => void>();
@@ -462,6 +465,7 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
     for (const listener of alertListeners) listener(alerts);
   };
   const viewListeners = new Set<(viewId: number) => void>();
+  const closedListeners = new Set<(closed: ViewsClosed) => void>();
   const resultListeners = new Set<() => void>();
   const questionListeners = new Set<(question: PluginQuestion) => void>();
   const questions = new Map<number, (choice: string | null) => void>();
@@ -799,6 +803,10 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
     onBarHidden: (listener) => listen(hidden, listener),
     onHudMessage: (listener) => listen(hudListeners, listener),
     onViewChanged: (listener) => listen(viewListeners, listener),
+    onViewsClosed: (listener) => listen(closedListeners, listener),
+    closeViews(closed) {
+      for (const listener of closedListeners) listener(closed);
+    },
     onResultsChanged: (listener) => listen(resultListeners, listener),
     onPluginQuestion: (listener) => listen(questionListeners, listener),
     async answerPluginQuestion(id, choice) {

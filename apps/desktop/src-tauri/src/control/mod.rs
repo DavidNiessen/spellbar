@@ -9,6 +9,8 @@
 //! Each connection carries one exchange of [`protocol`] messages. Fire-and-forget requests
 //! (toggle, run, search, links) are answered as soon as they are under way; `choose` keeps the
 //! connection open until the user chooses, and the client closing it cancels the choice.
+//! `develop` (`glinto dev` of the plugin CLI) is a session: the connection stays open while
+//! the developer works, carrying reload requests one way and status and logs the other.
 //! The single-instance plugin still forwards the arguments of a second launch; the socket adds
 //! the answer channel that `choose` needs and spares the command line starting a webview
 //! runtime just to hand over its arguments.
@@ -16,16 +18,17 @@
 pub mod protocol;
 
 use std::io::{self, BufReader, Read};
-#[cfg(unix)]
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 use glinto_builtins::choose::{Choice, ChoiceReceiver, ChooseOptions};
+use glinto_builtins::plugins::{DevStatus, PluginLog};
 use interprocess::local_socket::prelude::*;
 use interprocess::local_socket::{ListenerOptions, Name, Stream};
 
-use self::protocol::{ClientMessage, Envelope, ServerMessage, VERSION};
+use self::protocol::{ClientMessage, DevelopMessage, Envelope, ServerMessage, VERSION};
 use crate::links::{Origin, Request};
 
 /// The lowercase product name, which names the socket folder and pipe.
@@ -45,7 +48,23 @@ pub trait Handler: Send + Sync + 'static {
         choices: Vec<String>,
         options: ChooseOptions,
     ) -> Result<ChoiceReceiver, String>;
+
+    /// Loads the plugin in `folder` until the session is dropped.
+    fn develop(&self, folder: PathBuf) -> Result<Box<dyn Development>, String>;
 }
+
+/// A plugin folder loaded for development; dropping it unloads the plugin.
+pub trait Development: Send {
+    /// What the folder holds.
+    fn status(&self) -> DevStatus;
+    /// Loads the plugin again.
+    fn reload(&self) -> DevStatus;
+    /// The next line the plugin logs, waiting at most `timeout`.
+    fn next_log(&self, timeout: Duration) -> Option<PluginLog>;
+}
+
+/// How often a development session looks for logs while nothing else happens.
+const LOG_POLL: Duration = Duration::from_millis(50);
 
 /// Where the app listens.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,6 +192,12 @@ fn serve_client(stream: Stream, handler: &dyn Handler) {
             return;
         }
     };
+    if envelope.version == VERSION
+        && let ClientMessage::Develop { folder } = envelope.message
+    {
+        develop(&stream, handler, folder);
+        return;
+    }
     let reply = if envelope.version == VERSION {
         answer(envelope.message, &stream, handler)
     } else {
@@ -189,8 +214,76 @@ fn serve_client(stream: Stream, handler: &dyn Handler) {
     }
 }
 
+/// Serves a `develop` session until the client leaves.
+fn develop(stream: &Arc<Stream>, handler: &dyn Handler, folder: PathBuf) {
+    let mut send = &**stream;
+    let session = match handler.develop(folder) {
+        Ok(session) => session,
+        Err(message) => {
+            let _ = protocol::write(&mut send, &ServerMessage::Failed { message });
+            return;
+        }
+    };
+    if protocol::write(
+        &mut send,
+        &ServerMessage::Status {
+            status: session.status(),
+        },
+    )
+    .is_err()
+    {
+        return;
+    }
+    // The client's lines arrive on a thread of their own; the channel closes when it leaves.
+    let (requests, received) = mpsc::channel();
+    let reader = Arc::clone(stream);
+    let spawned = std::thread::Builder::new()
+        .name("control-develop".into())
+        .spawn(move || {
+            let mut lines = BufReader::new(&*reader);
+            while let Ok(message) = protocol::read::<DevelopMessage>(&mut lines) {
+                if requests.send(message).is_err() {
+                    break;
+                }
+            }
+        });
+    if let Err(error) = spawned {
+        log::warn!("cannot follow a development session: {error}");
+        return;
+    }
+    loop {
+        let reply = match received.recv_timeout(LOG_POLL) {
+            Ok(DevelopMessage::Reload) => Some(ServerMessage::Status {
+                status: session.reload(),
+            }),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        if let Some(reply) = reply
+            && protocol::write(&mut send, &reply).is_err()
+        {
+            break;
+        }
+        let mut gone = false;
+        while let Some(log) = session.next_log(Duration::ZERO) {
+            if protocol::write(&mut send, &ServerMessage::Log { log }).is_err() {
+                gone = true;
+                break;
+            }
+        }
+        if gone {
+            break;
+        }
+    }
+    log::info!("development session ended");
+}
+
 fn answer(message: ClientMessage, stream: &Arc<Stream>, handler: &dyn Handler) -> ServerMessage {
     match message {
+        // Served as a session before it gets here.
+        ClientMessage::Develop { .. } => ServerMessage::Failed {
+            message: "unexpected development request".into(),
+        },
         ClientMessage::Request { request, origin } => match handler.request(request, origin) {
             Ok(()) => ServerMessage::Done,
             Err(message) => ServerMessage::Failed { message },
@@ -318,6 +411,40 @@ mod tests {
         /// What `choose` does with the view: pick a row, or keep it open.
         pick: Option<&'static str>,
         open: Mutex<Vec<(ChooseView, ChoiceHandle)>>,
+        /// Reloads of development sessions; the session that ended last sets `ended`.
+        reloads: Arc<Mutex<usize>>,
+        ended: Arc<Mutex<bool>>,
+    }
+
+    struct FakeDev {
+        reloads: Arc<Mutex<usize>>,
+        ended: Arc<Mutex<bool>>,
+        logs: Mutex<mpsc::Receiver<PluginLog>>,
+    }
+
+    impl Development for FakeDev {
+        fn status(&self) -> DevStatus {
+            DevStatus {
+                problems: vec!["none".into()],
+                ..DevStatus::default()
+            }
+        }
+        fn reload(&self) -> DevStatus {
+            *self.reloads.lock().expect("lock") += 1;
+            DevStatus {
+                rendered: 1,
+                ..DevStatus::default()
+            }
+        }
+        fn next_log(&self, _timeout: Duration) -> Option<PluginLog> {
+            self.logs.lock().expect("lock").try_recv().ok()
+        }
+    }
+
+    impl Drop for FakeDev {
+        fn drop(&mut self) {
+            *self.ended.lock().expect("lock") = true;
+        }
     }
 
     impl Handler for Fake {
@@ -343,6 +470,25 @@ mod tests {
                 self.open.lock().expect("lock").push((view, handle));
             }
             Ok(receiver)
+        }
+
+        fn develop(&self, folder: PathBuf) -> Result<Box<dyn Development>, String> {
+            if !folder.is_absolute() {
+                return Err("not absolute".into());
+            }
+            let (sender, logs) = mpsc::channel();
+            sender
+                .send(PluginLog {
+                    plugin: "acme.todo".into(),
+                    level: "log".into(),
+                    message: "started".into(),
+                })
+                .expect("send");
+            Ok(Box::new(FakeDev {
+                reloads: Arc::clone(&self.reloads),
+                ended: Arc::clone(&self.ended),
+                logs: Mutex::new(logs),
+            }))
         }
     }
 
@@ -486,6 +632,54 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         panic!("the choice stayed open after the client left");
+    }
+
+    #[test]
+    fn development_sessions_reload_and_stream_logs_until_the_client_leaves() {
+        use std::io::BufReader;
+
+        let (_dir, endpoint, fake) = serving(Fake::default());
+        let stream = Stream::connect(endpoint.name().expect("name")).expect("connect");
+        protocol::write(
+            &stream,
+            &Envelope::new(ClientMessage::Develop {
+                folder: PathBuf::from("/plugins/todo"),
+            }),
+        )
+        .expect("write");
+        let mut lines = BufReader::new(&stream);
+        let first: ServerMessage = protocol::read(&mut lines).expect("status");
+        assert!(matches!(first, ServerMessage::Status { status } if status.problems == ["none"]));
+        let log: ServerMessage = protocol::read(&mut lines).expect("log");
+        assert!(matches!(log, ServerMessage::Log { log } if log.message == "started"));
+        protocol::write(&stream, &DevelopMessage::Reload).expect("reload");
+        let reloaded: ServerMessage = protocol::read(&mut lines).expect("status");
+        assert!(matches!(reloaded, ServerMessage::Status { status } if status.rendered == 1));
+        assert_eq!(*fake.reloads.lock().expect("lock"), 1);
+        assert!(!*fake.ended.lock().expect("lock"));
+        drop(lines);
+        drop(stream);
+        for _ in 0..500 {
+            if *fake.ended.lock().expect("lock") {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("the session outlived its client");
+    }
+
+    #[test]
+    fn a_development_folder_that_cannot_load_fails() {
+        let (_dir, endpoint, _fake) = serving(Fake::default());
+        let develop = Envelope::new(ClientMessage::Develop {
+            folder: PathBuf::from("relative"),
+        });
+        assert_eq!(
+            send(&endpoint, &develop, TIMEOUT).expect("send"),
+            ServerMessage::Failed {
+                message: "not absolute".into()
+            }
+        );
     }
 
     #[test]

@@ -388,6 +388,29 @@ describe("views and results that change on their own", () => {
     expect(screen.getByText("Finished")).toBeTruthy();
   });
 
+  it("goes back with a toast when a reloaded plugin closes the open view", async () => {
+    const { user, backend } = setup();
+    const runAction = vi.spyOn(backend, "runAction");
+    await search(user, "build project", /^Build Project/);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByText("Waiting for output…")).toBeTruthy());
+    const outcome = await runAction.mock.results[0]?.value;
+    expect(outcome.type).toBe("push");
+    const closeView = vi.spyOn(backend, "closeView");
+
+    // Views of other plugins are none of its business.
+    act(() => backend.closeViews({ views: [9999], style: "success", message: "Reloaded" }));
+    expect(screen.getByText("Waiting for output…")).toBeTruthy();
+
+    act(() =>
+      backend.closeViews({ views: [outcome.view.id], style: "success", message: "Reloaded Todo" }),
+    );
+    await waitFor(() => expect(screen.queryByText("Waiting for output…")).toBeNull());
+    expect(screen.getByText("Reloaded Todo")).toBeTruthy();
+    expect(closeView).toHaveBeenCalledWith(outcome.view.id);
+    expect(field().value).toBe("build project");
+  });
+
   it("refreshes root search in place and keeps the selection", async () => {
     const { user, backend } = setup();
     await user.type(field(), "script");
