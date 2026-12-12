@@ -97,6 +97,8 @@ export const commands = {
 	installedApps: (options?: InvokeOptions) => __TAURI_INVOKE<AppChoice[]>("installed_apps", undefined, options),
 	/** What the file index is doing. */
 	fileIndexStatus: (options?: InvokeOptions) => __TAURI_INVOKE<FileIndexStatus_Serialize>("file_index_status", undefined, options),
+	/** The editor and terminal in use, and the default project folders. */
+	developerTools: (options?: InvokeOptions) => __TAURI_INVOKE<DeveloperTools_Serialize>("developer_tools", undefined, options),
 	/** Reads every indexed folder again from scratch. */
 	rebuildFileIndex: (options?: InvokeOptions) => __TAURI_INVOKE<null>("rebuild_file_index", undefined, options),
 	/** The text of `file-index.ignore`. */
@@ -744,6 +746,39 @@ export type DetailView_Serialize = {
 	actions: ActionSpec_Serialize[],
 	/**  Whether more content is on its way; shows the progress indicator. */
 	loading: boolean,
+};
+
+/**  Developer projects and SSH hosts (DEV-1). */
+export type Developer = {
+	/**  Folders searched for git repositories, as written; empty for the usual ones. */
+	projectRoots: string[],
+	/**  The application projects open in, by name or ID; empty for a known editor. */
+	editor: string,
+	/**  The terminal projects and SSH hosts open in, by name or ID; empty for a known one. */
+	terminal: string,
+};
+
+/**  The editor and terminal developer commands use, and the usual project folders. */
+export type DeveloperTools = DeveloperTools_Serialize | DeveloperTools_Deserialize;
+
+/**  The editor and terminal developer commands use, and the usual project folders. */
+export type DeveloperTools_Deserialize = {
+	/**  The editor projects open in: the one the settings name, else a known one. */
+	editor?: AppChoice | null,
+	/**  The terminal: the one the settings name, else a known one. */
+	terminal?: AppChoice | null,
+	/**  The folders searched for projects when the settings name none. */
+	defaultRoots: string[],
+};
+
+/**  The editor and terminal developer commands use, and the usual project folders. */
+export type DeveloperTools_Serialize = {
+	/**  The editor projects open in: the one the settings name, else a known one. */
+	editor: AppChoice | null,
+	/**  The terminal: the one the settings name, else a known one. */
+	terminal: AppChoice | null,
+	/**  The folders searched for projects when the settings name none. */
+	defaultRoots: string[],
 };
 
 /**  A choice of one option, optionally in titled sections. */
@@ -2138,6 +2173,12 @@ export type SettingChange =
 { setting: "fileRoots"; value: string[] } | 
 /**  Index hidden files. */
 { setting: "includeHiddenFiles"; value: boolean } | 
+/**  Folders searched for projects; empty for the usual ones. */
+{ setting: "projectRoots"; value: string[] } | 
+/**  The editor projects open in; empty for a known one. */
+{ setting: "editor"; value: string } | 
+/**  The terminal; empty for a known one. */
+{ setting: "terminal"; value: string } | 
 /**  The gap around windows. */
 { setting: "windowGap"; value: number } | 
 /**  Download the on-device model when it is available. */
@@ -2159,6 +2200,8 @@ export type Settings = {
 	clipboard: Clipboard,
 	/**  File search. */
 	files: Files,
+	/**  Developer projects and SSH hosts. */
+	developer: Developer,
 	/**  Window management. */
 	windowManagement: WindowManagement,
 	/**  On-device AI. */

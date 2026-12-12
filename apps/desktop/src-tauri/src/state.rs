@@ -54,6 +54,8 @@ pub struct AppState {
     /// The script folders, followed, and inline scripts refreshing; `None` when script
     /// commands could not start.
     pub scripts: Option<ScriptsRuntime>,
+    /// Projects and SSH hosts, with the editor and terminal of the settings.
+    pub developer: crate::developer::DeveloperRuntime,
     /// Timers and stopwatches, ticking; `None` when they could not start.
     #[expect(
         dead_code,
@@ -125,7 +127,7 @@ impl AppState {
         }
 
         let windows = window_management::start(app, &engine, Arc::clone(&apps));
-        crate::processes::start(&engine, Arc::clone(&apps));
+        let developer = start_lookups(&engine, &apps, &initial);
         let timers = start_tools(app, &engine, &output);
 
         let snippets = snippets::start(app, &engine, Arc::clone(&output), clipboard.clone())
@@ -185,6 +187,7 @@ impl AppState {
             snippets,
             quicklinks,
             scripts,
+            developer,
             timers,
             keyboard,
             customize,
@@ -350,6 +353,17 @@ fn start_tools(
     crate::timers::start(app, engine)
         .inspect_err(|error| log::error!("timers are unavailable: {error}"))
         .ok()
+}
+
+/// Registers the commands that look things up on this computer: processes, projects and
+/// SSH hosts. Returns what applies changed settings to them.
+fn start_lookups(
+    engine: &SearchEngine,
+    apps: &Arc<ApplicationsProvider>,
+    settings: &glinto_builtins::general::Settings,
+) -> crate::developer::DeveloperRuntime {
+    crate::processes::start(engine, Arc::clone(apps));
+    crate::developer::start(engine, Arc::clone(apps), &settings.developer)
 }
 
 /// Starts the one keyboard monitor that text expansion and paste sequences share.

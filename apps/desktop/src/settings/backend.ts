@@ -7,6 +7,7 @@ import type {
   ClipboardStatus,
   CommandGroup,
   ConfigFile,
+  DeveloperTools,
   FallbackList,
   FileIndexStatus,
   HotkeyMode,
@@ -36,6 +37,8 @@ export interface SettingsBackend {
   clearClipboard(keepPinned: boolean): Promise<number>;
   installedApps(): Promise<AppChoice[]>;
   fileIndexStatus(): Promise<FileIndexStatus>;
+  /** The editor and terminal developer commands use, and the usual project folders. */
+  developerTools(): Promise<DeveloperTools>;
   rebuildFileIndex(): Promise<void>;
   ignoreRules(): Promise<string>;
   saveIgnoreRules(rules: string): Promise<void>;
@@ -80,6 +83,7 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     clearClipboard: (keepPinned) => commands.clearClipboardHistory(keepPinned),
     installedApps: () => commands.installedApps(),
     fileIndexStatus: () => commands.fileIndexStatus(),
+    developerTools: () => commands.developerTools(),
     rebuildFileIndex: async () => {
       await commands.rebuildFileIndex();
     },

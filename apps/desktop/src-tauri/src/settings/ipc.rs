@@ -448,6 +448,40 @@ pub async fn installed_apps(state: State<'_, AppState>) -> Result<Vec<AppChoice>
     Ok(apps)
 }
 
+/// The editor and terminal developer commands use, and the usual project folders.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DeveloperTools {
+    /// The editor projects open in: the one the settings name, else a known one.
+    pub editor: Option<AppChoice>,
+    /// The terminal: the one the settings name, else a known one.
+    pub terminal: Option<AppChoice>,
+    /// The folders searched for projects when the settings name none.
+    pub default_roots: Vec<String>,
+}
+
+/// The editor and terminal in use, and the default project folders.
+#[tauri::command]
+pub async fn developer_tools(state: State<'_, AppState>) -> Result<DeveloperTools, CommandError> {
+    let choice = |entry: glinto_platform::apps::AppEntry| AppChoice {
+        value: if cfg!(target_os = "macos") {
+            entry.id.as_str().to_owned()
+        } else {
+            entry.name.clone()
+        },
+        icon: Icon::App {
+            app_id: entry.id.as_str().to_owned(),
+        },
+        name: entry.name,
+    };
+    let (editor, terminal) = state.developer.tools();
+    Ok(DeveloperTools {
+        editor: editor.map(choice),
+        terminal: terminal.map(choice),
+        default_roots: crate::developer::default_roots(),
+    })
+}
+
 /// What the file index is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

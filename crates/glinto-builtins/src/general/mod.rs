@@ -29,6 +29,11 @@
 //! roots = ["~"]               # folders file search indexes; the home folder by default
 //! include-hidden = false
 //!
+//! [developer]
+//! project-roots = ["~/code"]  # folders searched for git repositories; usual ones by default
+//! editor = "Zed"              # app name or ID projects open in; a known editor by default
+//! terminal = "kitty"          # app name or ID for projects and SSH hosts
+//!
 //! [window-management]
 //! gap = 0                     # pixels between windows and around the screen
 //!
@@ -95,6 +100,9 @@ mod keys {
     pub const IGNORE_PASSWORDS: (&str, &str) = ("clipboard", "ignore-passwords");
     pub const ROOTS: (&str, &str) = ("files", "roots");
     pub const INCLUDE_HIDDEN: (&str, &str) = ("files", "include-hidden");
+    pub const PROJECT_ROOTS: (&str, &str) = ("developer", "project-roots");
+    pub const EDITOR: (&str, &str) = ("developer", "editor");
+    pub const TERMINAL: (&str, &str) = ("developer", "terminal");
     pub const GAP: (&str, &str) = ("window-management", "gap");
     pub const DOWNLOAD_MODEL: (&str, &str) = ("ai", "download-model");
     pub const LOG_LEVEL: (&str, &str) = ("advanced", "log-level");
@@ -116,6 +124,9 @@ mod keys {
         IGNORE_PASSWORDS,
         ROOTS,
         INCLUDE_HIDDEN,
+        PROJECT_ROOTS,
+        EDITOR,
+        TERMINAL,
         GAP,
         DOWNLOAD_MODEL,
         LOG_LEVEL,
@@ -303,6 +314,19 @@ pub struct Files {
     pub include_hidden: bool,
 }
 
+/// Developer projects and SSH hosts (DEV-1).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Developer {
+    /// Folders searched for git repositories, as written; empty for the usual ones.
+    pub project_roots: Vec<String>,
+    /// The application projects open in, by name or ID; empty for a known editor.
+    pub editor: String,
+    /// The terminal projects and SSH hosts open in, by name or ID; empty for a known one.
+    pub terminal: String,
+}
+
 /// Window management (WIN-1).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -348,6 +372,8 @@ pub struct Settings {
     pub clipboard: Clipboard,
     /// File search.
     pub files: Files,
+    /// Developer projects and SSH hosts.
+    pub developer: Developer,
     /// Window management.
     pub window_management: WindowManagement,
     /// On-device AI.
@@ -380,6 +406,7 @@ impl Default for Settings {
                 ignore_passwords: true,
             },
             files: Files::default(),
+            developer: Developer::default(),
             window_management: WindowManagement::default(),
             ai: Ai::default(),
             advanced: Advanced::default(),
@@ -433,6 +460,12 @@ pub enum SettingChange {
     FileRoots(Vec<String>),
     /// Index hidden files.
     IncludeHiddenFiles(bool),
+    /// Folders searched for projects; empty for the usual ones.
+    ProjectRoots(Vec<String>),
+    /// The editor projects open in; empty for a known one.
+    Editor(String),
+    /// The terminal; empty for a known one.
+    Terminal(String),
     /// The gap around windows.
     WindowGap(u32),
     /// Download the on-device model when it is available.
@@ -465,6 +498,9 @@ impl SettingChange {
             Self::IgnorePasswords(_) => keys::IGNORE_PASSWORDS,
             Self::FileRoots(_) => keys::ROOTS,
             Self::IncludeHiddenFiles(_) => keys::INCLUDE_HIDDEN,
+            Self::ProjectRoots(_) => keys::PROJECT_ROOTS,
+            Self::Editor(_) => keys::EDITOR,
+            Self::Terminal(_) => keys::TERMINAL,
             Self::WindowGap(_) => keys::GAP,
             Self::DownloadModel(_) => keys::DOWNLOAD_MODEL,
             Self::LogLevel(_) => keys::LOG_LEVEL,
@@ -507,7 +543,13 @@ impl SettingChange {
             Self::FallbackOrder(list) | Self::DisabledFallbacks(list) | Self::ExcludeApps(list) => {
                 Value::Array(string_array(list))
             }
-            Self::FileRoots(roots) => {
+            Self::Editor(name) | Self::Terminal(name) => {
+                if name.trim().is_empty() {
+                    return None;
+                }
+                Value::from(name.trim())
+            }
+            Self::FileRoots(roots) | Self::ProjectRoots(roots) => {
                 if roots.is_empty() {
                     return None;
                 }
@@ -732,10 +774,15 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
                 .unwrap_or(defaults.clipboard.ignore_passwords),
         },
         files: Files {
-            roots: reader.roots().unwrap_or_default(),
+            roots: reader.roots(keys::ROOTS).unwrap_or_default(),
             include_hidden: reader
                 .boolean(keys::INCLUDE_HIDDEN)
                 .unwrap_or(defaults.files.include_hidden),
+        },
+        developer: Developer {
+            project_roots: reader.roots(keys::PROJECT_ROOTS).unwrap_or_default(),
+            editor: reader.text(keys::EDITOR).unwrap_or_default(),
+            terminal: reader.text(keys::TERMINAL).unwrap_or_default(),
         },
         window_management: WindowManagement {
             gap: reader.whole(keys::GAP, 0, MAX_GAP).unwrap_or_default(),
@@ -898,11 +945,21 @@ impl Reader<'_> {
         Some(unique)
     }
 
-    fn roots(&mut self) -> Option<Vec<String>> {
-        let roots = self.strings(keys::ROOTS)?;
+    fn text(&mut self, at: (&str, &str)) -> Option<String> {
+        let value = self.value(at)?;
+        if let Some(text) = value.as_str() {
+            return Some(text.trim().to_owned());
+        }
+        let shown = Self::shown(value);
+        self.report(at, format!("must be a text, not {shown}"));
+        None
+    }
+
+    fn roots(&mut self, at: (&str, &str)) -> Option<Vec<String>> {
+        let roots = self.strings(at)?;
         if let Some(bad) = roots.iter().find(|root| !is_root_path(root)) {
             self.report(
-                keys::ROOTS,
+                at,
                 format!("“{bad}” is not a full path; start it with / or ~ (or a drive on Windows)"),
             );
             return None;

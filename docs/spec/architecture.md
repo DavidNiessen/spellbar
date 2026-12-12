@@ -447,6 +447,19 @@ host trait, so the desktop app only supplies the selection, clipboard, bar and n
   the same folder. Quit sends `SIGTERM` (Windows: `WM_CLOSE` to the process's windows),
   Force Quit `SIGKILL` or `TerminateProcess`, and Force Quit with Child Processes ends the
   descendants deepest first; each asks for confirmation. Glinto refuses to end itself.
+- **Projects and SSH hosts** (DEV-1): Search Projects walks the project folders
+  (`[developer] project-roots`, else `~/code`, `~/Projects`, `~/Developer` and other usual
+  names, else the home folder) up to five levels deep for folders with a `.git` folder or
+  file, skipping hidden folders, dependency and build folders and anything inside a
+  repository. Branch and remote come from the repository's files (worktrees through
+  `commondir`); `git status --porcelain=v2 --branch` then runs for each repository on the
+  same background thread and the list updates as answers arrive. Projects open in the
+  editor of the settings, else the first known editor installed, and in the terminal of the
+  settings or a known one, with that terminal's own working-directory flag. Search SSH Hosts
+  reads `~/.ssh/config` with its `Include` files (globs, `~`, relative to `~/.ssh`), merges
+  blocks that name the same host (first value wins, as in `ssh`) and leaves out patterns;
+  Connect runs `ssh <alias>` in the terminal (`ssh://` links for Terminal, iTerm and Warp on
+  macOS; a console window on Windows without a terminal app).
 
 ### 5.1 File index
 

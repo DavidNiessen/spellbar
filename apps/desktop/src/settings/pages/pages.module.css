@@ -346,6 +346,13 @@
   align-items: center;
 }
 
+.toolChoice {
+  display: inline-flex;
+  gap: var(--g-space-2);
+  align-items: center;
+  font-size: var(--g-text-sm);
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;

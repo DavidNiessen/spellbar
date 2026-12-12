@@ -12,6 +12,7 @@ mod color_picker;
 mod commands;
 mod control;
 mod customize;
+mod developer;
 mod dialogs;
 mod error;
 mod files;
