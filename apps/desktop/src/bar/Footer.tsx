@@ -14,7 +14,7 @@ export interface FooterProps {
   toast: Toast | null;
   /** The current view's title and icon, shown instead of the brand. */
   location: { title: string; icon: Icon } | null;
-  appIconUrl(appId: string, size: number): string;
+  iconUrl(icon: Icon, size: number): string | null;
   onRunPrimary(): void;
   onOpenActions(): void;
 }
@@ -27,7 +27,7 @@ export function Footer({
   hasActions,
   toast,
   location,
-  appIconUrl,
+  iconUrl,
   onRunPrimary,
   onOpenActions,
 }: FooterProps) {
@@ -45,7 +45,7 @@ export function Footer({
           </span>
         ) : location ? (
           <span className={styles.brand}>
-            <ItemIcon icon={location.icon} kind="command" appIconUrl={appIconUrl} size={16} />
+            <ItemIcon icon={location.icon} kind="command" iconUrl={iconUrl} size={16} />
             {location.title}
           </span>
         ) : (

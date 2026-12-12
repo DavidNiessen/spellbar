@@ -239,7 +239,10 @@ function answerSection(query: string): Section | null {
   return { kind: "answer", title: "Calculator", items: [scored(item, 1000, [])] };
 }
 
-function iconDataUrl(appId: string, size: number): string {
+/** App icons as colored letter tiles; files have none, so they draw their glyph. */
+function iconDataUrl(icon: Icon, size: number): string | null {
+  if (icon.type !== "app") return null;
+  const appId = icon.appId;
   const app = COLORS.get(appId);
   const [from, to] = app?.colors ?? ["#a1a1aa", "#52525b"];
   const letter = (app?.name ?? appId).charAt(0).toUpperCase();
@@ -470,7 +473,7 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
     },
     onBarHidden: (listener) => listen(hidden, listener),
     onHudMessage: (listener) => listen(hudListeners, listener),
-    appIconUrl: iconDataUrl,
+    iconUrl: iconDataUrl,
     mediaUrl: mediaDataUrl,
     openViews: () => views.size,
     show() {
