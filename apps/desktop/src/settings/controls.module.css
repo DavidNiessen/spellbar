@@ -65,6 +65,7 @@
 }
 
 .label {
+  overflow-wrap: break-word;
   color: var(--g-text-primary);
   font-size: var(--g-text-md);
   font-weight: var(--g-weight-medium);

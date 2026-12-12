@@ -5,12 +5,16 @@ import type {
   AppChoice,
   AppInfo,
   BrowserSource,
+  CapabilityDecision,
   ClipboardStatus,
   CommandGroup,
   ConfigFile,
   DeveloperTools,
+  ExtensionSettings,
   FallbackList,
   FileIndexStatus,
+  FormErrors,
+  FormValues,
   HotkeyMode,
   Icon,
   LibrarySummary,
@@ -59,6 +63,19 @@ export interface SettingsBackend {
   openConfigFile(file: ConfigFile, mode: OpenMode): Promise<void>;
   resetAllRanking(): Promise<void>;
   appInfo(): Promise<AppInfo>;
+  /** The loaded plugins with their capabilities, preferences and commands. */
+  extensionList(): Promise<ExtensionSettings[]>;
+  /**
+   * Saves the preferences of a plugin (`command` `null`) or of one of its commands; resolves
+   * with the problems per field when values were not accepted.
+   */
+  saveExtensionPreferences(
+    plugin: string,
+    command: string | null,
+    values: FormValues,
+  ): Promise<FormErrors | null>;
+  /** Allows, refuses or asks again about a capability a plugin declares. */
+  setExtensionCapability(plugin: string, key: string, decision: CapabilityDecision): Promise<void>;
   openUrl(url: string): Promise<void>;
   /** Opens the first-run setup again. */
   openOnboarding(): Promise<void>;
@@ -66,7 +83,7 @@ export interface SettingsBackend {
   onCommandsChanged(listener: () => void): Unlisten;
   /** Calls `listener` when the app asks the open window to show a page. */
   onShowPage(listener: (page: string) => void): Unlisten;
-  /** URL of an application icon, as the bar draws it; `null` for other icons. */
+  /** URL of an application or image icon, as the bar draws it; `null` for other icons. */
   iconUrl(icon: Icon, size: number): string | null;
 }
 
@@ -118,6 +135,12 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
       await commands.resetAllRanking();
     },
     appInfo: () => commands.appInfo(),
+    extensionList: () => commands.extensionList(),
+    saveExtensionPreferences: (plugin, command, values) =>
+      commands.saveExtensionPreferences(plugin, command, values),
+    setExtensionCapability: async (plugin, key, decision) => {
+      await commands.setExtensionCapability(plugin, key, decision);
+    },
     openUrl: async (url) => {
       await commands.openUrl(url);
     },
@@ -129,9 +152,12 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     onCommandsChanged: (listener) => deferUnlisten(events.commandsChanged.listen(() => listener())),
     onShowPage: (listener) =>
       deferUnlisten(events.showSettingsPage.listen((event) => listener(event.payload.page))),
-    iconUrl: (icon, size) =>
-      icon.type === "app"
-        ? `${iconBase}/app/${encodeURIComponent(icon.appId)}?size=${size * density}`
-        : null,
+    iconUrl: (icon, size) => {
+      const query = `?size=${size * density}`;
+      if (icon.type === "app") return `${iconBase}/app/${encodeURIComponent(icon.appId)}${query}`;
+      if (icon.type === "image")
+        return `${iconBase}/image/${encodeURIComponent(icon.path)}${query}`;
+      return null;
+    },
   };
 }

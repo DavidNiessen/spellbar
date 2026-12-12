@@ -553,3 +553,64 @@
   border-radius: 50%;
   background: var(--g-text-tertiary);
 }
+
+/* Settings › Extensions: the plugin tree beside the selected plugin or command. */
+.extensions {
+  display: grid;
+  grid-template-columns: minmax(170px, 210px) 1fr;
+  gap: var(--g-space-5);
+  align-items: start;
+}
+
+.extensionTree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.extensionTree ul ul {
+  margin: var(--g-space-1) 0 var(--g-space-3) var(--g-space-5);
+}
+
+.treeButton {
+  display: flex;
+  gap: var(--g-space-2);
+  align-items: center;
+  width: 100%;
+  min-height: 28px;
+  padding: var(--g-space-1) var(--g-space-2);
+  border: 0;
+  border-radius: var(--g-radius-md);
+  outline: none;
+  background: none;
+  color: var(--g-text-primary);
+  font: inherit;
+  font-size: var(--g-text-sm);
+  text-align: left;
+  cursor: default;
+}
+
+.treeButton:hover {
+  background: var(--g-row-hover);
+}
+
+.treeButton[aria-current] {
+  background: var(--g-row-selected);
+  font-weight: var(--g-weight-medium);
+}
+
+.treeButton:focus-visible {
+  box-shadow: 0 0 0 3px var(--g-accent-soft);
+}
+
+.extensionDetail {
+  min-width: 0;
+}
+
+.extensionForm {
+  padding: var(--g-space-3) var(--g-space-4) var(--g-space-4);
+}
+
+.problemLine[data-tone="quiet"] {
+  color: var(--g-text-tertiary);
+}

@@ -110,8 +110,9 @@ Plugin-level and command-level; a command's preference cannot reuse a plugin pre
 name. Each has a `name`, `title`, optional `description`, `placeholder`, `required` and
 `default` (a string, a boolean for `checkbox`, a number for `number`, one of the `options`
 for `dropdown`; `password` has none); a `checkbox` may have a `label`. Missing required
-values open an onboarding form before the command runs. `password` values are stored in the
-OS keychain. `getPreferenceValues()` returns the plugin's and the running command's values
+values open an onboarding form before the command runs; the values can be changed later in
+Settings › Extensions. `password` values are stored in the OS keychain, or where there is
+none in a file only the user can read. `getPreferenceValues()` returns the plugin's and the running command's values
 by name.
 
 ## 3. Capabilities
@@ -137,6 +138,9 @@ Rules:
 - Toasts, HUDs, navigation, the plugin's own storage and cache need no capability.
 - An update that adds or widens a capability is installed but disabled until the user
   approves the change. Narrowing never asks.
+- The first time a command the user started uses a declared capability that was not decided
+  yet, the bar asks: Don't Allow, Always Allow or Allow Once. Background runs never ask; they
+  are refused until the user decided.
 - Users can revoke any capability; the plugin then gets a typed `PermissionDenied` error.
 - `shell` and broad `fs` grants are shown with a warning and need maintainer sign-off in the
   marketplace.
@@ -193,11 +197,24 @@ Snippet" use:
 - **Network**: standard `fetch` and `WebSocket`, gated by `network`.
 - **AI**: `ai.ask(prompt, options)` returning a stream; `useAI` hook.
 
-Available now: `showHud(title)`, `showToast({ style, title })`, `closeBar()`,
-`clipboard.copy(text)` and `clipboard.readText()` (with the `clipboard` capability),
-`getPreferenceValues()` and `environment` (plugin ID, name and version, API version,
-platform). A call the broker refuses rejects with an error whose `code` is
-`PermissionDenied`.
+Available now:
+
+- Components: `List` (sections, items with accessories and detail, `EmptyView`, `Dropdown`
+  as search bar accessory, `onSearchTextChange`), `Grid`, `Detail` with
+  `Metadata`, `Form` with `TextField`, `PasswordField`, `TextArea`, `Checkbox`, `Dropdown`,
+  `Description` and `Separator`, `ActionPanel` with sections, `Action` and the presets
+  `Copy`, `Paste`, `OpenUrl`, `Open`, `Reveal`, `Push`, `Pop` and `SubmitForm`, and `Tray`.
+- APIs: `showHud`, `showToast` (returns a `Toast` whose `style`, `title` and `message` can be
+  changed), `hideToast`, `confirmAlert`, `closeBar`, `popToRoot`, `Clipboard.copy`,
+  `Clipboard.paste`, `Clipboard.readText`, `getSelectedText`, `open`, `reveal`, `fetch`,
+  `launchCommand`, `updateCommandMetadata`, `getPreferenceValues`, `environment`,
+  `LocalStorage` and `Cache`.
+- Hooks: `useNavigation`, `usePromise`, `useFetch`, `useLocalStorage`, `usePreferences`,
+  `useCachedState`.
+
+A call the broker refuses rejects with an error whose `code` is `PermissionDenied`.
+`fetch` follows no redirects (the broker approved the host asked for, not the one a redirect
+names) and reads at most 10 MB.
 - **Hooks** (`@glinto/api/hooks`): `usePromise`, `useCachedPromise`, `useFetch`, `useForm`,
   `useStorage`, `useCachedState`, `useFrecencySorting`, `useExec`.
 - **OAuth**: `oauth.pkce({ provider, clientId, scopes })` with token storage and refresh.
@@ -206,8 +223,9 @@ platform). A call the broker refuses rejects with an error whose `code` is
 
 - ES2023 JavaScript in QuickJS; no Node built-ins. Pure-JS npm packages are bundled; packages
   that need Node APIs must use the SDK equivalents. A command is the default export of
-  `dist/<command>.js`, called with `{ command, arguments }`; the only module it can import
-  is `@glinto/api`.
+  `dist/<command>.js`, called with `{ command, arguments }`; the only modules it can import
+  are `@glinto/api`, `react` and `react/jsx-runtime`, which the plugin host provides (one
+  React per plugin runtime). Bundles mark the three as external.
 - Each plugin has a runtime of its own in the plugin host; plugins share nothing.
 - Default limits per plugin: 64 MB heap, 1 MB of JavaScript stack, 200 ms of continuous CPU
   before an interrupt (time spent waiting for host APIs does not count), 10 seconds for a
@@ -329,9 +347,11 @@ assets/
 
 **Development folders.** Until direct installs exist, `settings.toml` lists plugins in
 development under `[plugins] dev-folders`: a folder with `glinto.json`, or a folder whose
-subfolders hold plugins. Their declared capabilities are approved as they load (revocations
-the user made stay), and a folder that cannot load appears in root search with its problems.
-[`examples/plugins/hello`](../../examples/plugins/hello) is such a plugin.
+subfolders hold plugins. Nothing is approved when they load: they ask on first use like any
+plugin. A folder that cannot load appears in root search with its problems.
+[`examples/plugins/hello`](../../examples/plugins/hello) and
+[`examples/plugins/issues`](../../examples/plugins/issues) are such plugins; the
+[getting-started guide](../guide/plugins/getting-started.md) builds one.
 
 A git source pinned to `commit` must resolve to exactly that commit; a source with only `ref`
 records the resolved commit at install time.

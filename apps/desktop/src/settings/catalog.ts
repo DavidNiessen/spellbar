@@ -17,6 +17,7 @@ export type PageId =
   | "snippets"
   | "quicklinks"
   | "scripts"
+  | "extensions"
   | "advanced"
   | "about";
 
@@ -41,6 +42,7 @@ export const PAGES: readonly Page[] = [
   { id: "snippets", title: "Snippets", glyph: "text" },
   { id: "quicklinks", title: "Quicklinks", glyph: "globe" },
   { id: "scripts", title: "Scripts & Automations", glyph: "script" },
+  { id: "extensions", title: "Extensions", glyph: "blocks" },
   { id: "advanced", title: "Advanced", glyph: "wrench" },
   { id: "about", title: "About", glyph: "info" },
 ];
@@ -197,6 +199,13 @@ export const SETTINGS: readonly SettingEntry[] = [
     "automate",
     "scripts",
     "root search",
+  ]),
+  entry("extensions", "extensions", "Extensions", [
+    "plugins",
+    "permissions",
+    "capabilities",
+    "preferences",
+    "api token",
   ]),
   entry("advanced", "config-folder", "Configuration Folder", ["toml", "sync", "files", "path"]),
   entry("advanced", "log-level", "Log Level", ["logs", "debug", "trace", "verbose"]),

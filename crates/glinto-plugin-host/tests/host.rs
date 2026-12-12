@@ -14,6 +14,7 @@ struct Recorder {
     calls: Mutex<Vec<(String, String, Value)>>,
     logs: Mutex<Vec<(String, String, String)>>,
     disabled: Mutex<Vec<(String, String)>>,
+    updates: Mutex<Vec<(String, u64, Value)>>,
 }
 
 impl Recorder {
@@ -23,6 +24,30 @@ impl Recorder {
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
+
+    fn updates(&self) -> Vec<(String, u64, Value)> {
+        self.updates
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Waits until an update matches, or fails after a second.
+    fn wait_for_update(&self, matches: impl Fn(&Value) -> bool) -> Value {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            if let Some((_, _, content)) = self.updates().into_iter().rev().find(|u| matches(&u.2))
+            {
+                return content;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "no such update: {:?}",
+                self.updates()
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
 }
 
 impl ApiHandler for Recorder {
@@ -30,7 +55,7 @@ impl ApiHandler for Recorder {
         self.calls
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push((plugin.to_string(), method.to_owned(), params));
+            .push((plugin.to_string(), method.to_owned(), params.clone()));
         match method {
             "clipboard.copy" if plugin.as_str() == "test.denied" => Err(ApiError::new(
                 ApiErrorCode::PermissionDenied,
@@ -38,12 +63,27 @@ impl ApiHandler for Recorder {
             )),
             "preferences" => Ok(json!({ "greeting": "Hello" })),
             "environment" => Ok(json!({ "pluginId": plugin.as_str() })),
-            "showHud" | "clipboard.copy" => Ok(Value::Null),
+            "showHud" | "clipboard.copy" | "cache.get" | "cache.set" => Ok(Value::Null),
+            "storage.get" => {
+                // Answers late, like a slow disk.
+                std::thread::sleep(Duration::from_millis(30));
+                Ok(json!(format!(
+                    "stored {}",
+                    params["key"].as_str().unwrap_or_default()
+                )))
+            }
             _ => Err(ApiError::new(
                 ApiErrorCode::Unsupported,
                 format!("no API {method}"),
             )),
         }
+    }
+
+    fn update(&self, plugin: &PluginId, view: u64, content: Value) {
+        self.updates
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((plugin.to_string(), view, content));
     }
 
     fn log(&self, plugin: &PluginId, level: &str, message: &str) {
@@ -151,8 +191,8 @@ fn a_no_view_command_calls_host_apis() {
     assert_eq!(
         methods,
         [
-            ("environment".to_owned(), json!({})),
             ("preferences".to_owned(), json!({})),
+            ("environment".to_owned(), json!({})),
             ("clipboard.copy".to_owned(), json!({ "text": "Hello, Ada" })),
             ("showHud".to_owned(), json!({ "title": "Copied" })),
         ]
@@ -197,64 +237,193 @@ fn denied_calls_reject_with_a_code() {
     );
 }
 
-#[test]
-fn a_view_command_returns_plain_data_and_runs_its_actions() {
-    let (host, recorder) = host();
-    let outcome = run(
-        &host,
-        "test.view",
-        CommandMode::View,
-        r#"
-        import { clipboard } from "@glinto/api";
-        export default () => ({
-            type: "list",
-            items: ["one", "two"].map((title) => ({
-                title,
-                actions: [{ title: "Copy", onAction: () => clipboard.copy(title) }],
-            })),
+/// A component in plain JavaScript, as a bundler writes it from TSX.
+const COUNTER: &str = r#"
+    import { jsx, jsxs } from "react/jsx-runtime";
+    import { useState } from "react";
+    import { Action, ActionPanel, List, clipboard } from "@glinto/api";
+    export default function Counter() {
+        const [count, setCount] = useState(0);
+        const [text, setText] = useState("");
+        return jsx(List, {
+            onSearchTextChange: setText,
+            children: ["one", "two"].map((title) => jsx(List.Item, {
+                id: title,
+                title: `${title} ${count} ${text}`.trim(),
+                actions: jsxs(ActionPanel, { children: [
+                    jsx(Action, { title: "Count", onAction: () => setCount((n) => n + 1) }),
+                    jsx(Action, { title: "Copy", onAction: () => clipboard.copy(title) }),
+                ] }),
+            }, title)),
         });
-        "#,
-    );
+    }
+"#;
+
+fn find<'a>(node: &'a Value, kind: &str, out: &mut Vec<&'a Value>) {
+    if node["type"] == kind {
+        out.push(node);
+    }
+    for child in node["children"].as_array().into_iter().flatten() {
+        find(child, kind, out);
+    }
+}
+
+fn all<'a>(node: &'a Value, kind: &str) -> Vec<&'a Value> {
+    let mut out = Vec::new();
+    find(node, kind, &mut out);
+    out
+}
+
+fn handler(action: &Value) -> u64 {
+    action["props"]["onAction"]
+        .as_u64()
+        .expect("a handler number")
+}
+
+#[test]
+fn a_view_command_renders_components_and_runs_their_callbacks() {
+    let (host, recorder) = host();
+    let plugin = id("test.view");
+    let outcome = run(&host, "test.view", CommandMode::View, COUNTER);
     let RunOutcome::View { view, content } = outcome else {
         panic!("expected a view, got {outcome:?}");
     };
+    assert_eq!(content["type"], "list");
+    assert_eq!(content["props"]["filtering"], false);
+    let rows = all(&content, "list-item");
+    let titles: Vec<&Value> = rows.iter().map(|row| &row["props"]["title"]).collect();
+    assert_eq!(titles, [&json!("one 0"), &json!("two 0")]);
+    let actions = all(&content, "action");
+    assert_eq!(actions.len(), 4);
+
+    // An action that changes state: the new rendering arrives as an update first.
     assert_eq!(
-        content,
-        json!({
-            "type": "list",
-            "items": [
-                { "title": "one", "actions": [{ "title": "Copy", "onAction": 1 }] },
-                { "title": "two", "actions": [{ "title": "Copy", "onAction": 2 }] },
-            ]
-        })
+        host.action(&plugin, view, handler(actions[0]), vec![], 1000),
+        Ok(RunOutcome::Done)
     );
-    let plugin = id("test.view");
-    assert_eq!(host.action(&plugin, view, 2, 1000), Ok(RunOutcome::Done));
+    let updated = recorder.wait_for_update(|_| true);
+    assert_eq!(all(&updated, "list-item")[0]["props"]["title"], "one 1");
+    // Handler numbers stay the same across renderings.
+    assert_eq!(handler(all(&updated, "action")[0]), handler(actions[0]));
+
+    // A callback with an argument.
+    let search = content["props"]["onSearchTextChange"]
+        .as_u64()
+        .expect("handler");
     assert_eq!(
-        recorder
-            .calls()
-            .last()
-            .map(|(_, method, params)| (method.clone(), params.clone())),
-        Some(("clipboard.copy".to_owned(), json!({ "text": "two" })))
+        host.action(&plugin, view, search, vec![json!("hi")], 1000),
+        Ok(RunOutcome::Done)
     );
+    let searched = recorder.wait_for_update(|c| c.to_string().contains("one 1 hi"));
+    assert_eq!(all(&searched, "list-item")[1]["props"]["title"], "two 1 hi");
+
+    assert_eq!(
+        host.action(&plugin, view, handler(actions[3]), vec![], 1000),
+        Ok(RunOutcome::Done)
+    );
+    assert!(recorder.calls().contains(&(
+        "test.view".into(),
+        "clipboard.copy".into(),
+        json!({ "text": "two" })
+    )));
     host.release(&plugin, view);
-    let gone = host.action(&plugin, view, 1, 1000).expect("answer");
-    assert_eq!(failure(&gone).0, RunErrorKind::Exception);
+    let gone = host
+        .action(&plugin, view, handler(actions[0]), vec![], 1000)
+        .expect("answer");
+    assert_eq!(failure(&gone).0, RunErrorKind::Unknown, "{gone:?}");
     assert!(failure(&gone).1.contains("no longer available"), "{gone:?}");
 }
 
 #[test]
-fn views_may_hold_no_other_functions() {
-    let (host, _) = host();
+fn views_load_data_and_render_again_on_their_own() {
+    let (host, recorder) = host();
+    let source = r#"
+        import { jsx } from "react/jsx-runtime";
+        import { useEffect, useState } from "react";
+        import { Detail, LocalStorage, usePromise } from "@glinto/api";
+        export default function Loader() {
+            const { data, isLoading } = usePromise(() => LocalStorage.getItem("note"));
+            const [ticks, setTicks] = useState(0);
+            useEffect(() => {
+                const timer = setTimeout(() => setTicks(1), 40);
+                return () => clearTimeout(timer);
+            }, []);
+            return jsx(Detail, { isLoading, markdown: `${data ?? "…"} ${ticks}` });
+        }
+    "#;
+    let outcome = run(&host, "test.loader", CommandMode::View, source);
+    let RunOutcome::View { view, content } = outcome else {
+        panic!("expected a view, got {outcome:?}");
+    };
+    assert_eq!(content["props"]["isLoading"], true);
+    assert_eq!(content["props"]["markdown"], "… 0");
+    let loaded = recorder.wait_for_update(|c| c["props"]["markdown"] == "stored note 1");
+    assert_eq!(loaded["props"]["isLoading"], false);
+    assert!(
+        recorder
+            .updates()
+            .iter()
+            .all(|(plugin, v, _)| plugin == "test.loader" && *v == view)
+    );
+    host.release(&id("test.loader"), view);
+}
+
+#[test]
+fn no_view_commands_can_wait_for_timers() {
+    let (host, recorder) = host();
+    let started = Instant::now();
     let outcome = run(
         &host,
-        "test.view",
-        CommandMode::View,
-        r#"export default () => ({ type: "list", items: [{ title: "x", render: () => 1 }] });"#,
+        "test.timer",
+        CommandMode::NoView,
+        r#"
+        import { showHud } from "@glinto/api";
+        export default async () => {
+            await new Promise((resolve) => setTimeout(resolve, 60));
+            let ticks = 0;
+            await new Promise((resolve) => {
+                const timer = setInterval(() => { if (++ticks === 3) { clearInterval(timer); resolve(); } }, 10);
+            });
+            await showHud(`ticked ${ticks}`);
+        };
+        "#,
     );
-    let (kind, message) = failure(&outcome);
-    assert_eq!(kind, RunErrorKind::Exception);
-    assert!(message.contains("\"render\" is a function"), "{message}");
+    assert_eq!(outcome, RunOutcome::Done);
+    assert!(started.elapsed() >= Duration::from_millis(60));
+    assert_eq!(
+        recorder.calls().last().map(|(_, _, params)| params.clone()),
+        Some(json!({ "title": "ticked 3" }))
+    );
+}
+
+#[test]
+fn a_component_that_throws_shows_what_went_wrong() {
+    let (host, recorder) = host();
+    let outcome = run(
+        &host,
+        "test.broken",
+        CommandMode::View,
+        r#"export default function Broken() { throw new Error("kaput"); }"#,
+    );
+    let RunOutcome::View { content, .. } = outcome else {
+        panic!("expected a view, got {outcome:?}");
+    };
+    assert_eq!(content["type"], "detail");
+    assert!(
+        content["props"]["markdown"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("kaput")
+    );
+    let logs = recorder
+        .logs
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    assert!(
+        logs.iter()
+            .any(|(_, level, message)| level == "error" && message.contains("kaput"))
+    );
 }
 
 #[test]
@@ -271,7 +440,7 @@ fn bad_modules_and_exceptions_are_reported() {
             CommandMode::View,
             "export default () => {};",
             RunErrorKind::InvalidModule,
-            "must return a view",
+            "must render a view",
         ),
         (
             CommandMode::NoView,
@@ -651,7 +820,28 @@ fn the_example_plugin_runs() {
         panic!("expected a view, got {list:?}");
     };
     assert_eq!(content["type"], "list");
-    assert_eq!(content["items"].as_array().map(Vec::len), Some(7));
-    assert_eq!(content["items"][1]["title"], "Hallo");
-    assert_eq!(content["items"][1]["actions"][0]["onAction"], 2);
+    let rows = all(&content, "list-item");
+    assert_eq!(rows.len(), 7);
+    assert_eq!(rows[1]["props"]["title"], "Hallo");
+    assert_eq!(all(&content, "search-dropdown").len(), 1);
+
+    // The second example renders too, with its data from storage (none here).
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins/issues");
+    let package = glinto_plugin::Package::load(&root).expect("the issues example is valid");
+    let form = host
+        .run(
+            &package.manifest.id,
+            "create-issue",
+            CommandMode::View,
+            package.read_command("create-issue").expect("module"),
+            limits(),
+            Launch::default(),
+        )
+        .expect("answer");
+    let RunOutcome::View { content, .. } = form else {
+        panic!("expected a view, got {form:?}");
+    };
+    assert_eq!(content["type"], "form");
+    assert_eq!(all(&content, "text-field")[0]["props"]["id"], "title");
 }

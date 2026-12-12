@@ -10,13 +10,14 @@ import {
   useState,
 } from "react";
 import type { Backend } from "../ipc/backend";
-import type { ActionSpec, ViewId } from "../ipc/types";
+import type { ActionSpec, PluginQuestion, ViewId } from "../ipc/types";
 import { ActionPanel } from "./ActionPanel";
 import styles from "./BarApp.module.css";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { EmptyResults, ViewEmpty } from "./EmptyResults";
 import { Footer } from "./Footer";
 import { listItems, listRows, toRows } from "./model";
+import { QuestionDialog } from "./QuestionDialog";
 import { optionId, ResultList } from "./ResultList";
 import { SearchField } from "./SearchField";
 import { useBar } from "./useBar";
@@ -58,6 +59,24 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
   const [repeating, setRepeating] = useState(false);
   const [modHeld, setModHeld] = useState(false);
   const [invalidArgument, setInvalidArgument] = useState(-1);
+  // A plugin's question, such as whether it may use a capability; the plugin waits for it.
+  const [question, setQuestion] = useState<PluginQuestion | null>(null);
+
+  useEffect(() => {
+    const unlistenQuestion = backend.onPluginQuestion((asked) => setQuestion(asked));
+    // The main process counts open questions as dismissed when the bar hides.
+    const unlistenHidden = backend.onBarHidden(() => setQuestion(null));
+    return () => {
+      unlistenQuestion();
+      unlistenHidden();
+    };
+  }, [backend]);
+
+  const answerQuestion = (choice: string | null) => {
+    if (!question) return;
+    setQuestion(null);
+    void backend.answerPluginQuestion(question.id, choice);
+  };
   const { top, selection } = bar;
   const actions = selection?.actions ?? [];
   const isForm = top?.view.type === "form";
@@ -87,6 +106,16 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
     if (selectQuery) inputRef.current?.select();
   });
 
+  // Typing goes where it went before a question covered the bar.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (question) asked.current = true;
+    else if (asked.current) {
+      asked.current = false;
+      focusScreen(false);
+    }
+  }, [question]);
+
   // Focus (and select the query) every time the bar appears, unless it appears with a
   // question, which keeps the focus it took.
   // biome-ignore lint/correctness/useExhaustiveDependencies: showCount is the trigger.
@@ -95,11 +124,12 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
   }, [bar.showCount, bar.phase]);
 
   // Return focus to the screen when the action panel or a question closes, and when the
-  // screen changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the top view's ID is a trigger.
+  // screen changes: another view, or the same view turning from a form into a list (a
+  // command that asked for its preferences first).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the top view's ID and kind are triggers.
   useEffect(() => {
     if (!bar.panelOpen && !bar.pending) focusScreen(false);
-  }, [bar.panelOpen, bar.pending, top?.id]);
+  }, [bar.panelOpen, bar.pending, top?.id, top?.view.type]);
 
   // When a form is rejected, move to its first invalid field, whose error is then announced.
   useEffect(() => {
@@ -593,6 +623,9 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
             onConfirm={bar.pending.confirm}
             onCancel={bar.pending.cancel}
           />
+        ) : null}
+        {question ? (
+          <QuestionDialog question={question} platform={platform} onAnswer={answerQuestion} />
         ) : null}
       </main>
     </div>

@@ -294,6 +294,7 @@ pub fn hide(app: &AppHandle) {
     *HIDDEN_AT.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
     // A program waiting for a choice learns that the user went elsewhere.
     crate::route::cancel_choices();
+    crate::plugins::cancel_questions();
     PRESENTED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

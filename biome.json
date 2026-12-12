@@ -8,7 +8,15 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/*.md", "!**/src-tauri/gen", "!**/*.gen.ts", "!**/src-tauri/icons"]
+    "includes": [
+      "**",
+      "!**/*.md",
+      "!**/src-tauri/gen",
+      "!**/*.gen.ts",
+      "!**/*.gen.js",
+      "!examples/plugins/*/dist",
+      "!**/src-tauri/icons"
+    ]
   },
   "formatter": {
     "enabled": true,

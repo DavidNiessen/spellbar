@@ -46,6 +46,10 @@ pub trait ApiHandler: Send + Sync + 'static {
         }
     }
 
+    /// `plugin` rendered one of its open views again ([`ToApp::Update`]). Called on the
+    /// thread that reads the host, before the result of the callback that caused it.
+    fn update(&self, _plugin: &PluginId, _view: u64, _content: Value) {}
+
     /// `plugin` was disabled because it kept crashing the host.
     fn disabled(&self, _plugin: &PluginId, _reason: &str) {}
 }
@@ -198,12 +202,13 @@ impl PluginHost {
         })
     }
 
-    /// Runs an action handler of a view and waits for it.
+    /// Runs a callback of a view with its arguments and waits for it.
     pub fn action(
         &self,
         plugin: &PluginId,
         view: u64,
         handler: u64,
+        args: Vec<Value>,
         timeout_ms: u64,
     ) -> Result<RunOutcome, HostError> {
         self.request(plugin, timeout_ms, |call| ToHost::Action {
@@ -211,6 +216,7 @@ impl PluginHost {
             plugin: plugin.clone(),
             view,
             handler,
+            args,
         })
     }
 
@@ -484,6 +490,11 @@ impl Shared {
                     let _ = ipc::write_frame(&mut *lock(stdin), &reply);
                 }
             }
+            ToApp::Update {
+                plugin,
+                view,
+                content,
+            } => self.handler.update(&plugin, view, content),
             ToApp::Log {
                 plugin,
                 level,

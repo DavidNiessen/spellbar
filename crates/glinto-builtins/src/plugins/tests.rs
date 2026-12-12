@@ -2,6 +2,7 @@ use std::fs;
 use std::sync::Mutex;
 
 use glinto_core::ActionOutcome;
+use glinto_plugin::ipc::ApiErrorCode;
 use serde_json::json;
 
 use super::*;
@@ -11,6 +12,9 @@ struct FakeUi {
     clipboard: Mutex<Option<String>>,
     huds: Mutex<Vec<String>>,
     changes: Mutex<usize>,
+    /// Answers to give to questions, the next first.
+    answers: Mutex<Vec<Option<&'static str>>>,
+    questions: Mutex<Vec<String>>,
 }
 
 impl PluginUi for FakeUi {
@@ -32,6 +36,23 @@ impl PluginUi for FakeUi {
     }
     fn plugins_changed(&self) {
         *lock(&self.changes) += 1;
+    }
+    fn ask(&self, question: &Question) -> Option<String> {
+        lock(&self.questions).push(question.title.clone());
+        let mut answers = lock(&self.answers);
+        if answers.is_empty() {
+            None
+        } else {
+            answers.remove(0).map(str::to_owned)
+        }
+    }
+}
+
+fn stores(dir: &Path) -> Stores {
+    Stores {
+        data: dir.join("data"),
+        cache: dir.join("cache"),
+        secrets: Arc::new(MemorySecrets::default()),
     }
 }
 
@@ -103,6 +124,7 @@ fn fixture(capabilities: &Value) -> Fixture {
         HostConfig::new(dir.path().join("no-such-host")),
         Arc::clone(&broker),
         ui.clone(),
+        stores(dir.path()),
     );
     plugins.load(std::slice::from_ref(&folder));
     Fixture {
@@ -134,9 +156,9 @@ fn loads_plugins_and_lists_their_commands() {
             .as_str(),
             "plugins:acme.hello/say-hello",
             "plugins:acme.hello/greetings",
+            "plugins:acme.hello/sync",
             "plugins:reload",
         ],
-        "background commands are not in root search"
     );
     let say = &items[1];
     assert_eq!(say.title, "Say Hello");
@@ -146,6 +168,13 @@ fn loads_plugins_and_lists_their_commands() {
     assert!(!say.arguments[0].required);
     assert_eq!(say.actions[0].title, "Run Command");
     assert_eq!(items[2].actions[0].title, "Open Command");
+    assert_eq!(items[3].actions[0].title, "Run Now");
+    assert_eq!(
+        items[3].accessories,
+        [Accessory::Tag {
+            text: "Background".into()
+        }]
+    );
     assert_eq!(*lock(&fixture.ui.changes), 1);
 }
 
@@ -202,6 +231,7 @@ fn duplicates_and_incompatible_plugins_are_problems() {
         HostConfig::new("/nonexistent"),
         broker,
         Arc::new(FakeUi::default()),
+        stores(dir.path()),
     );
     plugins.load(&[dir.path().to_path_buf()]);
     assert_eq!(plugins.loaded(), [hello_id()]);
@@ -223,39 +253,50 @@ fn duplicates_and_incompatible_plugins_are_problems() {
 }
 
 #[test]
-fn host_apis_go_through_the_broker() {
+fn capabilities_are_asked_for_on_first_use() {
     let fixture = fixture(&json!({ "clipboard": ["write"] }));
     let api = &fixture.plugins.inner.api;
     let plugin = hello_id();
-    // Declared and approved as a development plugin.
+    let copy = || api.call(&plugin, "clipboard.copy", json!({ "text": "Hi" }));
+    // Outside a command the user started nothing is asked, and nothing is allowed.
     assert_eq!(
-        api.call(&plugin, "clipboard.copy", json!({ "text": "Hi" })),
-        Ok(Value::Null)
+        copy().expect_err("not approved").code,
+        ApiErrorCode::PermissionDenied
     );
+    assert!(lock(&fixture.ui.questions).is_empty());
+    api.begin(&plugin, "say-hello", false);
+    // Allow once: allowed now, asked again next time.
+    *lock(&fixture.ui.answers) = vec![Some("once"), None, Some("always")];
+    assert_eq!(copy(), Ok(Value::Null));
     assert_eq!(lock(&fixture.ui.clipboard).as_deref(), Some("Hi"));
-    // Not declared.
+    // Dismissed: refused, not remembered.
+    assert!(copy().is_err());
+    // Always: allowed and not asked again.
+    assert_eq!(copy(), Ok(Value::Null));
+    assert_eq!(copy(), Ok(Value::Null));
+    assert_eq!(
+        *lock(&fixture.ui.questions),
+        ["Allow “Hello” to change the clipboard?"; 3]
+    );
+    // Not declared: refused without asking.
     let denied = api
         .call(&plugin, "clipboard.readText", json!({}))
         .expect_err("not declared");
-    assert_eq!(denied.code, ApiErrorCode::PermissionDenied);
     assert_eq!(
         denied.message,
         "clipboard (read) is not declared in the plugin's capabilities"
     );
-    // Revoked by the user, and still revoked after the plugin loads again.
-    fixture.broker.revoke(&plugin, "clipboard").expect("revoke");
+    assert_eq!(lock(&fixture.ui.questions).len(), 3);
+    api.end(&plugin);
+    // Approvals survive a reload; a scheduled run may use them.
     fixture.plugins.reload();
-    let revoked = api
-        .call(&plugin, "clipboard.copy", json!({ "text": "x" }))
-        .expect_err("revoked");
-    assert_eq!(
-        revoked.message,
-        "the user turned off clipboard for this plugin"
-    );
+    api.begin(&plugin, "sync", true);
+    assert_eq!(copy(), Ok(Value::Null));
+    api.end(&plugin);
     // Every decision is audited.
     let audit = fixture.broker.audit(Some(&plugin)).expect("audit");
-    let allowed: Vec<bool> = audit.iter().map(|entry| entry.allowed).collect();
-    assert_eq!(allowed, [true, false, false]);
+    assert!(audit.iter().any(|entry| entry.allowed));
+    assert!(audit.iter().any(|entry| !entry.allowed));
     // Bad parameters and unknown APIs.
     assert_eq!(
         api.call(&plugin, "showHud", json!({ "title": 3 }))
@@ -272,23 +313,71 @@ fn host_apis_go_through_the_broker() {
 }
 
 #[test]
+fn denying_is_remembered_and_can_be_changed_in_the_settings() {
+    let fixture = fixture(&json!({ "clipboard": ["write"] }));
+    let api = &fixture.plugins.inner.api;
+    let plugin = hello_id();
+    let copy = || api.call(&plugin, "clipboard.copy", json!({ "text": "Hi" }));
+    let state = || fixture.plugins.extensions()[0].capabilities[0].state;
+    assert_eq!(state(), CapabilityState::Ask);
+    api.begin(&plugin, "say-hello", false);
+    *lock(&fixture.ui.answers) = vec![Some("deny")];
+    assert_eq!(
+        copy().expect_err("denied").message,
+        "the user turned off clipboard for this plugin"
+    );
+    // Not asked again.
+    assert!(copy().is_err());
+    assert_eq!(lock(&fixture.ui.questions).len(), 1);
+    assert_eq!(state(), CapabilityState::Denied);
+    fixture
+        .plugins
+        .set_capability(&plugin, "clipboard", CapabilityState::Allowed)
+        .expect("allow");
+    assert_eq!(state(), CapabilityState::Allowed);
+    assert_eq!(copy(), Ok(Value::Null));
+    fixture
+        .plugins
+        .set_capability(&plugin, "clipboard", CapabilityState::Ask)
+        .expect("ask");
+    assert_eq!(state(), CapabilityState::Ask);
+    assert!(copy().is_err(), "asked again and dismissed");
+    assert_eq!(lock(&fixture.ui.questions).len(), 2);
+    api.end(&plugin);
+    assert!(
+        fixture
+            .plugins
+            .set_capability(&plugin, "network", CapabilityState::Allowed)
+            .is_err(),
+        "only declared capabilities"
+    );
+}
+
+#[test]
 fn effects_during_a_run_become_its_outcome() {
     let fixture = fixture(&json!({}));
     let api = &fixture.plugins.inner.api;
     let plugin = hello_id();
-    api.begin(&plugin, "say-hello");
+    api.begin(&plugin, "say-hello", false);
     assert_eq!(
         api.call(&plugin, "preferences", json!({})),
         Ok(json!({ "greeting": "Hello", "loud": false }))
     );
     api.call(&plugin, "showHud", json!({ "title": "Hello, Ada" }))
         .expect("hud");
+    let environment = api.call(&plugin, "environment", json!({})).expect("env");
+    assert_eq!(environment["commandName"], "say-hello");
+    assert_eq!(environment["launchType"], "userInitiated");
     let effects = api.end(&plugin);
+    let outcome = fixture
+        .plugins
+        .finish(&plugin, "say-hello", effects)
+        .and_then(Outcome::into_action);
     assert_eq!(
-        effects.outcome(ActionOutcome::Close),
-        ActionOutcome::Hud {
+        outcome,
+        Some(ActionOutcome::Hud {
             message: "Hello, Ada".into()
-        }
+        })
     );
     // Outside a run the HUD shows right away.
     api.call(&plugin, "showHud", json!({ "title": "Later" }))
@@ -297,6 +386,152 @@ fn effects_during_a_run_become_its_outcome() {
     let environment = api.call(&plugin, "environment", json!({})).expect("env");
     assert_eq!(environment["pluginId"], "acme.hello");
     assert_eq!(environment["apiVersion"], "1.0.0");
+    // A form's rejection keeps it open with the messages.
+    api.begin(&plugin, "greetings", false);
+    api.call(
+        &plugin,
+        "form.reject",
+        json!({ "errors": { "title": "Too short" } }),
+    )
+    .expect("reject");
+    let effects = api.end(&plugin);
+    let Some(Some(ActionOutcome::Invalid { errors })) = fixture
+        .plugins
+        .finish(&plugin, "greetings", effects)
+        .map(Outcome::into_action)
+    else {
+        panic!("expected invalid values");
+    };
+    assert_eq!(errors.field("title"), Some("Too short"));
+}
+
+#[test]
+fn background_commands_report_their_subtitle() {
+    let fixture = fixture(&json!({}));
+    let api = &fixture.plugins.inner.api;
+    let plugin = hello_id();
+    api.begin(&plugin, "sync", true);
+    api.call(
+        &plugin,
+        "updateCommandMetadata",
+        json!({ "subtitle": "3 open" }),
+    )
+    .expect("metadata");
+    // Scheduled runs show nothing in the bar.
+    api.call(&plugin, "showToast", json!({ "title": "Synced" }))
+        .expect("toast");
+    let effects = api.end(&plugin);
+    assert!(effects.toast.is_none());
+    let items = fixture.plugins.provider().items();
+    let sync = items
+        .iter()
+        .find(|item| item.id.as_str() == "plugins:acme.hello/sync")
+        .expect("sync");
+    assert_eq!(sync.subtitle.as_deref(), Some("3 open"));
+}
+
+#[test]
+fn missing_preferences_are_asked_for_before_the_first_run() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let folder = dir.path().join("hello");
+    hello(&folder, &json!({}));
+    let manifest = fs::read_to_string(folder.join(MANIFEST_FILE)).expect("read");
+    let mut manifest: Value = serde_json::from_str(&manifest).expect("json");
+    manifest["preferences"]
+        .as_array_mut()
+        .expect("preferences")
+        .push(json!({ "name": "token", "type": "password", "title": "Token", "required": true }));
+    write(&folder, MANIFEST_FILE, &manifest.to_string());
+    let broker = Arc::new(Broker::open(&dir.path().join("data"), "/".into()).expect("broker"));
+    let secrets = Arc::new(MemorySecrets::default());
+    let plugins = Plugins::new(
+        HostConfig::new("/nonexistent"),
+        broker,
+        Arc::new(FakeUi::default()),
+        Stores {
+            data: dir.path().join("data"),
+            cache: dir.path().join("cache"),
+            secrets: secrets.clone(),
+        },
+    );
+    plugins.load(std::slice::from_ref(&folder));
+    let provider = plugins.provider();
+    let items = provider.items();
+    let say = items
+        .iter()
+        .find(|item| item.id.as_str() == "plugins:acme.hello/say-hello")
+        .expect("item");
+    let Outcome::Push(mut form) = provider
+        .perform(say, RUN, &ActionContext::default())
+        .expect("perform")
+    else {
+        panic!("expected the preferences form");
+    };
+    let View::Form(view) = form.render("") else {
+        panic!("expected a form");
+    };
+    let ids: Vec<&str> = view.inputs().filter_map(|field| field.id()).collect();
+    assert_eq!(ids, ["greeting", "token", "say-hello:loud"]);
+    // Saving without the token keeps the form open.
+    let context = ActionContext {
+        form: Some(FormValues::new().with("token", "")),
+        ..ActionContext::default()
+    };
+    let outcome = form.perform("", "save", &context).expect("save");
+    assert!(
+        matches!(outcome.into_action(), Some(ActionOutcome::Invalid { .. })),
+        "a required value is missing"
+    );
+    // With it the command runs (and fails here, without a host).
+    let context = ActionContext {
+        form: Some(FormValues::new().with("token", "s3cret")),
+        ..ActionContext::default()
+    };
+    let outcome = form.perform("", "save", &context).expect("save");
+    assert!(
+        matches!(
+            outcome.into_action(),
+            Some(ActionOutcome::Toast {
+                style: ToastStyle::Failure,
+                ..
+            })
+        ),
+        "the command ran"
+    );
+    assert_eq!(
+        secrets.get("plugin/acme.hello//token"),
+        Ok(Some("s3cret".into())),
+        "passwords go to the secret store"
+    );
+    let extension = &plugins.extensions()[0];
+    let plugin_fields: Vec<&str> = extension
+        .preferences
+        .inputs()
+        .filter_map(|field| field.id())
+        .collect();
+    assert_eq!(plugin_fields, ["greeting", "token"]);
+    assert_eq!(extension.commands[0].name, "say-hello");
+    let command_fields: Vec<&str> = extension.commands[0]
+        .preferences
+        .inputs()
+        .filter_map(|field| field.id())
+        .collect();
+    assert_eq!(command_fields, ["say-hello:loud"]);
+    assert_eq!(extension.commands[2].mode, "background");
+    assert_eq!(extension.commands[2].interval_secs, Some(3600));
+    plugins
+        .save_preferences(
+            &hello_id(),
+            Some("say-hello"),
+            &FormValues::new().with("say-hello:loud", true),
+        )
+        .expect("save");
+    let values = plugins.inner.api.preferences.values(
+        &plugins.package(&hello_id()).expect("package"),
+        Some("say-hello"),
+    );
+    assert_eq!(values["loud"], true);
+    assert_eq!(values["token"], "s3cret");
 }
 
 #[test]
