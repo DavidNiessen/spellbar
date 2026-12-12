@@ -71,6 +71,9 @@
               "$ref": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json#/properties/categories/items"
             }
           },
+          "maintainers": {
+            "$ref": "#/$defs/maintainers"
+          },
           "featured": {
             "type": "boolean",
             "description": "Shown first in the store."
@@ -92,6 +95,9 @@
           },
           "source": {
             "$ref": "#/$defs/themeSource"
+          },
+          "maintainers": {
+            "$ref": "#/$defs/maintainers"
           }
         }
       }
@@ -122,6 +128,15 @@
     }
   },
   "$defs": {
+    "maintainers": {
+      "description": "Who maintains the entry besides the marketplace's owner, as user names of the marketplace's git host (GitHub logins in the official marketplace, without @). For the people running the marketplace, for example to generate CODEOWNERS; the app ignores it.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$"
+      }
+    },
     "source": {
       "description": "Where the plugin is: a folder of this repository, or a pinned source elsewhere.",
       "oneOf": [

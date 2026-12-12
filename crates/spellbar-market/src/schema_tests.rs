@@ -115,6 +115,32 @@ fn marketplace_cases() -> Vec<(&'static str, Value, bool)> {
             false,
         ),
         (
+            "maintainers",
+            marketplace(
+                &json!([{ "id": "acme.a", "source": "./a", "maintainers": ["octo-cat", "A1"] }]),
+            ),
+            true,
+        ),
+        (
+            "a maintainer with @",
+            marketplace(&json!([{ "id": "acme.a", "source": "./a", "maintainers": ["@octo"] }])),
+            false,
+        ),
+        (
+            "a maintainer with a double hyphen",
+            marketplace(
+                &json!([{ "id": "acme.a", "source": "./a", "maintainers": ["octo--cat"] }]),
+            ),
+            false,
+        ),
+        (
+            "a maintainer listed twice",
+            marketplace(
+                &json!([{ "id": "acme.a", "source": "./a", "maintainers": ["octo", "octo"] }]),
+            ),
+            false,
+        ),
+        (
             "a bad name",
             json!({ "name": "Acme Tools", "title": "Acme", "owner": { "name": "Acme" } }),
             false,
@@ -132,6 +158,16 @@ fn marketplace_cases() -> Vec<(&'static str, Value, bool)> {
             false,
         ),
     ]
+}
+
+/// The official marketplace's own manifest, at the root of this repository.
+#[test]
+fn the_official_manifest_is_valid() {
+    let text = include_str!("../../../spellbar-marketplace.json");
+    let document: Value = serde_json::from_str(text).expect("JSON");
+    assert!(MARKETPLACE.is_valid(&document));
+    let manifest = MarketplaceManifest::parse(text).expect("the app reads it");
+    assert_eq!(manifest.name, crate::OFFICIAL);
 }
 
 #[test]

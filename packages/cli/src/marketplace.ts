@@ -77,8 +77,14 @@ export interface MarketplaceManifest {
   description?: string;
   owner: { name: string; url?: string; email?: string };
   homepage?: string;
-  plugins?: { id: string; source: PluginSource; categories?: string[]; featured?: boolean }[];
-  themes?: { id: string; source: PluginSource }[];
+  plugins?: {
+    id: string;
+    source: PluginSource;
+    categories?: string[];
+    featured?: boolean;
+    maintainers?: string[];
+  }[];
+  themes?: { id: string; source: PluginSource; maintainers?: string[] }[];
   revoked?: Revocation[];
 }
 

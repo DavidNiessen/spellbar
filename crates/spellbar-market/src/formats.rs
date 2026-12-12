@@ -86,6 +86,10 @@ pub struct ManifestEntry {
     /// Shown first in the store.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub featured: bool,
+    /// Who maintains it besides the marketplace's owner (user names on the marketplace's
+    /// git host). For the people running the marketplace; the app does not use it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub maintainers: Vec<String>,
 }
 
 /// One theme of a marketplace manifest.
@@ -96,6 +100,9 @@ pub struct ThemeEntry {
     pub id: PluginId,
     /// Where it is.
     pub source: PluginSource,
+    /// Who maintains it besides the marketplace's owner, as for plugins.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub maintainers: Vec<String>,
 }
 
 /// `index.json`.
@@ -426,6 +433,7 @@ impl MarketplaceManifest {
                 ));
             }
             check_source(&format!("{at}.source"), &entry.source, true, &mut errors);
+            check_maintainers(&at, &entry.maintainers, &mut errors);
         }
         let mut seen = BTreeSet::new();
         for (index, entry) in self.themes.iter().enumerate() {
@@ -437,8 +445,35 @@ impl MarketplaceManifest {
                 ));
             }
             check_source(&format!("{at}.source"), &entry.source, false, &mut errors);
+            check_maintainers(&at, &entry.maintainers, &mut errors);
         }
         errors
+    }
+}
+
+/// A user name as git hosts allow them: letters, digits and single inner hyphens, at most
+/// 39 characters.
+fn valid_login(login: &str) -> bool {
+    !login.is_empty()
+        && login.len() <= 39
+        && !login.starts_with('-')
+        && !login.ends_with('-')
+        && !login.contains("--")
+        && login.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+fn check_maintainers(at: &str, maintainers: &[String], errors: &mut Vec<ManifestError>) {
+    let mut seen = BTreeSet::new();
+    for (index, login) in maintainers.iter().enumerate() {
+        let path = format!("{at}.maintainers[{index}]");
+        if !valid_login(login) {
+            errors.push(problem(
+                path,
+                format!("\"{login}\" is not a user name (letters, digits and hyphens, without @)"),
+            ));
+        } else if !seen.insert(login.as_str()) {
+            errors.push(problem(path, format!("{login} is listed twice")));
+        }
     }
 }
 

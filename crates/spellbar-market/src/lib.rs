@@ -36,6 +36,9 @@ pub const CATALOGUE_FILE: &str = "index.json";
 pub const PACKAGE_EXTENSION: &str = ".spellbar";
 /// The official marketplace's name.
 pub const OFFICIAL: &str = "spellbar";
+/// The name a copy of the official marketplace (a fork or checkout of its repository) is
+/// added under.
+pub const OFFICIAL_COPY: &str = "spellbar-copy";
 
 /// Makes ring the TLS provider of the process (the one the app ships), for the HTTP
 /// clients that ask for the default.
