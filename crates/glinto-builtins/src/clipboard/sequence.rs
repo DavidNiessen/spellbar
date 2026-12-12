@@ -149,7 +149,7 @@ impl ClipboardService {
         if let Err(error) = self.put_on_clipboard(next) {
             log::warn!("paste sequence stopped: {error}");
             self.stop_sequence();
-            self.output.notify("Paste Sequence Stopped");
+            self.output.notify_failure("Paste Sequence Stopped");
         }
     }
 

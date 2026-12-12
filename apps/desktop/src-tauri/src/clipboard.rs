@@ -204,6 +204,10 @@ impl ClipboardOutput for DesktopOutput {
         crate::hud::show(&self.app, message);
     }
 
+    fn notify_failure(&self, message: &str) {
+        crate::hud::show_failure(&self.app, message);
+    }
+
     fn has_focus(&self) -> bool {
         bar::app_has_focus(&self.app)
     }

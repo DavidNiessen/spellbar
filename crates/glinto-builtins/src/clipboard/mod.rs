@@ -72,6 +72,8 @@ pub trait ClipboardOutput: Send + Sync {
     fn paste(&self, contents: &Contents) -> Result<(), String>;
     /// Shows a short message in the HUD, such as the end of a paste sequence.
     fn notify(&self, message: &str);
+    /// Shows a short message in the HUD, styled as a failure.
+    fn notify_failure(&self, message: &str);
     /// Whether one of the app's own windows has the keyboard focus. Pastes there do not move
     /// a paste sequence on.
     fn has_focus(&self) -> bool;
@@ -533,10 +535,14 @@ mod tests {
         copied: Mutex<Vec<Contents>>,
         pasted: Mutex<Vec<Contents>>,
         notes: Mutex<Vec<String>>,
+        fail_copy: AtomicBool,
     }
 
     impl ClipboardOutput for Recorder {
         fn copy(&self, contents: &Contents) -> Result<(), String> {
+            if self.fail_copy.load(Ordering::SeqCst) {
+                return Err("the clipboard is busy".into());
+            }
             self.copied
                 .lock()
                 .expect("not poisoned")
@@ -557,6 +563,13 @@ mod tests {
                 .lock()
                 .expect("not poisoned")
                 .push(message.to_owned());
+        }
+
+        fn notify_failure(&self, message: &str) {
+            self.notes
+                .lock()
+                .expect("not poisoned")
+                .push(format!("failed: {message}"));
         }
 
         fn has_focus(&self) -> bool {
@@ -696,6 +709,25 @@ mod tests {
         );
         // The history order is untouched by the sequence.
         assert_eq!(service.clips()[0].title, "three");
+    }
+
+    #[test]
+    fn a_sequence_that_cannot_write_the_clipboard_stops_with_a_failure() {
+        let (service, recorder) = service();
+        for text in ["one", "two"] {
+            copy(&service, Contents::text(text), "Editor");
+        }
+        service
+            .start_sequence(id_of(&service, "one"))
+            .expect("starts");
+        recorder.fail_copy.store(true, Ordering::SeqCst);
+        let paste = service.paste_seen().expect("a sequence runs");
+        service.advance(paste);
+        assert_eq!(service.sequence_status(), None);
+        assert_eq!(
+            *recorder.notes.lock().expect("not poisoned"),
+            ["failed: Paste Sequence Stopped"]
+        );
     }
 
     #[test]
