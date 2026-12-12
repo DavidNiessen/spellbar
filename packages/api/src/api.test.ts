@@ -34,14 +34,13 @@ beforeEach(() => {
 afterEach(() => installBridge(undefined));
 
 describe("host APIs", () => {
-  it("toasts update in place", async () => {
+  it("toasts update in place, once for changes made together", async () => {
     const toast = await showToast({ style: "animated", title: "Loading" });
     toast.style = "success";
     toast.title = "Done";
     await Promise.resolve();
     expect(calls.map((call) => [call.params.id, call.params.style, call.params.title])).toEqual([
       [toast.id, "animated", "Loading"],
-      [toast.id, "success", "Loading"],
       [toast.id, "success", "Done"],
     ]);
   });

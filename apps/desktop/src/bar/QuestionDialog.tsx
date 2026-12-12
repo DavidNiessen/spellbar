@@ -70,7 +70,7 @@ export function QuestionDialog({ question, platform, onAnswer }: QuestionDialogP
               type="button"
               className={styles.button}
               data-primary={index === last || undefined}
-              data-destructive={choice.destructive || undefined}
+              data-destructive={(index === last && choice.destructive) || undefined}
               onClick={() => onAnswer(choice.id)}
               onKeyDown={onKeyDown}
             >

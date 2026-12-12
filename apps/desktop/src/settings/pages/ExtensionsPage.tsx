@@ -169,7 +169,7 @@ function PluginSettings({
     <>
       <Section title={`${extension.name} ${extension.version}`} description={extension.description}>
         {extension.disabled ? <p className={styles.problemLine}>{extension.disabled}</p> : null}
-        <SettingRow id={`extension-${extension.id}-folder`} label="Folder">
+        <SettingRow id={`extension-${extension.id}-folder`} label="Folder" stacked>
           <Path>{extension.folder}</Path>
         </SettingRow>
       </Section>

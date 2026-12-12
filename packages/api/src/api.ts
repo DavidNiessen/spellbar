@@ -37,6 +37,7 @@ export class Toast {
   #style: ToastStyle;
   #title: string;
   #message: string | undefined;
+  #updating = false;
 
   constructor(options: ToastOptions) {
     this.#style = options.style ?? "success";
@@ -49,21 +50,31 @@ export class Toast {
   }
   set style(style: ToastStyle) {
     this.#style = style;
-    void this.show();
+    this.#update();
   }
   get title(): string {
     return this.#title;
   }
   set title(title: string) {
     this.#title = String(title);
-    void this.show();
+    this.#update();
   }
   get message(): string | undefined {
     return this.#message;
   }
   set message(message: string | undefined) {
     this.#message = message;
-    void this.show();
+    this.#update();
+  }
+
+  /** Changes made one after another (style, then title) go to the app as one update. */
+  #update(): void {
+    if (this.#updating) return;
+    this.#updating = true;
+    queueMicrotask(() => {
+      this.#updating = false;
+      void this.show();
+    });
   }
 
   /** Shows the toast, or updates it. */

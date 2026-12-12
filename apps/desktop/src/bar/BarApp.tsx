@@ -124,11 +124,12 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
   }, [bar.showCount, bar.phase]);
 
   // Return focus to the screen when the action panel or a question closes, and when the
-  // screen changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the top view's ID is a trigger.
+  // screen changes: another view, or the same view turning from a form into a list (a
+  // command that asked for its preferences first).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the top view's ID and kind are triggers.
   useEffect(() => {
     if (!bar.panelOpen && !bar.pending) focusScreen(false);
-  }, [bar.panelOpen, bar.pending, top?.id]);
+  }, [bar.panelOpen, bar.pending, top?.id, top?.view.type]);
 
   // When a form is rejected, move to its first invalid field, whose error is then announced.
   useEffect(() => {
