@@ -34,6 +34,9 @@
 //! bookmarks-in-root = true    # browser bookmarks in root search
 //! history-in-root = false     # visited pages in root search; off for privacy
 //!
+//! [automations]
+//! shortcuts-in-root = true    # macOS: every shortcut is a command in root search
+//!
 //! [developer]
 //! project-roots = ["~/code"]  # folders searched for git repositories; usual ones by default
 //! editor = "Zed"              # app name or ID projects open in; a known editor by default
@@ -117,6 +120,7 @@ mod keys {
     pub const CONTENTS_IN_ROOT: (&str, &str) = ("files", "contents-in-root");
     pub const BOOKMARKS_IN_ROOT: (&str, &str) = ("browsers", "bookmarks-in-root");
     pub const HISTORY_IN_ROOT: (&str, &str) = ("browsers", "history-in-root");
+    pub const SHORTCUTS_IN_ROOT: (&str, &str) = ("automations", "shortcuts-in-root");
     pub const PROJECT_ROOTS: (&str, &str) = ("developer", "project-roots");
     pub const EDITOR: (&str, &str) = ("developer", "editor");
     pub const TERMINAL: (&str, &str) = ("developer", "terminal");
@@ -149,6 +153,7 @@ mod keys {
         CONTENTS_IN_ROOT,
         BOOKMARKS_IN_ROOT,
         HISTORY_IN_ROOT,
+        SHORTCUTS_IN_ROOT,
         PROJECT_ROOTS,
         EDITOR,
         TERMINAL,
@@ -366,6 +371,23 @@ impl Default for Browsers {
     }
 }
 
+/// Automations (SYS-3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct AutomationsSettings {
+    /// Shortcuts from the macOS Shortcuts app show up in root search.
+    pub shortcuts_in_root: bool,
+}
+
+impl Default for AutomationsSettings {
+    fn default() -> Self {
+        Self {
+            shortcuts_in_root: true,
+        }
+    }
+}
+
 /// Developer projects and SSH hosts (DEV-1).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -469,6 +491,8 @@ pub struct Settings {
     pub files: Files,
     /// Browser bookmarks and history.
     pub browsers: Browsers,
+    /// Automations.
+    pub automations: AutomationsSettings,
     /// Developer projects and SSH hosts.
     pub developer: Developer,
     /// Contacts.
@@ -508,6 +532,7 @@ impl Default for Settings {
             },
             files: Files::default(),
             browsers: Browsers::default(),
+            automations: AutomationsSettings::default(),
             developer: Developer::default(),
             contacts: Contacts::default(),
             calendar: CalendarSettings::default(),
@@ -568,6 +593,8 @@ pub enum SettingChange {
     ContentsInRoot(bool),
     /// Bookmarks in root search.
     BookmarksInRoot(bool),
+    /// Shortcuts in root search.
+    ShortcutsInRoot(bool),
     /// Visited pages in root search.
     HistoryInRoot(bool),
     /// Folders searched for projects; empty for the usual ones.
@@ -621,6 +648,7 @@ impl SettingChange {
             Self::ContentsInRoot(_) => keys::CONTENTS_IN_ROOT,
             Self::BookmarksInRoot(_) => keys::BOOKMARKS_IN_ROOT,
             Self::HistoryInRoot(_) => keys::HISTORY_IN_ROOT,
+            Self::ShortcutsInRoot(_) => keys::SHORTCUTS_IN_ROOT,
             Self::ProjectRoots(_) => keys::PROJECT_ROOTS,
             Self::Editor(_) => keys::EDITOR,
             Self::Terminal(_) => keys::TERMINAL,
@@ -647,6 +675,7 @@ impl SettingChange {
             | Self::ContentsInRoot(on)
             | Self::BookmarksInRoot(on)
             | Self::HistoryInRoot(on)
+            | Self::ShortcutsInRoot(on)
             | Self::ContactsEnabled(on)
             | Self::CalendarEnabled(on)
             | Self::DownloadModel(on) => Value::from(*on),
@@ -926,6 +955,9 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
             history_in_root: reader
                 .boolean(keys::HISTORY_IN_ROOT)
                 .unwrap_or(defaults.browsers.history_in_root),
+        },
+        automations: AutomationsSettings {
+            shortcuts_in_root: reader.boolean(keys::SHORTCUTS_IN_ROOT).unwrap_or(true),
         },
         developer: Developer {
             project_roots: reader.roots(keys::PROJECT_ROOTS).unwrap_or_default(),

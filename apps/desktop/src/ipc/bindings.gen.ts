@@ -538,6 +538,12 @@ export type ArgumentSpec = {
 	required: boolean,
 };
 
+/**  Automations (SYS-3). */
+export type AutomationsSettings = {
+	/**  Shortcuts from the macOS Shortcuts app show up in root search. */
+	shortcutsInRoot: boolean,
+};
+
 /**  The bar. */
 export type Bar = {
 	/**
@@ -2541,6 +2547,8 @@ export type SettingChange =
 { setting: "contentsInRoot"; value: boolean } | 
 /**  Bookmarks in root search. */
 { setting: "bookmarksInRoot"; value: boolean } | 
+/**  Shortcuts in root search. */
+{ setting: "shortcutsInRoot"; value: boolean } | 
 /**  Visited pages in root search. */
 { setting: "historyInRoot"; value: boolean } | 
 /**  Folders searched for projects; empty for the usual ones. */
@@ -2582,6 +2590,8 @@ export type Settings = {
 	files: Files,
 	/**  Browser bookmarks and history. */
 	browsers: Browsers,
+	/**  Automations. */
+	automations: AutomationsSettings,
 	/**  Developer projects and SSH hosts. */
 	developer: Developer,
 	/**  Contacts. */

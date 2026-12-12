@@ -54,6 +54,8 @@ pub struct AppState {
     /// The script folders, followed, and inline scripts refreshing; `None` when script
     /// commands could not start.
     pub scripts: Option<ScriptsRuntime>,
+    /// Shortcuts from the macOS Shortcuts app and the Automations page.
+    pub automations: Arc<glinto_builtins::automations::Automations>,
     /// Browser bookmarks, history and tabs.
     pub browsers: Arc<glinto_builtins::browsers::Browsers>,
     /// Projects and SSH hosts, with the editor and terminal of the settings.
@@ -163,9 +165,7 @@ impl AppState {
         .inspect_err(|error| log::error!("file search is unavailable: {error}"))
         .ok();
 
-        let scripts = scripts::start(app, &engine)
-            .inspect_err(|error| log::error!("script commands are unavailable: {error}"))
-            .ok();
+        let (scripts, automations) = start_automations(app, &engine, &output, &initial);
         notify_view_changes(app, &engine);
         let customize = crate::customize::start(app, &engine)
             .inspect_err(|error| {
@@ -183,6 +183,7 @@ impl AppState {
             snippets,
             quicklinks,
             scripts,
+            automations,
             developer,
             browsers,
             pim,
@@ -359,6 +360,29 @@ fn start_tools(
 
 /// Registers the providers that need nothing but the engine: the calculator, Glinto's own
 /// commands, system commands, the system's settings pages and web search.
+/// Script commands, then the shortcuts and the Automations page that lists both.
+fn start_automations(
+    app: &AppHandle,
+    engine: &SearchEngine,
+    output: &Arc<Output>,
+    initial: &glinto_builtins::general::Settings,
+) -> (
+    Option<ScriptsRuntime>,
+    Arc<glinto_builtins::automations::Automations>,
+) {
+    let scripts = scripts::start(app, engine)
+        .inspect_err(|error| log::error!("script commands are unavailable: {error}"))
+        .ok();
+    let automations = crate::automations::start(
+        app,
+        engine,
+        Arc::clone(output),
+        scripts.as_ref(),
+        initial.automations.shortcuts_in_root,
+    );
+    (scripts, automations)
+}
+
 fn register_basics(app: &AppHandle, engine: &SearchEngine) {
     engine.register(Arc::new(CalculatorProvider::new(
         glinto_calc::Settings::default(),
