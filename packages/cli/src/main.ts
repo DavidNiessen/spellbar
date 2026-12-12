@@ -53,6 +53,11 @@ function parse(args: string[], options: ParseArgsOptionsConfig) {
 /** Runs the command line; returns the exit code. */
 export async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
+  // `glinto-plugin <command> --help` shows the same overview as `--help`.
+  if (rest.includes("--help") || rest.includes("-h")) {
+    say(HELP);
+    return 0;
+  }
   try {
     switch (command) {
       case undefined:
