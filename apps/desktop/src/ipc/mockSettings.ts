@@ -4,6 +4,7 @@ import type {
   CalendarChoice,
   CommandGroup,
   CommandRow,
+  ExtensionSettings,
   FallbackRow,
   FileIndexStatus,
   HotkeyMode,
@@ -392,6 +393,96 @@ export interface MockSettingsOptions {
 }
 
 /** The in-memory settings backend for the browser preview, tests and screenshots. */
+const saveAction = [
+  { id: "save", title: "Save", icon: null, shortcut: null, style: "regular" as const },
+];
+
+/** The example plugins of the repository, as the extensions settings list them. */
+function mockExtensions(): ExtensionSettings[] {
+  return [
+    {
+      id: "glinto.issues",
+      name: "Issues",
+      description: "Search, create and count issues of a tracker.",
+      version: "0.1.0",
+      folder: "/home/ada/code/glinto/examples/plugins/issues",
+      icon: { type: "glyph", name: "blocks" },
+      disabled: null,
+      capabilities: [
+        {
+          key: "network",
+          summary: "Connect to jsonplaceholder.typicode.com",
+          warning: false,
+          state: "ask",
+        },
+        { key: "clipboard", summary: "Write to the clipboard", warning: false, state: "allow" },
+      ],
+      preferences: {
+        description: null,
+        loading: false,
+        actions: saveAction,
+        fields: [
+          {
+            type: "passwordField",
+            id: "token",
+            title: "API Token",
+            placeholder: "Set",
+            info: "Kept in the system's credential store.",
+            defaultValue: "",
+            required: true,
+          },
+          {
+            type: "textField",
+            id: "author",
+            title: "Author",
+            placeholder: null,
+            info: null,
+            defaultValue: "Ada",
+            required: false,
+          },
+        ],
+      },
+      commands: [
+        {
+          name: "search-issues",
+          title: "Search Issues",
+          mode: "view",
+          intervalSecs: null,
+          preferences: {
+            description: null,
+            loading: false,
+            actions: saveAction,
+            fields: [
+              {
+                type: "checkbox",
+                id: "search-issues:showClosed",
+                title: "Closed Issues",
+                label: "Show closed issues",
+                info: null,
+                defaultValue: false,
+              },
+            ],
+          },
+        },
+        {
+          name: "count-open",
+          title: "Count Open Issues",
+          mode: "background",
+          intervalSecs: 60,
+          preferences: { description: null, loading: false, actions: saveAction, fields: [] },
+        },
+        {
+          name: "issues-menu",
+          title: "Issues Menu",
+          mode: "tray",
+          intervalSecs: 300,
+          preferences: { description: null, loading: false, actions: saveAction, fields: [] },
+        },
+      ],
+    },
+  ];
+}
+
 export function createMockSettingsBackend({
   latencyMs = 0,
   settings: overrides = {},
@@ -412,6 +503,7 @@ export function createMockSettingsBackend({
     path: "/home/ada/.config/glinto/settings.toml",
   };
   const groups = initialGroups();
+  const extensions = mockExtensions();
   let clips = 42;
   let pinned = 3;
   let ignoreRules = "# Files and folders that file search leaves out.\n*.log\n/Downloads/\n";
@@ -628,6 +720,44 @@ export function createMockSettingsBackend({
     },
     async resetAllRanking() {
       await wait();
+    },
+    async extensionList() {
+      await wait();
+      return structuredClone(extensions);
+    },
+    async saveExtensionPreferences(plugin, command, values) {
+      await wait();
+      const extension = extensions.find((candidate) => candidate.id === plugin);
+      if (!extension) throw { kind: "notFound", message: `${plugin} is not loaded` };
+      const form =
+        command === null
+          ? extension.preferences
+          : extension.commands.find((candidate) => candidate.name === command)?.preferences;
+      for (const field of form?.fields ?? []) {
+        if (!("id" in field) || !Object.hasOwn(values, field.id)) continue;
+        const value = values[field.id];
+        if (field.type === "passwordField") {
+          if (value === "") continue;
+          field.placeholder = "Set";
+        } else if (field.type === "checkbox") {
+          field.defaultValue = value === true;
+        } else if ("defaultValue" in field && typeof value === "string") {
+          if ("required" in field && field.required && !value.trim())
+            return {
+              message: null,
+              fields: [{ field: field.id, message: `${field.title} is required` }],
+            };
+          field.defaultValue = value;
+        }
+      }
+      return null;
+    },
+    async setExtensionCapability(plugin, key, decision) {
+      await wait();
+      const capability = extensions
+        .find((candidate) => candidate.id === plugin)
+        ?.capabilities.find((candidate) => candidate.key === key);
+      if (capability) capability.state = decision;
     },
     async appInfo() {
       await wait();

@@ -12,6 +12,7 @@ import type {
   PendingConfirmation,
   PickerFrame,
   PickerPoint,
+  PluginQuestion,
   RunAction,
   ScopeInfo,
   ScoredItem,
@@ -438,6 +439,11 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
    * process would.
    */
   advanceScripts(step: { line?: string; finish?: boolean; inline?: string }): void;
+  /**
+   * Simulates a plugin asking the user something in the bar; resolves with the ID of the
+   * picked choice, or `null` when it was dismissed.
+   */
+  ask(question: Omit<PluginQuestion, "id">): Promise<string | null>;
 } {
   const shown = new Set<(shown: BarShown) => void>();
   const hidden = new Set<() => void>();
@@ -457,6 +463,9 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
   };
   const viewListeners = new Set<(viewId: number) => void>();
   const resultListeners = new Set<() => void>();
+  const questionListeners = new Set<(question: PluginQuestion) => void>();
+  const questions = new Map<number, (choice: string | null) => void>();
+  let lastQuestionId = 0;
   const settingsOpened: (string | null)[] = [];
   const recent: string[] = [];
   const scripts: MockScripts = { output: [], running: false, inline: "Sunny, 21°" };
@@ -791,6 +800,19 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
     onHudMessage: (listener) => listen(hudListeners, listener),
     onViewChanged: (listener) => listen(viewListeners, listener),
     onResultsChanged: (listener) => listen(resultListeners, listener),
+    onPluginQuestion: (listener) => listen(questionListeners, listener),
+    async answerPluginQuestion(id, choice) {
+      questions.get(id)?.(choice);
+      questions.delete(id);
+    },
+    ask(question) {
+      lastQuestionId += 1;
+      const id = lastQuestionId;
+      return new Promise((resolve) => {
+        questions.set(id, resolve);
+        for (const listener of questionListeners) listener({ ...question, id });
+      });
+    },
     onAppearanceChanged: () => () => {},
     iconUrl: iconDataUrl,
     mediaUrl: mediaDataUrl,

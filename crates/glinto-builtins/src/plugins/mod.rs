@@ -65,7 +65,7 @@ pub struct Question {
     pub title: String,
     /// More about it.
     pub message: Option<String>,
-    /// The answers, the safest first.
+    /// The answers in button order; the last is the default.
     pub choices: Vec<QuestionChoice>,
 }
 

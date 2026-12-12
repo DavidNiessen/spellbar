@@ -102,6 +102,9 @@ export function createTauriBackend(platform: Platform): Backend {
     onViewChanged: (listener) =>
       deferUnlisten(events.viewChanged.listen((event) => listener(event.payload.viewId))),
     onResultsChanged: (listener) => deferUnlisten(events.resultsChanged.listen(() => listener())),
+    onPluginQuestion: (listener) =>
+      deferUnlisten(events.pluginQuestion.listen((event) => listener(event.payload))),
+    answerPluginQuestion: (id, choice) => commands.answerPluginQuestion(id, choice),
     onAppearanceChanged: (listener) =>
       deferUnlisten(
         events.settingsChanged.listen((event) => listener(event.payload.settings.appearance)),

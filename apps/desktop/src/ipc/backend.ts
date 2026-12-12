@@ -7,6 +7,7 @@ import type {
   Icon,
   PickerFrame,
   PickerPoint,
+  PluginQuestion,
   RunAction,
   ScopeInfo,
   SearchResponse,
@@ -93,6 +94,10 @@ export interface Backend {
   onHudMessage(listener: (message: string, failed: boolean) => void): Unlisten;
   /** Calls `listener` when an open view changed on its own, such as a running script's output. */
   onViewChanged(listener: (viewId: ViewId) => void): Unlisten;
+  /** Calls `listener` when a plugin asks the user something, such as whether it may use a capability. */
+  onPluginQuestion(listener: (question: PluginQuestion) => void): Unlisten;
+  /** Answers a plugin's question with the ID of the picked choice; `null` dismisses it. */
+  answerPluginQuestion(id: number, choice: string | null): Promise<void>;
   /** Calls `listener` when root search results changed on their own (inline scripts). */
   onResultsChanged(listener: () => void): Unlisten;
   /** Calls `listener` with the appearance whenever the settings file changes. */

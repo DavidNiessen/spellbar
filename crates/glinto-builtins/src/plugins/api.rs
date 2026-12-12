@@ -94,8 +94,9 @@ pub fn permission_question(plugin: &str, request: &Request) -> Question {
         )),
         choices: vec![
             QuestionChoice::new("deny", "Don't Allow", true),
-            QuestionChoice::new("once", "Allow Once", false),
             QuestionChoice::new("always", "Always Allow", false),
+            // The bar's default: allowing once is the least that lets the command go on.
+            QuestionChoice::new("once", "Allow Once", false),
         ],
     }
 }
@@ -702,7 +703,7 @@ mod tests {
         let question = permission_question("Hello", &Request::Clipboard(ClipboardAccess::Write));
         assert_eq!(question.title, "Allow “Hello” to change the clipboard?");
         let ids: Vec<&str> = question.choices.iter().map(|c| c.id.as_str()).collect();
-        assert_eq!(ids, ["deny", "once", "always"]);
+        assert_eq!(ids, ["deny", "always", "once"]);
         assert_eq!(permission_answer(Some("always")), Some(Permission::Always));
         assert_eq!(permission_answer(Some("deny")), Some(Permission::Deny));
         assert_eq!(permission_answer(None), None);

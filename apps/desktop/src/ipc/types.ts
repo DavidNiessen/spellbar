@@ -36,6 +36,8 @@ export type {
   PendingConfirmation_Serialize as PendingConfirmation,
   PickerFrame,
   PickerPoint,
+  PluginQuestion_Serialize as PluginQuestion,
+  PluginQuestionChoice,
   PresentedItem_Serialize as PresentedItem,
   PresentedSearch_Serialize as PresentedSearch,
   PresentedView_Serialize as PresentedView,

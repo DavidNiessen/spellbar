@@ -26,6 +26,7 @@ import { ClipboardPage } from "./pages/ClipboardPage";
 import { CommandsPage } from "./pages/CommandsPage";
 import { ContactsCalendarPage } from "./pages/ContactsCalendarPage";
 import { DeveloperPage } from "./pages/DeveloperPage";
+import { ExtensionsPage } from "./pages/ExtensionsPage";
 import { FallbacksPage } from "./pages/FallbacksPage";
 import { FilesPage } from "./pages/FilesPage";
 import { GeneralPage } from "./pages/GeneralPage";
@@ -53,6 +54,7 @@ const PAGE_COMPONENTS: Record<PageId, () => ReactNode> = {
   snippets: SnippetsPage,
   quicklinks: QuicklinksPage,
   scripts: ScriptsPage,
+  extensions: ExtensionsPage,
   advanced: AdvancedPage,
   about: AboutPage,
 };
