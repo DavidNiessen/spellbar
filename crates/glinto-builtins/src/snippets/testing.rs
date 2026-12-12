@@ -12,17 +12,20 @@ use super::{SnippetFields, SnippetHost, SnippetStore, Snippets};
 pub(crate) enum Call {
     HideBar,
     Hud(String),
+    Failure(String),
     Copy(String),
     Insert(String, Option<usize>),
     DeleteBackwards(usize),
     ShowView(String),
 }
 
-/// Records every call; [`FakeHost::focused`] says whether the app's own window is in front.
+/// Records every call; [`FakeHost::focused`] says whether the app's own window is in front,
+/// and [`FakeHost::fail_insert`] makes inserting fail after it is recorded.
 #[derive(Debug, Default)]
 pub(crate) struct FakeHost {
     pub calls: Mutex<Vec<Call>>,
     pub focused: bool,
+    pub fail_insert: bool,
 }
 
 impl FakeHost {
@@ -50,6 +53,10 @@ impl SnippetHost for FakeHost {
         self.record(Call::Hud(message.to_owned()));
     }
 
+    fn show_failure(&self, message: &str) {
+        self.record(Call::Failure(message.to_owned()));
+    }
+
     fn copy(&self, text: &str) -> Result<(), String> {
         self.record(Call::Copy(text.to_owned()));
         Ok(())
@@ -57,6 +64,9 @@ impl SnippetHost for FakeHost {
 
     fn insert(&self, text: &str, caret: Option<usize>) -> Result<(), String> {
         self.record(Call::Insert(text.to_owned(), caret));
+        if self.fail_insert {
+            return Err("the target refused the text".into());
+        }
         Ok(())
     }
 

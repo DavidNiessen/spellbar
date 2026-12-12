@@ -249,7 +249,7 @@ fn expand(snippets: &Arc<Snippets>, found: &Match, excluded: &[String]) {
     let host = snippets.host();
     let template = match snippets.template(&snippet) {
         Ok(template) => template,
-        Err(error) => return host.show_hud(&error),
+        Err(error) => return host.show_failure(&error),
     };
     let needs_answers = template
         .arguments()
@@ -269,7 +269,7 @@ fn expand(snippets: &Arc<Snippets>, found: &Match, excluded: &[String]) {
     }
     let mut rendered = match snippets.render(&template, &glinto_placeholders::Arguments::new()) {
         Ok(rendered) => rendered,
-        Err(error) => return host.show_hud(&error),
+        Err(error) => return host.show_failure(&error),
     };
     let caret = caret_byte(&rendered);
     if let Some(delimiter) = &found.delimiter {
@@ -277,7 +277,7 @@ fn expand(snippets: &Arc<Snippets>, found: &Match, excluded: &[String]) {
     }
     if let Err(error) = host.insert(&rendered.text, caret) {
         log::warn!("could not expand a snippet: {error}");
-        host.show_hud("Could Not Expand Snippet");
+        host.show_failure("Could Not Expand Snippet");
     }
 }
 
@@ -448,6 +448,24 @@ mod tests {
             let (snippets, host, _dir) = snippets_with("focus", host, &[("Hi", ";hi", "Hello")]);
             expand(&snippets, &found(&snippets, "Hi", 3, None), &[]);
             assert_eq!(host.calls(), []);
+        }
+
+        #[test]
+        fn a_failed_insert_is_reported_as_a_failure() {
+            let host = FakeHost {
+                fail_insert: true,
+                ..FakeHost::default()
+            };
+            let (snippets, host, _dir) = snippets_with("failure", host, &[("Hi", ";hi", "Hello")]);
+            expand(&snippets, &found(&snippets, "Hi", 3, None), &[]);
+            assert_eq!(
+                host.calls(),
+                [
+                    Call::DeleteBackwards(3),
+                    Call::Insert("Hello".into(), None),
+                    Call::Failure("Could Not Expand Snippet".into()),
+                ]
+            );
         }
 
         #[test]

@@ -172,7 +172,7 @@ impl WindowSystem for FakeSystem {
 #[derive(Default)]
 struct FakeHost {
     hidden: Mutex<u32>,
-    huds: Mutex<Vec<String>>,
+    failures: Mutex<Vec<String>>,
 }
 
 impl WindowHost for FakeHost {
@@ -180,8 +180,11 @@ impl WindowHost for FakeHost {
         *self.hidden.lock().expect("hidden") += 1;
     }
 
-    fn show_hud(&self, message: &str) {
-        self.huds.lock().expect("huds").push(message.to_owned());
+    fn show_failure(&self, message: &str) {
+        self.failures
+            .lock()
+            .expect("failures")
+            .push(message.to_owned());
     }
 
     fn present_app(&self, app: &WindowApp) -> AppLook {
@@ -330,6 +333,21 @@ fn commands_hide_the_bar_and_act_on_the_window_that_was_in_front() {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(system.calls(), vec![Call::Minimize(window(1))]);
+}
+
+#[test]
+fn a_failing_command_shows_a_failure_hud() {
+    let (manager, system, host) = setup();
+    system.fail_with(|| PlatformError::WindowNotFound);
+    manager.run(WindowAction::Minimize).expect("ran");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while host.failures.lock().expect("failures").is_empty() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        *host.failures.lock().expect("failures"),
+        ["The Window Has Closed"]
+    );
 }
 
 #[test]

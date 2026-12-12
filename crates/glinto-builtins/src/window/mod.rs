@@ -141,8 +141,9 @@ impl WindowSystem for SystemWindows {
 pub trait WindowHost: Send + Sync {
     /// Hides the bar, returning focus to the application that was in front.
     fn hide_bar(&self);
-    /// Shows a short message in the HUD.
-    fn show_hud(&self, message: &str);
+    /// Shows a short message in the HUD, styled as a failure. Window commands report only
+    /// failures: success shows in the window itself.
+    fn show_failure(&self, message: &str);
     /// How the switcher shows a window's application: the installed application's name
     /// and [`Icon::App`] where [`is_installed_app`] finds it, the platform's name otherwise.
     fn present_app(&self, app: &WindowApp) -> AppLook;
@@ -318,7 +319,7 @@ impl WindowManager {
         spawn("window-command", move || {
             std::thread::sleep(FOCUS_RETURN_DELAY);
             if let Err(Failure(message)) = manager.apply(window, action) {
-                manager.host.show_hud(&message);
+                manager.host.show_failure(&message);
             }
         });
         Ok(ActionOutcome::Close.into())
