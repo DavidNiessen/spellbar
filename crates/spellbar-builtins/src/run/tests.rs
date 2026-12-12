@@ -136,7 +136,7 @@ fn the_view_completes_runs_and_remembers() {
     let dir = tempfile::tempdir().expect("tempdir");
     let bin = dir.path().join("bin");
     std::fs::create_dir(&bin).expect("mkdir");
-    for name in ["spellbar-tool", "spellbar-other"] {
+    for name in ["acme-tool", "acme-other"] {
         let path = bin.join(name);
         std::fs::write(&path, "#!/bin/sh\n").expect("write");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
@@ -150,12 +150,12 @@ fn the_view_completes_runs_and_remembers() {
     // Nothing typed and nothing ran: the hint.
     assert!(render(&mut view, "").sections.is_empty());
 
-    let list = render(&mut view, "spellbar-t");
+    let list = render(&mut view, "acme-t");
     assert_eq!(
         rows(&list),
         [
-            ("line".to_owned(), "spellbar-t".to_owned()),
-            ("completion:0".to_owned(), "spellbar-tool".to_owned())
+            ("line".to_owned(), "acme-t".to_owned()),
+            ("completion:0".to_owned(), "acme-tool".to_owned())
         ]
     );
     // Tab on the typed line completes the only completion.
@@ -165,18 +165,18 @@ fn the_view_completes_runs_and_remembers() {
     assert_eq!(
         outcome.into_action(),
         Some(ActionOutcome::SetQuery {
-            query: "spellbar-tool ".into()
+            query: "acme-tool ".into()
         })
     );
     // Two completions: Tab fills their common start.
-    render(&mut view, "gl");
+    render(&mut view, "ac");
     let outcome = view
         .perform("line", COMPLETE, &ActionContext::default())
         .expect("completes");
     assert_eq!(
         outcome.into_action(),
         Some(ActionOutcome::SetQuery {
-            query: "spellbar-".into()
+            query: "acme-".into()
         })
     );
     // Paths relative to home.
