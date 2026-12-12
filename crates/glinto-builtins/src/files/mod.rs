@@ -9,10 +9,13 @@
 //!
 //! The "Search Files" view searches names and folders with every word of the query (see
 //! [`glinto_index::Query`]), filtered by kind, and shows each file's details and a preview of
-//! images. The preview action opens a full preview of images, text and folders.
+//! images. The preview action opens a full preview of images, text and folders. "Open With…"
+//! and "Save as Quicklink" are offered when the app passes the applications and quicklinks
+//! in [`FileServices`].
 
 mod actions;
 mod filter;
+mod open_with;
 mod preview;
 mod view;
 
@@ -27,8 +30,11 @@ use glinto_core::{
 };
 use glinto_index::{FileIndex, FileMatch, Query};
 
+pub use actions::FileServices;
 #[cfg(test)]
-pub(crate) use actions::{COPY_FILE, COPY_NAME, COPY_PATH, OPEN, PREVIEW, REVEAL};
+pub(crate) use actions::{
+    COPY_FILE, COPY_NAME, COPY_PATH, OPEN, OPEN_WITH, PREVIEW, REVEAL, SAVE_QUICKLINK,
+};
 pub(crate) use actions::{FileHost, Place, TRASH, Target, actions, perform, reveal_title};
 pub(crate) use filter::KindFilter;
 pub use preview::{MAX_IMAGE_BYTES, preview_image};
@@ -60,6 +66,7 @@ pub struct FileSearch {
     index: Arc<FileIndex>,
     recent: Arc<RecentFiles>,
     clipboard: Arc<dyn FileClipboard>,
+    services: FileServices,
     home: Option<PathBuf>,
 }
 
@@ -73,13 +80,14 @@ impl fmt::Debug for FileSearch {
 
 impl FileSearch {
     /// File search over `index`. Opened files are added to `recent`'s history, and files
-    /// `recent` offers in root search are left to it.
+    /// `recent` offers in root search are left to it. `services` add actions.
     pub fn new(
         index: Arc<FileIndex>,
         recent: Arc<RecentFiles>,
         clipboard: Arc<dyn FileClipboard>,
+        services: FileServices,
     ) -> Arc<Self> {
-        Self::with_home(index, recent, clipboard, std::env::home_dir())
+        Self::with_home(index, recent, clipboard, services, std::env::home_dir())
     }
 
     /// File search that shows folders below `home` as `~`.
@@ -87,6 +95,7 @@ impl FileSearch {
         index: Arc<FileIndex>,
         recent: Arc<RecentFiles>,
         clipboard: Arc<dyn FileClipboard>,
+        services: FileServices,
         home: Option<PathBuf>,
     ) -> Arc<Self> {
         Arc::new_cyclic(|this| Self {
@@ -94,6 +103,7 @@ impl FileSearch {
             index,
             recent,
             clipboard,
+            services,
             home,
         })
     }
@@ -144,12 +154,20 @@ impl FileSearch {
                 path: key.into_owned(),
             })
             .with_subtitle(self.folder_of(&found.path));
-        item.actions = actions(found.is_dir, true);
+        item.actions = actions(found.is_dir, true, &self.services);
         item
     }
 }
 
 impl FileHost for FileSearch {
+    fn services(&self) -> &FileServices {
+        &self.services
+    }
+
+    fn home(&self) -> Option<&Path> {
+        self.home.as_deref()
+    }
+
     fn copy_files(&self, paths: &[PathBuf]) -> Result<(), String> {
         self.clipboard.copy_files(paths)
     }

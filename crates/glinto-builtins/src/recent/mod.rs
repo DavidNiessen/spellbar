@@ -37,7 +37,7 @@ use glinto_store::Store;
 
 pub use view::RecentFilesView;
 
-pub use crate::files::FileClipboard;
+pub use crate::files::{FileClipboard, FileServices};
 use crate::files::{FileHost, Place, Target, display_folder};
 
 /// Provider ID; items are `recent:<path>`.
@@ -97,6 +97,7 @@ pub struct RecentFiles {
     this: Weak<RecentFiles>,
     store: Store,
     clipboard: Arc<dyn FileClipboard>,
+    services: FileServices,
     source: Box<Source>,
     /// The operating system's list as last read.
     os: Mutex<Vec<RecentFile>>,
@@ -117,11 +118,16 @@ impl fmt::Debug for RecentFiles {
 impl RecentFiles {
     /// A service over the operating system's list and the history in `store`. It starts
     /// with Glinto's own history only; call [`refresh`](Self::refresh) on a background
-    /// thread to read the operating system's list.
-    pub fn new(store: Store, clipboard: Arc<dyn FileClipboard>) -> Arc<Self> {
+    /// thread to read the operating system's list. `services` add actions.
+    pub fn new(
+        store: Store,
+        clipboard: Arc<dyn FileClipboard>,
+        services: FileServices,
+    ) -> Arc<Self> {
         Self::with_source(
             store,
             clipboard,
+            services,
             Box::new(glinto_platform::files::recent::recent_files),
             std::env::home_dir(),
         )
@@ -130,6 +136,7 @@ impl RecentFiles {
     pub(crate) fn with_source(
         store: Store,
         clipboard: Arc<dyn FileClipboard>,
+        services: FileServices,
         source: Box<Source>,
         home: Option<PathBuf>,
     ) -> Arc<Self> {
@@ -137,6 +144,7 @@ impl RecentFiles {
             this: this.clone(),
             store,
             clipboard,
+            services,
             source,
             os: Mutex::new(Vec::new()),
             available: AtomicBool::new(true),
@@ -227,7 +235,7 @@ impl RecentFiles {
             .iter()
             .enumerate()
             .filter(|(index, entry)| *index < ROOT_ENTRIES || entry.opened_in_glinto > 0)
-            .map(|(_, entry)| item(entry))
+            .map(|(_, entry)| item(entry, &self.services))
             .collect();
         *self.state.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(State {
             entries,
@@ -323,6 +331,14 @@ impl RecentFiles {
 }
 
 impl FileHost for RecentFiles {
+    fn services(&self) -> &FileServices {
+        &self.services
+    }
+
+    fn home(&self) -> Option<&Path> {
+        self.home.as_deref()
+    }
+
     fn copy_files(&self, paths: &[PathBuf]) -> Result<(), String> {
         self.clipboard.copy_files(paths)
     }
@@ -350,8 +366,8 @@ impl State {
 }
 
 /// The actions of an entry, in root search and in the view.
-pub(crate) fn actions(entry: &Entry) -> Vec<Action> {
-    crate::files::actions(entry.kind == FileKind::Folder, true)
+pub(crate) fn actions(entry: &Entry, services: &FileServices) -> Vec<Action> {
+    crate::files::actions(entry.kind == FileKind::Folder, true, services)
 }
 
 /// The file manager icon of an entry, which the bar loads through the `icon:` scheme.
@@ -361,7 +377,7 @@ pub(crate) fn icon(entry: &Entry) -> Icon {
     }
 }
 
-fn item(entry: &Entry) -> Item {
+fn item(entry: &Entry, services: &FileServices) -> Item {
     let mut item = Item::new(ItemId::new(PROVIDER, &entry.key), entry.name.clone())
         .with_kind(if entry.kind == FileKind::Folder {
             ItemKind::Folder
@@ -370,7 +386,7 @@ fn item(entry: &Entry) -> Item {
         })
         .with_icon(icon(entry))
         .with_subtitle(entry.folder.clone());
-    item.actions = actions(entry);
+    item.actions = actions(entry, services);
     item
 }
 

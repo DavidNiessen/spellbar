@@ -3,6 +3,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use glinto_core::protocol::{ListView, TextRange, View};
+use glinto_core::providers::ApplicationsProvider;
 use glinto_core::{ActionOutcome, RankingSettings, SearchEngine, ViewController};
 use glinto_index::{FileIndex, IndexPhase, IndexPreferences};
 use glinto_platform::files::recent::RecentFile;
@@ -41,6 +42,10 @@ impl Fixture {
 
 /// An index over a temporary folder, crawled, with `recent` as the system's recent files.
 fn fixture(recent: &[&str]) -> Fixture {
+    fixture_with(recent, FileServices::default())
+}
+
+fn fixture_with(recent: &[&str], services: FileServices) -> Fixture {
     let dir = tempfile::tempdir().expect("tempdir");
     for name in [
         "Budget 2026.xlsx",
@@ -81,6 +86,7 @@ fn fixture(recent: &[&str]) -> Fixture {
     let recent = RecentFiles::with_source(
         store.clone(),
         clipboard.clone(),
+        FileServices::default(),
         Box::new(move || Ok(os.clone())),
         Some(dir.path().to_path_buf()),
     );
@@ -89,6 +95,7 @@ fn fixture(recent: &[&str]) -> Fixture {
         index,
         Arc::clone(&recent),
         clipboard.clone(),
+        services,
         Some(dir.path().to_path_buf()),
     );
     let engine = SearchEngine::new(store, RankingSettings::default());
@@ -310,4 +317,172 @@ fn the_command_has_a_known_glyph() {
             other => panic!("expected a glyph, got {other:?}"),
         }
     }
+}
+
+/// Quicklinks over a file in `dir`, for "Save as Quicklink".
+fn quicklinks(dir: &Path) -> Arc<crate::quicklinks::Quicklinks> {
+    use crate::quicklinks::{QuicklinkHost, QuicklinkStore, Quicklinks};
+
+    struct Host;
+    impl QuicklinkHost for Host {
+        fn hide_bar(&self) {}
+        fn show_failure(&self, _message: &str) {}
+        fn selection(&self) -> Option<String> {
+            None
+        }
+    }
+    let store = Arc::new(QuicklinkStore::open(glinto_config::UserFile::new(
+        dir.join("quicklinks.toml"),
+    )));
+    Quicklinks::new(
+        store,
+        Arc::new(Host),
+        crate::placeholders::PlaceholderSources::default(),
+        Arc::new(ApplicationsProvider::new()),
+    )
+}
+
+fn action_ids(actions: &[glinto_core::ActionSpec]) -> Vec<(&str, Option<&str>)> {
+    actions
+        .iter()
+        .map(|action| (action.id.as_str(), action.shortcut.as_deref()))
+        .collect()
+}
+
+#[test]
+fn open_with_and_save_as_quicklink_need_their_services() {
+    let plain = actions(false, true, &FileServices::default());
+    let without = action_ids(&plain)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        without,
+        [
+            OPEN, REVEAL, PREVIEW, COPY_FILE, COPY_PATH, COPY_NAME, TRASH
+        ]
+    );
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let services = FileServices::default()
+        .with_apps(Arc::new(ApplicationsProvider::new()))
+        .with_quicklinks(quicklinks(dir.path()));
+    let all = actions(true, false, &services);
+    assert_eq!(
+        action_ids(&all),
+        [
+            (OPEN, Some("Enter")),
+            (OPEN_WITH, Some("mod+o")),
+            (REVEAL, Some("mod+shift+f")),
+            (COPY_FILE, Some("mod+alt+c")),
+            (COPY_PATH, Some("mod+shift+c")),
+            (COPY_NAME, Some("mod+shift+n")),
+            (SAVE_QUICKLINK, Some("mod+shift+s")),
+            (TRASH, Some("ctrl+x")),
+        ]
+    );
+    assert_eq!(all[1].title, "Open With…");
+    let shortcuts: Vec<_> = all.iter().filter_map(|a| a.shortcut.as_deref()).collect();
+    let mut unique = shortcuts.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(unique.len(), shortcuts.len(), "shortcuts are unique");
+
+    // Without the services the actions are refused.
+    let fixture = fixture(&[]);
+    let target = Target {
+        path: fixture.path("budget-notes.md"),
+        is_dir: false,
+    };
+    for action in [OPEN_WITH, SAVE_QUICKLINK] {
+        assert!(matches!(
+            fixture
+                .service
+                .act(&target, action, &ActionContext::default(), Place::Root),
+            Err(ActionError::Unsupported { .. })
+        ));
+    }
+}
+
+#[test]
+fn quicklink_links_are_relative_to_home() {
+    let home = Path::new("/home/ada");
+    assert_eq!(
+        actions::quicklink_link(Path::new("/home/ada/Docs/a b.pdf"), Some(home)),
+        "~/Docs/a b.pdf"
+    );
+    assert_eq!(actions::quicklink_link(home, Some(home)), "~");
+    assert_eq!(
+        actions::quicklink_link(Path::new("/srv/data"), Some(home)),
+        "/srv/data"
+    );
+    assert_eq!(
+        actions::quicklink_link(Path::new("/srv/data"), None),
+        "/srv/data"
+    );
+    // Braces that would be placeholders stay literal.
+    assert_eq!(
+        actions::quicklink_link(Path::new("/home/ada/{date} notes.md"), Some(home)),
+        "~/\\{date} notes.md"
+    );
+}
+
+#[test]
+fn save_as_quicklink_opens_a_filled_in_form() {
+    let config = tempfile::tempdir().expect("tempdir");
+    let quicklinks = quicklinks(config.path());
+    let fixture = fixture_with(
+        &[],
+        FileServices::default().with_quicklinks(Arc::clone(&quicklinks)),
+    );
+    let target = Target {
+        path: fixture.path("Reports/old.txt"),
+        is_dir: false,
+    };
+    let outcome = fixture
+        .service
+        .act(
+            &target,
+            SAVE_QUICKLINK,
+            &ActionContext::default(),
+            Place::Root,
+        )
+        .expect("a form");
+    let Outcome::Push(mut form) = outcome else {
+        panic!("expected a form");
+    };
+    assert_eq!(form.title(), "Create Quicklink");
+    let View::Form(view) = form.render("") else {
+        panic!("expected a form");
+    };
+    let values: Vec<(&str, &str)> = view
+        .fields
+        .iter()
+        .filter_map(|field| match field {
+            glinto_core::protocol::FormField::TextField(text) => {
+                Some((text.id.as_str(), text.default_value.as_str()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(values.contains(&("name", "old.txt")), "{values:?}");
+    assert!(
+        values.contains(&("link", "~/Reports/old.txt")),
+        "{values:?}"
+    );
+
+    let context = ActionContext {
+        form: Some(
+            glinto_core::protocol::FormValues::new()
+                .with("name", "old.txt")
+                .with("link", "~/Reports/old.txt")
+                .with("open-with", "@default")
+                .with("icon", ""),
+        ),
+        ..ActionContext::default()
+    };
+    form.perform("", "save", &context).expect("saved");
+    let saved = quicklinks.store().entries();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].link, "~/Reports/old.txt");
 }

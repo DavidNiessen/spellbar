@@ -132,7 +132,11 @@ impl AppState {
                 .ok()
         });
 
-        let recent = RecentFiles::new(engine.store().clone(), Arc::clone(&output) as _);
+        let recent = RecentFiles::new(
+            engine.store().clone(),
+            Arc::clone(&output) as _,
+            glinto_builtins::files::FileServices::default(),
+        );
         engine.register(recent.clone());
         engine.register(Arc::new(glinto_builtins::recent::commands(&recent)));
         let files = crate::files::start(app, &engine, &recent, Arc::clone(&output) as _)

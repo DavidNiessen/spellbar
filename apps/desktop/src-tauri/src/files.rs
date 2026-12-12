@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use glinto_builtins::files::{FileClipboard, FileSearch};
+use glinto_builtins::files::{FileClipboard, FileSearch, FileServices};
 use glinto_builtins::recent::RecentFiles;
 use glinto_config::{FileWatch, UserFile};
 use glinto_core::SearchEngine;
@@ -85,7 +85,12 @@ pub fn start(
             .ok()
     };
 
-    let search = FileSearch::new(Arc::clone(&index), Arc::clone(recent), clipboard);
+    let search = FileSearch::new(
+        Arc::clone(&index),
+        Arc::clone(recent),
+        clipboard,
+        FileServices::default(),
+    );
     engine.register(search.clone());
     engine.register(Arc::new(glinto_builtins::files::commands(&search)));
     Ok(FilesRuntime {

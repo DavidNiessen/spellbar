@@ -79,6 +79,7 @@ fn fixture() -> Fixture {
     let service = RecentFiles::with_source(
         store.clone(),
         clipboard.clone(),
+        FileServices::default(),
         Box::new(move || Ok(source.lock().expect("not poisoned").clone())),
         Some(dir.path().to_path_buf()),
     );
@@ -345,6 +346,7 @@ fn an_unavailable_os_list_still_shows_glintos_history() {
     let service = RecentFiles::with_source(
         store,
         Arc::new(Clipboard::default()),
+        FileServices::default(),
         Box::new(|| Err(glinto_platform::Error::Unsupported("test".into()))),
         None,
     );
@@ -358,4 +360,43 @@ fn an_unavailable_os_list_still_shows_glintos_history() {
         dir.path().to_string_lossy(),
         "without a home folder, folders are shown in full"
     );
+}
+
+#[test]
+fn entries_offer_open_with_and_save_as_quicklink_when_the_app_has_them() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let file = dir.path().join("notes.txt");
+    std::fs::write(&file, "x").expect("written");
+    let os = vec![RecentFile {
+        path: file.clone(),
+        used_at: NOW,
+        mime_type: None,
+        applications: Vec::new(),
+    }];
+    let apps = Arc::new(glinto_core::providers::ApplicationsProvider::new());
+    let service = RecentFiles::with_source(
+        Store::open_in_memory().expect("store"),
+        Arc::new(Clipboard::default()),
+        FileServices::default().with_apps(Arc::clone(&apps)),
+        Box::new(move || Ok(os.clone())),
+        Some(dir.path().to_path_buf()),
+    );
+    service.refresh();
+    let items = service.items();
+    let ids: Vec<&str> = items[0].actions.iter().map(|a| a.id.as_str()).collect();
+    assert!(ids.contains(&crate::files::OPEN_WITH), "{ids:?}");
+    assert!(!ids.contains(&crate::files::SAVE_QUICKLINK), "{ids:?}");
+
+    let mut view = RecentFilesView::new(Arc::clone(&service));
+    let outcome = view
+        .perform(
+            &file.to_string_lossy(),
+            crate::files::OPEN_WITH,
+            &ActionContext::default(),
+        )
+        .expect("the applications");
+    let Outcome::Push(open_with) = outcome else {
+        panic!("expected a view");
+    };
+    assert_eq!(open_with.title(), "Open “notes.txt” With");
 }
