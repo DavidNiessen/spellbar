@@ -142,8 +142,10 @@ fn run(initial: Option<cli::Invocation>) {
 
 /// Receives `spellbar://` links (SET-6). Linux and Windows start the program with the link as
 /// its argument, which reaches the running app like any command line; macOS sends it to the
-/// running app, through the deep link plugin. Installers register the scheme; development
-/// builds and `AppImage` bundles, which nothing installs, register it when they start.
+/// running app, through the deep link plugin. Installers register the scheme, and those of
+/// earlier names that links may still use ([`spellbar_core::brand::LINK_ALIASES`]);
+/// development builds and `AppImage` bundles, which nothing installs, register them when
+/// they start.
 fn deep_links(app: &tauri::AppHandle) {
     use tauri_plugin_deep_link::DeepLinkExt;
 
@@ -153,7 +155,8 @@ fn deep_links(app: &tauri::AppHandle) {
         let unregistered = cfg!(debug_assertions) || app.env().appimage.is_some();
         #[cfg(windows)]
         let unregistered = cfg!(debug_assertions);
-        if unregistered && let Err(error) = app.deep_link().register(links::SCHEME) {
+        // Every scheme of `tauri.conf.json`: the app's and the aliases of earlier names.
+        if unregistered && let Err(error) = app.deep_link().register_all() {
             log::warn!("could not register {}:// links: {error}", links::SCHEME);
         }
     }

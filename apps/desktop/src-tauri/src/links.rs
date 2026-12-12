@@ -25,11 +25,33 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_perc
 use serde::{Deserialize, Serialize};
 use spellbar_core::{
     ActionStyle, ArgumentKind, ArgumentSpec, Confirmation, Item, ItemId, ItemKind, SectionKind,
+    brand,
 };
 
 /// The URL scheme, without `:`. Comes from `brand.json` through `pnpm rename-brand`, like
-/// every other spelling of the product's name; `tauri.conf.json` registers the same scheme.
+/// every other spelling of the product's name; `tauri.conf.json` registers the same scheme,
+/// and the schemes of earlier names in [`brand::LINK_ALIASES`], which links may still use.
 pub const SCHEME: &str = "spellbar";
+
+/// Whether `scheme` is [`SCHEME`] or an alias of an earlier name, case-insensitively.
+fn is_scheme(scheme: &str) -> bool {
+    std::iter::once(SCHEME)
+        .chain(brand::LINK_ALIASES.iter().copied())
+        .any(|known| scheme.eq_ignore_ascii_case(known))
+}
+
+/// `item` with the provider of built-in commands renamed: their provider is named after the
+/// product, so links and IDs made under an earlier name name an earlier provider.
+pub fn current_item(item: ItemId) -> ItemId {
+    if brand::PREVIOUS
+        .iter()
+        .any(|previous| previous.slug == item.provider())
+    {
+        ItemId::new(brand::CURRENT.slug, item.key())
+    } else {
+        item
+    }
+}
 
 /// Longest link accepted, in bytes. Real links are far shorter; this bounds the work a
 /// hostile page can cause.
@@ -215,7 +237,7 @@ pub enum LinkError {
 /// can tell links from item IDs.
 pub fn is_link(text: &str) -> bool {
     text.split_once(':')
-        .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case(SCHEME))
+        .is_some_and(|(scheme, _)| is_scheme(scheme))
 }
 
 /// Parses a `spellbar:` link.
@@ -225,7 +247,7 @@ pub fn parse(link: &str) -> Result<Request, LinkError> {
     }
     let rest = link
         .split_once(':')
-        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case(SCHEME))
+        .filter(|(scheme, _)| is_scheme(scheme))
         .map(|(_, rest)| rest)
         .ok_or(LinkError::NotALink)?;
     let rest = rest.strip_prefix("//").unwrap_or(rest);
@@ -283,7 +305,7 @@ pub fn parse(link: &str) -> Result<Request, LinkError> {
                 })
                 .collect();
             Ok(Request::Run {
-                item: ItemId::new(provider, &key),
+                item: current_item(ItemId::new(provider, &key)),
                 arguments,
             })
         }
@@ -584,6 +606,25 @@ mod tests {
             parse("spellbar://show?x=1"),
             Err(LinkError::UnknownParameter("x".into()))
         );
+    }
+
+    #[test]
+    fn links_of_earlier_names_still_work() {
+        for alias in brand::LINK_ALIASES {
+            assert!(is_link(&format!("{alias}://toggle")));
+            assert_eq!(parse(&format!("{alias}://toggle")), Ok(Request::Toggle));
+            assert_eq!(
+                parse(&format!("{}://search?q=x", alias.to_uppercase())),
+                Ok(Request::Search { query: "x".into() })
+            );
+        }
+        for previous in brand::PREVIOUS {
+            assert_eq!(
+                parse(&format!("{SCHEME}://commands/{}/emoji", previous.slug)),
+                Ok(run(&format!("{}:emoji", brand::CURRENT.slug), vec![]))
+            );
+        }
+        assert!(!is_link("other://toggle"));
     }
 
     #[test]

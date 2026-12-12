@@ -248,7 +248,7 @@ fn run_request(target: &str, values: Vec<String>) -> Result<Request, clap::Error
         ));
     }
     Ok(Request::Run {
-        item,
+        item: links::current_item(item),
         arguments: values
             .into_iter()
             .enumerate()

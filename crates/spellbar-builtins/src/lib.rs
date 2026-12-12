@@ -71,8 +71,8 @@ pub mod web;
 pub mod window;
 
 pub use arguments::ArgumentsForm;
-use spellbar_core::SectionKind;
 use spellbar_core::providers::CommandsProvider;
+use spellbar_core::{SectionKind, brand};
 
 /// Spellbar's own commands that are not tied to a platform service.
 pub fn spellbar_commands() -> CommandsProvider {
@@ -85,12 +85,17 @@ pub fn spellbar_commands_with(
 ) -> CommandsProvider {
     let mut commands = vec![emoji::command()];
     commands.extend(extra);
-    CommandsProvider::new("spellbar", SectionKind::Commands, commands).with_scope(
+    // Named after the product; links and stored IDs of an earlier name's commands are carried
+    // over by the app.
+    CommandsProvider::new(brand::CURRENT.slug, SectionKind::Commands, commands).with_scope(
         spellbar_core::ScopeSpec::new(
             "emoji",
             "Emoji & Symbols",
             &["e"],
-            spellbar_core::ScopeTarget::Command(spellbar_core::ItemId::new("spellbar", "emoji")),
+            spellbar_core::ScopeTarget::Command(spellbar_core::ItemId::new(
+                brand::CURRENT.slug,
+                "emoji",
+            )),
         )
         .with_icon(spellbar_core::Icon::Glyph {
             name: "smile".into(),
