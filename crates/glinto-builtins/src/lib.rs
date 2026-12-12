@@ -10,6 +10,7 @@
 //! | --- | --- | --- |
 //! | `browsers`, `browser-commands` | Bookmarks, Commands | Browser bookmarks (and history if wanted) in root search; Search Bookmarks, Search Browser History, Search Browser Tabs ([`browsers`]) |
 //! | `colors` | Commands | Pick Color, Color History, Convert Color; typed colors answer ([`color`]) |
+//! | `dictionary` | Commands | Define Word; “define word” answers in root search ([`dictionary`]) |
 //! | `developer` | Commands | Search Projects, Search SSH Hosts ([`developer`]) |
 //! | `clipboard` | Commands | Clipboard History, Clear Clipboard History ([`clipboard`]) |
 //! | `files`, `search-files` | Files, Commands | The file index in root search, Search Files ([`files`]) |
@@ -38,6 +39,7 @@ pub mod color;
 pub mod customize;
 pub mod developer;
 pub mod dialogs;
+pub mod dictionary;
 pub mod emoji;
 pub mod files;
 mod format;

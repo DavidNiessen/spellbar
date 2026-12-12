@@ -119,7 +119,7 @@ impl AppState {
         }
 
         let windows = window_management::start(app, &engine, Arc::clone(&apps));
-        let (developer, browsers) = start_lookups(&engine, &apps, &initial);
+        let (developer, browsers) = start_lookups(&engine, &apps, &initial, &data_dir);
         let timers = start_tools(app, &engine, &output);
 
         let snippets = snippets::start(app, &engine, Arc::clone(&output), clipboard.clone())
@@ -368,11 +368,13 @@ fn register_basics(app: &AppHandle, engine: &SearchEngine) {
 }
 
 /// Registers the commands that look things up on this computer: processes, projects and
-/// SSH hosts, browser bookmarks and history. Returns what applies changed settings to them.
+/// SSH hosts, browser bookmarks and history, definitions. Returns what applies changed
+/// settings to them.
 fn start_lookups(
     engine: &SearchEngine,
     apps: &Arc<ApplicationsProvider>,
     settings: &glinto_builtins::general::Settings,
+    data_dir: &std::path::Path,
 ) -> (
     crate::developer::DeveloperRuntime,
     Arc<glinto_builtins::browsers::Browsers>,
@@ -380,6 +382,7 @@ fn start_lookups(
     crate::processes::start(engine, Arc::clone(apps));
     let developer = crate::developer::start(engine, Arc::clone(apps), &settings.developer);
     let browsers = crate::browsers::start(engine, Arc::clone(apps), &settings.browsers);
+    crate::dictionary::start(engine, data_dir);
     (developer, browsers)
 }
 

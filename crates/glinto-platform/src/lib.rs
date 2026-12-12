@@ -9,6 +9,8 @@
 //! - [`clipboard`]: reading, writing and watching the clipboard (CLIP-1, CLIP-2).
 //! - [`color`]: picking a color from the screen, with the system's picker or a capture of
 //!   the screen (COLOR-1).
+//! - [`dictionary`]: definitions from the operating system's dictionary, where it has one
+//!   (DICT-1).
 //! - [`files`]: file types and icons, and the files the user recently opened (FILE-8).
 //! - [`insert`]: inserting text into the application in front through the clipboard, which
 //!   is put back afterwards, for snippets (SNIP-1).
@@ -34,6 +36,7 @@
 pub mod apps;
 pub mod clipboard;
 pub mod color;
+pub mod dictionary;
 mod error;
 pub mod files;
 pub mod insert;

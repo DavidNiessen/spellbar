@@ -15,6 +15,7 @@ mod control;
 mod customize;
 mod developer;
 mod dialogs;
+mod dictionary;
 mod error;
 mod files;
 mod hud;

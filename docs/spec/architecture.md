@@ -477,6 +477,20 @@ host trait, so the desktop app only supplies the selection, clipboard, bar and n
   offer no local way for other apps to read tabs, so Search Browser Tabs is not offered
   there; a companion browser extension would be needed. Safari needs Full Disk Access; the
   Browsers settings page lists each profile found and why one could not be read.
+- **Dictionary** (DICT-1, BAR-4): Define Word, and answers in root search for “define
+  <word>”, “def”, “definition of”, “meaning of” and “<word> meaning” or “definition” (one to
+  three words); an answer appears only for a known word. On macOS the system dictionary
+  answers first (`DCSCopyTextDefinition` in CoreServices). Elsewhere, and for words the
+  system does not know, Glinto uses Open English WordNet (CC BY 4.0, derived from Princeton
+  WordNet 3.0): nothing is bundled; the first lookup without a dictionary offers a one-time
+  download of the WNDB release (about 11 MB) from the project's GitHub release over HTTPS
+  (`ureq` with rustls and the system's certificate checks, honouring proxy variables). The
+  archive must match a SHA-256 fixed in the source; only the index, data and exception
+  files are unpacked, into `<data>/dictionary/oewn2024` via a `.partial` folder renamed at
+  the end. Lookups binary-search the sorted index files on disk, so memory stays small;
+  inflected forms are reduced with WordNet's exception lists and suffix rules, and unknown
+  words get spelling suggestions (edit distance two, the word list read once when first
+  needed). Every WordNet definition shows its source and licence.
 
 ### 5.1 File index
 

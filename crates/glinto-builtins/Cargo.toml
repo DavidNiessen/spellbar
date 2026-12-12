@@ -37,6 +37,7 @@ sha1.workspace = true
 sha2.workspace = true
 unicode-segmentation.workspace = true
 toml_edit.workspace = true
+zip.workspace = true
 specta = { workspace = true, optional = true }
 
 [dev-dependencies]
