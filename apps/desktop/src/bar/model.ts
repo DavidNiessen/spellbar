@@ -14,6 +14,7 @@ import type {
   ListView,
   ScoredItem,
   SearchResponse,
+  Section,
   SectionKind,
   TextRange,
 } from "../ipc/types";
@@ -69,8 +70,13 @@ export function toRows(response: SearchResponse | null): Row[] {
   if (!response) return [];
   const rows: Row[] = [];
   let index = 0;
-  for (const section of response.sections) {
-    rows.push({ type: "header", key: `header:${section.kind}`, title: section.title });
+  response.sections.forEach((section, sectionIndex) => {
+    // A kind can head two sections after late results were placed below the selection.
+    rows.push({
+      type: "header",
+      key: `header:${sectionIndex}:${section.kind}`,
+      title: section.title,
+    });
     for (const result of section.items) {
       rows.push({
         type: "item",
@@ -81,7 +87,7 @@ export function toRows(response: SearchResponse | null): Row[] {
       });
       index += 1;
     }
-  }
+  });
   return rows;
 }
 
@@ -92,6 +98,103 @@ export function flatResults(response: SearchResponse | null): Result[] {
       section.items.map((result) => ({ result, section: section.kind })),
     ) ?? []
   );
+}
+
+/**
+ * How long after a query's first results later batches may still reorder the whole list
+ * under a selection the user moved (architecture §4, stable layout).
+ */
+export const SETTLE_MS = 50;
+
+/**
+ * The entry an untouched selection rests on: the first result, which is never a fallback
+ * while any real result exists (fallbacks are listed last).
+ */
+export function bestIndex(results: Result[]): number {
+  return Math.max(
+    0,
+    results.findIndex(({ section }) => section !== "fallback"),
+  );
+}
+
+/** How the selection relates to a later batch of results for the same query. */
+export type LatePlacement =
+  /** The user has not moved the selection since the query changed: it follows the best. */
+  | "automatic"
+  /** The user moved it, within the settle window: the batch is shown as ranked. */
+  | "settling"
+  /** The user moved it, after the settle window: nothing new appears above it. */
+  | "settled";
+
+/**
+ * Applies a later batch of results for the query on screen (`next`, ranked afresh) to what
+ * is shown, and chooses the selection (architecture §4, stable layout):
+ *
+ * - `automatic`: `next` as ranked, the best result selected;
+ * - `settling`: `next` as ranked, the selection kept on its item;
+ * - `settled`: as `settling` unless results the screen did not show yet would land above the
+ *   selection. Then the rows up to the selection stay where they are (those that are gone
+ *   are dropped) and the selection stays on its item; the rest goes below it: the
+ *   selection's section first, then the sections ranked after it, then those ranked above
+ *   it, and the fallbacks last (unless a fallback is selected).
+ *
+ * When the selected item is gone, the best result of `next` is selected.
+ */
+export function placeLate(
+  shown: SearchResponse | null,
+  selected: number,
+  next: SearchResponse,
+  placement: LatePlacement,
+): { response: SearchResponse; selected: number } {
+  const nextResults = flatResults(next);
+  const ids = nextResults.map(({ result }) => result.item.id);
+  const selectedId = flatResults(shown)[selected]?.result.item.id;
+  const at = selectedId === undefined ? -1 : ids.indexOf(selectedId);
+  if (placement === "automatic" || at === -1) {
+    return { response: next, selected: bestIndex(nextResults) };
+  }
+  // Results that only moved or changed, such as a new favorite, take their ranked places.
+  const before = new Set(flatResults(shown).map(({ result }) => result.item.id));
+  const pushedDown = ids.slice(0, at).some((id) => !before.has(id));
+  if (placement === "settling" || !pushedDown) return { response: next, selected: at };
+
+  // Rows up to the selection, as shown, with what `next` now knows about their items.
+  const fresh = new Map(nextResults.map(({ result }) => [result.item.id, result]));
+  const sections: Section[] = [];
+  for (const { result, section } of flatResults(shown).slice(0, selected + 1)) {
+    const current = fresh.get(result.item.id);
+    if (!current) continue;
+    fresh.delete(result.item.id);
+    const last = sections.at(-1);
+    if (last?.kind === section) last.items.push(current);
+    else {
+      const title = shown?.sections.find((candidate) => candidate.kind === section)?.title ?? "";
+      sections.push({ kind: section, title, items: [current] });
+    }
+  }
+  const pinned = sections.reduce((sum, section) => sum + section.items.length, 0);
+
+  // The newcomers, by section as ranked.
+  const selectedKind = sections.at(-1)?.kind;
+  const rank = next.sections.findIndex((section) => section.kind === selectedKind);
+  const order = (kind: SectionKind, position: number) => {
+    if (kind === selectedKind) return 0;
+    if (kind === "fallback") return 3;
+    return position > rank ? 1 : 2;
+  };
+  const placed = next.sections
+    .map((section, position) => ({
+      section: { ...section, items: section.items.filter(({ item }) => fresh.has(item.id)) },
+      order: order(section.kind, position),
+    }))
+    .filter(({ section }) => section.items.length > 0)
+    .sort((a, b) => a.order - b.order);
+  for (const { section } of placed) {
+    const last = sections.at(-1);
+    if (last?.kind === section.kind) last.items.push(...section.items);
+    else sections.push(section);
+  }
+  return { response: { ...next, sections }, selected: pinned - 1 };
 }
 
 /** Rows of a list view. Sections without a title get no heading. */

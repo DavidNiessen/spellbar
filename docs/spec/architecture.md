@@ -183,7 +183,24 @@ choice, and the list says it no longer waits.
    a score breakdown so the UI can explain it (BAR-3).
 5. **Stable layout**: sections have a fixed order; late results are inserted only below the
    current selection or within a short settle window (50 ms), so the list never jumps under
-   the user's cursor. Because the order is fixed, the best result is lifted into a **Top
+   the user's cursor. Results for one query can arrive in several batches (file contents,
+   recent files, items providers find per query, plugins): the engine ranks each batch
+   afresh and tells the bar (`ResultsChanged`), which places it against what is on screen:
+   - While the user has not moved the selection since the query changed, it is
+     *automatic* and follows the best result, the first one, as batches arrive, also when
+     the first batch had only fallbacks. A fallback is never selected automatically while
+     any other result is listed.
+   - Once the user moved it (keyboard or pointer, or ran what it opened and came back), it
+     stays on the same item. Within the settle window, counted from the query's first
+     results, a batch is shown as ranked. After it, results the screen did not show yet
+     never appear above the selection: the rows up to it stay put and everything else
+     follows it, fallbacks last unless a fallback is selected. Results that only moved or
+     changed (a new favorite, an alias) take their ranked places. The next keystroke shows
+     the regular order again.
+   - The list and the selection change in the same frame, and Enter acts on the row that
+     is highlighted on screen, never on a batch still on its way.
+
+   Because the order is fixed, the best result is lifted into a **Top
    Result** section above the others when it scores clearly higher (by a setting margin,
    20 points by default) than the result that would otherwise be first. A weak match in an
    early section, such as an app whose description mentions the query, so never sits on Enter
