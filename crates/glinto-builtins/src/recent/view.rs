@@ -10,7 +10,7 @@ use glinto_core::protocol::{
 use glinto_core::{ActionContext, ActionError, Outcome, ViewController};
 
 use super::{Entry, FileKind, RecentFiles, actions, icon};
-use crate::files::{KindFilter as Filter, Place};
+use crate::files::{FileHost as _, FileServices, KindFilter as Filter, Place};
 use crate::format::{absolute_time, format_bytes, local, now_ms, relative_time};
 
 /// Most rows rendered at once. Searching finds the others.
@@ -114,7 +114,7 @@ impl ViewController for RecentFilesView {
             .take(MAX_ROWS)
         {
             let day = Day::of(entry.used_at, now);
-            let row = row(entry, now);
+            let row = row(entry, now, self.service.services());
             match sections.last_mut() {
                 Some((last, rows)) if *last == day => rows.push(row),
                 _ => sections.push((day, vec![row])),
@@ -164,7 +164,7 @@ impl ViewController for RecentFilesView {
     }
 }
 
-fn row(entry: &Entry, now: i64) -> ListItem {
+fn row(entry: &Entry, now: i64, services: &FileServices) -> ListItem {
     let mut item = ListItem::new(entry.key.clone(), entry.name.clone())
         .with_subtitle(entry.folder.clone())
         .with_icon(icon(entry))
@@ -172,7 +172,7 @@ fn row(entry: &Entry, now: i64) -> ListItem {
             text: relative_time(entry.used_at, now),
         })
         .with_detail(detail(entry));
-    item.actions = actions(entry);
+    item.actions = actions(entry, services);
     item
 }
 

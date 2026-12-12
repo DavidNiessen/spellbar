@@ -1,15 +1,21 @@
-//! The file actions of FILE-2, shared by file search, recent files and previews: open, reveal,
-//! preview, copy the file, its path or its name, and move it to the trash.
+//! The file actions of FILE-2, shared by file search, recent files and previews: open, open
+//! with another application, reveal, preview, copy the file, its path or its name, save it as
+//! a quicklink, and move it to the trash.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use glinto_core::protocol::ActionSpec as Action;
+use glinto_core::providers::ApplicationsProvider;
 use glinto_core::{ActionContext, ActionError, ActionOutcome, Confirmation, Outcome};
 
+use super::open_with::OpenWithView;
 use super::preview::PreviewView;
+use crate::quicklinks::{QuicklinkFields, QuicklinkForm, Quicklinks};
 
 pub(crate) const OPEN: &str = "open";
+pub(crate) const OPEN_WITH: &str = "open-with";
+pub(crate) const SAVE_QUICKLINK: &str = "save-quicklink";
 pub(crate) const REVEAL: &str = "reveal";
 pub(crate) const PREVIEW: &str = "preview";
 pub(crate) const COPY_FILE: &str = "copy-file";
@@ -24,8 +30,39 @@ pub(crate) enum Place {
     View,
 }
 
+/// Features of the app that file actions offer when it has them: "Open With…" needs the
+/// installed applications, "Save as Quicklink" the quicklinks. Without one, its action is
+/// left out.
+#[derive(Debug, Clone, Default)]
+pub struct FileServices {
+    apps: Option<Arc<ApplicationsProvider>>,
+    quicklinks: Option<Arc<Quicklinks>>,
+}
+
+impl FileServices {
+    /// Offers "Open With…" with these applications.
+    #[must_use]
+    pub fn with_apps(mut self, apps: Arc<ApplicationsProvider>) -> Self {
+        self.apps = Some(apps);
+        self
+    }
+
+    /// Offers "Save as Quicklink", saving to these quicklinks.
+    #[must_use]
+    pub fn with_quicklinks(mut self, quicklinks: Arc<Quicklinks>) -> Self {
+        self.quicklinks = Some(quicklinks);
+        self
+    }
+}
+
 /// What file actions need from the feature that lists the file.
 pub(crate) trait FileHost: Send + Sync {
+    /// The optional features the actions offer.
+    fn services(&self) -> &FileServices;
+
+    /// The home folder, which quicklinks to files below it refer to as `~`.
+    fn home(&self) -> Option<&Path>;
+
     /// Puts files on the clipboard.
     fn copy_files(&self, paths: &[PathBuf]) -> Result<(), String>;
 
@@ -73,12 +110,16 @@ fn trash_name() -> &'static str {
 }
 
 /// The actions of a file or folder, in the order the action panel lists them. `preview` adds
-/// the preview action, which a preview itself leaves out.
-pub(crate) fn actions(is_dir: bool, preview: bool) -> Vec<Action> {
+/// the preview action, which a preview itself leaves out; `services` decide whether "Open
+/// With…" and "Save as Quicklink" are offered.
+pub(crate) fn actions(is_dir: bool, preview: bool, services: &FileServices) -> Vec<Action> {
     let mut actions = vec![
         Action::new(OPEN, if is_dir { "Open Folder" } else { "Open File" }).with_shortcut("Enter"),
-        Action::new(REVEAL, reveal_title()).with_shortcut("mod+shift+f"),
     ];
+    if services.apps.is_some() {
+        actions.push(Action::new(OPEN_WITH, "Open With…").with_shortcut("mod+o"));
+    }
+    actions.push(Action::new(REVEAL, reveal_title()).with_shortcut("mod+shift+f"));
     if preview {
         actions.push(Action::new(PREVIEW, "Preview").with_shortcut("mod+y"));
     }
@@ -87,11 +128,41 @@ pub(crate) fn actions(is_dir: bool, preview: bool) -> Vec<Action> {
             .with_shortcut("mod+alt+c"),
         Action::new(COPY_PATH, "Copy Path").with_shortcut("mod+shift+c"),
         Action::new(COPY_NAME, "Copy Name").with_shortcut("mod+shift+n"),
+    ]);
+    if services.quicklinks.is_some() {
+        actions.push(Action::new(SAVE_QUICKLINK, "Save as Quicklink").with_shortcut("mod+shift+s"));
+    }
+    actions.push(
         Action::new(TRASH, format!("Move to {}", trash_name()))
             .with_shortcut("ctrl+x")
             .destructive(),
-    ]);
+    );
     actions
+}
+
+/// The link of a quicklink to `path`: below the home folder it starts with `~/` and uses
+/// `/`, so the quicklinks file works on another computer and system too. Braces that would
+/// read as placeholders are escaped.
+pub(crate) fn quicklink_link(path: &Path, home: Option<&Path>) -> String {
+    let below_home = home.and_then(|home| path.strip_prefix(home).ok());
+    let text = match below_home {
+        Some(rest) => {
+            let parts: Vec<String> = rest
+                .components()
+                .filter_map(|component| match component {
+                    Component::Normal(part) => Some(part.to_string_lossy().into_owned()),
+                    _ => None,
+                })
+                .collect();
+            if parts.is_empty() {
+                "~".to_owned()
+            } else {
+                format!("~/{}", parts.join("/"))
+            }
+        }
+        None => path.to_string_lossy().into_owned(),
+    };
+    glinto_placeholders::escape(&text)
 }
 
 /// Runs a file action. Moving to the trash asks first.
@@ -107,6 +178,34 @@ pub(crate) fn perform(
             glinto_platform::shell::open_path(&target.path)?;
             host.opened(&target.path, &context.query, place);
             ActionOutcome::Close
+        }
+        OPEN_WITH => {
+            let apps = host
+                .services()
+                .apps
+                .clone()
+                .ok_or_else(|| unsupported(target, action_id))?;
+            return Ok(Outcome::Push(Box::new(OpenWithView::new(
+                Arc::clone(host),
+                apps,
+                target.clone(),
+                &context.query,
+            )?)));
+        }
+        SAVE_QUICKLINK => {
+            let quicklinks = host
+                .services()
+                .quicklinks
+                .clone()
+                .ok_or_else(|| unsupported(target, action_id))?;
+            let fields = QuicklinkFields {
+                name: target.name(),
+                link: quicklink_link(&target.path, host.home()),
+                ..QuicklinkFields::default()
+            };
+            return Ok(Outcome::Push(Box::new(QuicklinkForm::create(
+                quicklinks, fields,
+            ))));
         }
         REVEAL => {
             glinto_platform::shell::reveal(&target.path)?;
@@ -156,12 +255,14 @@ pub(crate) fn perform(
                 message: format!("Moved to {}", trash_name()),
             }
         }
-        _ => {
-            return Err(ActionError::Unsupported {
-                item: target.path.to_string_lossy().into_owned(),
-                action: action_id.to_owned(),
-            });
-        }
+        _ => return Err(unsupported(target, action_id)),
     };
     Ok(outcome.into())
+}
+
+fn unsupported(target: &Target, action_id: &str) -> ActionError {
+    ActionError::Unsupported {
+        item: target.path.to_string_lossy().into_owned(),
+        action: action_id.to_owned(),
+    }
 }

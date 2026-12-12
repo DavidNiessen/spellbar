@@ -67,6 +67,7 @@ objc2-core-foundation = { workspace = true, features = [
     "CFNumber",
     "CFRunLoop",
     "CFString",
+    "CFURL",
 ] }
 objc2-core-graphics = { workspace = true, features = [
     "std",
@@ -83,6 +84,9 @@ objc2-core-services = { workspace = true, features = [
     "AEMach",
     "AERegistry",
     "AppleEvents",
+    "LaunchServices",
+    "LSConstants",
+    "LSInfo",
 ] }
 objc2-foundation = { workspace = true, features = [
     "std",

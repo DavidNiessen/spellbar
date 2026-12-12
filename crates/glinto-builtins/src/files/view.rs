@@ -13,7 +13,7 @@ use glinto_core::{ActionContext, ActionError, Outcome, ViewController};
 use glinto_index::{IndexPhase, IndexStatus, Query};
 use glinto_platform::files::FileKind;
 
-use super::actions::{self, Place, Target};
+use super::actions::{self, FileHost as _, Place, Target};
 use super::preview::{image_markdown, metadata};
 use super::{FileSearch, KindFilter};
 
@@ -60,7 +60,7 @@ impl SearchFilesView {
                 markdown: (!is_dir).then(|| image_markdown(path)).flatten(),
                 metadata: metadata(path, &folder, is_dir),
             });
-        row.actions = actions::actions(is_dir, true);
+        row.actions = actions::actions(is_dir, true, self.service.services());
         row.match_ranges = highlights
             .iter()
             .map(|range| TextRange {

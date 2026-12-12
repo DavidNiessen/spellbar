@@ -2,9 +2,9 @@
 
 #![allow(clippy::unnecessary_wraps, reason = "same signature on every platform")]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use super::{AppEntry, Candidate, IconRef, LaunchOptions, OpenTarget};
+use super::{AppEntry, Candidate, FileHandlers, IconRef, LaunchOptions, OpenTarget};
 use crate::{Error, Result};
 
 pub(crate) fn discover() -> Result<Vec<Candidate>> {
@@ -21,6 +21,10 @@ pub(crate) fn open_with(_app: &AppEntry, _target: OpenTarget<'_>) -> Result<()> 
     Err(Error::unsupported(
         "opening files with an application on this platform",
     ))
+}
+
+pub(crate) fn handlers_for(_path: &Path, _installed: &[AppEntry]) -> Result<FileHandlers> {
+    Ok(FileHandlers::default())
 }
 
 pub(crate) fn load_icon(_icon: &IconRef, _size: u32) -> Result<Option<Vec<u8>>> {

@@ -22,7 +22,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
-    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IPersistFile, STGM_READ,
+    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IDataObject, IPersistFile,
+    STGM_READ,
 };
 use windows::Win32::System::Threading::{
     CREATE_DEFAULT_ERROR_MODE, CREATE_NEW_CONSOLE, CREATE_NEW_PROCESS_GROUP,
@@ -30,19 +31,23 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Shell::PropertiesSystem::PSGetPropertyKeyFromName;
 use windows::Win32::UI::Shell::{
-    AO_NONE, ApplicationActivationManager, BHID_EnumItems, FOLDERID_AppsFolder,
-    IApplicationActivationManager, IEnumShellItems, IShellItem, IShellItem2, IShellItemArray,
+    AO_NONE, ASSOC_FILTER_NONE, ASSOCF_INIT_IGNOREUNKNOWN, ASSOCF_NOTRUNCATE, ASSOCSTR,
+    ASSOCSTR_APPID, ASSOCSTR_EXECUTABLE, ApplicationActivationManager, AssocQueryStringW,
+    BHID_DataObject, BHID_EnumItems, FOLDERID_AppsFolder, IApplicationActivationManager,
+    IAssocHandler, IEnumShellItems, IShellItem, IShellItem2, IShellItemArray,
     IShellItemImageFactory, IShellLinkW, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC,
-    SHCreateItemFromParsingName, SHCreateShellItemArrayFromShellItem, SHELLEXECUTEINFOW,
-    SHGetKnownFolderItem, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY,
-    ShellExecuteExW, ShellLink,
+    SHAssocEnumHandlers, SHCreateItemFromParsingName, SHCreateShellItemArrayFromShellItem,
+    SHELLEXECUTEINFOW, SHGetKnownFolderItem, SIGDN, SIGDN_NORMALDISPLAY,
+    SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY, ShellExecuteExW, ShellLink,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, Interface, PCWSTR, PWSTR};
 
 use super::cmdline::{append, join_args};
 use super::shortcut_filter::is_noise;
-use super::{AppEntry, AppId, AppKind, Candidate, IconRef, LaunchOptions, OpenTarget, icon};
+use super::{
+    AppEntry, AppId, AppKind, Candidate, FileHandlers, IconRef, LaunchOptions, OpenTarget, icon,
+};
 use crate::{Error, Result};
 
 /// Folder levels below a Start menu folder that may contain shortcuts.
@@ -311,12 +316,229 @@ fn to_wide(value: &OsStr) -> Vec<u16> {
     value.encode_wide().chain(std::iter::once(0)).collect()
 }
 
-/// Starts a shortcut's target with the path or URL as its argument, or activates a packaged
-/// app for the file or the URL's protocol, as the shell's "Open with" does.
+/// A file type handler from `SHAssocEnumHandlers`.
+struct Handler {
+    /// What `IAssocHandler::GetName` returns: the program's path, or for some handlers
+    /// another identifier.
+    name: String,
+    /// The name to show.
+    ui_name: String,
+    recommended: bool,
+    /// The handler itself, to invoke.
+    object: IAssocHandler,
+}
+
+/// The extension of a file as the association functions take it (`.txt`), or `None` for
+/// folders and files without one.
+fn association_key(path: &Path) -> Option<HSTRING> {
+    if path.is_dir() {
+        return None;
+    }
+    let extension = path.extension().filter(|e| !e.is_empty())?;
+    let mut key = OsString::from(".");
+    key.push(extension);
+    Some(HSTRING::from(key.as_os_str()))
+}
+
+/// Every handler registered for `key`, recommended ones first.
+fn enum_handlers(key: &HSTRING) -> Result<Vec<Handler>> {
+    let mut out = Vec::new();
+    // SAFETY: standard COM calls; strings returned by the handlers are freed by
+    // `take_co_string`.
+    unsafe {
+        let handlers = SHAssocEnumHandlers(key, ASSOC_FILTER_NONE)
+            .map_err(|err| Error::os("SHAssocEnumHandlers", err))?;
+        loop {
+            let mut slot: [Option<IAssocHandler>; 1] = [None];
+            let mut fetched = 0u32;
+            if handlers.Next(&mut slot, Some(&raw mut fetched)).is_err() || fetched == 0 {
+                break;
+            }
+            let Some(handler) = slot[0].take() else {
+                break;
+            };
+            let name = handler.GetName().map(take_co_string).unwrap_or_default();
+            if name.is_empty() {
+                continue;
+            }
+            let ui_name = handler
+                .GetUIName()
+                .map(take_co_string)
+                .ok()
+                .filter(|n| !n.trim().is_empty())
+                .unwrap_or_else(|| {
+                    Path::new(&name)
+                        .file_stem()
+                        .map_or_else(|| name.clone(), |s| s.to_string_lossy().into_owned())
+                });
+            out.push(Handler {
+                recommended: handler.IsRecommended().is_ok(),
+                name,
+                ui_name,
+                object: handler,
+            });
+        }
+    }
+    // A stable sort keeps the shell's order within each group.
+    out.sort_by_key(|handler| !handler.recommended);
+    Ok(out)
+}
+
+/// A string from `AssocQueryStringW` for `key`, if the association has one.
+fn assoc_string(key: &HSTRING, kind: ASSOCSTR) -> Option<String> {
+    let mut buffer = vec![0u16; BUFFER_LEN];
+    let mut len = u32::try_from(buffer.len()).unwrap_or(u32::MAX);
+    // SAFETY: `buffer` holds `len` characters and outlives the call.
+    let result = unsafe {
+        AssocQueryStringW(
+            ASSOCF_INIT_IGNOREUNKNOWN | ASSOCF_NOTRUNCATE,
+            kind,
+            key,
+            PCWSTR::null(),
+            Some(PWSTR(buffer.as_mut_ptr())),
+            &raw mut len,
+        )
+    };
+    result
+        .is_ok()
+        .then(|| from_wide_buffer(&buffer))
+        .filter(|s| !s.is_empty())
+}
+
+/// The handlers the shell offers for a file's extension. Each is matched to a Start menu
+/// shortcut by its target, or to a packaged app by its install folder or name; handlers
+/// without a match become [`AppKind::FileHandler`] entries that open files through the
+/// handler itself.
+pub(crate) fn handlers_for(path: &Path, installed: &[AppEntry]) -> Result<FileHandlers> {
+    let _com = ComGuard::new();
+    let Some(key) = association_key(path) else {
+        return Ok(FileHandlers::default());
+    };
+    let handlers = enum_handlers(&key)?;
+    if handlers.is_empty() {
+        return Ok(FileHandlers::default());
+    }
+    let defaults: Vec<String> = [ASSOCSTR_EXECUTABLE, ASSOCSTR_APPID]
+        .into_iter()
+        .filter_map(|kind| assoc_string(&key, kind))
+        .map(|value| value.to_lowercase())
+        .collect();
+
+    // Resolving every shortcut takes a moment; only do it when there are handlers to match.
+    let targets: Vec<(String, &AppEntry)> = installed
+        .iter()
+        .filter(|app| app.kind == AppKind::Shortcut)
+        .filter_map(|app| {
+            let target = resolve_shortcut(&app.path).ok()?.target;
+            (!target.is_empty()).then(|| (target.to_lowercase(), app))
+        })
+        .collect();
+    let entry_for = |handler: &Handler| -> AppEntry {
+        let name = handler.name.to_lowercase();
+        let shortcut = targets
+            .iter()
+            .find(|(target, _)| *target == name)
+            .map(|(_, app)| (*app).clone());
+        let packaged = || {
+            installed
+                .iter()
+                .filter(|app| app.kind == AppKind::Packaged)
+                .find(|app| {
+                    app.id.as_str().eq_ignore_ascii_case(&handler.name)
+                        || (app.path.is_absolute()
+                            && Path::new(&handler.name).starts_with(&app.path))
+                })
+                .cloned()
+        };
+        shortcut.or_else(packaged).unwrap_or_else(|| AppEntry {
+            id: AppId::new(handler.name.clone()),
+            name: handler.ui_name.clone(),
+            keywords: Vec::new(),
+            path: PathBuf::from(&handler.name),
+            kind: AppKind::FileHandler,
+            description: None,
+            icon: if Path::new(&handler.name).is_absolute() {
+                IconRef::System(PathBuf::from(&handler.name))
+            } else {
+                IconRef::None
+            },
+        })
+    };
+
+    let mut result = FileHandlers::default();
+    for handler in &handlers {
+        let entry = entry_for(handler);
+        let is_default = result.default.is_none()
+            && defaults.iter().any(|value| {
+                *value == handler.name.to_lowercase() || *value == entry.id.as_str().to_lowercase()
+            });
+        if is_default {
+            result.default = Some(entry);
+        } else {
+            result.suggested.push(entry);
+        }
+    }
+    Ok(result)
+}
+
+/// Opens `path` through the registered handler that is `app`, as Explorer's "Open with"
+/// does, so that the handler's own command line or DDE conversation is used. Returns
+/// `Ok(false)` when no handler for the file's type is `app`.
+fn invoke_handler(app: &AppEntry, path: &Path) -> Result<bool> {
+    let wanted = match app.kind {
+        AppKind::FileHandler => app.path.to_string_lossy().to_lowercase(),
+        AppKind::Shortcut => match resolve_shortcut(&app.path) {
+            Ok(shortcut) if !shortcut.target.is_empty() => shortcut.target.to_lowercase(),
+            _ => return Ok(false),
+        },
+        _ => return Ok(false),
+    };
+    let Some(key) = association_key(path) else {
+        return Ok(false);
+    };
+    let Some(handler) = enum_handlers(&key)?
+        .into_iter()
+        .find(|handler| handler.name.to_lowercase() == wanted)
+    else {
+        return Ok(false);
+    };
+    // SAFETY: standard COM calls; the string outlives them.
+    unsafe {
+        let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(path.as_os_str()), None)
+            .map_err(|err| Error::os("SHCreateItemFromParsingName", err))?;
+        let data: IDataObject = item
+            .BindToHandler(None, &BHID_DataObject)
+            .map_err(|err| Error::os("IShellItem::BindToHandler", err))?;
+        handler
+            .object
+            .Invoke(&data)
+            .map_err(|err| Error::launch(&app.name, err))?;
+    }
+    Ok(true)
+}
+
+/// Opens a file through the file type handler that is the app, when there is one;
+/// otherwise starts a shortcut's target with the path or URL as its argument, or activates
+/// a packaged app for the file or the URL's protocol, as the shell's "Open with" does.
 pub(crate) fn open_with(app: &AppEntry, target: OpenTarget<'_>) -> Result<()> {
     let _com = ComGuard::new();
     if app.kind == AppKind::Packaged {
         return activate_packaged_for(app, target);
+    }
+    if let OpenTarget::Path(path) = target {
+        match invoke_handler(app, path) {
+            Ok(true) => return Ok(()),
+            Ok(false) if app.kind == AppKind::FileHandler => {
+                return Err(Error::launch(
+                    &app.name,
+                    "it is no longer registered for this type of file",
+                ));
+            }
+            Ok(false) => {}
+            Err(err) => log::debug!("no association handler for {}: {err}", app.name),
+        }
+    } else if app.kind == AppKind::FileHandler {
+        return Err(Error::unsupported("opening URLs with a file type handler"));
     }
     let argument = match target {
         OpenTarget::Path(path) => path.to_string_lossy().into_owned(),
@@ -359,6 +581,11 @@ pub(crate) fn launch(app: &AppEntry, options: &LaunchOptions) -> Result<()> {
     let _com = ComGuard::new();
     if app.kind == AppKind::Packaged {
         return activate_packaged(app, options);
+    }
+    if app.kind == AppKind::FileHandler {
+        return Err(Error::unsupported(
+            "starting a file type handler without a file",
+        ));
     }
     if !options.env.is_empty() {
         if options.elevated {

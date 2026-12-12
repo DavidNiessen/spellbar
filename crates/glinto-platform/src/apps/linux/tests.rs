@@ -555,3 +555,87 @@ fn open_with_puts_the_target_in_place_of_the_field_code() {
     assert!(crate::apps::open_with(&app, OpenTarget::Url("not a url")).is_err());
     assert!(crate::apps::open_with(&app, OpenTarget::Path(&dir.path().join("missing"))).is_err());
 }
+
+#[test]
+fn handlers_come_from_mime_types_and_mimeapps_lists() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let user = dir.path().join("user");
+    let system = dir.path().join("system");
+    let app = |name: &str, extra: &str| {
+        format!("[Desktop Entry]\nType=Application\nName={name}\nExec=/bin/{name} %f\n{extra}")
+    };
+    write(
+        &user.join("applications/notes.desktop"),
+        &app("Notes", "MimeType=text/markdown;\n"),
+    );
+    write(
+        &system.join("applications/editor.desktop"),
+        &app("Editor", "MimeType=text/plain;text/x-old-alias;\n"),
+    );
+    // Opens files, but is not listed in menus.
+    write(
+        &system.join("applications/viewer.desktop"),
+        &app("Viewer", "MimeType=text/plain;\nNoDisplay=true\n"),
+    );
+    write(
+        &system.join("applications/gone.desktop"),
+        &app("Gone", "MimeType=text/plain;\nHidden=true\n"),
+    );
+    write(
+        &system.join("applications/images.desktop"),
+        &app("Images", "MimeType=image/png;\n"),
+    );
+    // The user's copy hides the system's association.
+    write(
+        &user.join("applications/images.desktop"),
+        &app("Images", "MimeType=image/jpeg;\n"),
+    );
+    write(
+        &system.join("mime/aliases"),
+        "text/x-old-alias text/plain\n",
+    );
+    write(&system.join("mime/subclasses"), "");
+
+    let env = env_with(vec![user.clone(), system.clone()]);
+    let db = mime::MimeDb::load(&env.data_dirs);
+    let handlers = handler_entries(&env, &db);
+    let ids: Vec<&str> = handlers.iter().map(|(app, _)| app.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "images.desktop",
+            "notes.desktop",
+            "editor.desktop",
+            "viewer.desktop"
+        ]
+    );
+    // Aliases are resolved and repeated types dropped.
+    assert_eq!(handlers[2].1, ["text/plain"]);
+
+    let installed = vec![AppEntry {
+        name: "Editor (installed)".into(),
+        ..handlers[2].0.clone()
+    }];
+    let lists = [associations::MimeAppsList::parse(
+        "[Default Applications]\ntext/plain=viewer.desktop\n",
+        |t| db.unalias(t),
+    )];
+    let markdown = vec!["text/markdown".to_owned(), "text/plain".to_owned()];
+    let chosen = choose_handlers(&markdown, &lists, &handlers, &installed);
+    assert_eq!(
+        chosen.default.as_ref().map(|app| app.id.as_str()),
+        Some("viewer.desktop")
+    );
+    let names: Vec<&str> = chosen
+        .suggested
+        .iter()
+        .map(|app| app.name.as_str())
+        .collect();
+    assert_eq!(names, ["Notes", "Editor (installed)"]);
+
+    let png = vec!["image/png".to_owned()];
+    assert_eq!(
+        choose_handlers(&png, &[], &handlers, &installed),
+        FileHandlers::default()
+    );
+}

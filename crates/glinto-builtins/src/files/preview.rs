@@ -277,7 +277,7 @@ impl ViewController for PreviewView {
         DetailView {
             markdown: preview_markdown(&self.target),
             metadata: metadata(&self.target.path, &folder, self.target.is_dir),
-            actions: actions::actions(self.target.is_dir, false),
+            actions: actions::actions(self.target.is_dir, false, self.host.services()),
             loading: false,
         }
         .into()
