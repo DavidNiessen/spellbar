@@ -1,9 +1,10 @@
 /*
  * Spellbar design tokens.
  *
- * Components use only these custom properties. A theme overrides color roles (never
- * individual components) by redefining them on :root or [data-theme]. Values follow
- * docs/spec/design.md.
+ * Components use only these custom properties. A theme (EXT-10, `src/theme/`) overrides
+ * color roles, never individual components, by setting them on the document element; the
+ * values here are the default theme's (`src/theme/builtin/default.json`), which windows show
+ * before their theme is applied. Values follow docs/spec/design.md.
  */
 
 :root {
@@ -71,12 +72,12 @@
   --g-row-selected: rgb(255 255 255 / 0.1);
   --g-separator: rgb(255 255 255 / 0.08);
   --g-text-primary: rgb(255 255 255 / 0.94);
-  --g-text-secondary: rgb(255 255 255 / 0.62);
-  --g-text-tertiary: rgb(255 255 255 / 0.42);
-  --g-text-placeholder: rgb(255 255 255 / 0.36);
+  --g-text-secondary: rgb(255 255 255 / 0.64);
+  --g-text-tertiary: rgb(255 255 255 / 0.46);
+  --g-text-placeholder: rgb(255 255 255 / 0.42);
   --g-accent: #8b7bff;
   --g-accent-strong: #a395ff;
-  --g-accent-contrast: #ffffff;
+  --g-accent-contrast: #14102e;
   --g-accent-soft: rgb(139 123 255 / 0.18);
   --g-success: #4ade80;
   --g-warning: #fbbf24;
@@ -115,11 +116,12 @@
   --g-row-selected: rgb(0 0 0 / 0.075);
   --g-separator: rgb(0 0 0 / 0.08);
   --g-text-primary: rgb(0 0 0 / 0.88);
-  --g-text-secondary: rgb(0 0 0 / 0.58);
-  --g-text-tertiary: rgb(0 0 0 / 0.44);
-  --g-text-placeholder: rgb(0 0 0 / 0.36);
+  --g-text-secondary: rgb(0 0 0 / 0.6);
+  --g-text-tertiary: rgb(0 0 0 / 0.5);
+  --g-text-placeholder: rgb(0 0 0 / 0.46);
   --g-accent: #6a4fe8;
   --g-accent-strong: #5a3fd8;
+  --g-accent-contrast: #ffffff;
   --g-accent-soft: rgb(106 79 232 / 0.12);
   --g-success: #15803d;
   --g-warning: #b45309;
