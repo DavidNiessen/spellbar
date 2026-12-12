@@ -10,7 +10,8 @@
   ],
   "exports": {
     ".": "./src/index.ts",
-    "./tokens.css": "./src/tokens.css"
+    "./tokens.css": "./src/tokens.css",
+    "./theme": "./src/theme/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

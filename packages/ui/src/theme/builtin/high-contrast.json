@@ -1,0 +1,53 @@
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/theme.v1.json",
+  "format": 1,
+  "id": "spellbar.high-contrast",
+  "name": "High Contrast",
+  "version": "1.0.0",
+  "author": "Spellbar",
+  "description": "Solid panels, strong borders and text at 7:1 or more, for light and dark. Used on its own when the system asks for more contrast.",
+  "license": "MIT",
+  "highContrast": true,
+  "colors": {
+    "light": {
+      "panel": "#ffffff",
+      "surface": "#f2f2f2",
+      "surfaceRaised": "#ffffff",
+      "border": "#000000",
+      "separator": "#5c5c5c",
+      "hover": "#e6e6e6",
+      "selection": "#cde0ff",
+      "text": "#000000",
+      "textSecondary": "#1f1f1f",
+      "textTertiary": "#3d3d3d",
+      "placeholder": "#474747",
+      "accent": "#0037b3",
+      "accentContrast": "#ffffff",
+      "success": "#006b1f",
+      "warning": "#7a4100",
+      "danger": "#b00000"
+    },
+    "dark": {
+      "panel": "#000000",
+      "surface": "#141414",
+      "surfaceRaised": "#0a0a0a",
+      "border": "#ffffff",
+      "separator": "#a3a3a3",
+      "hover": "#1f1f1f",
+      "selection": "#0a3d91",
+      "text": "#ffffff",
+      "textSecondary": "#ebebeb",
+      "textTertiary": "#cccccc",
+      "placeholder": "#c2c2c2",
+      "accent": "#5cc8ff",
+      "accentContrast": "#000000",
+      "success": "#5cff8a",
+      "warning": "#ffd60a",
+      "danger": "#ff7a7a"
+    }
+  },
+  "radius": { "panel": 12, "control": 6 },
+  "font": { "size": 15 },
+  "vibrancy": 0,
+  "density": "comfortable"
+}

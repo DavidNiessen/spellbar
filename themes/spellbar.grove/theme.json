@@ -1,0 +1,52 @@
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/theme.v1.json",
+  "format": 1,
+  "id": "spellbar.grove",
+  "name": "Grove",
+  "version": "1.0.0",
+  "author": "Spellbar",
+  "description": "Sage and moss: a calm green accent on cool, translucent panels in light and dark.",
+  "license": "MIT",
+  "colors": {
+    "light": {
+      "panel": "rgb(244 248 245 / 0.96)",
+      "surface": "rgb(20 60 40 / 0.04)",
+      "surfaceRaised": "rgb(255 255 255 / 0.99)",
+      "border": "rgb(20 60 40 / 0.12)",
+      "separator": "rgb(20 60 40 / 0.09)",
+      "hover": "rgb(20 60 40 / 0.05)",
+      "selection": "rgb(31 122 77 / 0.14)",
+      "text": "#11241a",
+      "textSecondary": "#45594d",
+      "textTertiary": "#5f7267",
+      "placeholder": "#68796f",
+      "accent": "#1f7a4d",
+      "accentContrast": "#ffffff",
+      "success": "#1f7a4d",
+      "warning": "#8a5a00",
+      "danger": "#b42318"
+    },
+    "dark": {
+      "panel": "rgb(18 28 23 / 0.96)",
+      "surface": "rgb(220 255 235 / 0.04)",
+      "surfaceRaised": "rgb(28 41 34 / 0.98)",
+      "border": "rgb(220 255 235 / 0.11)",
+      "separator": "rgb(220 255 235 / 0.08)",
+      "hover": "rgb(220 255 235 / 0.05)",
+      "selection": "rgb(92 214 150 / 0.16)",
+      "text": "#e9f5ee",
+      "textSecondary": "#a9bfb2",
+      "textTertiary": "#839a8c",
+      "placeholder": "#7a9183",
+      "accent": "#5cd696",
+      "accentContrast": "#062414",
+      "success": "#5cd696",
+      "warning": "#f2c14e",
+      "danger": "#ff8a80"
+    }
+  },
+  "radius": { "panel": 16, "control": 10 },
+  "font": { "size": 14 },
+  "vibrancy": 0.8,
+  "density": "comfortable"
+}

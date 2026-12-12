@@ -1,0 +1,52 @@
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/theme.v1.json",
+  "format": 1,
+  "id": "spellbar.default",
+  "name": "Spellbar",
+  "version": "1.0.0",
+  "author": "Spellbar",
+  "description": "The default look: quiet, translucent and soft-cornered, in light and dark.",
+  "license": "MIT",
+  "colors": {
+    "light": {
+      "panel": "rgb(250 250 252 / 0.97)",
+      "surface": "rgb(0 0 0 / 0.03)",
+      "surfaceRaised": "rgb(255 255 255 / 0.99)",
+      "border": "rgb(0 0 0 / 0.1)",
+      "separator": "rgb(0 0 0 / 0.08)",
+      "hover": "rgb(0 0 0 / 0.04)",
+      "selection": "rgb(0 0 0 / 0.075)",
+      "text": "rgb(0 0 0 / 0.88)",
+      "textSecondary": "rgb(0 0 0 / 0.6)",
+      "textTertiary": "rgb(0 0 0 / 0.5)",
+      "placeholder": "rgb(0 0 0 / 0.46)",
+      "accent": "#6a4fe8",
+      "accentContrast": "#ffffff",
+      "success": "#15803d",
+      "warning": "#b45309",
+      "danger": "#dc2626"
+    },
+    "dark": {
+      "panel": "rgb(30 30 34 / 0.97)",
+      "surface": "rgb(255 255 255 / 0.04)",
+      "surfaceRaised": "rgb(44 44 50 / 0.98)",
+      "border": "rgb(255 255 255 / 0.1)",
+      "separator": "rgb(255 255 255 / 0.08)",
+      "hover": "rgb(255 255 255 / 0.05)",
+      "selection": "rgb(255 255 255 / 0.1)",
+      "text": "rgb(255 255 255 / 0.94)",
+      "textSecondary": "rgb(255 255 255 / 0.64)",
+      "textTertiary": "rgb(255 255 255 / 0.46)",
+      "placeholder": "rgb(255 255 255 / 0.42)",
+      "accent": "#8b7bff",
+      "accentContrast": "#14102e",
+      "success": "#4ade80",
+      "warning": "#fbbf24",
+      "danger": "#f87171"
+    }
+  },
+  "radius": { "panel": 14, "control": 8 },
+  "font": { "size": 14 },
+  "vibrancy": 1,
+  "density": "comfortable"
+}

@@ -1,0 +1,52 @@
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/theme.v1.json",
+  "format": 1,
+  "id": "spellbar.ember",
+  "name": "Ember",
+  "version": "1.0.0",
+  "author": "Spellbar",
+  "description": "Charcoal and glowing coals: a warm orange accent, rounder corners and generous rows.",
+  "license": "MIT",
+  "colors": {
+    "light": {
+      "panel": "rgb(253 249 246 / 0.97)",
+      "surface": "rgb(80 30 0 / 0.04)",
+      "surfaceRaised": "#ffffff",
+      "border": "rgb(80 30 0 / 0.12)",
+      "separator": "rgb(80 30 0 / 0.08)",
+      "hover": "rgb(80 30 0 / 0.05)",
+      "selection": "rgb(234 88 12 / 0.13)",
+      "text": "#24140b",
+      "textSecondary": "#5c4638",
+      "textTertiary": "#76604f",
+      "placeholder": "#7f6958",
+      "accent": "#c2410c",
+      "accentContrast": "#ffffff",
+      "success": "#2f7d32",
+      "warning": "#8f5600",
+      "danger": "#c0262d"
+    },
+    "dark": {
+      "panel": "rgb(26 22 20 / 0.97)",
+      "surface": "rgb(255 220 200 / 0.04)",
+      "surfaceRaised": "rgb(40 33 30 / 0.98)",
+      "border": "rgb(255 220 200 / 0.1)",
+      "separator": "rgb(255 220 200 / 0.08)",
+      "hover": "rgb(255 220 200 / 0.05)",
+      "selection": "rgb(255 128 64 / 0.18)",
+      "text": "#fbefe8",
+      "textSecondary": "#cdb6a8",
+      "textTertiary": "#a58f82",
+      "placeholder": "#9c8679",
+      "accent": "#ff8a4c",
+      "accentContrast": "#2a1004",
+      "success": "#7fd77f",
+      "warning": "#ffc552",
+      "danger": "#ff7d73"
+    }
+  },
+  "radius": { "panel": 20, "control": 12 },
+  "font": { "size": 14 },
+  "vibrancy": 1,
+  "density": "comfortable"
+}

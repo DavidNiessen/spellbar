@@ -12,3 +12,4 @@ export {
 } from "./hotkey";
 export { detectPlatform, type Platform } from "./platform";
 export { matchesShortcut, parseShortcut, type Shortcut, shortcutKeys } from "./shortcuts";
+export * from "./theme";
