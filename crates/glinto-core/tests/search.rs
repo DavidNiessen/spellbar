@@ -1189,7 +1189,10 @@ fn single_item_in_its_section() {
     assert_eq!(response.sections[0].kind, SectionKind::Commands);
     assert_eq!(response.sections[0].title, "Commands");
     let settings = engine.single(&id("apps:settings")).expect("known item");
-    assert_eq!(settings.sections[0].items[0].item.alias.as_deref(), Some("ss"));
+    assert_eq!(
+        settings.sections[0].items[0].item.alias.as_deref(),
+        Some("ss")
+    );
     assert!(engine.single(&id("cmd:missing")).is_none());
     assert!(engine.single(&id("nobody:emoji")).is_none());
 }

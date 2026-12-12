@@ -49,7 +49,7 @@ pub use templates::{Language, NewScript};
 pub use view::{OutputView, ScriptsView};
 
 /// Provider ID; script items are `scripts:<path>`.
-const PROVIDER: &str = "scripts";
+pub const PROVIDER: &str = "scripts";
 
 const RUN: &str = "run";
 const RUN_WITH_OUTPUT: &str = "run-with-output";
