@@ -75,6 +75,8 @@ export function StorePage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [uninstalling, setUninstalling] = useState<StoreListing | null>(null);
+  /** Counts loads, so an open plugin page reads its listing again after a change. */
+  const [revision, setRevision] = useState(0);
 
   const load = useCallback(
     (refresh = false) =>
@@ -82,6 +84,7 @@ export function StorePage() {
         .storeCatalogue(refresh)
         .then((next) => {
           setCatalogue(next);
+          setRevision((current) => current + 1);
           setProblem(null);
         })
         .catch((error: unknown) => setProblem(errorMessage(error))),
@@ -176,6 +179,7 @@ export function StorePage() {
           key={`${open.marketplace}/${open.id}`}
           marketplace={open.marketplace}
           id={open.id}
+          revision={revision}
           busy={busy === open.id}
           onBack={() => setOpen(null)}
           onInstall={install}
@@ -336,6 +340,7 @@ function ListingRow({
 function PluginPage({
   marketplace,
   id,
+  revision,
   busy,
   onBack,
   onInstall,
@@ -343,6 +348,7 @@ function PluginPage({
 }: {
   marketplace: string;
   id: string;
+  revision: number;
   busy: boolean;
   onBack(): void;
   onInstall(listing: StoreListing): void;
@@ -352,11 +358,13 @@ function PluginPage({
   const [detail, setDetail] = useState<StoreDetail | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
+    // `revision` changes after installs and refreshes: read the listing again.
+    void revision;
     backend
       .storeDetail(marketplace, id)
       .then(setDetail)
       .catch((error: unknown) => setProblem(errorMessage(error)));
-  }, [backend, marketplace, id]);
+  }, [backend, marketplace, id, revision]);
 
   const back = (
     <Button variant="quiet" onClick={onBack} className={styles.storeBack}>

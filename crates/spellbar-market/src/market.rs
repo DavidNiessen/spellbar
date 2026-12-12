@@ -433,6 +433,8 @@ pub struct Market {
     loaded: Mutex<BTreeMap<String, Loaded>>,
     pending: Mutex<HashMap<u64, Pending>>,
     next_token: AtomicU64,
+    /// Why the official catalogue could not be fetched last time.
+    official_problem: Mutex<Option<String>>,
 }
 
 impl std::fmt::Debug for dyn Fetcher {
@@ -460,6 +462,7 @@ impl Market {
             loaded: Mutex::default(),
             pending: Mutex::default(),
             next_token: AtomicU64::new(1),
+            official_problem: Mutex::default(),
         };
         market.load_cached();
         market.clean_staging();
@@ -571,9 +574,15 @@ impl Market {
             plugins: official.map_or(0, |loaded| loaded.catalogue.plugins.len()),
             commit: official.and_then(|loaded| loaded.catalogue.marketplace.commit.clone()),
             fetched_at: official.and_then(|loaded| loaded.fetched_at),
-            problems: official
-                .map(|loaded| loaded.problems.clone())
-                .unwrap_or_default(),
+            problems: lock(&self.official_problem)
+                .iter()
+                .cloned()
+                .chain(
+                    official
+                        .map(|loaded| loaded.problems.clone())
+                        .unwrap_or_default(),
+                )
+                .collect(),
         });
         for (name, record) in &lock_file.marketplaces {
             let entry = loaded.get(name);
@@ -690,7 +699,9 @@ impl Market {
     /// Fetches the marketplace `name` again (the official one too).
     pub fn refresh(&self, name: &str) -> Result<MarketplaceInfo, MarketError> {
         if name == OFFICIAL {
-            self.refresh_official()?;
+            let result = self.refresh_official();
+            *lock(&self.official_problem) = result.as_ref().err().map(|error| error.0.clone());
+            result?;
         } else {
             let lock_file = self.broker.plugins_lock();
             let Some(record) = lock_file.marketplaces.get(name).cloned() else {

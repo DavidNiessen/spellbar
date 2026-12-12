@@ -630,6 +630,8 @@ fn the_official_marketplace_is_signed() {
     let unsigned = Fixture::new();
     let error = unsigned.market.refresh(OFFICIAL).expect_err("no key");
     assert!(error.0.contains("not published"), "{error}");
+    // The store says why.
+    assert_eq!(unsigned.market.marketplaces()[0].problems, [error.0]);
 }
 
 #[test]

@@ -76,6 +76,7 @@ describe("store page", () => {
     expect(within(page).getByRole("heading", { name: "Privacy" })).toBeTruthy();
     expect(within(page).getByText(/Reviewed by Spellbar/)).toBeTruthy();
     await user.click(within(page).getByRole("button", { name: "Uninstall" }));
+    // (The page shows the installed version until it is gone.)
     const dialog = await screen.findByRole("alertdialog", { name: "Uninstall Weather?" });
     expect(
       (
@@ -86,6 +87,7 @@ describe("store page", () => {
     ).toBe(true);
     await user.click(within(dialog).getByRole("button", { name: "Uninstall" }));
     await waitFor(async () => expect(await backend.installedPlugins()).toEqual([]));
+    expect(await within(page).findByRole("button", { name: "Install" })).toBeTruthy();
   });
 
   it("follows store links to a plugin", async () => {
