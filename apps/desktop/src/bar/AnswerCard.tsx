@@ -1,5 +1,6 @@
 import { Glyph, Tag } from "@glinto/ui";
 import { ArrowRight } from "lucide-react";
+import { isHexColor } from "../ipc/media";
 import styles from "./AnswerCard.module.css";
 import type { Entry } from "./model";
 
@@ -12,10 +13,15 @@ export interface AnswerCardProps {
   onRun(index: number): void;
 }
 
-/** An inline answer (calculator, conversions): the question on the left, the answer on the right. */
+/**
+ * An inline answer (calculator, conversions, timers, colors): the question on the left, the
+ * answer on the right.
+ */
 export function AnswerCard({ id, entry: item, index, selected, onHover, onRun }: AnswerCardProps) {
   const kind = item.accessories.find((accessory) => accessory.type === "tag")?.text;
   const glyph = item.icon.type === "glyph" ? item.icon.name : "calculator";
+  // Color answers (BAR-4) show the color itself.
+  const swatch = item.icon.type === "color" && isHexColor(item.icon.color) ? item.icon.color : null;
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard input is handled by the combobox that owns this listbox (aria-activedescendant pattern).
     <div
@@ -33,13 +39,25 @@ export function AnswerCard({ id, entry: item, index, selected, onHover, onRun }:
       <div className={styles.side}>
         <span className={styles.value}>{item.subtitle}</span>
         <span className={styles.caption}>
-          <Glyph name={glyph} size={13} />
+          {swatch ? (
+            <span className={styles.swatch} style={{ background: swatch }} aria-hidden="true" />
+          ) : (
+            <Glyph name={glyph} size={13} />
+          )}
           {kind ?? "Answer"}
         </span>
       </div>
       <ArrowRight className={styles.arrow} size={18} strokeWidth={1.75} aria-hidden="true" />
       <div className={styles.side}>
         <span className={styles.value} data-answer>
+          {swatch ? (
+            <span
+              className={styles.largeSwatch}
+              style={{ background: swatch }}
+              data-testid="answer-swatch"
+              aria-hidden="true"
+            />
+          ) : null}
           {item.title}
         </span>
         <span className={styles.caption}>

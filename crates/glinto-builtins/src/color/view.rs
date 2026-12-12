@@ -191,7 +191,7 @@ impl ViewController for ColorHistoryView {
             .into_iter()
             .filter_map(|entry| {
                 let color = entry.color()?;
-                let mut actions = copy_actions();
+                let mut actions = copy_actions(Format::Hex);
                 actions.extend([
                     Action::new(PASTE, "Paste HEX").with_shortcut("mod+shift+v"),
                     Action::new(DETAILS, "Show Formats & Contrast").with_shortcut("mod+d"),

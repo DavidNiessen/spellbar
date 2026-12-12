@@ -115,12 +115,14 @@ fn typed_colors_are_answered_in_every_format() {
     assert!(provider.answer("#12").is_none());
     let answer = provider.answer("color teal").expect("named with color");
     assert_eq!(answer.title, "#008080");
+    let hex = provider.answer(" #F80 ").expect("an answer");
+    assert_eq!(hex.title, "rgb(255, 136, 0)");
+    assert_eq!(hex.subtitle.as_deref(), Some("#F80"));
+    assert_eq!(hex.actions[0].id, "copy-rgb");
     let answer = provider.answer("rgb(255 136 0)").expect("an answer");
     assert_eq!(answer.title, "#ff8800");
-    assert_eq!(
-        answer.subtitle.as_deref(),
-        Some("rgb(255, 136, 0) · hsl(32, 100%, 50%) · oklch(74.42% 0.1812 56.46)")
-    );
+    assert_eq!(answer.subtitle.as_deref(), Some("rgb(255 136 0)"));
+    assert_eq!(answer.actions[0].id, "copy-hex");
     assert_eq!(
         answer.icon,
         Icon::Color {

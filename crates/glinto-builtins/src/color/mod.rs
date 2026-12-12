@@ -217,10 +217,10 @@ pub fn answer_color(query: &str) -> Option<Color> {
     Color::parse(name)
 }
 
-/// The actions that copy a color in each format; the first runs on ↵.
-pub(crate) fn copy_actions() -> Vec<Action> {
-    Format::ALL
-        .iter()
+/// The actions that copy a color in each format, `first` first; it runs on ↵.
+pub(crate) fn copy_actions(first: Format) -> Vec<Action> {
+    std::iter::once(first)
+        .chain(Format::ALL.into_iter().filter(|format| *format != first))
         .enumerate()
         .map(|(i, format)| {
             let action = Action::new(
@@ -258,16 +258,18 @@ impl Provider for ColorsProvider {
     fn answer(&self, query: &str) -> Option<Item> {
         let color = answer_color(query)?;
         let hex = color.hex();
-        let mut item = Item::new(ItemId::from(ANSWER_ID), hex.clone())
-            .with_subtitle(format!(
-                "{} · {} · {}",
-                color.format(Format::Rgb),
-                color.format(Format::Hsl),
-                color.format(Format::Oklch)
-            ))
+        // The question on the left, the answer on the right: a typed hex color answers with
+        // RGB, anything else with HEX; ↵ copies the answer.
+        let shown = if query.trim().starts_with('#') {
+            Format::Rgb
+        } else {
+            Format::Hex
+        };
+        let mut item = Item::new(ItemId::from(ANSWER_ID), color.format(shown))
+            .with_subtitle(query.trim())
             .with_kind(ItemKind::Answer)
             .with_icon(Icon::Color { color: hex.clone() });
-        item.actions = copy_actions();
+        item.actions = copy_actions(shown);
         item.actions
             .push(Action::new("details", "Show Formats & Contrast").with_shortcut("mod+d"));
         item.accessories.push(Accessory::Tag {

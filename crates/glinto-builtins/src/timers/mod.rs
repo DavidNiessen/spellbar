@@ -646,32 +646,37 @@ impl Provider for TimersProvider {
     fn answer(&self, query: &str) -> Option<Item> {
         let request = parse::answer_query(query)?;
         let now = self.timers.now();
-        let (title, subtitle) = match request.when {
+        // The question on the left, the answer on the right: “10 min Timer · tea” ends at
+        // 09:01; “Timer until 14:30” ends in 5 h 29 min. ↵ starts it.
+        let (question, answer) = match request.when {
             When::In(duration) => {
                 let ms = u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
-                let end =
-                    crate::format::local(now.saturating_add(i64::try_from(ms).unwrap_or(i64::MAX)))
-                        .map(|at| format!("Ends at {}", at.strftime("%H:%M")));
-                (format!("Start {} Timer", model::describe(ms)), end)
+                let end = crate::format::local(
+                    now.saturating_add(i64::try_from(ms).unwrap_or(i64::MAX)),
+                )?;
+                (
+                    format!("{} Timer", model::describe(ms)),
+                    format!("Ends at {}", end.strftime("%H:%M")),
+                )
             }
-            When::At { hour, minute } => (
-                format!("Start Timer Until {hour:02}:{minute:02}"),
-                next_occurrence(now, &self.timers.clock.time_zone(), hour, minute)
-                    .ok()
-                    .map(|end| {
-                        format!(
-                            "In {}",
-                            model::describe(u64::try_from(end - now).unwrap_or(0))
-                        )
-                    }),
-            ),
+            When::At { hour, minute } => {
+                let end =
+                    next_occurrence(now, &self.timers.clock.time_zone(), hour, minute).ok()?;
+                (
+                    format!("Timer until {hour:02}:{minute:02}"),
+                    format!(
+                        "Ends in {}",
+                        model::describe(u64::try_from(end - now).unwrap_or(0))
+                    ),
+                )
+            }
         };
-        let subtitle = match (request.label.is_empty(), subtitle) {
-            (true, Some(subtitle)) => subtitle,
-            (false, Some(subtitle)) => format!("{} · {subtitle}", request.label),
-            (false, None) => request.label.clone(),
-            (true, None) => String::new(),
+        let subtitle = if request.label.is_empty() {
+            question
+        } else {
+            format!("{question} · {}", request.label)
         };
+        let title = answer;
         let mut item = Item::new(ItemId::from(ANSWER_ID), title)
             .with_subtitle(subtitle)
             .with_kind(ItemKind::Answer)

@@ -237,13 +237,11 @@ fn root_search_answers_timer_queries() {
     let provider = TimersProvider::new(&setup.timers);
     assert!(provider.answer("10m").is_none());
     let answer = provider.answer("timer 10m tea").expect("an answer");
-    assert_eq!(answer.title, "Start 10 min Timer");
-    assert!(
-        answer
-            .subtitle
-            .as_deref()
-            .is_some_and(|s| s.starts_with("tea · Ends at "))
-    );
+    assert!(answer.title.starts_with("Ends at "), "{}", answer.title);
+    assert_eq!(answer.subtitle.as_deref(), Some("10 min Timer · tea"));
+    let at = provider.answer("timer at 9:30").expect("an answer");
+    assert_eq!(at.title, "Ends in 30 min");
+    assert_eq!(at.subtitle.as_deref(), Some("Timer until 09:30"));
     let outcome = provider
         .perform(&answer, "start", &ActionContext::default())
         .expect("starts")
