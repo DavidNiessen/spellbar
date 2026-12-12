@@ -49,7 +49,7 @@ export function HotkeyRecorder({
     event.preventDefault();
     event.stopPropagation();
     if (isModifierKey(event.key)) {
-      setHeld(heldModifiers(event.nativeEvent, platform));
+      setHeld(heldModifiers(event.nativeEvent, platform, "keydown"));
       return;
     }
     if ((event.key === "Backspace" || event.key === "Delete") && plain && !event.shiftKey) {
@@ -65,7 +65,7 @@ export function HotkeyRecorder({
   };
 
   const onKeyUp = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (isModifierKey(event.key)) setHeld(heldModifiers(event.nativeEvent, platform));
+    if (isModifierKey(event.key)) setHeld(heldModifiers(event.nativeEvent, platform, "keyup"));
   };
 
   let shown: React.ReactNode;

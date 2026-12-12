@@ -54,16 +54,38 @@ export function isModifierKey(key: string): boolean {
   return MODIFIER_KEYS.has(key);
 }
 
-/** The modifiers held, in canonical order and spelling. */
+/** The modifier flag each modifier key sets. */
+const MODIFIER_FLAGS: Record<string, "ctrlKey" | "altKey" | "shiftKey" | "metaKey"> = {
+  Control: "ctrlKey",
+  Alt: "altKey",
+  Shift: "shiftKey",
+  Meta: "metaKey",
+  OS: "metaKey",
+};
+
+/**
+ * The modifiers held, in canonical order and spelling. For the press or release of a
+ * modifier key (`type` set), that key itself counts as held or released: some engines (WebKitGTK)
+ * report the flags as they were before the event, so releasing Ctrl still says Ctrl is held.
+ */
 export function heldModifiers(
-  event: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shiftKey" | "metaKey">,
+  event: Pick<KeyboardEvent, "key" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">,
   platform: Platform,
+  type?: "keydown" | "keyup",
 ): string[] {
+  const flags = {
+    ctrlKey: event.ctrlKey,
+    altKey: event.altKey,
+    shiftKey: event.shiftKey,
+    metaKey: event.metaKey,
+  };
+  const flag = MODIFIER_FLAGS[event.key];
+  if (type && flag) flags[flag] = type === "keydown";
   const held: string[] = [];
-  if (event.ctrlKey) held.push("Ctrl");
-  if (event.altKey) held.push("Alt");
-  if (event.shiftKey) held.push("Shift");
-  if (event.metaKey) held.push(platform === "macos" ? "Cmd" : "Super");
+  if (flags.ctrlKey) held.push("Ctrl");
+  if (flags.altKey) held.push("Alt");
+  if (flags.shiftKey) held.push("Shift");
+  if (flags.metaKey) held.push(platform === "macos" ? "Cmd" : "Super");
   return held;
 }
 
