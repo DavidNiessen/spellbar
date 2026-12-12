@@ -1,7 +1,7 @@
 import { type AppearancePreference, detectPlatform, type Platform } from "@glinto/ui";
 
 /** Which window this webview renders. */
-export type View = "bar" | "hud" | "settings";
+export type View = "bar" | "hud" | "settings" | "picker";
 
 /** The look the settings file asks for. */
 export interface Appearance {
@@ -66,8 +66,8 @@ export function readEnv(location: Location = window.location): GlintoEnv {
     view:
       location.pathname.endsWith("/settings.html") || view === "settings"
         ? "settings"
-        : view === "hud"
-          ? "hud"
+        : view === "hud" || view === "picker"
+          ? view
           : "bar",
     platform:
       platform === "macos" || platform === "windows" || platform === "linux"

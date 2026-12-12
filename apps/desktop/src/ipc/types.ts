@@ -33,6 +33,8 @@ export type {
   ListView_Serialize as ListView,
   Metadata,
   PendingConfirmation_Serialize as PendingConfirmation,
+  PickerFrame,
+  PickerPoint,
   PresentedItem_Serialize as PresentedItem,
   PresentedSearch_Serialize as PresentedSearch,
   PresentedView_Serialize as PresentedView,

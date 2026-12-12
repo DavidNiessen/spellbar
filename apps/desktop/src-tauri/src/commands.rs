@@ -353,3 +353,17 @@ pub fn bar_state(app: AppHandle) -> Option<BarShown> {
 pub fn hud_done(app: AppHandle) {
     hud::hide(&app);
 }
+
+/// The screen capture the color picker window shows, `None` when no pick is waiting. The
+/// page asks once it listens for [`crate::color_picker::PickerStarted`], which may have been
+/// sent before it loaded.
+#[tauri::command]
+pub fn picker_state() -> Option<crate::color_picker::PickerFrame> {
+    crate::color_picker::frame()
+}
+
+/// The user picked the pixel `point` of capture `generation`, or cancelled (`None`).
+#[tauri::command]
+pub fn picker_done(generation: u32, point: Option<crate::color_picker::PickerPoint>) {
+    crate::color_picker::done(generation, point);
+}

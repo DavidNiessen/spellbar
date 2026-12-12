@@ -136,57 +136,11 @@ pub fn is_link(text: &str) -> bool {
             .any(|scheme| lower.starts_with(scheme) && lower.len() > scheme.len())
 }
 
-/// A color written as `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`, as `rgb(r, g, b)` or
-/// `rgba(r, g, b, a)`. Returns it as `#rrggbb` or `#rrggbbaa`.
+/// A color written in hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) or a CSS functional
+/// notation (`rgb()`, `rgba()`, `hsl()`, `hsla()`, `oklch()`), read by the color picker's
+/// parser. Names do not count: a copied word is text. Returns it as `#rrggbb` or `#rrggbbaa`.
 pub fn parse_color(text: &str) -> Option<String> {
-    let text = text.trim();
-    if let Some(hex) = text.strip_prefix('#') {
-        if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return None;
-        }
-        let expanded: String = match hex.len() {
-            3 | 4 => hex.chars().flat_map(|c| [c, c]).collect(),
-            6 | 8 => hex.to_owned(),
-            _ => return None,
-        };
-        return Some(format!("#{}", expanded.to_ascii_lowercase()));
-    }
-    let lower = text.to_ascii_lowercase();
-    let inner = lower
-        .strip_prefix("rgba(")
-        .or_else(|| lower.strip_prefix("rgb("))?
-        .strip_suffix(')')?;
-    let parts: Vec<&str> = inner
-        .split(|c: char| c == ',' || c == '/' || c.is_whitespace())
-        .filter(|part| !part.is_empty())
-        .collect();
-    if !(3..=4).contains(&parts.len()) {
-        return None;
-    }
-    let mut hex = String::from("#");
-    for part in &parts[..3] {
-        let value: u8 = part.parse().ok()?;
-        write!(hex, "{value:02x}").ok()?;
-    }
-    if let Some(alpha) = parts.get(3) {
-        let alpha = match alpha.strip_suffix('%') {
-            Some(percent) => percent.parse::<f64>().ok()? / 100.0,
-            None => alpha.parse::<f64>().ok()?,
-        };
-        if !(0.0..=1.0).contains(&alpha) {
-            return None;
-        }
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "alpha is in 0..=1, so the product is in 0..=255"
-        )]
-        let byte = (alpha * 255.0).round() as u8;
-        if byte != 255 {
-            write!(hex, "{byte:02x}").ok()?;
-        }
-    }
-    Some(hex)
+    crate::color::Color::parse_notation(text).map(crate::color::Color::hex)
 }
 
 /// A one-line title for a list row.

@@ -10,6 +10,7 @@
 //! | `/clipboard/<id>` | The preview of clipboard image clip `id`, as PNG |
 //! | `/color/<rrggbb[aa]>` | A swatch of the color, as SVG |
 //! | `/file/<token>` | An image file a file view showed, by the token it registered; never a path |
+//! | `/picker/<generation>` | The screen capture the color picker shows, as raw RGBA, while it waits |
 
 use tauri::http::{Request, Response, StatusCode, header};
 use tauri::{Manager, UriSchemeContext, UriSchemeResponder};
@@ -25,6 +26,7 @@ enum Resource {
     ClipboardImage(i64),
     Color(String),
     File(String),
+    Picker(u32),
 }
 
 /// Handles one `media:` request.
@@ -57,6 +59,20 @@ pub fn handle(
             // Images can be large; read them off the scheme handler's thread.
             tauri::async_runtime::spawn_blocking(move || {
                 responder.respond(file_image(&token));
+            });
+        }
+        Some(Resource::Picker(generation)) => {
+            responder.respond(match crate::color_picker::pixels(generation) {
+                Some(rgba) => {
+                    let mut response = response("application/octet-stream", rgba);
+                    // The picker page fetches it from its own origin.
+                    response.headers_mut().insert(
+                        header::ACCESS_CONTROL_ALLOW_ORIGIN,
+                        header::HeaderValue::from_static("*"),
+                    );
+                    response
+                }
+                None => status(StatusCode::NOT_FOUND),
             });
         }
         None => responder.respond(status(StatusCode::NOT_FOUND)),
@@ -105,6 +121,9 @@ fn parse(path: &str) -> Option<Resource> {
             !token.is_empty() && token.len() <= 16 && token.bytes().all(|b| b.is_ascii_hexdigit());
         return valid.then(|| Resource::File(token.to_owned()));
     }
+    if let Some(generation) = path.strip_prefix("picker/") {
+        return generation.parse().ok().map(Resource::Picker);
+    }
     let hex = path.strip_prefix("color/")?;
     let valid = matches!(hex.len(), 6 | 8) && hex.bytes().all(|b| b.is_ascii_hexdigit());
     valid.then(|| Resource::Color(hex.to_ascii_lowercase()))
@@ -149,6 +168,7 @@ mod tests {
             Some(Resource::Color("ff880080".into()))
         );
         assert_eq!(parse("/file/1a"), Some(Resource::File("1a".into())));
+        assert_eq!(parse("/picker/7"), Some(Resource::Picker(7)));
     }
 
     #[test]
@@ -164,6 +184,9 @@ mod tests {
             "/file/",
             "/file/../etc",
             "/file/%2Fetc%2Fpasswd",
+            "/picker/",
+            "/picker/-1",
+            "/picker/1/2",
         ] {
             assert_eq!(parse(path), None, "{path}");
         }

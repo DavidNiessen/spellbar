@@ -61,6 +61,14 @@ export const commands = {
 	barState: (options?: InvokeOptions) => __TAURI_INVOKE<BarShown_Serialize | null>("bar_state", undefined, options),
 	/** The HUD finished its fade-out and can be hidden. */
 	hudDone: (options?: InvokeOptions) => __TAURI_INVOKE<void>("hud_done", undefined, options),
+	/**
+	 * The screen capture the color picker window shows, `None` when no pick is waiting. The
+	 * page asks once it listens for [`crate::color_picker::PickerStarted`], which may have been
+	 * sent before it loaded.
+	 */
+	pickerState: (options?: InvokeOptions) => __TAURI_INVOKE<PickerFrame | null>("picker_state", undefined, options),
+	/** The user picked the pixel `point` of capture `generation`, or cancelled (`None`). */
+	pickerDone: (generation: number, point: PickerPoint | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("picker_done", { generation, point }, options),
 	/** Opens the settings window at `page`, or the page it showed last. */
 	openSettings: (page: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_settings", { page }, options),
 	/** The settings file: its values, problems and path. */
@@ -123,6 +131,7 @@ export const events = {
 	barShown: makeEvent<BarShown_Serialize, BarShown_Deserialize>("bar-shown"),
 	commandsChanged: makeEvent<CommandsChanged, CommandsChanged>("commands-changed"),
 	hudMessage: makeEvent<HudMessage, HudMessage>("hud-message"),
+	pickerStarted: makeEvent<PickerStarted, PickerStarted>("picker-started"),
 	resultsChanged: makeEvent<ResultsChanged, ResultsChanged>("results-changed"),
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	showSettingsPage: makeEvent<ShowSettingsPage, ShowSettingsPage>("show-settings-page"),
@@ -1664,6 +1673,30 @@ export type PendingConfirmation_Serialize = {
 	 *  of its own.
 	 */
 	fromAction: boolean,
+};
+
+/**  The capture the picker window shows; its pixels are at `media:picker/<generation>`. */
+export type PickerFrame = {
+	/**  Changes with every pick, so a page never shows an old capture. */
+	generation: number,
+	/**  Width of the capture in physical pixels. */
+	width: number,
+	/**  Height of the capture in physical pixels. */
+	height: number,
+};
+
+/**  A pixel of the capture, from its top left. */
+export type PickerPoint = {
+	/**  Column. */
+	x: number,
+	/**  Row. */
+	y: number,
+};
+
+/**  A capture is waiting in the picker window. */
+export type PickerStarted = {
+	/**  The capture. */
+	frame: PickerFrame,
 };
 
 /**  An item shown alone at root search, selected, with its arguments filled in. */

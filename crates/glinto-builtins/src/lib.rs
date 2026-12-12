@@ -8,6 +8,7 @@
 //!
 //! | Provider ID | Section | Commands |
 //! | --- | --- | --- |
+//! | `colors` | Commands | Pick Color, Color History, Convert Color; typed colors answer ([`color`]) |
 //! | `clipboard` | Commands | Clipboard History, Clear Clipboard History ([`clipboard`]) |
 //! | `files`, `search-files` | Files, Commands | The file index in root search, Search Files ([`files`]) |
 //! | `quicklinks`, `quicklink-commands` | Quicklinks, Commands | Saved links, search, create, presets, open the file ([`quicklinks`]) |
@@ -29,6 +30,7 @@
 mod arguments;
 pub mod choose;
 pub mod clipboard;
+pub mod color;
 pub mod customize;
 pub mod dialogs;
 pub mod emoji;

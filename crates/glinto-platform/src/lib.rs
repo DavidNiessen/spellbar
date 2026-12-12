@@ -7,6 +7,8 @@
 //! - [`apps`]: discover installed applications, launch them, load their icons and watch for
 //!   changes (APP-1, APP-2).
 //! - [`clipboard`]: reading, writing and watching the clipboard (CLIP-1, CLIP-2).
+//! - [`color`]: picking a color from the screen, with the system's picker or a capture of
+//!   the screen (COLOR-1).
 //! - [`files`]: file types and icons, and the files the user recently opened (FILE-8).
 //! - [`insert`]: inserting text into the application in front through the clipboard, which
 //!   is put back afterwards, for snippets (SNIP-1).
@@ -27,10 +29,13 @@
 
 pub mod apps;
 pub mod clipboard;
+pub mod color;
 mod error;
 pub mod files;
 pub mod insert;
 pub mod keyboard;
+#[cfg(target_os = "macos")]
+mod main_thread;
 #[cfg(target_os = "linux")]
 mod process;
 pub mod script;

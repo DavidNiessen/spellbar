@@ -8,6 +8,7 @@ mod bar;
 mod cli;
 mod client;
 mod clipboard;
+mod color_picker;
 mod commands;
 mod control;
 mod customize;

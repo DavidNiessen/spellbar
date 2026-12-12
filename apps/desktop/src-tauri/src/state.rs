@@ -333,14 +333,17 @@ fn notify_view_changes(app: &AppHandle, engine: &SearchEngine) {
     });
 }
 
-/// Registers the tools that need nothing but the app: text tools, timers. Returns the
-/// timers, which must be kept for them to tick.
+/// Registers the tools that need nothing but the app: text tools, timers and the color
+/// picker. Returns the timers, which must be kept for them to tick.
 fn start_tools(
     app: &AppHandle,
     engine: &SearchEngine,
     output: &Arc<Output>,
 ) -> Option<Arc<glinto_builtins::timers::Timers>> {
     crate::text::start(app, engine, Arc::clone(output));
+    if let Err(error) = crate::color_picker::start(app, engine, Arc::clone(output)) {
+        log::error!("the color picker is unavailable: {error}");
+    }
     crate::timers::start(app, engine)
         .inspect_err(|error| log::error!("timers are unavailable: {error}"))
         .ok()

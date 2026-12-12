@@ -2,12 +2,10 @@
 //! the window server and the screens of `AppKit`.
 
 use std::collections::HashMap;
-use std::ffi::c_void;
 use std::path::PathBuf;
 use std::ptr::NonNull;
 use std::time::{Duration, Instant};
 
-use objc2::MainThreadMarker;
 use objc2_app_kit::{
     NSApplicationActivationOptions, NSApplicationActivationPolicy, NSRunningApplication, NSScreen,
     NSWorkspace,
@@ -22,6 +20,7 @@ use objc2_core_graphics::{
 };
 
 use super::{Display, Rect, WindowApp, WindowId, WindowInfo, WindowState};
+use crate::main_thread::on_main_thread;
 use crate::{Error, Permission, Result};
 
 /// How long an application gets to answer an accessibility request, in seconds. The system
@@ -38,21 +37,6 @@ unsafe extern "C" {
     /// the only link between the Accessibility API and the window server's window list; it
     /// has been stable since Mac OS X 10.6.
     fn _AXUIElementGetWindow(element: &AXUIElement, window: *mut u32) -> AXError;
-}
-
-/// The main dispatch queue, `dispatch_get_main_queue()`.
-#[repr(C)]
-struct DispatchQueue {
-    _private: [u8; 0],
-}
-
-unsafe extern "C" {
-    static _dispatch_main_q: DispatchQueue;
-    fn dispatch_sync_f(
-        queue: *const DispatchQueue,
-        context: *mut c_void,
-        work: extern "C" fn(*mut c_void),
-    );
 }
 
 fn window_id(pid: i32, number: u32) -> WindowId {
@@ -393,50 +377,6 @@ pub(super) fn displays() -> Result<Vec<Display>> {
             })
             .collect()
     })
-}
-
-/// Runs `work` on the main thread, where `AppKit` screens live, and waits for it. The main
-/// thread must be running its run loop (any app's event loop does), not waiting for the
-/// caller.
-fn on_main_thread<R, F>(work: F) -> Result<R>
-where
-    F: FnOnce(MainThreadMarker) -> R + Send,
-    R: Send,
-{
-    struct Job<F, R> {
-        work: Option<F>,
-        result: Option<R>,
-    }
-    extern "C" fn run<F, R>(context: *mut c_void)
-    where
-        F: FnOnce(MainThreadMarker) -> R,
-    {
-        // SAFETY: `context` is the `Job` below, which outlives the synchronous dispatch.
-        let job = unsafe { &mut *context.cast::<Job<F, R>>() };
-        // SAFETY: the main queue runs on the main thread.
-        let mtm = unsafe { MainThreadMarker::new_unchecked() };
-        if let Some(work) = job.work.take() {
-            job.result = Some(work(mtm));
-        }
-    }
-    if let Some(mtm) = MainThreadMarker::new() {
-        return Ok(work(mtm));
-    }
-    let mut job = Job {
-        work: Some(work),
-        result: None,
-    };
-    // SAFETY: the main queue is a static of libdispatch; the job lives until the call
-    // returns, which it does only after `run` finished.
-    unsafe {
-        dispatch_sync_f(
-            &raw const _dispatch_main_q,
-            (&raw mut job).cast(),
-            run::<F, R>,
-        );
-    }
-    job.result
-        .ok_or_else(|| Error::os("dispatch_sync_f", "the main thread did not run the job"))
 }
 
 pub(super) fn minimize(window: WindowId) -> Result<()> {

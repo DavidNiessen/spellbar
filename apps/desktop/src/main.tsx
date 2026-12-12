@@ -8,6 +8,7 @@ import { HudApp } from "./hud/HudApp";
 import type { Backend } from "./ipc/backend";
 import { createMockBackend } from "./ipc/mock";
 import { createTauriBackend } from "./ipc/tauri";
+import { PickerApp } from "./picker/PickerApp";
 import "./styles/global.css";
 
 const env = readEnv();
@@ -26,7 +27,7 @@ backend.onAppearanceChanged((appearance) => {
   applyReducedMotion(appearance.reduceMotion);
 });
 
-if (env.view !== "hud") {
+if (env.view === "bar") {
   // After the first paint, so measuring fonts never delays the bar. Not every webview has
   // requestIdleCallback.
   const later: (task: () => void) => void =
@@ -47,6 +48,8 @@ createRoot(container).render(
   <StrictMode>
     {env.view === "hud" ? (
       <HudApp backend={backend} />
+    ) : env.view === "picker" ? (
+      <PickerApp backend={backend} />
     ) : (
       <BarApp
         backend={backend}
