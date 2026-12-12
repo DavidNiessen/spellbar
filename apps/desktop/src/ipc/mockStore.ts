@@ -89,7 +89,7 @@ function mockPlugins(): MockPlugin[] {
       author: "Platform Team",
       categories: ["developer-tools"],
       featured: false,
-      capabilities: [capability("exec", "Run kubectl", true)],
+      capabilities: [capability("shell", "Run kubectl", true)],
       readme: README("Deploy", "Pick a service and an environment, then confirm."),
     },
   ];

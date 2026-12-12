@@ -80,14 +80,14 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Desktop widgets (borderless, below other windows or normal, snapped to a grid, positions per display arrangement, click-through when locked; Wayland keeps them as normal windows) and the dock (any edge, auto-hide)
 - ✅ Canvas widgets in sandboxed frames on the `widget-canvas:` scheme: strict CSP and headers, no network but the broker-checked bridge, frame-rate, responsiveness and memory guards; `widget` and `canvas-widget` templates in `@spellbar/cli` and a widgets example plugin
 
-## M5 · Marketplaces ⏳
+## M5 · Marketplaces 🚧
 
-- Marketplace manifest schema, package format and `plugins.lock`
-- Git sources with a built-in git client: added marketplaces and direct installs (EXT-12, EXT-13)
+- ✅ Marketplace manifest schema, package format and `plugins.lock` (`schemas/marketplace.v1.json`, `catalogue.v1.json`, `plugins-lock.v1.json`; approvals moved from `plugin-grants.json`)
+- ✅ Git sources with a built-in git client: added marketplaces and direct installs (EXT-12, EXT-13)
 - Official marketplace: `extensions/` and `themes/` structure, contribution guide, CODEOWNERS
 - Submission CI: validation, reproducible builds (in-repo and pinned external), capability diff, static checks
-- Publishing: packages, hashes, attestations, catalogue index (EXT-7)
-- In-app store: official and added marketplaces, install with permission disclosure, update, uninstall
+- ✅ Publishing: packages, hashes, attestations, catalogue index (EXT-7): `spellbar-plugin marketplace`; the official public key is still to be generated and published
+- ✅ In-app store: official and added marketplaces, install with permission disclosure, update, uninstall; `spellbar://store/…` and `spellbar://extensions/…` links
 - First-party plugins that prove the API (for example a GitHub client, a dictionary, a
   timer, system monitor widgets)
 - Themes and the theme editor (EXT-10)
