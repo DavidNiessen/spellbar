@@ -20,6 +20,8 @@
 //!   Windows reports as fixed drives (many USB hard disks) are not ejected: that needs the
 //!   device's "safely remove" request, which has no per-volume API.
 
+pub(super) mod automation;
+
 use std::ffi::c_void;
 use std::time::Duration;
 

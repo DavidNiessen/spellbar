@@ -1,17 +1,73 @@
 //! System commands (SYS-1): lock, sleep, restart, shut down, log out, empty and open the
 //! trash, toggle dark mode, eject disks. Commands with consequences ask first.
+//!
+//! OS automations (SYS-3) join them: volume, Do Not Disturb, the desktop, brightness, radios,
+//! the clipboard and hidden files. Each reports what changed in the HUD; what the platform or
+//! session cannot do is not listed.
 
 use glinto_core::providers::{Command, CommandsProvider};
 use glinto_core::{
-    ActionContext, ActionError, ActionOutcome, Confirmation, Icon, ItemKind, Outcome, SectionKind,
-    ToastStyle,
+    ActionContext, ActionError, ActionOutcome, ArgumentSpec, Confirmation, Icon, ItemKind, Outcome,
+    SectionKind, ToastStyle,
 };
+use glinto_platform::system::automation::{self, Automation, AutomationInfo};
 use glinto_platform::system::{self, Appearance, SystemCommand, SystemCommandInfo};
 
-/// The commands this machine and session support.
+/// The commands and automations this machine and session support.
 pub fn commands() -> CommandsProvider {
-    let commands = system::available().iter().map(command).collect();
+    let mut commands: Vec<Command> = system::available().iter().map(command).collect();
+    commands.extend(automation::available().iter().map(automation_command));
     CommandsProvider::new("system", SectionKind::SystemCommands, commands)
+}
+
+fn automation_command(info: &AutomationInfo) -> Command {
+    let target = info.automation;
+    let command = Command::new(
+        info.id,
+        info.title,
+        move |_: &str, context: &ActionContext| run_automation(target, &context.arguments),
+    )
+    .with_subtitle(info.subtitle)
+    .with_icon(Icon::Glyph {
+        name: info.icon.into(),
+    })
+    .with_keywords(info.keywords)
+    .with_kind(ItemKind::SystemCommand);
+    if info.takes_level {
+        command.with_argument(ArgumentSpec::text("level", "Percent"))
+    } else {
+        command
+    }
+}
+
+fn run_automation(automation: Automation, arguments: &[String]) -> Result<Outcome, ActionError> {
+    let level = if automation.info().takes_level {
+        let text = arguments.first().map_or("", String::as_str);
+        match parse_level(text) {
+            Some(level) => Some(level),
+            None => {
+                return Ok(ActionOutcome::Toast {
+                    style: ToastStyle::Failure,
+                    message: "Enter a volume from 0 to 100".into(),
+                }
+                .into());
+            }
+        }
+    } else {
+        None
+    };
+    let message = automation::run(automation, level)?;
+    Ok(ActionOutcome::Hud { message }.into())
+}
+
+/// A level typed as "40", "40%" or " 40 % "; `None` unless it is a whole number up to 100.
+fn parse_level(text: &str) -> Option<u8> {
+    let text = text.trim();
+    let digits = text.strip_suffix('%').unwrap_or(text).trim_end();
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse::<u8>().ok().filter(|level| *level <= 100)
 }
 
 fn command(info: &SystemCommandInfo) -> Command {
@@ -191,15 +247,59 @@ mod tests {
     fn every_available_command_becomes_an_item() {
         let provider = commands();
         let items = glinto_core::Provider::items(&provider);
-        assert_eq!(items.len(), system::available().len());
+        assert_eq!(
+            items.len(),
+            system::available().len() + automation::available().len()
+        );
         for item in items.iter() {
             assert_eq!(item.id.provider(), "system");
             assert_eq!(item.kind, ItemKind::SystemCommand);
+            let key = item.id.key();
             assert!(
-                SystemCommand::from_id(item.id.key()).is_some(),
+                SystemCommand::from_id(key).is_some() ^ Automation::from_id(key).is_some(),
+                "{}",
+                item.id
+            );
+            let takes_level = Automation::from_id(key).is_some_and(|a| a.info().takes_level);
+            assert_eq!(
+                item.arguments.len(),
+                usize::from(takes_level),
                 "{}",
                 item.id
             );
         }
+    }
+
+    #[test]
+    fn automation_ids_differ_from_command_ids() {
+        for automation in Automation::ALL {
+            assert!(
+                SystemCommand::from_id(automation.id()).is_none(),
+                "{automation}"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_volume_levels() {
+        assert_eq!(parse_level("40"), Some(40));
+        assert_eq!(parse_level(" 40 % "), Some(40));
+        assert_eq!(parse_level("0"), Some(0));
+        assert_eq!(parse_level("100%"), Some(100));
+        for bad in ["", "%", "101", "-5", "4.5", "loud", "300"] {
+            assert_eq!(parse_level(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn set_volume_refuses_bad_levels_without_touching_the_system() {
+        let outcome = run_automation(Automation::SetVolume, &["loud".into()]).expect("a toast");
+        assert!(matches!(
+            outcome.into_action(),
+            Some(ActionOutcome::Toast {
+                style: ToastStyle::Failure,
+                ..
+            })
+        ));
     }
 }

@@ -28,6 +28,8 @@ x11rb::atom_manager! {
         _NET_DESKTOP_NAMES,
         _NET_FRAME_EXTENTS,
         _NET_MOVERESIZE_WINDOW,
+        _NET_SHOWING_DESKTOP,
+        _NET_SUPPORTED,
         _NET_SUPPORTING_WM_CHECK,
         _NET_WM_DESKTOP,
         _NET_WM_NAME,
@@ -295,6 +297,36 @@ pub(super) fn close(window: WindowId) -> Result<()> {
     let x = connect()?;
     x.close(client(window)?)?;
     x.flush()
+}
+
+/// Whether the window manager can show the desktop (`_NET_SHOWING_DESKTOP`).
+pub(crate) fn can_show_desktop() -> bool {
+    connect().is_ok_and(|x| {
+        x.has_window_manager()
+            && x.atoms_of(x.root, x.atoms._NET_SUPPORTED)
+                .contains(&x.atoms._NET_SHOWING_DESKTOP)
+    })
+}
+
+/// Shows the desktop, or brings the windows back when it is showing. Returns whether the
+/// desktop shows now.
+pub(crate) fn toggle_showing_desktop() -> Result<bool> {
+    let x = connect()?;
+    if !x.has_window_manager() {
+        return Err(Error::unsupported(
+            "showing the desktop needs a window manager",
+        ));
+    }
+    let showing = x
+        .cardinal(x.root, x.atoms._NET_SHOWING_DESKTOP)
+        .is_some_and(|value| value != 0);
+    x.send_to_root(
+        x.root,
+        x.atoms._NET_SHOWING_DESKTOP,
+        [u32::from(!showing), 0, 0, 0, 0],
+    )?;
+    x.flush()?;
+    Ok(!showing)
 }
 
 pub(super) fn focus(window: WindowId) -> Result<()> {

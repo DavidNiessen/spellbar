@@ -56,6 +56,8 @@ mod win;
 
 #[cfg(target_os = "linux")]
 use linux as sys;
+#[cfg(target_os = "linux")]
+pub(crate) use linux::{can_show_desktop, toggle_showing_desktop};
 #[cfg(target_os = "macos")]
 use macos as sys;
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]

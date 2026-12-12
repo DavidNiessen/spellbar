@@ -22,6 +22,7 @@ use crate::process::spawn_helper;
 use crate::{Error, Result};
 
 mod appearance;
+pub(super) mod automation;
 mod disks;
 mod session;
 mod trash;
