@@ -172,19 +172,19 @@ impl ViewController for SearchContentsView {
                 Availability::Available => empty(
                     "Search File Contents",
                     format!(
-                        "Type words from inside a file. {index} finds them in your documents; \
-                         filter with kind:, ext:, in:, modified: and size:."
+                        "Type words from inside a file to find it with {index}. Filter with \
+                         kind:, ext:, in:, modified: and size:."
                     ),
                 ),
                 Availability::Unavailable(reason) => empty("File Contents Not Available", reason),
             },
-            None => empty("Searching…", format!("Asking {index}.")),
+            None => empty("Searching…", format!("Looking with {index}.")),
             Some(Found::Unavailable(reason)) => {
                 empty("File Contents Not Available", reason.clone())
             }
             Some(Found::Failed(message)) => empty(
                 "Search Failed",
-                format!("{index} could not answer: {message}"),
+                format!("The search with {index} failed: {message}"),
             ),
             Some(Found::Matches(matches)) => {
                 let items: Vec<ListItem> = matches.iter().map(|found| self.row(found)).collect();
@@ -200,8 +200,8 @@ impl ViewController for SearchContentsView {
                 empty(
                     "No Matching Files",
                     format!(
-                        "{index} found no file with these words. Files it has not indexed yet, \
-                         and folders it leaves out, cannot be found."
+                        "No file with these words was found with {index}. Files not indexed \
+                         yet, and folders the index leaves out, cannot be found."
                     ),
                 )
             }

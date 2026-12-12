@@ -28,6 +28,7 @@
 //! [files]
 //! roots = ["~"]               # folders file search indexes; the home folder by default
 //! include-hidden = false
+//! contents-in-root = false    # also look inside files in root search (the system's index)
 //!
 //! [browsers]
 //! bookmarks-in-root = true    # browser bookmarks in root search
@@ -113,6 +114,7 @@ mod keys {
     pub const IGNORE_PASSWORDS: (&str, &str) = ("clipboard", "ignore-passwords");
     pub const ROOTS: (&str, &str) = ("files", "roots");
     pub const INCLUDE_HIDDEN: (&str, &str) = ("files", "include-hidden");
+    pub const CONTENTS_IN_ROOT: (&str, &str) = ("files", "contents-in-root");
     pub const BOOKMARKS_IN_ROOT: (&str, &str) = ("browsers", "bookmarks-in-root");
     pub const HISTORY_IN_ROOT: (&str, &str) = ("browsers", "history-in-root");
     pub const PROJECT_ROOTS: (&str, &str) = ("developer", "project-roots");
@@ -144,6 +146,7 @@ mod keys {
         IGNORE_PASSWORDS,
         ROOTS,
         INCLUDE_HIDDEN,
+        CONTENTS_IN_ROOT,
         BOOKMARKS_IN_ROOT,
         HISTORY_IN_ROOT,
         PROJECT_ROOTS,
@@ -339,6 +342,8 @@ pub struct Files {
     pub roots: Vec<String>,
     /// Index hidden files and folders.
     pub include_hidden: bool,
+    /// Root search also looks inside files, through the system's index (FILE-6).
+    pub contents_in_root: bool,
 }
 
 /// Browser bookmarks and history (BROWSE-1).
@@ -559,6 +564,8 @@ pub enum SettingChange {
     FileRoots(Vec<String>),
     /// Index hidden files.
     IncludeHiddenFiles(bool),
+    /// File contents in root search.
+    ContentsInRoot(bool),
     /// Bookmarks in root search.
     BookmarksInRoot(bool),
     /// Visited pages in root search.
@@ -611,6 +618,7 @@ impl SettingChange {
             Self::IgnorePasswords(_) => keys::IGNORE_PASSWORDS,
             Self::FileRoots(_) => keys::ROOTS,
             Self::IncludeHiddenFiles(_) => keys::INCLUDE_HIDDEN,
+            Self::ContentsInRoot(_) => keys::CONTENTS_IN_ROOT,
             Self::BookmarksInRoot(_) => keys::BOOKMARKS_IN_ROOT,
             Self::HistoryInRoot(_) => keys::HISTORY_IN_ROOT,
             Self::ProjectRoots(_) => keys::PROJECT_ROOTS,
@@ -636,6 +644,7 @@ impl SettingChange {
             | Self::ClipboardHistory(on)
             | Self::IgnorePasswords(on)
             | Self::IncludeHiddenFiles(on)
+            | Self::ContentsInRoot(on)
             | Self::BookmarksInRoot(on)
             | Self::HistoryInRoot(on)
             | Self::ContactsEnabled(on)
@@ -906,6 +915,9 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
             include_hidden: reader
                 .boolean(keys::INCLUDE_HIDDEN)
                 .unwrap_or(defaults.files.include_hidden),
+            contents_in_root: reader
+                .boolean(keys::CONTENTS_IN_ROOT)
+                .unwrap_or(defaults.files.contents_in_root),
         },
         browsers: Browsers {
             bookmarks_in_root: reader

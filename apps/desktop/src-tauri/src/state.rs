@@ -154,6 +154,7 @@ impl AppState {
         let files = crate::files::start(
             app,
             crate::files::index_preferences(&initial.files),
+            initial.files.contents_in_root,
             &engine,
             &recent,
             Arc::clone(&output) as _,
@@ -259,10 +260,11 @@ impl AppState {
         }
     }
 
-    /// Applies the file search settings: the roots and hidden files.
+    /// Applies the file search settings: the roots, hidden files and contents in root search.
     pub fn apply_files(&self, settings: &glinto_builtins::general::Files) {
         if let Some(files) = &self.files {
             files.set_preferences(crate::files::index_preferences(settings));
+            files.contents.set_in_root(settings.contents_in_root);
         }
     }
 
