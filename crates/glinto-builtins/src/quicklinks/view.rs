@@ -331,7 +331,7 @@ impl ViewController for PresetsView {
 
 fn preset_row(preset: &Preset, added: bool) -> ListItem {
     let mut item = ListItem::new(format!("{PRESET_PREFIX}{}", preset.id), preset.name)
-        .with_subtitle(preset.link)
+        .with_subtitle(Template::parse(preset.link).summary())
         .with_icon(Icon::Glyph {
             name: "globe".into(),
         })

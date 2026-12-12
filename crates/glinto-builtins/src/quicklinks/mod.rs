@@ -340,7 +340,7 @@ impl Quicklinks {
         );
         item.kind = ItemKind::Quicklink;
         item.icon = self.icon(quicklink);
-        item.subtitle = Some(quicklink.link.clone());
+        item.subtitle = Some(Template::parse(&quicklink.link).summary());
         if let Some(host) = web_host(&quicklink.link) {
             item.keywords.push(host);
         }
