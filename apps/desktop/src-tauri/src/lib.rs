@@ -30,6 +30,7 @@ mod onboarding;
 mod output;
 mod pim;
 mod plugins;
+mod privacy;
 mod processes;
 mod quicklinks;
 mod route;

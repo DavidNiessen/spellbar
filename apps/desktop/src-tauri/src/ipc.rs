@@ -4,7 +4,7 @@
 //! bindings in `src/ipc/bindings.gen.ts`. Debug builds regenerate the file on start; the
 //! `bindings_are_up_to_date` test fails when it is stale.
 
-use glinto_core::{Confirmation, Icon, SearchResponse, ViewHandle, ViewId};
+use glinto_core::{Confirmation, Icon, SearchResponse, ToastStyle, ViewHandle, ViewId};
 use serde::{Deserialize, Serialize};
 use tauri_specta::{Builder, Event, collect_commands, collect_events};
 
@@ -13,6 +13,7 @@ use crate::color_picker::PickerStarted;
 use crate::commands;
 use crate::onboarding::{BarHotkeyPressed, ipc as onboarding};
 use crate::plugins::{self, PluginQuestion};
+use crate::privacy;
 use crate::settings::{CommandsChanged, SettingsChanged, ShowSettingsPage, ipc as settings};
 
 /// The bar became visible. The UI plays the show animation.
@@ -97,6 +98,28 @@ pub struct ViewChanged {
     pub view_id: ViewId,
 }
 
+/// An open view shows a toast, or hides it (`toast` `null`), after the action that started it
+/// returned, such as a plugin's `toast.style = Success` at the end of a slow request. The
+/// bar shows it if the view is on its stack.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewToast {
+    /// The view.
+    pub view_id: ViewId,
+    /// What to show.
+    pub toast: Option<ToastMessage>,
+}
+
+/// A toast's look and text.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ToastMessage {
+    /// Success or failure.
+    pub style: ToastStyle,
+    /// The message.
+    pub message: String,
+}
+
 /// Root search results changed on their own, such as the output an inline script command
 /// shows. The bar searches again if it shows root search.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, Event)]
@@ -119,6 +142,9 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::view_search,
             commands::view_action,
             commands::view_dropdown,
+            commands::view_select,
+            commands::view_load_more,
+            commands::pick_files,
             commands::close_view,
             commands::close_all_views,
             commands::open_url,
@@ -169,12 +195,20 @@ pub fn builder() -> Builder<tauri::Wry> {
             plugins::extension_list,
             plugins::save_extension_preferences,
             plugins::set_extension_capability,
+            privacy::privacy_overview,
+            privacy::privacy_audit,
+            privacy::export_privacy_audit,
+            privacy::clear_plugin_data,
+            privacy::forget_plugin_approvals,
+            privacy::set_plugin_enabled,
+            privacy::clear_data_store,
         ])
         .events(collect_events![
             BarShown,
             BarHidden,
             HudMessage,
             ViewChanged,
+            ViewToast,
             ResultsChanged,
             SettingsChanged,
             CommandsChanged,
