@@ -85,6 +85,10 @@ impl SnippetHost for DesktopHost {
         hud::show(&self.app, message);
     }
 
+    fn show_failure(&self, message: &str) {
+        hud::show_failure(&self.app, message);
+    }
+
     fn copy(&self, text: &str) -> Result<(), String> {
         self.output.copy_text(text)
     }

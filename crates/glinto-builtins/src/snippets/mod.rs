@@ -60,6 +60,8 @@ pub trait SnippetHost: Send + Sync {
     fn hide_bar(&self);
     /// Shows a short message in the HUD.
     fn show_hud(&self, message: &str);
+    /// Shows a short message in the HUD, styled as a failure.
+    fn show_failure(&self, message: &str);
     /// Puts `text` on the clipboard.
     fn copy(&self, text: &str) -> Result<(), String>;
     /// Inserts `text` into the frontmost application without leaving it on the clipboard,
@@ -161,12 +163,12 @@ impl Snippets {
                 Some(rendered) => rendered,
                 None => match snippets.render(&template, &arguments) {
                     Ok(rendered) => rendered,
-                    Err(error) => return snippets.host.show_hud(&error),
+                    Err(error) => return snippets.host.show_failure(&error),
                 },
             };
             if let Err(error) = snippets.host.insert(&rendered.text, caret_byte(&rendered)) {
                 log::warn!("could not insert a snippet: {error}");
-                snippets.host.show_hud("Could Not Insert Snippet");
+                snippets.host.show_failure("Could Not Insert Snippet");
             }
         });
         Ok(())
@@ -198,7 +200,7 @@ impl Snippets {
                 .and_then(|rendered| snippets.host.copy(&rendered.text));
             match copied {
                 Ok(()) => snippets.host.show_hud("Copied to Clipboard"),
-                Err(error) => snippets.host.show_hud(&error),
+                Err(error) => snippets.host.show_failure(&error),
             }
         });
         Ok(ActionOutcome::Close)
