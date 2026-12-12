@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Network</title>
+    <link rel="stylesheet" href="monitor.css" />
+  </head>
+  <body data-metric="network">
+    <header>
+      <span class="label">Network</span>
+      <span id="value" class="value">…</span>
+    </header>
+    <canvas id="chart" aria-label="Network over the last two minutes"></canvas>
+    <p id="detail" class="detail"></p>
+    <p id="message" class="message" hidden></p>
+    <script src="format.js"></script>
+    <script src="monitor.js"></script>
+  </body>
+</html>
