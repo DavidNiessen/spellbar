@@ -85,7 +85,7 @@ pub use provider::{
 };
 pub use ranking::{MatchedField, RankingSettings, ScoreBreakdown, Weights};
 pub use response::{ScoredItem, SearchResponse, Section};
-pub use views::{ViewController, ViewHandle, ViewHost, ViewId};
+pub use views::{ViewController, ViewHandle, ViewHost, ViewId, ViewNotifier};
 
 /// Errors of the search engine.
 #[derive(Debug, thiserror::Error)]
