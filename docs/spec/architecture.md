@@ -32,7 +32,7 @@ apps/
     src-tauri/             Rust entry point, windows, commands, wiring
 crates/
   glinto-core/             command registry, search providers, ranking, frecency, view host
-  glinto-builtins/         built-in commands (emoji picker, system commands, web search…)
+  glinto-builtins/         built-in commands (emoji picker, system commands, settings pages, web search…)
   glinto-calc/             calculator: parser, evaluator, units, dates, currencies
   glinto-emoji/            emoji and symbol data (Unicode, CLDR), search, skin tones
   glinto-placeholders/     template placeholders shared by snippets, quicklinks, AI commands
@@ -176,6 +176,16 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Selected text | Accessibility API (`AXSelectedText`); Command-C fallback that restores the pasteboard | UI Automation text pattern; copy-chord fallback (Control-C, Control-Insert in consoles) that restores the clipboard | Primary selection, when its owner is the active application | Not yet: primary selection protocol / portal |
 | Recent files | `kMDItemLastUsedDate` from the metadata index through `mdfind`, in the home folder; the shared file lists are watched for changes | Shortcuts in the Recent folder, resolved with `IShellLinkW`; their modification time is the last use | `recently-used.xbel` (freedesktop recent files), watched | Same as X11 |
 | System commands | Apple Events to loginwindow, Finder and System Events; `NSWorkspace` | Win32 power, session and shell APIs; registry for dark mode | logind and the desktop session manager over D-Bus, freedesktop trash, UDisks2; dark mode on GNOME and KDE Plasma only | same |
+| Settings pages (SYS-2) | System Settings panes through `x-apple.systempreferences:` URLs (System Preferences panes before macOS 13) | `ms-settings:` pages; Control Panel items and `.msc` tools through the shell | The desktop's settings app: `gnome-control-center`, `systemsettings`, `cinnamon-settings`, the Xfce dialogs | same |
+
+Settings pages are a maintained table per platform and desktop in `glinto-platform`
+(`settings::table`): title, keywords, a glyph and how to open the page. Page IDs are shared
+across platforms (`settings:bluetooth`), so aliases and ranking carry over. Only pages from the
+table can be opened, never an arbitrary URL or command line. On Linux the desktop comes from
+`XDG_CURRENT_DESKTOP`, and a page is listed only when its program is installed and, where the
+desktop has them, its panel or module files are (`gnome-<panel>-panel.desktop`, Plasma 6 KCM
+plugins, Cinnamon modules); GNOME pages that moved into the System and Privacy panels in GNOME
+46 fall back to their old panels on older versions.
 
 Clipboard monitoring honours the conventions password managers use to mark concealed and
 transient content on each platform: the `org.nspasteboard` types on macOS,
