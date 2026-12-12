@@ -213,6 +213,13 @@ impl FileIndex {
         self.send(Message::Reconfigure);
     }
 
+    /// Crawls every root again from scratch, as when the preferences change. The current
+    /// index stays searchable until the new crawl is done.
+    pub fn rebuild(&self) {
+        self.shared.interrupt.store(true, Ordering::Relaxed);
+        self.send(Message::Reconfigure);
+    }
+
     /// Drops a file or folder from the index at once, for actions that delete or move it;
     /// the watcher would notice a moment later.
     pub fn forget(&self, path: &Path) {
