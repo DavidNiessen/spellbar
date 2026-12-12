@@ -26,10 +26,15 @@
 
 .toolbar {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 4px;
+  right: 4px;
+  left: 4px;
   display: flex;
+  justify-content: flex-end;
   gap: 4px;
+  padding: 2px;
+  border-radius: var(--g-radius-sm);
+  background: var(--g-panel);
   opacity: 0;
   transition: opacity var(--g-duration-fast) var(--g-ease-standard);
 }

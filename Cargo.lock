@@ -5294,6 +5294,7 @@ dependencies = [
  "auto-launch",
  "clap",
  "dirs 7.0.0",
+ "gtk",
  "interprocess",
  "jiff 1.1.1",
  "libc",

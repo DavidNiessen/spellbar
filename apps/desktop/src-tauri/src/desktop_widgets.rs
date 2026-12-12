@@ -108,7 +108,7 @@ pub fn sync(app: &AppHandle) {
         let size = window_size(widget.placed.size);
         let window = match app.get_webview_window(&label(&widget.placed.id)) {
             Some(window) => window,
-            None => match create_widget_window(app, &widget.placed.id) {
+            None => match create_widget_window(app, &widget.placed.id, size) {
                 Ok(window) => {
                     if let Some(position) = layout::place(widget, &displays, size, GRID, index)
                         && let Some(frame) =
@@ -130,7 +130,7 @@ pub fn sync(app: &AppHandle) {
                 }
             },
         };
-        let _ = window.set_size(LogicalSize::new(f64::from(size.0), f64::from(size.1)));
+        resize(&window, size.0, size.1);
         apply_level(&window, widget.level);
         let _ = window.set_ignore_cursor_events(widget.locked);
         let _ = window.show();
@@ -138,15 +138,46 @@ pub fn sync(app: &AppHandle) {
     sync_dock(app, &file, &displays);
 }
 
-fn create_widget_window(app: &AppHandle, instance: &str) -> tauri::Result<WebviewWindow> {
+/// Sets a window's size. The user does not resize these windows: the app does.
+fn resize(window: &WebviewWindow, width: u32, height: u32) {
+    let size = LogicalSize::new(f64::from(width), f64::from(height));
+    #[cfg(target_os = "linux")]
+    {
+        // GTK keeps a window that is not resizable at its first size, so the window is
+        // resizable and pinned to its size by the size constraints instead.
+        let _ = window.set_min_size(Some(size));
+        let _ = window.set_max_size(Some(size));
+    }
+    let _ = window.set_size(size);
+}
+
+/// Lets a window be smaller than a web view's default minimum, 200 px square on Linux.
+fn allow_small(window: &WebviewWindow) {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = window.with_webview(|webview| {
+            use gtk::prelude::WidgetExt as _;
+            webview.inner().set_size_request(1, 1);
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = window;
+}
+
+fn create_widget_window(
+    app: &AppHandle,
+    instance: &str,
+    size: (u32, u32),
+) -> tauri::Result<WebviewWindow> {
     let extra = serde_json::json!({ "instance": instance });
     let window =
         WebviewWindowBuilder::new(app, label(instance), WebviewUrl::App("index.html".into()))
             .title("Spellbar Widget")
+            .inner_size(f64::from(size.0), f64::from(size.1))
             .decorations(false)
             .transparent(true)
             .shadow(false)
-            .resizable(false)
+            .resizable(cfg!(target_os = "linux"))
             .maximizable(false)
             .minimizable(false)
             .skip_taskbar(true)
@@ -158,6 +189,7 @@ fn create_widget_window(app: &AppHandle, instance: &str) -> tauri::Result<Webvie
                 &extra,
             ))
             .build()?;
+    allow_small(&window);
     let handle = app.clone();
     let id = instance.to_owned();
     window.on_window_event(move |event| {
@@ -321,7 +353,7 @@ fn sync_dock(app: &AppHandle, file: &WidgetsFile, displays: &[DisplayFrame]) {
     let (x, y, width, height) = dock_frame(display, dock.edge, dock.items.len(), hidden);
     let window = match existing {
         Some(window) => window,
-        None => match create_dock_window(app) {
+        None => match create_dock_window(app, width, height) {
             Ok(window) => window,
             Err(error) => {
                 log::error!("could not open the dock: {error}");
@@ -329,18 +361,19 @@ fn sync_dock(app: &AppHandle, file: &WidgetsFile, displays: &[DisplayFrame]) {
             }
         },
     };
-    let _ = window.set_size(LogicalSize::new(f64::from(width), f64::from(height)));
+    resize(&window, width, height);
     let _ = window.set_position(LogicalPosition::new(f64::from(x), f64::from(y)));
     let _ = window.show();
 }
 
-fn create_dock_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
-    WebviewWindowBuilder::new(app, DOCK_LABEL, WebviewUrl::App("index.html".into()))
+fn create_dock_window(app: &AppHandle, width: u32, height: u32) -> tauri::Result<WebviewWindow> {
+    let window = WebviewWindowBuilder::new(app, DOCK_LABEL, WebviewUrl::App("index.html".into()))
         .title("Spellbar Dock")
+        .inner_size(f64::from(width), f64::from(height))
         .decorations(false)
         .transparent(true)
         .shadow(false)
-        .resizable(false)
+        .resizable(cfg!(target_os = "linux"))
         .maximizable(false)
         .minimizable(false)
         .always_on_top(true)
@@ -349,7 +382,9 @@ fn create_dock_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .focused(false)
         .visible(false)
         .initialization_script(crate::bar::initialization_script(app, "dock"))
-        .build()
+        .build()?;
+    allow_small(&window);
+    Ok(window)
 }
 
 /// Runs [`sync`] on the main thread.
