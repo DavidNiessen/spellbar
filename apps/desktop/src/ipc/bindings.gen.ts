@@ -2245,7 +2245,7 @@ export type PluginQuestion_Deserialize = {
 	title: string,
 	/**  More about it. */
 	message?: string | null,
-	/**  The answers, the safest first. */
+	/**  The answers in button order; the last is the default. */
 	choices: PluginQuestionChoice[],
 };
 
@@ -2260,7 +2260,7 @@ export type PluginQuestion_Serialize = {
 	title: string,
 	/**  More about it. */
 	message: string | null,
-	/**  The answers, the safest first. */
+	/**  The answers in button order; the last is the default. */
 	choices: PluginQuestionChoice[],
 };
 
