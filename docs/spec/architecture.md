@@ -289,6 +289,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | System commands | Apple Events to loginwindow, Finder and System Events; `NSWorkspace` | Win32 power, session and shell APIs; registry for dark mode | logind and the desktop session manager over D-Bus, freedesktop trash, UDisks2; dark mode on GNOME and KDE Plasma only | same |
 | Script commands (SCRIPT-1) | The file runs itself (shebang) with the executable bit, own process group, login shell `PATH` | By extension (`powershell`, `cmd`, `py`, `node`, Git Bash), `CREATE_NO_WINDOW`, job object | as macOS | same |
 | Settings pages (SYS-2) | System Settings panes through `x-apple.systempreferences:` URLs (System Preferences panes before macOS 13) | `ms-settings:` pages; Control Panel items and `.msc` tools through the shell | The desktop's settings app: `gnome-control-center`, `systemsettings`, `cinnamon-settings`, the Xfce dialogs | same |
+| Color picker (COLOR-1) | `NSColorSampler` (the system loupe) | The display under the pointer captured with GDI (`BitBlt`); Glinto's own fullscreen loupe window | The monitor under the pointer captured with `GetImage`; Glinto's own fullscreen loupe window | Screenshot portal `PickColor`; not available without the portal |
 
 Settings pages are a maintained table per platform and desktop in `glinto-platform`
 (`settings::table`): title, keywords, a glyph and how to open the page. Page IDs are shared
@@ -402,6 +403,28 @@ or Space. Enter switches to the window's desktop and focuses it; actions minimiz
 the window or quit its application. On macOS, windows on other Spaces are not in the
 Accessibility tree; the window server's list names them only with the Screen Recording
 permission, so without it the switcher shows just the windows of the current Space.
+
+**Built-in tools** (M2.5) keep their logic in pure `glinto-builtins` modules behind a small
+host trait, so the desktop app only supplies the selection, clipboard, bar and notifications:
+
+- **Text tools** (TEXT-1): case, line, encoding, hash and time transforms run on the selected
+  text, else the clipboard, else text typed as the argument. Transform Text lists every
+  transform with a live preview of its result, paste and copy actions, and a statistics row;
+  transforms that fail on the input (invalid Base64, not JSON) are marked not applicable.
+  Counting, JSON validation, UUID/ULID, password, lorem ipsum and random number generators
+  sit beside them. Every transform is also a root command of its own.
+- **Timers** (TIMER-1): countdowns from natural durations (`10m`, `1h30`, `90 seconds`,
+  `at 9:30`), stopwatches and Pomodoro sessions live in `timers.json` in the data folder
+  and survive restarts. A ticker thread finishes due timers with a notification and sound
+  (a HUD where no notification service runs) and keeps the tray title and tooltip on the
+  next timer to end. Typing `timer 10m tea` in the bar answers inline with the end time.
+- **Color picker** (COLOR-1): a pick goes through the platform's picker (see the table). On
+  Windows and X11 the captured pixels reach the loupe window through the `media:` scheme
+  (`media:picker/<generation>`, raw RGBA) and the window answers with the chosen point;
+  arrow keys move by a pixel (ten with Shift), Enter or a click picks, Escape cancels.
+  Picked colors go to `colors.json` (the last 200) and show in the Color History grid.
+  Colors copy as HEX, RGB, HSL, OKLCH, SwiftUI or a CSS variable, and typed colors (`#ff8800`,
+  `rgb(…)`, `hsl(…)`, `oklch(…)`, `color teal`) are answered inline in the bar with a swatch.
 
 ### 5.1 File index
 
@@ -588,6 +611,7 @@ Every privileged request from a plugin or the AI runtime goes through `glinto-br
 | Settings, hotkeys, aliases, quicklinks, snippets, workflows, installed plugin list | config folder | TOML, hot reloaded, per-OS sections `[os.macos]`, `[os.windows]`, `[os.linux]` |
 | Notes | notes folder | Markdown files |
 | Frecency, history, clipboard | data folder | SQLite |
+| Timers, picked colors | data folder, `timers.json`, `colors.json` | JSON |
 | File index | data folder, `file-index.bin` | own binary snapshot, checked with BLAKE3 |
 | Clipboard content | data folder | encrypted (XChaCha20-Poly1305) with a key in the OS credential store; where there is none, in a key file only the user can read |
 | Plugin storage | data folder, per plugin | SQLite key-value namespace |
