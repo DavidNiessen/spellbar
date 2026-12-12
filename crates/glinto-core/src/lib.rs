@@ -60,6 +60,7 @@
 //! themselves ([`Provider::query_items`]) with a few candidates, which the engine then ranks
 //! like every other item. Asynchronous providers (plugins) are not part of this crate yet.
 
+pub mod brand;
 mod customize;
 mod engine;
 mod form;

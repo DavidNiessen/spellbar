@@ -1,7 +1,8 @@
 {
-  "$comment": "Single source of truth for the product's name and identifiers. Change it only with `pnpm rename-brand` so every file stays in sync.",
+  "$comment": "Single source of truth for the product's name and identifiers. Change it only with `pnpm rename-brand` so every file stays in sync. `previous` lists earlier names, newest first; the app carries over what they left on a computer.",
   "name": "Glinto",
   "slug": "glinto",
   "identifier": "io.github.davidniessen.glinto",
-  "repository": "DavidNiessen/project-spotlight"
+  "repository": "DavidNiessen/project-spotlight",
+  "previous": []
 }
