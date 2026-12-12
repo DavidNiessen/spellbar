@@ -19,7 +19,12 @@ rquickjs.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# The app's side of hot reload, run against this binary.
+glinto-broker.workspace = true
+glinto-builtins.workspace = true
+glinto-core.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

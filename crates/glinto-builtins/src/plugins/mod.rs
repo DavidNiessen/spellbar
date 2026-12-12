@@ -788,7 +788,9 @@ impl Plugins {
         arguments: Map<String, Value>,
     ) -> Result<(), Option<String>> {
         let plugin = &open.plugin;
-        let package = self.package(plugin).ok_or(None)?;
+        let package = self
+            .package(plugin)
+            .ok_or_else(|| Some(format!("{plugin} cannot load; see its problems")))?;
         let name = &package.manifest.name;
         let command = package
             .manifest
