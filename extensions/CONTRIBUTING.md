@@ -23,9 +23,9 @@ Both get the same checks and the same review.
    }
    ```
 
-   `type` is `github` (`repo` is `owner/name`) or `git` (`url` is an `https://….git` URL).
-   The plugin's `spellbar.json` is at the root of the repository. An update is a pull request
-   that changes `ref` and `commit`.
+   `type` is `github` (`repo` is `owner/name`) or `git` (`url` is an `https://` git URL,
+   without credentials). The plugin's `spellbar.json` is at the root of the repository. An
+   update is a pull request that changes `ref` and `commit`.
 
 ## 1. Create the plugin
 
@@ -53,7 +53,8 @@ Then:
    (`1-search.png`, `2-detail.png`).
 4. Write the README and the CHANGELOG (see the quality bar).
 5. Build and commit `dist/`: `pnpm --filter <package-name> build`.
-6. Add the plugin to `extensions/spellbar-marketplace.json` (the list is sorted by ID) and run
+6. Add the plugin to `spellbar-marketplace.json` at the repository's root as
+   `{ "id": "<id>", "source": "extensions/<id>" }` (the list is sorted by ID) and run
    `pnpm marketplace:check --write-codeowners`.
 7. Run `pnpm marketplace:check --plugin <id>` until it passes, and open a pull request with the
    **Plugin submission** template (`?template=plugin.md` on the pull request URL).
@@ -185,7 +186,7 @@ submit; add co-maintainers any time.
 
 ## 9. Removal and reporting
 
-- A plugin may be removed, or a version revoked through the catalogue's deny list, when it
+- A plugin may be removed, or a version revoked through `revoked` in the catalogue, when it
   breaks for long and nobody fixes it, when its service is gone, when it breaks these rules,
   or when it harms users. Authors are asked first unless users are at risk.
 - **Report a malicious or dangerous plugin privately**, through GitHub's private

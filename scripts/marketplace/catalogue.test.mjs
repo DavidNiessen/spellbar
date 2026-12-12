@@ -31,7 +31,7 @@ describe("catalogue rules", () => {
             source: { type: "github", repo: "acme/timer", ref: "v1.4.0", commit: COMMIT },
             maintainers: ["acme-dev"],
           },
-          { id: "spellbar.tips", source: "./spellbar.tips" },
+          { id: "spellbar.tips", source: "extensions/spellbar.tips", featured: true },
           {
             id: "zed.wiki",
             source: {
@@ -56,32 +56,50 @@ describe("catalogue rules", () => {
           id: "acme.timer",
           source: { type: "bundle", url: "https://x.example/a.spellbar", sha256: "00" },
         },
-        { id: "Bad ID", source: "./x" },
         {
           id: "acme.wiki",
           source: {
             type: "git",
-            url: "http://user:pw@git.example.com/wiki",
-            ref: "v1",
-            commit: COMMIT,
+            url: "https://user:pw@git.example.com/wiki",
+            commit: COMMIT.toUpperCase(),
+            path: "plugin",
           },
-          maintainers: ["@me"],
         },
       ]),
-      extra: true,
+      name: "acme-tools",
+      description: "",
     });
     assert.deepEqual(
       problems.map((problem) => `${problem.path}: ${problem.message}`),
       [
-        'extra: unknown key "extra"',
-        'plugins[0].source: a plugin of this repository lives in "./spellbar.tips"',
+        'name: the official marketplace is named "spellbar"',
+        "description: must say what the marketplace is",
+        'plugins[0].source: a plugin of this repository lives in "extensions/spellbar.tips"',
         "plugins[1].id: keep the list sorted: acme.timer goes before spellbar.tips",
-        "plugins[1].source.commit: external plugins are pinned to a full 40-character commit SHA",
+        "plugins[1].source.commit: external plugins are pinned to a full commit ID in lowercase",
         "plugins[2].id: acme.timer is listed twice",
         "plugins[2].source: the official marketplace builds every plugin from source; bundle sources are refused",
-        "plugins[3].id: a lowercase reverse-DNS ID such as acme.issues, at most 64 characters",
-        "plugins[4].source.url: must be an https URL ending in .git, without credentials",
-        "plugins[4].maintainers[0]: a GitHub user name, without @",
+        "plugins[3].source.url: must be an https URL without credentials",
+        "plugins[3].source.path: external plugins keep spellbar.json at their repository's root",
+        "plugins[3].source.ref: external plugins name the tag or branch they come from",
+        "plugins[3].source.commit: external plugins are pinned to a full commit ID in lowercase",
+      ],
+    );
+  });
+
+  it("keeps themes in themes/ and IDs unique across plugins and themes", () => {
+    const problems = validateCatalogue({
+      ...catalogue([{ id: "spellbar.tips", source: "extensions/spellbar.tips" }]),
+      themes: [
+        { id: "spellbar.dusk", source: "extensions/spellbar.dusk" },
+        { id: "spellbar.tips", source: "themes/spellbar.tips" },
+      ],
+    });
+    assert.deepEqual(
+      problems.map((problem) => `${problem.path}: ${problem.message}`),
+      [
+        'themes[0].source: a theme of this repository lives in "themes/spellbar.dusk"',
+        "themes[1].id: spellbar.tips is listed twice",
       ],
     );
   });
@@ -93,18 +111,14 @@ describe("catalogue rules", () => {
     writeFileSync(join(root, "acme.listed", "spellbar.json"), "{}");
     writeFileSync(join(root, "acme.unlisted", "spellbar.json"), "{}");
     const problems = folderProblems(
-      catalogue([
-        { id: "acme.listed", source: "./acme.listed" },
-        { id: "acme.missing", source: "./acme.missing" },
-      ]),
+      catalogue([{ id: "acme.listed", source: "extensions/acme.listed" }]),
       root,
     );
     assert.deepEqual(
       problems.map((problem) => `${problem.path} ${problem.message}`),
       [
         "acme.empty has no spellbar.json",
-        'acme.unlisted is not in spellbar-marketplace.json: add { "id": "acme.unlisted", "source": "./acme.unlisted" }',
-        "acme.missing is in spellbar-marketplace.json but extensions/acme.missing/ is missing",
+        'acme.unlisted is not in spellbar-marketplace.json: add { "id": "acme.unlisted", "source": "extensions/acme.unlisted" }',
       ],
     );
   });
@@ -117,8 +131,12 @@ describe("CODEOWNERS", () => {
         id: "acme.timer",
         source: { type: "github", repo: "acme/timer", ref: "v1", commit: COMMIT },
       },
-      { id: "spellbar.github", source: "./spellbar.github", maintainers: ["octo", "DavidNiessen"] },
-      { id: "spellbar.tips", source: "./spellbar.tips" },
+      {
+        id: "spellbar.github",
+        source: "extensions/spellbar.github",
+        maintainers: ["octo", "DavidNiessen"],
+      },
+      { id: "spellbar.tips", source: "extensions/spellbar.tips" },
     ]),
   );
 
@@ -126,6 +144,16 @@ describe("CODEOWNERS", () => {
     assert.deepEqual(block.split("\n").slice(1, -1), [
       "/extensions/spellbar.github/ @DavidNiessen @octo",
       "/extensions/spellbar.tips/ @DavidNiessen",
+    ]);
+  });
+
+  it("lists in-repo themes too", () => {
+    const themes = codeownersBlock({
+      ...catalogue([]),
+      themes: [{ id: "spellbar.dusk", source: "themes/spellbar.dusk", maintainers: ["octo"] }],
+    });
+    assert.deepEqual(themes.split("\n").slice(1, -1), [
+      "/themes/spellbar.dusk/ @DavidNiessen @octo",
     ]);
   });
 

@@ -352,7 +352,6 @@ and make the command exit with 1.
 | `spellbar-plugin lint` | The checks of `build`, Biome over `src/` and the manifest, the icon (a 512 x 512 PNG or square SVG; 256 px at least), a README, `fetch` hosts outside `capabilities.network`, capabilities used but not declared or declared but unused (in `src/` and in canvas widgets' scripts), imports of Node built-ins or unbundleable packages, and `eval`. |
 | `spellbar-plugin test` | Vitest over `src/**/*.test.ts[x]`. `@spellbar/api/testing` renders a command against a mock host (`render`, `run`) and records toasts, HUDs, clipboard, storage, requests and navigation; views can be searched, their actions invoked and forms submitted. |
 | `spellbar-plugin pack` | Builds, then writes `<id>-<version>.spellbar` (§7.2) and prints its SHA-256. Publishing is not part of it. |
-
 | `spellbar-plugin marketplace init` | Writes a `spellbar-marketplace.json` (`--name`, `--title`, `--owner`). |
 | `spellbar-plugin marketplace check` | Checks `spellbar-marketplace.json` against `schemas/marketplace.v1.json` and the app's rules, and every plugin it lists (manifest, ID, built `dist/`). |
 | `spellbar-plugin marketplace build` | Builds and packs every plugin (in-repository paths from source; external git sources cloned at their pinned commit with the system's git, which CI has; bundles downloaded and checked against `sha256`), then writes the catalogue: `<out>/index.json`, `packages/<id>-<version>.spellbar`, `assets/<id>/` (icon, README, screenshots). With `--key` (or `SPELLBAR_MARKETPLACE_KEY`, the key file's contents) it signs `index.json` and writes each package's build attestation. Options: `--out` (default `marketplace-dist`), `--package-url` (where packages will be served; default `packages/` beside `index.json`), `--repository`, `--commit` (default `git rev-parse HEAD`), `--builder` (the CI run's URL), `--generated`, `--no-build`. The catalogue is validated against `schemas/catalogue.v1.json` before it is written. |
@@ -408,7 +407,10 @@ A marketplace is a git repository or folder with a `spellbar-marketplace.json` a
   "homepage": "https://example.com/spellbar",
   "plugins": [
     // A plugin in the marketplace's own repository, read at the marketplace's commit.
-    { "id": "acme.issues", "source": "plugins/issues", "categories": ["productivity"], "featured": true },
+    // maintainers: who looks after it besides the owner (user names on the git host); the app
+    // ignores it, the official marketplace generates CODEOWNERS from it.
+    { "id": "acme.issues", "source": "plugins/issues", "categories": ["productivity"], "featured": true,
+      "maintainers": ["octo-dev"] },
     // A plugin in another GitHub repository: ref and commit both, the commit wins.
     { "id": "acme.timer", "source": { "type": "github", "repo": "acme/timer", "ref": "v1.4.0", "commit": "3f9c2e1a…" } },
     // Any git host, optionally a folder in it.
@@ -426,6 +428,10 @@ Rules the app and `spellbar-plugin marketplace check` apply alike:
 
 - `name`, `title` and `owner.name` are required. `spellbar`, `official`, `local` and `direct`
   cannot be the name of an added marketplace, and two added marketplaces cannot share one.
+  The one exception is a copy of the official marketplace (a fork or a checkout of this
+  repository, whose file is named `spellbar`): it is added as `spellbar-copy` and shows like
+  any added marketplace, not reviewed, so contributors can browse and install from their
+  branch exactly as users will.
 - Plugin IDs are unique within a marketplace.
 - A path `source` is relative to the repository's root: no leading `/`, no `..`, no `.`
   segments (`./plugins/issues` is accepted and means `plugins/issues`).
@@ -435,6 +441,8 @@ Rules the app and `spellbar-plugin marketplace check` apply alike:
 - A `bundle` source needs an `https://` URL (a relative path in a local folder marketplace) and
   its `sha256` (64 lowercase hex digits).
 - `categories` add to the plugin's own; `featured` lists it first.
+- `maintainers` (plugins and themes) are user names of the git host: letters, digits and
+  single inner hyphens, without `@`, each at most once. The app does not use them.
 
 **Adding one.** Settings › Store › Manage › Add a Marketplace takes:
 
@@ -529,7 +537,7 @@ its cache from `spellbar-marketplace.json`, so the store has one shape to show.
     "icon": "assets/spellbar.hello/icon.png",    // locations are relative to index.json,
     "readme": "assets/spellbar.hello/README.md", // or https:// URLs
     "screenshots": ["assets/spellbar.hello/screenshot-1.png"],
-    "source": { "type": "path", "path": "extensions/hello", "commit": "3f9c2e1a…" },
+    "source": { "type": "path", "path": "extensions/spellbar.hello", "commit": "3f9c2e1a…" },
     "package": { "url": "packages/spellbar.hello-1.0.0.spellbar", "sha256": "…", "size": 4096,
                  "attestation": "packages/spellbar.hello-1.0.0.spellbar.minisig" },
     "featured": false, "updated": "2026-12-12"
@@ -593,8 +601,10 @@ plugins folder lacks (the plugin shows as missing until it is installed again).
 
 ### 7.4 The official marketplace
 
-The official marketplace is this repository's `extensions/` folder. It is always there, cannot
-be removed, and its listings read "Reviewed by Spellbar". Its CI publishes the catalogue at
+The official marketplace is this repository: `spellbar-marketplace.json` at its root lists the
+plugins kept in `extensions/<id>/`, the themes kept in `themes/<id>/` and plugins pinned in
+other repositories. It is always there, cannot be removed, and its listings read "Reviewed by
+Spellbar". Its CI publishes the catalogue at
 `https://davidniessen.github.io/spellbar/extensions/index.json`, built with `spellbar-plugin
 marketplace build`; contribution rules, review and CI are in
 [`extensions/CONTRIBUTING.md`](../../extensions/CONTRIBUTING.md).
@@ -627,18 +637,20 @@ compromised key is removed in a release of the app; catalogues signed by it stop
 Debug builds accept `SPELLBAR_OFFICIAL_INDEX` (a URL or path) and `SPELLBAR_OFFICIAL_KEY` (a
 public key) to try the official store against a local catalogue.
 
-**Official catalogue rules.** The official `spellbar-marketplace.json` uses the format of
-section 7.1 with these extra rules, which `pnpm marketplace:check` enforces:
+**Official catalogue rules.** The official `spellbar-marketplace.json` is a marketplace file
+of section 7.1, checked by `spellbar-plugin marketplace check` like any other (the same schema
+and rules as the app), with these rules on top, which `pnpm marketplace:check` adds:
 
-- an in-repo plugin's source is exactly `"./<id>"` and its folder name equals the manifest's `id`;
-  a theme's source is `"../themes/<id>"`;
-- an external entry is a `github` or `git` source (HTTPS) with both `ref` and a full 40-character
-  `commit`; `bundle` sources are not accepted, because CI must build from source;
-- entries are sorted by `id`, and ids are unique across plugins and themes;
-- an entry may carry `"maintainers": ["<github-login>", …]`, the people besides the
-  repository owner who maintain it. The check writes them into a generated block of
-  `.github/CODEOWNERS` (`--write-codeowners`) and fails when the two disagree. Other
-  marketplaces may use the field too; the app ignores it.
+- `name` is `spellbar` and there is a `description`;
+- an in-repo plugin's source is exactly `"extensions/<id>"` and a theme's `"themes/<id>"`, so
+  folder names equal the IDs; every folder in `extensions/` is listed;
+- an external entry is a `github` or `git` source (HTTPS, no credentials, no `path`: its
+  `spellbar.json` is at the repository's root) with both `ref` and a full lowercase `commit`;
+  `bundle` sources are refused, because CI builds everything from source;
+- entries are sorted by `id`, and IDs are unique across plugins and themes;
+- `maintainers` (section 7.1) become the code owners of an in-repo plugin or theme next to the
+  repository's maintainers, through a generated block of `.github/CODEOWNERS`
+  (`pnpm marketplace:check --write-codeowners`); the check fails when the two disagree.
 
 An in-repo plugin folder holds its source, `spellbar.json`, `package.json`, `README.md` (with a
 `## Permissions` section that names every capability), `CHANGELOG.md` (with a section for the
@@ -651,7 +663,8 @@ Both ways get the same review. CI (`.github/workflows/marketplace.yml`) runs
 them when the catalogue tooling changes); an external entry is fetched at its pinned commit,
 which must match `ref`, and checked like an in-repo one:
 
-- catalogue and manifest schema validation, ID uniqueness, folder layout;
+- `spellbar-plugin marketplace check` (schema, IDs, manifests), the official rules above and
+  the folder layout;
 - licence check: the plugin and every runtime dependency must use one of the open-source
   licences listed in `extensions/CONTRIBUTING.md`, all compatible with the repository's MIT
   licence;

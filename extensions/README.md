@@ -6,8 +6,8 @@ listings with the **Official** badge. The format and the rules are in
 [the extensions spec](../docs/spec/extensions.md#74-the-official-marketplace).
 
 ```
+spellbar-marketplace.json     the catalogue: every plugin, in extensions/ or pinned elsewhere
 extensions/
-  spellbar-marketplace.json   the catalogue: every plugin, in this folder or pinned elsewhere
   <plugin-id>/                a plugin kept in this repository
     spellbar.json             its manifest
     src/                      its source and tests
@@ -47,6 +47,11 @@ or load all of them as development plugins in `settings.toml` and run **Reload P
 [plugins]
 dev-folders = ["~/code/spellbar/extensions"]
 ```
+
+To browse them the way the store shows them, add your checkout as a marketplace in
+**Settings › Store › Manage › Add a Marketplace** (`/path/to/spellbar` or
+`file:///path/to/spellbar`). The store reads the committed files at the checkout's current
+commit and lists it as `spellbar-copy`, not reviewed, beside the official marketplace.
 
 ## Checks
 

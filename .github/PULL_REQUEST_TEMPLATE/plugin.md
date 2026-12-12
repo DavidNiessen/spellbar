@@ -36,7 +36,7 @@ The rules are in extensions/CONTRIBUTING.md. Title the pull request
 - [ ] The CHANGELOG has a section for this version
 - [ ] The icon (512 × 512) and screenshots in `metadata/` are the plugin's own
 - [ ] `dist/` is built from this source and committed (in-repository plugins)
-- [ ] The entry in `extensions/spellbar-marketplace.json` is sorted by ID; external entries
+- [ ] The entry in `spellbar-marketplace.json` is sorted by ID; external entries
       are pinned to a tag and its full commit SHA
 - [ ] `.github/CODEOWNERS` is regenerated (`pnpm marketplace:check --write-codeowners`)
 - [ ] I may publish this code, icon and screenshots under the licence above

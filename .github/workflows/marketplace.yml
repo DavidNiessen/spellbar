@@ -8,6 +8,7 @@ name: Marketplace
 on:
   pull_request:
     paths:
+      - "spellbar-marketplace.json"
       - "extensions/**"
       - "themes/**"
       - "scripts/marketplace/**"
@@ -20,6 +21,7 @@ on:
   push:
     branches: [master]
     paths:
+      - "spellbar-marketplace.json"
       - "extensions/**"
       - "themes/**"
       - "scripts/marketplace/**"

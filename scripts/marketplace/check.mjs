@@ -14,7 +14,6 @@
 //   --write-codeowners    rewrite the generated block of .github/CODEOWNERS and stop
 
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -69,9 +68,11 @@ function parse() {
   return values;
 }
 
-/** The catalogue at `base`, or null. */
+/** The catalogue at `base`, or null. Before it moved to the root it was in extensions/. */
 function baseCatalogue(base) {
-  const text = showFile(repoRoot, base, `extensions/${CATALOGUE_FILE}`);
+  const text =
+    showFile(repoRoot, base, CATALOGUE_FILE) ??
+    showFile(repoRoot, base, `extensions/${CATALOGUE_FILE}`);
   if (!text) return null;
   try {
     return JSON.parse(text);
@@ -80,19 +81,21 @@ function baseCatalogue(base) {
   }
 }
 
-/** The catalogue's JSON Schema check, when the schema exists in this repository. */
-function schemaProblems(catalogue) {
-  const schemaFile = join(repoRoot, "schemas", "marketplace.v1.json");
-  if (!existsSync(schemaFile)) return [];
-  const require = createRequire(join(repoRoot, "packages", "cli", "package.json"));
-  const Ajv = require("ajv").default;
-  const ajv = new Ajv({ allErrors: true, strict: false });
-  const validate = ajv.compile(JSON.parse(readFileSync(schemaFile, "utf8")));
-  if (validate(catalogue)) return [];
-  return (validate.errors ?? []).map((error) => ({
-    path: error.instancePath.replace(/^\//, "").replaceAll("/", "."),
-    message: `${error.message} (schema)`,
-  }));
+/**
+ * The checks every marketplace runs (`spellbar-plugin marketplace check`): the file against
+ * schemas/marketplace.v1.json, duplicate IDs, and each listed folder's manifest and ID.
+ */
+function marketplaceFormatProblems(cli) {
+  const result = run(cli[0], [...cli.slice(1), "marketplace", "check", repoRoot], {
+    env: { NO_COLOR: "1", FORCE_COLOR: "0" },
+  });
+  if (result.ok) return [];
+  return [
+    {
+      path: "",
+      message: `spellbar-plugin marketplace check failed:\n${result.output.trim()}`,
+    },
+  ];
 }
 
 /** Builds the plugin tool if this checkout has not yet. */
@@ -126,21 +129,28 @@ async function main() {
     );
     return 0;
   }
-  const { catalogue, problems: catalogueProblems } = readCatalogue(extensionsDir);
+  ensureCli();
+  const cli = [process.execPath, cliBin];
+  const { catalogue, problems: catalogueProblems } = readCatalogue(repoRoot);
   const general = catalogueProblems.map((problem) => ({
     severity: "error",
-    file: `extensions/${CATALOGUE_FILE}`,
+    file: CATALOGUE_FILE,
     rule: "catalogue",
     message: problem.path ? `${problem.path}: ${problem.message}` : problem.message,
   }));
   if (catalogue) {
-    for (const problem of [
-      ...schemaProblems(catalogue),
-      ...folderProblems(catalogue, extensionsDir),
-    ]) {
+    for (const problem of marketplaceFormatProblems(cli)) {
       general.push({
         severity: "error",
-        file: problem.path ? `extensions/${problem.path}` : `extensions/${CATALOGUE_FILE}`,
+        file: CATALOGUE_FILE,
+        rule: "format",
+        message: problem.message,
+      });
+    }
+    for (const problem of folderProblems(catalogue, extensionsDir)) {
+      general.push({
+        severity: "error",
+        file: `extensions/${problem.path}`,
         rule: "catalogue",
         message: problem.message,
       });
@@ -199,8 +209,6 @@ async function main() {
     );
   }
 
-  ensureCli();
-  const cli = [process.execPath, cliBin];
   const results = [];
   for (const entry of selected) {
     const source = classifySource(entry.source);
