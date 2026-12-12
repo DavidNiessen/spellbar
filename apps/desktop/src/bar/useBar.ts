@@ -17,6 +17,7 @@ import type {
   ViewId,
 } from "../ipc/types";
 import {
+  bestIndex,
   COPY_DEEP_LINK,
   fieldErrors,
   flatResults,
@@ -24,10 +25,13 @@ import {
   gridItems,
   gridMove,
   indexOfId,
+  type LatePlacement,
   listItems,
   missingRequired,
+  placeLate,
   type Result,
   responseSizes,
+  SETTLE_MS,
   sectionJump,
 } from "./model";
 
@@ -205,6 +209,13 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
   /** Root search shows results the main process presented, until the user types. */
   const presentedResults = useRef(false);
   const loadingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /**
+   * The root selection follows the best result until the user moves it; then it stays on
+   * the item they chose while later batches of the same query arrive (stable layout).
+   */
+  const rootAutomatic = useRef(true);
+  /** When the query on screen first showed results, which starts its settle window. */
+  const rootShownAt = useRef(0);
 
   const top = stack.at(-1);
   const results = useMemo(() => flatResults(response), [response]);
@@ -254,7 +265,9 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
           within !== null || text.trim() ? backend.search(text, within) : backend.emptyState(),
         (next) => {
           setResponse(next);
-          setRootSelected(0);
+          setRootSelected(bestIndex(flatResults(next)));
+          rootAutomatic.current = true;
+          rootShownAt.current = performance.now();
         },
       );
     },
@@ -329,32 +342,48 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     searchRoot(rootQuery);
   }, [backend, rootQuery, searchRoot]);
 
+  /** What root search shows, for answers that arrive after a render. */
+  const rootShown = useRef({ response, selected: rootSelected });
+  rootShown.current = { response, selected: rootSelected };
+
   /**
-   * Searches root again in place, keeping the selected result where it still is: results may
-   * have changed while a view was open (an alias set in a form) or on their own.
+   * Searches root again in place: results may have changed while a view was open (an alias
+   * set in a form), or on their own when a later batch for the query arrives (`late`). The
+   * answer is placed against what is on screen when it arrives (see `placeLate`).
    */
-  const refreshRoot = useCallback(() => {
-    if (presentedResults.current) return;
-    const started = sequence.current;
-    const text = rootQuery;
-    const previous = results[rootSelected]?.result.item.id;
-    const within = scopeRef.current?.id ?? null;
-    (within !== null || text.trim() ? backend.search(text, within) : backend.emptyState())
-      .then((next) => {
-        // A search the user started meanwhile wins.
-        if (sequence.current !== started) return;
-        setResponse(next);
-        const ids = flatResults(next).map(({ result }) => result.item.id);
-        setRootSelected(previous === undefined ? 0 : indexOfId(ids, previous));
-      })
-      .catch(() => {});
-  }, [backend, results, rootQuery, rootSelected]);
+  const refreshRoot = useCallback(
+    (late: boolean) => {
+      if (presentedResults.current) return;
+      const started = sequence.current;
+      const text = rootQuery;
+      const within = scopeRef.current?.id ?? null;
+      (within !== null || text.trim() ? backend.search(text, within) : backend.emptyState())
+        .then((next) => {
+          // A search the user started meanwhile wins.
+          if (sequence.current !== started) return;
+          const settled = performance.now() - rootShownAt.current >= SETTLE_MS;
+          let placement: LatePlacement = "settling";
+          if (late && rootAutomatic.current) placement = "automatic";
+          else if (late && settled) placement = "settled";
+          const shown = rootShown.current;
+          const placed = placeLate(shown.response, shown.selected, next, placement);
+          setResponse(placed.response);
+          setRootSelected(placed.selected);
+        })
+        .catch(() => {});
+    },
+    [backend, rootQuery],
+  );
 
   const pop = useCallback(() => {
     setPanelOpen(false);
     setPending(null);
     setToast(null);
-    if (stack.length === 1) refreshRoot();
+    if (stack.length === 1) {
+      // Back from what the selected result opened: it stays selected as results change.
+      rootAutomatic.current = false;
+      refreshRoot(false);
+    }
     setStack((current) => {
       const leaving = current.at(-1);
       if (leaving) void backend.closeView(leaving.id);
@@ -393,6 +422,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
         setLoading(false);
         setResponse(item.results);
         setRootSelected(0);
+        rootAutomatic.current = true;
         presentedResults.current = true;
         const preset = { itemId: first.id, values: item.arguments };
         presetArguments.current = preset;
@@ -476,7 +506,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
    */
   const onResultsChanged = useEffectEvent(() => {
     if (phase !== "shown" || stack.length) return;
-    refreshRoot();
+    refreshRoot(true);
   });
 
   // Fetch again the views that changed before they arrived.
@@ -608,6 +638,8 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
           ),
         );
       } else {
+        // The user chose: later batches of results leave the selection on this item.
+        rootAutomatic.current = false;
         setRootSelected(update);
       }
     },

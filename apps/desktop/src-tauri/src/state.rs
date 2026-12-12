@@ -315,7 +315,8 @@ fn load_recent_files_in_background(app: AppHandle, recent: Arc<RecentFiles>) {
         .name("recent-files".into())
         .spawn(move || {
             recent.refresh();
-            match recent.watch() {
+            let notify = app.clone();
+            match recent.watch(move || crate::bar::results_changed(&notify)) {
                 Ok(watcher) => {
                     // Reading can be quicker than the app's start, which manages the state.
                     let state = loop {

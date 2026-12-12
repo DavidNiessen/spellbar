@@ -10,9 +10,7 @@ use glinto_builtins::plugins::{PluginUi, Plugins};
 use glinto_core::SearchEngine;
 use glinto_plugin::HostConfig;
 use tauri::{AppHandle, Manager};
-use tauri_specta::Event as _;
 
-use crate::ipc::ResultsChanged;
 use crate::output::Output;
 use crate::{bar, hud};
 
@@ -99,10 +97,6 @@ impl PluginUi for DesktopUi {
     }
 
     fn plugins_changed(&self) {
-        if bar::is_visible(&self.app)
-            && let Err(error) = ResultsChanged.emit_to(&self.app, bar::LABEL)
-        {
-            log::warn!("could not notify the bar: {error}");
-        }
+        bar::results_changed(&self.app);
     }
 }
