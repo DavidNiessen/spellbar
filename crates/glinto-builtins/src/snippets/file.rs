@@ -25,7 +25,15 @@
 use std::collections::HashSet;
 use std::fmt;
 
-use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, Value};
+use glinto_config::ConfigDocument;
+use glinto_config::list::{self, ListDocument, ListError, string, text_value};
+use toml_edit::{Item, Table, Value};
+
+/// The key of the list in the file.
+const KEY: &str = "snippets";
+
+/// The identifier of a snippet whose name has no letters or digits.
+const FALLBACK_ID: &str = "snippet";
 
 /// Header of a new snippets file.
 const HEADER: &str = "\
@@ -160,6 +168,15 @@ pub enum EditError {
     NotAList,
 }
 
+impl From<ListError> for EditError {
+    fn from(error: ListError) -> Self {
+        match error {
+            ListError::NotFound(id) => Self::NotFound(id),
+            ListError::NotAList(_) => Self::NotAList,
+        }
+    }
+}
+
 impl fmt::Display for EditError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -175,7 +192,7 @@ impl fmt::Display for EditError {
 /// The parsed file, ready to read and edit.
 #[derive(Debug, Clone)]
 pub struct SnippetFile {
-    document: DocumentMut,
+    list: ListDocument,
     snippets: Vec<Snippet>,
     settings: ExpansionSettings,
     problems: Vec<Problem>,
@@ -183,13 +200,27 @@ pub struct SnippetFile {
 
 impl Default for SnippetFile {
     fn default() -> Self {
-        let document: DocumentMut = HEADER.parse().expect("the header is valid TOML");
-        Self {
-            document,
-            snippets: Vec::new(),
-            settings: ExpansionSettings::default(),
-            problems: Vec::new(),
-        }
+        Self::from_list(ListDocument::new(KEY, FALLBACK_ID, HEADER))
+    }
+}
+
+impl ConfigDocument for SnippetFile {
+    type Entry = Snippet;
+
+    fn parse(text: &str) -> Result<Self, String> {
+        Self::parse(text)
+    }
+
+    fn to_text(&self) -> String {
+        self.to_text()
+    }
+
+    fn entries(&self) -> &[Snippet] {
+        &self.snippets
+    }
+
+    fn warnings(&self) -> Vec<String> {
+        self.problems.iter().map(ToString::to_string).collect()
     }
 }
 
@@ -200,20 +231,23 @@ impl SnippetFile {
     ///
     /// Fails when the text is not valid TOML; the message says where.
     pub fn parse(text: &str) -> Result<Self, String> {
-        let document: DocumentMut = text
-            .parse()
-            .map_err(|error: toml_edit::TomlError| error.to_string())?;
+        ListDocument::parse(KEY, FALLBACK_ID, text).map(Self::from_list)
+    }
+
+    fn from_list(list: ListDocument) -> Self {
         let mut file = Self {
-            document,
-            ..Self::default()
+            list,
+            snippets: Vec::new(),
+            settings: ExpansionSettings::default(),
+            problems: Vec::new(),
         };
         file.read();
-        Ok(file)
+        file
     }
 
     /// The text to write back.
     pub fn to_text(&self) -> String {
-        self.document.to_string()
+        self.list.to_text()
     }
 
     /// The snippets that could be read, in the order of the file.
@@ -238,11 +272,9 @@ impl SnippetFile {
     /// Refuses a blank name, an empty text, or a keyword that is malformed or already taken.
     pub fn add(&mut self, fields: &SnippetFields) -> Result<Snippet, EditError> {
         let fields = self.check(fields, None)?;
-        let id = self.unique_id(&fields.name);
         let mut table = Table::new();
-        table.insert("id", toml_edit::value(id.as_str()));
         write_fields(&mut table, &fields);
-        self.push_entry(table)?;
+        let id = self.list.push(&fields.name, table)?;
         self.read();
         self.get(&id).cloned().ok_or(EditError::NotFound(id))
     }
@@ -255,19 +287,7 @@ impl SnippetFile {
     /// Refuses what [`SnippetFile::add`] refuses, and an unknown `id`.
     pub fn update(&mut self, id: &str, fields: &SnippetFields) -> Result<Snippet, EditError> {
         let fields = self.check(fields, Some(id))?;
-        let index = self
-            .index_of(id)
-            .ok_or_else(|| EditError::NotFound(id.to_owned()))?;
-        let table = self
-            .entries_mut()?
-            .get_mut(index)
-            .ok_or_else(|| EditError::NotFound(id.to_owned()))?;
-        // Entries written by hand may lack an id; pin the derived one so it stays stable
-        // when the name changes.
-        if table.get("id").is_none() {
-            table.insert("id", toml_edit::value(id));
-        }
-        write_fields(table, &fields);
+        write_fields(self.list.table_mut(id)?, &fields);
         self.read();
         self.get(id)
             .cloned()
@@ -280,14 +300,11 @@ impl SnippetFile {
     ///
     /// Fails for an unknown `id`.
     pub fn remove(&mut self, id: &str) -> Result<Snippet, EditError> {
-        let index = self
-            .index_of(id)
-            .ok_or_else(|| EditError::NotFound(id.to_owned()))?;
         let removed = self
             .get(id)
             .cloned()
             .ok_or_else(|| EditError::NotFound(id.to_owned()))?;
-        self.entries_mut()?.remove(index);
+        self.list.remove(id)?;
         self.read();
         Ok(removed)
     }
@@ -331,81 +348,19 @@ impl SnippetFile {
         })
     }
 
-    fn unique_id(&self, name: &str) -> String {
-        let base = slug(name);
-        let taken: HashSet<&str> = self.snippets.iter().map(|s| s.id.as_str()).collect();
-        if !taken.contains(base.as_str()) {
-            return base;
-        }
-        let mut n = 2_usize;
-        loop {
-            let id = format!("{base}-{n}");
-            if !taken.contains(id.as_str()) {
-                return id;
-            }
-            n += 1;
-        }
-    }
-
-    /// Position of snippet `id` in the `[[snippets]]` array.
-    fn index_of(&self, id: &str) -> Option<usize> {
-        // Snippets keep the order of their entries, but entries that could not be read are
-        // skipped, so match by the entry each snippet came from.
-        let entries = self.document.get("snippets")?.as_array_of_tables()?;
-        derived_ids(entries)
-            .iter()
-            .position(|entry| entry.as_deref() == Some(id))
-    }
-
-    fn entries_mut(&mut self) -> Result<&mut ArrayOfTables, EditError> {
-        if !self.document.contains_key("snippets") {
-            self.document
-                .insert("snippets", Item::ArrayOfTables(ArrayOfTables::new()));
-        }
-        self.document
-            .get_mut("snippets")
-            .and_then(Item::as_array_of_tables_mut)
-            .ok_or(EditError::NotAList)
-    }
-
-    /// Appends an entry. The first one takes over the comments at the end of an otherwise
-    /// empty document (such as [`HEADER`]) so they stay above it; later ones are separated
-    /// by a blank line.
-    fn push_entry(&mut self, mut table: Table) -> Result<(), EditError> {
-        let first = self.entries_mut()?.is_empty();
-        if first {
-            let only_entry = self.document.iter().count() == 1;
-            let trailing = self.document.trailing().as_str().unwrap_or("").to_owned();
-            if only_entry && !trailing.trim().is_empty() {
-                table
-                    .decor_mut()
-                    .set_prefix(format!("{}\n", trailing.trim_end()) + "\n");
-                self.document.set_trailing("");
-            }
-        } else {
-            table.decor_mut().set_prefix("\n");
-        }
-        self.entries_mut()?.push(table);
-        Ok(())
-    }
-
     /// Reads settings and snippets from the document.
     fn read(&mut self) {
         self.problems.clear();
         self.settings = self.read_settings();
         self.snippets.clear();
-        let Some(item) = self.document.get("snippets") else {
-            return;
-        };
-        let Some(entries) = item.as_array_of_tables() else {
+        let Ok(entries) = self.list.entries() else {
             self.problems.push(Problem::file(
                 "`snippets` must be a list of [[snippets]] tables",
             ));
             return;
         };
-        let ids = derived_ids(entries);
         let mut keywords = HashSet::new();
-        for (index, (table, id)) in entries.iter().zip(ids).enumerate() {
+        for (index, (id, table)) in entries.into_iter().enumerate() {
             let entry = Some(index + 1);
             let name = string(table, "name")
                 .map(str::trim)
@@ -464,7 +419,7 @@ impl SnippetFile {
 
     fn read_settings(&mut self) -> ExpansionSettings {
         let mut settings = ExpansionSettings::default();
-        let Some(item) = self.document.get("expansion") else {
+        let Some(item) = self.list.document().get("expansion") else {
             return settings;
         };
         let Some(table) = item.as_table_like() else {
@@ -494,56 +449,10 @@ impl SnippetFile {
     }
 }
 
-/// The identifier of each entry: its `id`, or one derived from its name. `None` for an entry
-/// whose identifier an earlier entry already has.
-fn derived_ids(entries: &ArrayOfTables) -> Vec<Option<String>> {
-    let mut seen = HashSet::new();
-    let mut ids = Vec::with_capacity(entries.len());
-    for table in entries {
-        let id = match string(table, "id")
-            .map(str::trim)
-            .filter(|id| !id.is_empty())
-        {
-            Some(id) => Some(id.to_owned()),
-            None => string(table, "name").map(slug),
-        };
-        ids.push(id.filter(|id| seen.insert(id.clone())));
-    }
-    ids
-}
-
-fn string<'a>(table: &'a Table, key: &str) -> Option<&'a str> {
-    table.get(key).and_then(Item::as_str)
-}
-
 fn write_fields(table: &mut Table, fields: &SnippetFields) {
-    table.insert("name", toml_edit::value(fields.name.as_str()));
-    if fields.keyword.is_empty() {
-        table.remove("keyword");
-    } else {
-        table.insert("keyword", toml_edit::value(fields.keyword.as_str()));
-    }
-    table.insert("text", Item::Value(text_value(&fields.text)));
-}
-
-/// The text as TOML, as a multi-line literal string where that can hold it exactly, so the
-/// file stays readable.
-fn text_value(text: &str) -> Value {
-    let literal_ok = text.contains('\n')
-        && !text.contains("'''")
-        && !text.ends_with('\'')
-        && text
-            .chars()
-            .all(|c| c == '\n' || c == '\t' || !c.is_control());
-    if literal_ok {
-        // A newline right after the opening quotes is not part of the string.
-        if let Ok(value) = format!("'''\n{text}'''").parse::<Value>()
-            && value.as_str() == Some(text)
-        {
-            return value;
-        }
-    }
-    Value::from(text)
+    list::set(table, "name", fields.name.as_str());
+    list::set_or_remove(table, "keyword", &fields.keyword);
+    list::set(table, "text", text_value(&fields.text));
 }
 
 /// Why `keyword` cannot be a keyword.
@@ -558,26 +467,6 @@ fn keyword_problem(keyword: &str) -> Option<String> {
         return Some("A keyword can be at most 64 characters long".into());
     }
     None
-}
-
-/// A lower-case identifier from a name: letters and digits joined by dashes.
-pub(crate) fn slug(name: &str) -> String {
-    let mut slug = String::new();
-    for c in name.chars().flat_map(char::to_lowercase) {
-        if c.is_alphanumeric() {
-            slug.push(c);
-        } else if !slug.is_empty() && !slug.ends_with('-') {
-            slug.push('-');
-        }
-    }
-    while slug.ends_with('-') {
-        slug.pop();
-    }
-    if slug.is_empty() {
-        "snippet".into()
-    } else {
-        slug
-    }
 }
 
 #[cfg(test)]
@@ -765,12 +654,5 @@ expand = false
             let reread = SnippetFile::parse(&file.to_text()).expect("valid TOML");
             assert_eq!(reread.snippets()[0].text, text, "{text:?}");
         }
-    }
-
-    #[test]
-    fn slugs() {
-        assert_eq!(slug("Mail Signature!"), "mail-signature");
-        assert_eq!(slug("  Ünïcode — ok "), "ünïcode-ok");
-        assert_eq!(slug("!!!"), "snippet");
     }
 }
