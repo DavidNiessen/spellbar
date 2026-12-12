@@ -1178,6 +1178,8 @@ export type ScoreBreakdown = {
 	titleExact: boolean,
 	/**  The title starts with the query. */
 	titlePrefix: boolean,
+	/**  Every query word starts a later word of the title. */
+	titleWordPrefix: boolean,
 	/**  The query matched the title's word initials. */
 	acronym: boolean,
 	/**  Decayed number of times the item was picked for this query prefix. */

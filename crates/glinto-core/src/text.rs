@@ -140,6 +140,26 @@ impl PreparedTitle {
         }
     }
 
+    /// Whether every word of the query starts a word of the title, in order and each at a
+    /// later word than the one before ("crates" in "Search Crates", "new doc" in "New Text
+    /// Document").
+    pub(crate) fn words_start_with(&self, query: &PreparedQuery) -> bool {
+        // `fold` holds one char per grapheme, so word starts index its chars.
+        let offsets: Vec<usize> = self.fold.char_indices().map(|(at, _)| at).collect();
+        let mut next = 0usize;
+        query.fold.split(' ').all(|word| {
+            let found = self.word_starts[next..].iter().position(|&start| {
+                offsets
+                    .get(start as usize)
+                    .is_some_and(|&at| self.fold[at..].starts_with(word))
+            });
+            found.is_some_and(|found| {
+                next += found + 1;
+                true
+            })
+        })
+    }
+
     /// Converts sorted, deduplicated grapheme indices into merged char ranges.
     pub(crate) fn ranges(&self, indices: &[u32]) -> Vec<Range<u32>> {
         let mut ranges: Vec<Range<u32>> = Vec::with_capacity(indices.len());
@@ -535,6 +555,19 @@ mod tests {
                     prepared.is_coherent(&indices)
                 }
         })
+    }
+
+    #[test]
+    fn query_words_start_title_words() {
+        let starts = |title: &str, query: &str| {
+            PreparedTitle::new(title).words_start_with(&PreparedQuery::new(query))
+        };
+        assert!(starts("Search Crates", "crates"));
+        assert!(starts("New Text Document", "new doc"));
+        assert!(starts("openSUSE Settings", "suse"));
+        assert!(!starts("Create Snippet", "crates"), "not a word start");
+        assert!(!starts("New Text Document", "doc new"), "words in order");
+        assert!(!starts("Search Crates", "crates crates"), "each word once");
     }
 
     #[test]

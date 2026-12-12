@@ -31,7 +31,8 @@
 //! **Title score.** The matcher's score is divided by the score the query gets against itself,
 //! which makes it about 1.0 for a match at the start of a word and lower for scattered
 //! letters. Then `100 · that`, plus 30 when the title equals the query, 15 when it starts with
-//! it, 12 for an acronym ("vsc" for "Visual Studio Code", which also lifts the ratio to at
+//! it, 10 when each query word starts one of its words ("crates" in "Search Crates"), 12 for
+//! an acronym ("vsc" for "Visual Studio Code", which also lifts the ratio to at
 //! least 0.85), minus 0.25 per extra character up to 6 so that shorter titles win ties.
 //!
 //! **Why these numbers.** Exact alias beats everything, alias prefix beats any text match, and a
@@ -59,6 +60,9 @@ pub struct Weights {
     pub title_exact: f64,
     /// The title starts with the query.
     pub title_prefix: f64,
+    /// Every query word starts a later title word, in order, when the title does not start
+    /// with the query.
+    pub title_word_prefix: f64,
     /// The query is the start of the title's word initials.
     pub acronym: f64,
     /// Lowest match quality of an acronym match, from 0 to 1.
@@ -97,6 +101,7 @@ impl Default for Weights {
             title: 100.0,
             title_exact: 30.0,
             title_prefix: 15.0,
+            title_word_prefix: 10.0,
             acronym: 12.0,
             acronym_floor: 0.85,
             length_penalty_per_char: 0.25,
@@ -147,7 +152,8 @@ pub struct RankingSettings {
     pub weights: Weights,
     /// Lift a clearly dominant result into a "Top Result" section above the others.
     pub top_result: bool,
-    /// How many points the best result must lead the runner-up by to become the top result.
+    /// How many points the best result must lead the first result by to become the top
+    /// result.
     pub top_result_margin: f64,
     /// Items in the "Recent" section of the empty state.
     pub recent_limit: usize,
@@ -211,6 +217,8 @@ pub struct ScoreBreakdown {
     pub title_exact: bool,
     /// The title starts with the query.
     pub title_prefix: bool,
+    /// Every query word starts a later word of the title.
+    pub title_word_prefix: bool,
     /// The query matched the title's word initials.
     pub acronym: bool,
     /// Decayed number of times the item was picked for this query prefix.

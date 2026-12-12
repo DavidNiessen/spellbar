@@ -50,6 +50,28 @@ pub(crate) struct Index {
     pub(crate) by_id: HashMap<ItemId, u32>,
 }
 
+/// A title match: its points and what kind of match it was.
+struct TitleMatch {
+    points: f64,
+    kind: TitleKind,
+}
+
+/// How a title matched, from strongest to weakest. Every kind but `Fuzzy` is coherent by
+/// definition.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TitleKind {
+    /// The title equals the query.
+    Exact,
+    /// The title starts with the query.
+    Prefix,
+    /// The query is the start of the title's word initials.
+    Acronym,
+    /// Every query word starts a later title word.
+    WordPrefix,
+    /// A [coherent](PreparedTitle::is_coherent) fuzzy match.
+    Fuzzy,
+}
+
 pub(crate) struct Entry {
     pub(crate) title: PreparedTitle,
     pub(crate) keywords: Box<[PreparedWords]>,
@@ -154,7 +176,7 @@ impl Ctx<'_> {
         // Text: the best of title, keywords and subtitle counts. Secondary text is only
         // matched when it could beat what matched so far.
         let title = self.title_points(entry, scratch);
-        let title_points = title.map(|t| t.0);
+        let title_points = title.as_ref().map(|t| t.points);
         let secondary = q.len >= MIN_SECONDARY_QUERY;
         let keywords = if secondary
             && self.may_match(entry.keywords_mask)
@@ -182,13 +204,14 @@ impl Ctx<'_> {
             (a, None) => a.is_some(),
             (None, Some(_)) => false,
         };
-        if let Some((points, exact, prefix, acronym)) =
+        if let Some(title) =
             title.filter(|_| beats(title_points, keywords) && beats(title_points, subtitle))
         {
-            b.title = points;
-            b.title_exact = exact;
-            b.title_prefix = prefix;
-            b.acronym = acronym;
+            b.title = title.points;
+            b.title_exact = title.kind == TitleKind::Exact;
+            b.title_prefix = title.kind == TitleKind::Prefix;
+            b.title_word_prefix = title.kind == TitleKind::WordPrefix;
+            b.acronym = title.kind == TitleKind::Acronym;
             b.matched_field = MatchedField::Title;
         } else if let Some(points) = keywords.filter(|_| beats(keywords, subtitle)) {
             b.keywords = points;
@@ -232,13 +255,9 @@ impl Ctx<'_> {
         (f64::from(raw) / self.self_score).min(1.0)
     }
 
-    /// Title points and whether the match was exact, a prefix, or an acronym. Fuzzy matches
-    /// that are not [coherent](PreparedTitle::is_coherent) do not count.
-    fn title_points(
-        &self,
-        entry: &Entry,
-        scratch: &mut Scratch,
-    ) -> Option<(f64, bool, bool, bool)> {
+    /// Title points and what kind of match it was. Fuzzy matches that are not
+    /// [coherent](PreparedTitle::is_coherent) do not count.
+    fn title_points(&self, entry: &Entry, scratch: &mut Scratch) -> Option<TitleMatch> {
         let w = self.weights;
         let q = self.query;
         if !self.may_match(entry.title.mask) {
@@ -248,33 +267,39 @@ impl Ctx<'_> {
             .pattern
             .score(entry.title.text.slice(..), &mut scratch.matcher)?;
         let mut quality = self.quality(raw);
-        let exact = *entry.title.fold == *q.fold;
-        let prefix = !exact && entry.title.fold.starts_with(q.fold.as_str());
-        let acronym = !exact
-            && !prefix
-            && q.compact.chars().nth(1).is_some()
-            && entry.title.initials.starts_with(q.compact.as_str());
-        // Exact, prefix and acronym matches are coherent by definition.
-        let coherent = exact || prefix || acronym || self.is_coherent(&entry.title, scratch);
-        if !coherent {
+        let title = &entry.title;
+        let kind = if *title.fold == *q.fold {
+            TitleKind::Exact
+        } else if title.fold.starts_with(q.fold.as_str()) {
+            TitleKind::Prefix
+        } else if q.compact.chars().nth(1).is_some()
+            && title.initials.starts_with(q.compact.as_str())
+        {
+            TitleKind::Acronym
+        } else if title.words_start_with(q) {
+            TitleKind::WordPrefix
+        } else if self.is_coherent(title, scratch) {
+            TitleKind::Fuzzy
+        } else {
             return None;
-        }
-        if acronym {
+        };
+        if kind == TitleKind::Acronym {
             quality = quality.max(w.acronym_floor);
         }
-        let extra = f64::from(entry.title.len.saturating_sub(q.len));
-        let mut points =
-            w.title * quality - (extra * w.length_penalty_per_char).min(w.length_penalty_max);
-        if exact {
-            points += w.title_exact;
-        }
-        if prefix {
-            points += w.title_prefix;
-        }
-        if acronym {
-            points += w.acronym;
-        }
-        Some((points.max(0.0), exact, prefix, acronym))
+        let extra = f64::from(title.len.saturating_sub(q.len));
+        let points = w.title * quality
+            - (extra * w.length_penalty_per_char).min(w.length_penalty_max)
+            + match kind {
+                TitleKind::Exact => w.title_exact,
+                TitleKind::Prefix => w.title_prefix,
+                TitleKind::Acronym => w.acronym,
+                TitleKind::WordPrefix => w.title_word_prefix,
+                TitleKind::Fuzzy => 0.0,
+            };
+        Some(TitleMatch {
+            points: points.max(0.0),
+            kind,
+        })
     }
 
     /// Whether every query word matches the title coherently. Each word is checked on its
