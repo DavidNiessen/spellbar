@@ -4,11 +4,18 @@ A small plugin that shows the pieces of a Glinto plugin:
 
 - `glinto.json`, the manifest: two commands, a preference with a default, and the one
   capability it needs (`clipboard: write`).
-- `dist/say-hello.js`, a `no-view` command: it reads the preference and its argument, copies
-  a greeting and shows a HUD.
-- `dist/greetings.js`, a `view` command: it returns a list with a detail pane and actions.
+- `src/say-hello.ts`, a `no-view` command: it reads the preference and its argument, copies
+  a greeting and shows a HUD. The first copy asks whether the plugin may change the
+  clipboard.
+- `src/greetings.tsx`, a `view` command written with React and `@glinto/api`: a list with a
+  detail pane, a dropdown in the search bar, a pushed detail view and actions.
 
-Until `@glinto/cli` builds plugins from TypeScript, the modules in `dist/` are written by hand.
+`dist/` holds the built commands. After changing `src/`, build them again from the
+repository root:
+
+```sh
+pnpm -C packages/api build:examples
+```
 
 ## Try it
 
