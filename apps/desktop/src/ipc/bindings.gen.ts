@@ -1492,6 +1492,8 @@ export type ItemKind =
 "folder" | 
 /**  A saved link or templated URL. */
 "quicklink" | 
+/**  A browser bookmark. */
+"bookmark" | 
 /**  A text snippet. */
 "snippet" | 
 /**  A settings page, Glinto's or the operating system's. */

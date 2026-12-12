@@ -530,7 +530,7 @@ fn bookmark_item(found: &Found<Bookmark>, app: Option<&BrowserApp>) -> Item {
         title.clone(),
     )
     .with_subtitle(subtitle)
-    .with_kind(ItemKind::Quicklink)
+    .with_kind(ItemKind::Bookmark)
     .with_icon(icon(app))
     .with_keywords(vec![bookmark.url.clone(), bookmark.folder.clone()]);
     for action in link_actions(found.browser, app) {
@@ -560,7 +560,8 @@ fn visit_item(found: &Found<Visit>, app: Option<&BrowserApp>) -> Item {
         host_of(&visit.url),
         found.browser.name()
     ))
-    .with_kind(ItemKind::Quicklink)
+    // The subtitle says it is history; the row's kind label would call it a bookmark.
+    .with_kind(ItemKind::Other)
     .with_icon(icon(app))
     .with_keywords(vec![visit.url.clone()]);
     for action in link_actions(found.browser, app) {
