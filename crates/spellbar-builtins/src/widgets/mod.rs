@@ -19,7 +19,7 @@ pub mod layout;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -524,13 +524,16 @@ impl Widgets {
         for placement in row {
             self.check(&placement.widget, placement.size)?;
         }
+        // New placements come without an ID and get one below.
         let mut ids = BTreeSet::new();
         if !row
             .iter()
+            .filter(|placement| !placement.instance.is_empty())
             .all(|placement| ids.insert(placement.instance.as_str()))
         {
             return Err("A widget is placed twice".into());
         }
+        let kept: HashSet<&str> = ids.into_iter().collect();
         self.edit(|file| {
             let mut options: HashMap<String, BTreeMap<String, String>> = file
                 .row
@@ -539,7 +542,7 @@ impl Widgets {
                 .collect();
             for placement in row {
                 let id = if placement.instance.is_empty() {
-                    file.new_id()
+                    file.new_id_except(&kept)
                 } else {
                     placement.instance.clone()
                 };

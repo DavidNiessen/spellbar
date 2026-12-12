@@ -208,6 +208,23 @@ fn customize_mode_saves_the_row_and_keeps_options() {
         }
     }
 
+    // Several new placements at once, before and after kept ones, get IDs of their own.
+    let new = |widget: &str| WidgetPlacement {
+        instance: String::new(),
+        widget: widget.into(),
+        size: WidgetSize::Small,
+    };
+    let kept = WidgetPlacement {
+        instance: "w1".into(),
+        widget: "test:fast".into(),
+        size: WidgetSize::Small,
+    };
+    f.widgets
+        .set_row(&[new("test:count"), kept, new("test:fast")])
+        .expect("saved");
+    let ids: Vec<String> = f.widgets.row().into_iter().map(|p| p.instance).collect();
+    assert_eq!(ids, ["w2", "w1", "w3"]);
+
     let refused = [
         (
             vec![WidgetPlacement {
