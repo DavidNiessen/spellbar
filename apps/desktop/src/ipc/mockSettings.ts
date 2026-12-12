@@ -124,6 +124,7 @@ const DEFAULT_SETTINGS: Settings = {
   calendar: { enabled: true, folders: [], hidden: [] },
   windowManagement: { gap: 0 },
   ai: { downloadModel: false },
+  plugins: { devFolders: [] },
   advanced: { logLevel: "info" },
 };
 

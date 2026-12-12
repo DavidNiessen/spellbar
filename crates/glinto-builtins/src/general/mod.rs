@@ -53,6 +53,9 @@
 //! [ai]
 //! download-model = false      # fetch the on-device model once Glinto offers one
 //!
+//! [plugins]
+//! dev-folders = ["~/code/my-plugin"]  # plugins in development: a plugin folder, or a folder of them
+//!
 //! [advanced]
 //! log-level = "info"
 //! ```
@@ -125,6 +128,7 @@ mod keys {
     pub const HIDDEN_CALENDARS: (&str, &str) = ("calendar", "hidden");
     pub const GAP: (&str, &str) = ("window-management", "gap");
     pub const DOWNLOAD_MODEL: (&str, &str) = ("ai", "download-model");
+    pub const DEV_FOLDERS: (&str, &str) = ("plugins", "dev-folders");
     pub const LOG_LEVEL: (&str, &str) = ("advanced", "log-level");
 
     /// Every key, to report the ones the file has but Glinto does not know.
@@ -156,6 +160,7 @@ mod keys {
         HIDDEN_CALENDARS,
         GAP,
         DOWNLOAD_MODEL,
+        DEV_FOLDERS,
         LOG_LEVEL,
     ];
 }
@@ -445,6 +450,16 @@ pub struct Advanced {
     pub log_level: LogLevel,
 }
 
+/// Plugins (EXT-2).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct PluginSettings {
+    /// Folders of plugins in development, as written (`~` for the home folder): a folder
+    /// with `glinto.json`, or a folder whose subfolders hold plugins.
+    pub dev_folders: Vec<String>,
+}
+
 /// Everything in the settings file, with defaults for what it leaves out.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -474,6 +489,8 @@ pub struct Settings {
     pub window_management: WindowManagement,
     /// On-device AI.
     pub ai: Ai,
+    /// Plugins.
+    pub plugins: PluginSettings,
     /// Finding problems.
     pub advanced: Advanced,
 }
@@ -508,6 +525,7 @@ impl Default for Settings {
             calendar: CalendarSettings::default(),
             window_management: WindowManagement::default(),
             ai: Ai::default(),
+            plugins: PluginSettings::default(),
             advanced: Advanced::default(),
         }
     }
@@ -929,6 +947,9 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
             download_model: reader
                 .boolean(keys::DOWNLOAD_MODEL)
                 .unwrap_or(defaults.ai.download_model),
+        },
+        plugins: PluginSettings {
+            dev_folders: reader.roots(keys::DEV_FOLDERS).unwrap_or_default(),
         },
         advanced: Advanced {
             log_level: reader

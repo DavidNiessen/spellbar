@@ -593,3 +593,65 @@ fn a_missing_host_is_reported() {
         "{result:?}"
     );
 }
+
+#[test]
+fn the_example_plugin_runs() {
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins/hello");
+    let package = glinto_plugin::Package::load(&root).expect("the example plugin is valid");
+    let plugin = package.manifest.id.clone();
+    let (host, recorder) = host();
+    let say = host
+        .run(
+            &plugin,
+            "say-hello",
+            CommandMode::NoView,
+            package.read_command("say-hello").expect("module"),
+            limits(),
+            Launch {
+                arguments: json!({ "name": "Ada" })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default(),
+            },
+        )
+        .expect("answer");
+    assert_eq!(say, RunOutcome::Done);
+    let calls: Vec<(String, Value)> = recorder
+        .calls()
+        .into_iter()
+        .map(|(_, method, params)| (method, params))
+        .filter(|(method, _)| method != "environment")
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            ("preferences".to_owned(), json!({})),
+            (
+                "clipboard.copy".to_owned(),
+                json!({ "text": "Hello, Ada!" })
+            ),
+            (
+                "showHud".to_owned(),
+                json!({ "title": "Copied “Hello, Ada!”" })
+            ),
+        ]
+    );
+    let list = host
+        .run(
+            &plugin,
+            "greetings",
+            CommandMode::View,
+            package.read_command("greetings").expect("module"),
+            limits(),
+            Launch::default(),
+        )
+        .expect("answer");
+    let RunOutcome::View { content, .. } = list else {
+        panic!("expected a view, got {list:?}");
+    };
+    assert_eq!(content["type"], "list");
+    assert_eq!(content["items"].as_array().map(Vec::len), Some(7));
+    assert_eq!(content["items"][1]["title"], "Hallo");
+    assert_eq!(content["items"][1]["actions"][0]["onAction"], 2);
+}

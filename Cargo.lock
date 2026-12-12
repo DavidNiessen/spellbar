@@ -2067,6 +2067,7 @@ version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
+ "glinto-broker",
  "glinto-calc",
  "glinto-config",
  "glinto-core",
@@ -2074,6 +2075,7 @@ dependencies = [
  "glinto-index",
  "glinto-placeholders",
  "glinto-platform",
+ "glinto-plugin",
  "glinto-store",
  "image",
  "jiff 1.1.1",
@@ -2135,6 +2137,7 @@ name = "glinto-desktop"
 version = "0.0.0"
 dependencies = [
  "clap",
+ "glinto-broker",
  "glinto-builtins",
  "glinto-calc",
  "glinto-config",
@@ -2142,6 +2145,7 @@ dependencies = [
  "glinto-emoji",
  "glinto-index",
  "glinto-platform",
+ "glinto-plugin",
  "glinto-store",
  "interprocess",
  "jiff 1.1.1",

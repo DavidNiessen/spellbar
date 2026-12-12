@@ -34,6 +34,16 @@ impl Output {
         self.copy(&Contents::text(text))
     }
 
+    /// The clipboard's plain text, `None` when it holds none.
+    pub fn read_text(&self) -> Result<Option<String>, String> {
+        let mut text = None;
+        with_clipboard(&self.clipboard, |clipboard| {
+            text = clipboard.read_text();
+            Ok(())
+        })?;
+        Ok(text)
+    }
+
     /// Puts `contents` on the system clipboard.
     pub fn copy(&self, contents: &Contents) -> Result<(), String> {
         with_clipboard(&self.clipboard, |clipboard| {
