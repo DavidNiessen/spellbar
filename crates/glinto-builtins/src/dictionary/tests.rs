@@ -286,6 +286,11 @@ fn offers_the_download_without_a_dictionary() {
     });
     let dictionary =
         Dictionary::with_source(host.clone(), dir.path().to_path_buf(), "u", &checksum);
+    // Root search leads there too.
+    let provider = DictionaryProvider::new(&dictionary);
+    let answer = provider.answer("define mouse").expect("answer");
+    assert_eq!(answer.title, "Define “mouse”");
+    assert_eq!(answer.actions.len(), 1);
     let mut view = DefinitionView::new(Arc::clone(&dictionary), "mouse");
     let View::Detail(offer) = view.render("") else {
         panic!("expected the offer");
@@ -306,6 +311,8 @@ fn offers_the_download_without_a_dictionary() {
         matches!(view.render(""), View::Detail(detail) if detail.markdown.contains("small rodent"))
     );
     assert_eq!(*host.downloads.lock().expect("downloads"), 1);
+    let answer = provider.answer("define mouse").expect("answer");
+    assert_eq!(answer.title, "a hand-operated pointing device");
 }
 
 #[test]

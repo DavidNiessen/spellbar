@@ -479,7 +479,8 @@ host trait, so the desktop app only supplies the selection, clipboard, bar and n
   Browsers settings page lists each profile found and why one could not be read.
 - **Dictionary** (DICT-1, BAR-4): Define Word, and answers in root search for “define
   <word>”, “def”, “definition of”, “meaning of” and “<word> meaning” or “definition” (one to
-  three words); an answer appears only for a known word. On macOS the system dictionary
+  three words); an answer appears for a known word, or offers the download while there is
+  no dictionary. On macOS the system dictionary
   answers first (`DCSCopyTextDefinition` in CoreServices). Elsewhere, and for words the
   system does not know, Glinto uses Open English WordNet (CC BY 4.0, derived from Princeton
   WordNet 3.0): nothing is bundled; the first lookup without a dictionary offers a one-time

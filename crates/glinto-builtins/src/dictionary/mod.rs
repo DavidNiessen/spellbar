@@ -387,7 +387,17 @@ impl DictionaryProvider {
                     format!("{} · {}", definition.word, first.pos.name()),
                 )
             }
-            Lookup::NotFound { .. } | Lookup::NoDictionary { .. } => return None,
+            // Without a dictionary the answer leads to the download, once asked for.
+            Lookup::NoDictionary { word } => {
+                let mut item = Item::new(ItemId::from(ANSWER_ID), format!("Define “{word}”"))
+                    .with_subtitle("Download a dictionary to see definitions here")
+                    .with_kind(ItemKind::Answer)
+                    .with_icon(glyph())
+                    .with_action(Action::new(SHOW, "Set Up Dictionary").with_shortcut("Enter"));
+                item.payload = Some(word.into());
+                return Some(item);
+            }
+            Lookup::NotFound { .. } => return None,
         };
         let mut item = Item::new(ItemId::from(ANSWER_ID), title)
             .with_subtitle(subtitle)
