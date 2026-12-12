@@ -62,6 +62,8 @@ pub struct AppState {
     pub developer: Arc<crate::developer::DeveloperRuntime>,
     /// Contacts and calendars.
     pub pim: crate::pim::PimRuntime,
+    /// Plugins and their host; `None` when the broker's files could not be opened.
+    pub plugins: Option<glinto_builtins::plugins::Plugins>,
     /// Timers and stopwatches, ticking; `None` when they could not start.
     #[expect(
         dead_code,
@@ -166,6 +168,9 @@ impl AppState {
         .ok();
 
         let (scripts, automations) = start_automations(app, &engine, &output, &initial);
+        let plugins = crate::plugins::start(app, &engine, Arc::clone(&output), &initial.plugins)
+            .inspect_err(|error| log::error!("plugins are unavailable: {error}"))
+            .ok();
         notify_view_changes(app, &engine);
         let customize = crate::customize::start(app, &engine)
             .inspect_err(|error| {
@@ -187,6 +192,7 @@ impl AppState {
             developer,
             browsers,
             pim,
+            plugins,
             timers,
             keyboard,
             customize,

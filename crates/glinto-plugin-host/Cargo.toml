@@ -1,0 +1,25 @@
+[package]
+name = "glinto-plugin-host"
+description = "Glinto's plugin host sidecar: runs plugin JavaScript in QuickJS with memory and CPU limits"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "glinto-plugin-host"
+path = "src/main.rs"
+
+[dependencies]
+glinto-plugin.workspace = true
+rquickjs.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

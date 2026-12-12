@@ -63,16 +63,16 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Scoped search with keyword chips (BAR-17) and file search operators (FILE-7)
 - ✅ File contents through the OS index: metadata index, Windows Search, LocalSearch (FILE-6)
 
-## M3 · Plugin platform ⏳
+## M3 · Plugin platform 🚧
 
-- Manifest schema and validation
-- Plugin host sidecar with QuickJS, limits and crash recovery (EXT-2)
-- Capability broker and audit log (EXT-3)
-- `@glinto/api`: reconciler, components, host APIs, hooks (EXT-1)
-- Command modes: view, no-view, background, tray (EXT-4)
-- Preferences and onboarding forms
-- `@glinto/cli`: create, dev with hot reload, build, lint, test (EXT-6)
-- Privacy dashboard (EXT-11)
+- ✅ Manifest schema and validation (`schemas/plugin-manifest.v1.json`)
+- ✅ Plugin host sidecar with QuickJS, limits and crash recovery (EXT-2)
+- 🚧 Capability broker and audit log (done: grant store, decisions, rotated audit log; to do: permission prompts) (EXT-3)
+- 🚧 `@glinto/api`: reconciler, components, host APIs, hooks (done: HUD, toast, clipboard, preferences, environment, plain list views; to do: reconciler, components, hooks) (EXT-1)
+- 🚧 Command modes: view, no-view, background, tray (done: view and no-view; to do: background and tray scheduling) (EXT-4)
+- 🚧 Preferences and onboarding forms (done: typed preferences with defaults; to do: user values and onboarding forms)
+- 🚧 Development plugins from `[plugins] dev-folders` with a Reload Plugins command (to do: `@glinto/cli` create, dev with hot reload, build, lint, test) (EXT-6)
+- ⏳ Privacy dashboard (EXT-11)
 
 ## M4 · Widgets ⏳
 

@@ -92,6 +92,13 @@ pub fn apply(app: &AppHandle) {
     if changed(|a, b| a.files == b.files) {
         state.apply_files(&settings.files);
     }
+    // At start the plugins loaded with these settings already.
+    if !starting
+        && changed(|a, b| a.plugins == b.plugins)
+        && let Some(plugins) = &state.plugins
+    {
+        crate::plugins::apply(plugins, &settings.plugins);
+    }
 
     if !starting && let Err(error) = SettingsChanged(runtime.state()).emit(app) {
         log::warn!("could not announce the new settings: {error}");

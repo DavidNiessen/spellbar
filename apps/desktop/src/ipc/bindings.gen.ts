@@ -2103,6 +2103,15 @@ export type PimStatus_Serialize = {
 	defaultCalendarFolders: string[],
 };
 
+/**  Plugins (EXT-2). */
+export type PluginSettings = {
+	/**
+	 *  Folders of plugins in development, as written (`~` for the home folder): a folder
+	 *  with `glinto.json`, or a folder whose subfolders hold plugins.
+	 */
+	devFolders: string[],
+};
+
 /**  An item shown alone at root search, selected, with its arguments filled in. */
 export type PresentedItem = PresentedItem_Serialize | PresentedItem_Deserialize;
 
@@ -2602,6 +2611,8 @@ export type Settings = {
 	windowManagement: WindowManagement,
 	/**  On-device AI. */
 	ai: Ai,
+	/**  Plugins. */
+	plugins: PluginSettings,
 	/**  Finding problems. */
 	advanced: Advanced,
 };

@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "test": "vitest run",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "tauri:build": "node ../../scripts/build-sidecars.mjs && tauri build --config src-tauri/tauri.sidecars.conf.json"
   },
   "dependencies": {
     "@glinto/ui": "workspace:*",

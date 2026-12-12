@@ -4,7 +4,11 @@ node_modules/
 
 # Build output
 dist/
+# Example plugins commit their built modules, as plugin repositories do.
+!examples/plugins/*/dist/
 target/
+# Sidecars copied for the bundler by scripts/build-sidecars.mjs.
+apps/desktop/src-tauri/binaries/
 *.tsbuildinfo
 
 # Logs and caches

@@ -18,6 +18,7 @@
 //! | `clipboard` | Commands | Clipboard History, Clear Clipboard History ([`clipboard`]) |
 //! | `files`, `search-files` | Files, Commands | The file index in root search, Search Files ([`files`]) |
 //! | `contents`, `search-contents` | Files, Commands | File contents through the system's index: `content:`, Search File Contents ([`files::contents`]) |
+//! | `plugins` | Commands | Commands of the loaded plugins, plugins that cannot load, Reload Plugins ([`plugins`]) |
 //! | `processes` | Commands | Processes: CPU, memory, ports, quit and force quit ([`processes`]) |
 //! | `quicklinks`, `quicklink-commands` | Quicklinks, Commands | Saved links, search, create, presets, open the file ([`quicklinks`]) |
 //! | `recent`, `recent-files` | Files, Commands | Recent files and folders, Recent Files ([`recent`]) |
@@ -53,6 +54,7 @@ mod format;
 pub mod general;
 pub mod keyboard;
 pub mod placeholders;
+pub mod plugins;
 pub mod processes;
 pub mod quicklinks;
 pub mod recent;

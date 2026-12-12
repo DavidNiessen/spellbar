@@ -1,6 +1,6 @@
 # Plugins, widgets and the marketplace
 
-Status: draft · Last updated: 2026-12-11
+Status: draft · Last updated: 2026-12-12
 
 ## 1. Goals
 
@@ -75,7 +75,24 @@ my-plugin/
 }
 ```
 
-The JSON schema is published with the SDK and used by the CLI, CI and the app.
+The JSON Schema is [`schemas/plugin-manifest.v1.json`](../../schemas/plugin-manifest.v1.json),
+published with the site and the SDK and used by editors, the CLI and CI. The app checks the
+same shape and a few rules the schema cannot express, and reports every problem with the
+path of the value (`commands[1].mode: unknown variant "viw", expected one of "view",
+"no-view", "background", "tray"`):
+
+- `manifestVersion` is the format version, `1` when left out; the app refuses others.
+- `id` is lowercase reverse-DNS (`acme.issues`, at most 64 characters). Command, widget and
+  tool `name`s are lowercase words joined by hyphens, unique within their kind; preference
+  and argument names start with a letter and use letters, digits, `_` and `-`.
+- `engine` is a semver range that must include the app's plugin API version (now 1.0.0);
+  `platforms` defaults to all three; `categories` come from a fixed list (`developer-tools`,
+  `productivity`, `system`, `web`, …, `other`).
+- `icon` and command `icon`s are PNG or SVG paths inside the plugin folder.
+- Commands take at most three `arguments` (`text`, `password` or `dropdown` with
+  `options`), and only `view` and `no-view` commands take any. Only `background` and `tray`
+  commands have an `interval` (a whole number with `s`, `m`, `h` or `d`, at least `1m`).
+- Unknown keys are errors, so a typo never goes unnoticed.
 
 ### 2.2 Command modes
 
@@ -89,8 +106,13 @@ The JSON schema is published with the SDK and used by the CLI, CI and the app.
 ### 2.3 Preferences
 
 Types: `text`, `password`, `checkbox`, `dropdown`, `number`, `file`, `directory`, `app`.
-Plugin-level and command-level. Missing required values open an onboarding form before the
-command runs. `password` values are stored in the OS keychain.
+Plugin-level and command-level; a command's preference cannot reuse a plugin preference's
+name. Each has a `name`, `title`, optional `description`, `placeholder`, `required` and
+`default` (a string, a boolean for `checkbox`, a number for `number`, one of the `options`
+for `dropdown`; `password` has none); a `checkbox` may have a `label`. Missing required
+values open an onboarding form before the command runs. `password` values are stored in the
+OS keychain. `getPreferenceValues()` returns the plugin's and the running command's values
+by name.
 
 ## 3. Capabilities
 
@@ -170,6 +192,12 @@ Snippet" use:
   `reveal`, `trash`, `windows`, `notifications` — each gated by its capability.
 - **Network**: standard `fetch` and `WebSocket`, gated by `network`.
 - **AI**: `ai.ask(prompt, options)` returning a stream; `useAI` hook.
+
+Available now: `showHud(title)`, `showToast({ style, title })`, `closeBar()`,
+`clipboard.copy(text)` and `clipboard.readText()` (with the `clipboard` capability),
+`getPreferenceValues()` and `environment` (plugin ID, name and version, API version,
+platform). A call the broker refuses rejects with an error whose `code` is
+`PermissionDenied`.
 - **Hooks** (`@glinto/api/hooks`): `usePromise`, `useCachedPromise`, `useFetch`, `useForm`,
   `useStorage`, `useCachedState`, `useFrecencySorting`, `useExec`.
 - **OAuth**: `oauth.pkce({ provider, clientId, scopes })` with token storage and refresh.
@@ -177,9 +205,17 @@ Snippet" use:
 ### 4.3 Runtime constraints
 
 - ES2023 JavaScript in QuickJS; no Node built-ins. Pure-JS npm packages are bundled; packages
-  that need Node APIs must use the SDK equivalents.
-- Default limits per plugin: 64 MB heap, 200 ms of continuous CPU before an interrupt,
-  10 seconds for a `no-view` command (all overridable by the user, not by the plugin).
+  that need Node APIs must use the SDK equivalents. A command is the default export of
+  `dist/<command>.js`, called with `{ command, arguments }`; the only module it can import
+  is `@glinto/api`.
+- Each plugin has a runtime of its own in the plugin host; plugins share nothing.
+- Default limits per plugin: 64 MB heap, 1 MB of JavaScript stack, 200 ms of continuous CPU
+  before an interrupt (time spent waiting for host APIs does not count), 10 seconds for a
+  command run or an action (all overridable by the user, not by the plugin). A plugin that
+  exceeds them fails with a message in the bar; one that runs out of memory starts with a
+  fresh runtime next time.
+- A plugin whose calls crash the plugin host 3 times within 10 minutes is disabled until the
+  user enables it again; other plugins keep running in the restarted host.
 - Plugins are unloaded when their views close and no background work is scheduled.
 
 ## 5. Widgets
@@ -279,7 +315,23 @@ step or package manager itself.
 | Path in a marketplace or git repository | The `dist/` folder next to the plugin's `glinto.json`, committed by the author (`glinto build` keeps it reproducible) |
 | GitHub repository | The release asset `<id>-<version>.glinto` for `ref` if it exists, otherwise the committed `dist/` |
 | Bundle URL or file | The `.glinto` file (a zip of `dist/`), checked against `sha256` when given |
-| Local folder | `dist/` of that folder; `glinto dev` watches and rebuilds it |
+| Local folder | That folder: `glinto.json`, `dist/` and assets; `glinto dev` watches and rebuilds it |
+
+A built package is laid out like this; the manifest's paths (icons) are relative to its
+root, and command `<name>` is the module `dist/<name>.js`:
+
+```
+glinto.json
+dist/
+  <command>.js
+assets/
+```
+
+**Development folders.** Until direct installs exist, `settings.toml` lists plugins in
+development under `[plugins] dev-folders`: a folder with `glinto.json`, or a folder whose
+subfolders hold plugins. Their declared capabilities are approved as they load (revocations
+the user made stay), and a folder that cannot load appears in root search with its problems.
+[`examples/plugins/hello`](../../examples/plugins/hello) is such a plugin.
 
 A git source pinned to `commit` must resolve to exactly that commit; a source with only `ref`
 records the resolved commit at install time.

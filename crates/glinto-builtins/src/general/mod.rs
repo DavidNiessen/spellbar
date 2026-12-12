@@ -57,6 +57,9 @@
 //! [ai]
 //! download-model = false      # fetch the on-device model once Glinto offers one
 //!
+//! [plugins]
+//! dev-folders = ["~/code/my-plugin"]  # plugins in development: a plugin folder, or a folder of them
+//!
 //! [advanced]
 //! log-level = "info"
 //! ```
@@ -131,6 +134,7 @@ mod keys {
     pub const HIDDEN_CALENDARS: (&str, &str) = ("calendar", "hidden");
     pub const GAP: (&str, &str) = ("window-management", "gap");
     pub const DOWNLOAD_MODEL: (&str, &str) = ("ai", "download-model");
+    pub const DEV_FOLDERS: (&str, &str) = ("plugins", "dev-folders");
     pub const LOG_LEVEL: (&str, &str) = ("advanced", "log-level");
 
     /// Every key, to report the ones the file has but Glinto does not know.
@@ -164,6 +168,7 @@ mod keys {
         HIDDEN_CALENDARS,
         GAP,
         DOWNLOAD_MODEL,
+        DEV_FOLDERS,
         LOG_LEVEL,
     ];
 }
@@ -472,6 +477,16 @@ pub struct Advanced {
     pub log_level: LogLevel,
 }
 
+/// Plugins (EXT-2).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct PluginSettings {
+    /// Folders of plugins in development, as written (`~` for the home folder): a folder
+    /// with `glinto.json`, or a folder whose subfolders hold plugins.
+    pub dev_folders: Vec<String>,
+}
+
 /// Everything in the settings file, with defaults for what it leaves out.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -503,6 +518,8 @@ pub struct Settings {
     pub window_management: WindowManagement,
     /// On-device AI.
     pub ai: Ai,
+    /// Plugins.
+    pub plugins: PluginSettings,
     /// Finding problems.
     pub advanced: Advanced,
 }
@@ -538,6 +555,7 @@ impl Default for Settings {
             calendar: CalendarSettings::default(),
             window_management: WindowManagement::default(),
             ai: Ai::default(),
+            plugins: PluginSettings::default(),
             advanced: Advanced::default(),
         }
     }
@@ -924,30 +942,8 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
                 .item_ids(keys::FALLBACKS_DISABLED)
                 .unwrap_or_default(),
         },
-        clipboard: Clipboard {
-            history: reader
-                .boolean(keys::CLIPBOARD_HISTORY)
-                .unwrap_or(defaults.clipboard.history),
-            keep_days: reader
-                .whole(keys::KEEP_DAYS, 0, MAX_KEEP_DAYS)
-                .unwrap_or(defaults.clipboard.keep_days),
-            max_items: reader
-                .whole(keys::MAX_ITEMS, 1, MAX_MAX_ITEMS)
-                .unwrap_or(defaults.clipboard.max_items),
-            exclude_apps: reader.strings(keys::EXCLUDE_APPS).unwrap_or_default(),
-            ignore_passwords: reader
-                .boolean(keys::IGNORE_PASSWORDS)
-                .unwrap_or(defaults.clipboard.ignore_passwords),
-        },
-        files: Files {
-            roots: reader.roots(keys::ROOTS).unwrap_or_default(),
-            include_hidden: reader
-                .boolean(keys::INCLUDE_HIDDEN)
-                .unwrap_or(defaults.files.include_hidden),
-            contents_in_root: reader
-                .boolean(keys::CONTENTS_IN_ROOT)
-                .unwrap_or(defaults.files.contents_in_root),
-        },
+        clipboard: read_clipboard(&mut reader),
+        files: read_files(&mut reader),
         browsers: Browsers {
             bookmarks_in_root: reader
                 .boolean(keys::BOOKMARKS_IN_ROOT)
@@ -974,6 +970,9 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
                 .boolean(keys::DOWNLOAD_MODEL)
                 .unwrap_or(defaults.ai.download_model),
         },
+        plugins: PluginSettings {
+            dev_folders: reader.roots(keys::DEV_FOLDERS).unwrap_or_default(),
+        },
         advanced: Advanced {
             log_level: reader
                 .choice(
@@ -986,6 +985,38 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
     };
     reader.unknown_keys();
     (settings, reader.problems)
+}
+
+fn read_clipboard(reader: &mut Reader<'_>) -> Clipboard {
+    let defaults = Settings::default().clipboard;
+    Clipboard {
+        history: reader
+            .boolean(keys::CLIPBOARD_HISTORY)
+            .unwrap_or(defaults.history),
+        keep_days: reader
+            .whole(keys::KEEP_DAYS, 0, MAX_KEEP_DAYS)
+            .unwrap_or(defaults.keep_days),
+        max_items: reader
+            .whole(keys::MAX_ITEMS, 1, MAX_MAX_ITEMS)
+            .unwrap_or(defaults.max_items),
+        exclude_apps: reader.strings(keys::EXCLUDE_APPS).unwrap_or_default(),
+        ignore_passwords: reader
+            .boolean(keys::IGNORE_PASSWORDS)
+            .unwrap_or(defaults.ignore_passwords),
+    }
+}
+
+fn read_files(reader: &mut Reader<'_>) -> Files {
+    let defaults = Settings::default().files;
+    Files {
+        roots: reader.roots(keys::ROOTS).unwrap_or_default(),
+        include_hidden: reader
+            .boolean(keys::INCLUDE_HIDDEN)
+            .unwrap_or(defaults.include_hidden),
+        contents_in_root: reader
+            .boolean(keys::CONTENTS_IN_ROOT)
+            .unwrap_or(defaults.contents_in_root),
+    }
 }
 
 fn read_contacts(reader: &mut Reader<'_>) -> Contacts {

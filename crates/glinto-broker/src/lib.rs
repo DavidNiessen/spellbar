@@ -1,0 +1,394 @@
+//! The capability broker (EXT-3, architecture section 7).
+//!
+//! Every privileged request of a plugin goes through [`Broker::check`] in the main process,
+//! with the plugin's ID (which the host cannot forge, since each plugin has a runtime of its
+//! own) and what its manifest declares. A request is allowed only when the manifest declares
+//! a capability covering it **and** the user approved that capability **and** did not
+//! revoke it since. Every decision is appended to the [`AuditLog`].
+//!
+//! The dialogs that ask the user come later; until then a declared but unapproved capability
+//! is denied with [`Denial::NotApproved`], and development plugins are approved as declared
+//! when they load ([`GrantSource::Development`]).
+
+#![warn(missing_docs)]
+
+pub mod audit;
+pub mod grants;
+pub mod request;
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use glinto_plugin::{Capabilities, CapabilityInfo, PluginId};
+
+pub use audit::{AuditEntry, AuditLog};
+pub use grants::{Grant, GrantSource, GrantStore};
+pub use request::{Request, covers};
+
+/// File name of the approvals in the data folder.
+pub const GRANTS_FILE: &str = "plugin-grants.json";
+/// File name of the audit log in the data folder.
+pub const AUDIT_FILE: &str = "plugin-audit.log";
+
+/// The broker's answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Decision {
+    /// Go ahead.
+    Allowed,
+    /// Refused; the plugin gets a `PermissionDenied` error.
+    Denied(Denial),
+}
+
+/// Why a request was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Denial {
+    /// The manifest does not declare a capability that covers it.
+    NotDeclared,
+    /// Declared, but the user has not approved it.
+    NotApproved,
+    /// The user revoked the capability.
+    Revoked,
+}
+
+impl Denial {
+    /// The message the plugin's developer sees.
+    pub fn message(self, request: &Request) -> String {
+        let key = request.capability();
+        let what = match request.detail() {
+            detail if detail.is_empty() => key.to_owned(),
+            detail => format!("{key} ({detail})"),
+        };
+        match self {
+            Self::NotDeclared => {
+                format!("{what} is not declared in the plugin's capabilities")
+            }
+            Self::NotApproved => format!("{what} has not been approved by the user"),
+            Self::Revoked => format!("the user turned off {key} for this plugin"),
+        }
+    }
+
+    fn reason(self) -> &'static str {
+        match self {
+            Self::NotDeclared => "not declared",
+            Self::NotApproved => "not approved",
+            Self::Revoked => "revoked",
+        }
+    }
+}
+
+/// Approvals and the audit log, shared by every caller.
+#[derive(Debug)]
+pub struct Broker {
+    home: PathBuf,
+    grants: Mutex<GrantStore>,
+    audit: Mutex<AuditLog>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
+impl Broker {
+    /// The broker with its files in `data_dir`; `home` expands `~` in file globs.
+    pub fn open(data_dir: &Path, home: PathBuf) -> io::Result<Self> {
+        Ok(Self {
+            home,
+            grants: Mutex::new(GrantStore::open(data_dir.join(GRANTS_FILE))?),
+            audit: Mutex::new(AuditLog::new(data_dir.join(AUDIT_FILE))),
+        })
+    }
+
+    /// Decides a request of `plugin`, whose manifest declares `declared`, and records the
+    /// decision.
+    pub fn check(&self, plugin: &PluginId, declared: &Capabilities, request: &Request) -> Decision {
+        let decision = self.decide(plugin, declared, request);
+        let entry = AuditEntry {
+            time: now_ms(),
+            plugin: plugin.to_string(),
+            capability: request.capability().to_owned(),
+            detail: request.detail(),
+            allowed: decision == Decision::Allowed,
+            reason: match decision {
+                Decision::Allowed => None,
+                Decision::Denied(denial) => Some(denial.reason().to_owned()),
+            },
+        };
+        if let Err(error) = lock(&self.audit).append(&entry) {
+            log::warn!("cannot write the plugin audit log: {error}");
+        }
+        decision
+    }
+
+    fn decide(&self, plugin: &PluginId, declared: &Capabilities, request: &Request) -> Decision {
+        if !covers(declared, request, &self.home) {
+            return Decision::Denied(Denial::NotDeclared);
+        }
+        let grants = lock(&self.grants);
+        let Some(grant) = grants.get(plugin) else {
+            return Decision::Denied(Denial::NotApproved);
+        };
+        if grant.revoked.iter().any(|key| key == request.capability()) {
+            return Decision::Denied(Denial::Revoked);
+        }
+        if covers(&grant.capabilities, request, &self.home) {
+            Decision::Allowed
+        } else {
+            Decision::Denied(Denial::NotApproved)
+        }
+    }
+
+    /// Records that the user (or a development setup) approved `capabilities` for `plugin`.
+    pub fn approve(
+        &self,
+        plugin: &PluginId,
+        capabilities: Capabilities,
+        source: GrantSource,
+    ) -> io::Result<()> {
+        lock(&self.grants).approve(plugin, capabilities, source, now_ms())
+    }
+
+    /// Turns off one capability of `plugin` by its key.
+    pub fn revoke(&self, plugin: &PluginId, key: &str) -> io::Result<()> {
+        lock(&self.grants).revoke(plugin, key)
+    }
+
+    /// Turns a revoked capability back on.
+    pub fn restore(&self, plugin: &PluginId, key: &str) -> io::Result<()> {
+        lock(&self.grants).restore(plugin, key)
+    }
+
+    /// Forgets the approvals of an uninstalled plugin. The audit log keeps its entries.
+    pub fn forget(&self, plugin: &PluginId) -> io::Result<()> {
+        lock(&self.grants).forget(plugin)
+    }
+
+    /// The approval of `plugin`.
+    pub fn grant(&self, plugin: &PluginId) -> Option<Grant> {
+        lock(&self.grants).get(plugin).cloned()
+    }
+
+    /// What `declared` asks for beyond what was approved, for the dialog shown before an
+    /// install or after an update that widens the capabilities. Empty when nothing new.
+    pub fn unapproved(&self, plugin: &PluginId, declared: &Capabilities) -> Vec<CapabilityInfo> {
+        let grants = lock(&self.grants);
+        let granted = grants
+            .get(plugin)
+            .map(|grant| grant.capabilities.clone())
+            .unwrap_or_default();
+        declared
+            .describe()
+            .into_iter()
+            .filter(|info| !key_covered(declared, &granted, info.key))
+            .collect()
+    }
+
+    /// The audit log, oldest first, optionally of one plugin.
+    pub fn audit(&self, plugin: Option<&PluginId>) -> io::Result<Vec<AuditEntry>> {
+        lock(&self.audit).read(plugin)
+    }
+}
+
+/// Whether everything `declared` lists under `key` is also in `granted`.
+fn key_covered(declared: &Capabilities, granted: &Capabilities, key: &str) -> bool {
+    fn subset<T: PartialEq>(declared: &[T], granted: &[T]) -> bool {
+        declared.iter().all(|item| granted.contains(item))
+    }
+    match key {
+        "network" => subset(&declared.network, &granted.network),
+        "fs.read" => subset(&declared.fs_read, &granted.fs_read),
+        "fs.write" => subset(&declared.fs_write, &granted.fs_write),
+        "clipboard" => subset(&declared.clipboard, &granted.clipboard),
+        "clipboard.history" => !declared.clipboard_history || granted.clipboard_history,
+        "shell" => subset(&declared.shell, &granted.shell),
+        "selection" => !declared.selection || granted.selection,
+        "apps" => !declared.apps || granted.apps,
+        "windows" => !declared.windows || granted.windows,
+        "notifications" => !declared.notifications || granted.notifications,
+        "ai" => !declared.ai || granted.ai,
+        "ai.tools" => !declared.ai_tools || granted.ai_tools,
+        "oauth" => subset(&declared.oauth, &granted.oauth),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use glinto_plugin::manifest::ClipboardAccess;
+    use serde_json::json;
+
+    use super::*;
+
+    fn caps(value: serde_json::Value) -> Capabilities {
+        serde_json::from_value(value).expect("capabilities")
+    }
+
+    fn plugin() -> PluginId {
+        PluginId::parse("acme.hello").expect("id")
+    }
+
+    const WRITE: Request = Request::Clipboard(ClipboardAccess::Write);
+
+    #[test]
+    fn decisions() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let broker = Broker::open(dir.path(), "/home/ada".into()).expect("open");
+        let declared = caps(json!({ "clipboard": ["write"], "network": ["api.example.com"] }));
+        let read = Request::Clipboard(ClipboardAccess::Read);
+        let api = Request::Network {
+            host: "api.example.com".into(),
+            port: None,
+        };
+
+        // Nothing approved yet.
+        assert_eq!(
+            broker.check(&plugin(), &declared, &WRITE),
+            Decision::Denied(Denial::NotApproved)
+        );
+        // Approve the clipboard only.
+        broker
+            .approve(
+                &plugin(),
+                caps(json!({ "clipboard": ["write"] })),
+                GrantSource::User,
+            )
+            .expect("approve");
+        assert_eq!(
+            broker.check(&plugin(), &declared, &WRITE),
+            Decision::Allowed
+        );
+        assert_eq!(
+            broker.check(&plugin(), &declared, &api),
+            Decision::Denied(Denial::NotApproved)
+        );
+        // Undeclared, even though nothing else stands in the way.
+        assert_eq!(
+            broker.check(&plugin(), &declared, &read),
+            Decision::Denied(Denial::NotDeclared)
+        );
+        // An approval does not outlive the manifest: an update that drops a capability
+        // loses it.
+        assert_eq!(
+            broker.check(&plugin(), &caps(json!({})), &WRITE),
+            Decision::Denied(Denial::NotDeclared)
+        );
+        // Revoked.
+        broker.revoke(&plugin(), "clipboard").expect("revoke");
+        assert_eq!(
+            broker.check(&plugin(), &declared, &WRITE),
+            Decision::Denied(Denial::Revoked)
+        );
+        broker.restore(&plugin(), "clipboard").expect("restore");
+        assert_eq!(
+            broker.check(&plugin(), &declared, &WRITE),
+            Decision::Allowed
+        );
+
+        // Every decision is in the audit log, in order.
+        let log = broker.audit(Some(&plugin())).expect("audit");
+        let summary: Vec<(String, String, bool, Option<String>)> = log
+            .into_iter()
+            .map(|entry| (entry.capability, entry.detail, entry.allowed, entry.reason))
+            .collect();
+        let clip = |allowed: bool, reason: Option<&str>| {
+            (
+                "clipboard".to_owned(),
+                "write".to_owned(),
+                allowed,
+                reason.map(str::to_owned),
+            )
+        };
+        assert_eq!(
+            summary,
+            [
+                clip(false, Some("not approved")),
+                clip(true, None),
+                (
+                    "network".to_owned(),
+                    "api.example.com".to_owned(),
+                    false,
+                    Some("not approved".to_owned())
+                ),
+                (
+                    "clipboard".to_owned(),
+                    "read".to_owned(),
+                    false,
+                    Some("not declared".to_owned())
+                ),
+                clip(false, Some("not declared")),
+                clip(false, Some("revoked")),
+                clip(true, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn development_approvals_keep_revocations() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let broker = Broker::open(dir.path(), "/".into()).expect("open");
+        let declared = caps(json!({ "clipboard": ["write"] }));
+        broker
+            .approve(&plugin(), declared.clone(), GrantSource::Development)
+            .expect("approve");
+        broker.revoke(&plugin(), "clipboard").expect("revoke");
+        // The plugin loads again.
+        broker
+            .approve(&plugin(), declared.clone(), GrantSource::Development)
+            .expect("approve");
+        assert_eq!(
+            broker.check(&plugin(), &declared, &WRITE),
+            Decision::Denied(Denial::Revoked)
+        );
+    }
+
+    #[test]
+    fn unapproved_lists_what_an_update_adds() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let broker = Broker::open(dir.path(), "/".into()).expect("open");
+        broker
+            .approve(
+                &plugin(),
+                caps(json!({ "network": ["a.example.com"], "clipboard": ["write"] })),
+                GrantSource::User,
+            )
+            .expect("approve");
+        let update = caps(json!({
+            "network": ["a.example.com", "b.example.com"],
+            "clipboard": ["write"],
+            "notifications": true
+        }));
+        let keys: Vec<&str> = broker
+            .unapproved(&plugin(), &update)
+            .iter()
+            .map(|info| info.key)
+            .collect();
+        assert_eq!(keys, ["network", "notifications"]);
+        // Narrowing never asks.
+        assert!(
+            broker
+                .unapproved(&plugin(), &caps(json!({ "clipboard": ["write"] })))
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn denial_messages() {
+        assert_eq!(
+            Denial::NotDeclared.message(&WRITE),
+            "clipboard (write) is not declared in the plugin's capabilities"
+        );
+        assert_eq!(
+            Denial::Revoked.message(&Request::Selection),
+            "the user turned off selection for this plugin"
+        );
+    }
+}

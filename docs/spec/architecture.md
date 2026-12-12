@@ -40,7 +40,8 @@ crates/
   glinto-platform/         OS integration behind traits (one module per OS)
   glinto-store/            SQLite schema, migrations, encryption at rest
   glinto-config/           user-editable files: atomic writes, hot reload (settings schema later)
-  glinto-broker/           capability model, permission checks, audit log
+  glinto-plugin/           plugin manifest and validation, plugin folders, host protocol, host supervisor
+  glinto-broker/           capability model, permission checks, approvals, audit log
   glinto-plugin-host/      sidecar: QuickJS runtimes, module loader, host API
   glinto-ai/               sidecar: inference, embeddings, model manager
   glinto-protocol/         items, arguments and views shared by the app, built-ins and plugins
@@ -53,6 +54,8 @@ themes/                    official marketplace themes
 models/                    model manifest published with model releases
 site/                      landing page, docs and marketplace (GitHub Pages)
 docs/spec/                 specifications
+schemas/                   JSON Schemas for editors (plugin manifest), published with the site
+examples/plugins/          example plugins, loadable as development folders
 ```
 
 ## 3. Process model
@@ -62,11 +65,11 @@ docs/spec/                 specifications
 │ window manager · hotkeys · platform services · search core · index · config · store │
 │ capability broker · update checker · IPC router                                     │
 └───────┬───────────────────────┬─────────────────────────────┬──────────────────────┘
-        │ Tauri IPC             │ stdio, framed MessagePack   │ stdio, framed MessagePack
+        │ Tauri IPC             │ stdio, framed JSON          │ stdio, framed MessagePack
 ┌───────▼────────┐   ┌──────────▼──────────────┐   ┌──────────▼──────────────┐
 │ webviews       │   │ plugin host (sidecar)   │   │ AI runtime (sidecar)    │
-│ bar (pre-warm) │   │ one QuickJS runtime per │   │ llama.cpp, embeddings   │
-│ settings, chat │   │ active plugin           │   │ loaded on demand,       │
+│ bar (pre-warm) │   │ one thread and QuickJS  │   │ llama.cpp, embeddings   │
+│ settings, chat │   │ runtime per plugin      │   │ loaded on demand,       │
 │ notes, widgets │   │ restarted on crash      │   │ unloaded when idle      │
 └────────────────┘   └─────────────────────────┘   └─────────────────────────┘
 ```
@@ -797,27 +800,149 @@ settings page for scripts is called Scripts & Automations.
 
 Summarised here; the contract is in [extensions.md](extensions.md).
 
-- Plugins are bundled by `@glinto/cli` into one ES module per command, plus assets.
-- Each active plugin gets its own QuickJS runtime with a memory limit (default 64 MB) and an
-  interrupt handler that stops scripts exceeding a CPU budget per tick.
-- The SDK ships a React reconciler. Plugin components render into a serialisable tree
+- A plugin is a folder with `glinto.json` and one ES module per command in `dist/`, built by
+  `@glinto/cli` (until it exists, written by hand). `glinto-plugin` reads and checks the
+  manifest (`Manifest::parse`): first its shape, stopping at the first problem, then every
+  rule the shape cannot express, each problem with the path of the value
+  (`commands[1].mode: unknown variant …`). `schemas/plugin-manifest.v1.json` describes the
+  same shape for editors and is tested against the same cases.
+- The SDK will ship a React reconciler. Plugin components render into a serialisable tree
   (List, Grid, Detail, Form, ActionPanel...). The host diffs successive trees and sends
   patches to the bar, which renders them with Glinto's own components. Plugins therefore look
   native, inherit themes and accessibility, and can't inject arbitrary HTML into the bar.
+  Until then a `view` command returns the List as plain data (section 6.3).
 - Custom-drawn widgets render in a sandboxed iframe on a separate origin with a strict CSP and
   a message-port bridge to the same broker.
 - Background commands and widgets refresh on intervals scheduled by the main process, so a
   plugin uses no CPU between runs and can be unloaded.
 
+### 6.1 The plugin host
+
+`glinto-plugin-host` is a separate executable, shipped next to the app's own (a Tauri
+sidecar; `GLINTO_PLUGIN_HOST` points elsewhere for development). It embeds QuickJS-ng through
+`rquickjs` and has no I/O of its own: it reads its standard input and writes its standard
+output, and plugin code reaches nothing else.
+
+- **Isolation.** Every plugin gets its own thread with its own QuickJS runtime and context,
+  created on its first command, so plugins share no JavaScript state and one plugin's limits
+  never touch another's. Modules load only through a resolver that knows one module,
+  `@glinto/api`; any other import fails. A command's module is evaluated once per source
+  text (a changed file is evaluated again under a new name), and its default export is
+  called with `{ command, arguments }` for each run.
+- **Limits** (per runtime, sent by the app with each run): heap 64 MB, JavaScript stack
+  1 MB (at most 8 MB, on a 16 MB thread), a CPU slice of 200 ms and a timeout of 10 s per
+  call. QuickJS's interrupt handler stops a script that ran for longer than the slice
+  without waiting for the app, or past the timeout; the interrupt cannot be caught by the
+  script. Time spent waiting for a host API answer does not count against the slice but
+  does against the timeout. A runtime that ran out of memory is dropped and the next run
+  starts a fresh one; the host itself keeps running.
+- **Host APIs** are a native function in each context: the call goes to the app as an `api`
+  message with the plugin's ID, the thread waits for the `apiReply` (at most the rest of the
+  call's timeout), and `@glinto/api` turns the answer into a resolved or rejected promise.
+  Errors carry a `code`: `PermissionDenied`, `InvalidArgument`, `Unsupported` or `Failed`.
+  `console` goes to the app's log as `log` messages.
+- **Views.** A view command's result is serialised to JSON in the plugin's context; the only
+  functions allowed in it are action handlers under `onAction`, which become numbers the
+  app sends back with `action`. Handlers stay in the runtime until the app sends `release`
+  (the view closed).
+
+### 6.2 Host protocol
+
+Both directions carry frames: a 4-byte big-endian length, then that many bytes of UTF-8
+JSON, one message each, at most 16 MiB. Messages are objects tagged by `type`
+(`glinto_plugin::ipc`). The first frame each way is `hello` with the protocol version (1); a
+host that answers with another version is stopped.
+
+| App → host | Fields | Answer |
+| --- | --- | --- |
+| `hello` | `protocol` | `hello` with `protocol` and `version` |
+| `run` | `call`, `plugin`, `command`, `mode`, `source`, `limits`, `launch` | `result` |
+| `action` | `call`, `plugin`, `view`, `handler` | `result` |
+| `release` | `plugin`, `view` | none |
+| `unload` | `plugin` (drops its runtime) | none |
+| `apiReply` | `call` (the host's number), `result` (`{"Ok": value}` or `{"Err": {code, message}}`) | none |
+| `shutdown` | | the host exits |
+
+| Host → app | Fields |
+| --- | --- |
+| `result` | `call`, `outcome`: `done`, `view` (`view`, `content`) or `failed` (`error`: `kind`, `message`) |
+| `api` | `call`, `plugin`, `method`, `params` |
+| `log` | `plugin`, `level`, `message` |
+
+Failure kinds are `exception`, `interrupted` (CPU slice), `timedOut`, `outOfMemory`,
+`stackOverflow`, `invalidModule` (no default export, or no view from a view command) and
+`unknown` (a view or handler that is gone). Calls are numbered by their sender and may be
+answered in any order; nothing the host sends is trusted.
+
+### 6.3 Supervision
+
+`PluginHost` (`glinto_plugin::supervisor`) is the app's side. It starts the host on the first
+command, so plugins cost nothing until used, and answers each `api` message on a thread of
+its own.
+
+- When the host exits, every call in flight fails ("the plugin host stopped unexpectedly")
+  and counts as a crash against its plugin. The next call starts a new host after a delay
+  that doubles with each crash in a row, from 250 ms to 30 s, and starts over once a host ran
+  for a minute; a call never waits more than 2 s for a restart and fails with "restarting"
+  instead.
+- A call not answered within its timeout plus 2 s means the host is stuck in native code: it
+  is killed, and the crash counts against that call's plugin alone.
+- A plugin with 3 crashes within 10 minutes is disabled: its commands show the reason
+  ("Disabled after stopping the plugin host 3 times in 10 minutes") and refuse to run until
+  it is enabled again.
+- Every failure ends in the bar as a failure toast naming the plugin; the bar never waits
+  longer than the call's timeout.
+
+In the app, `glinto_builtins::plugins` loads the plugins of the development folders in
+`settings.toml` (section 8.1), lists their `view` and `no-view` commands in root search
+(Commands section, IDs `plugins:<plugin ID>/<command>`) with their arguments, and lists a
+folder that cannot load as an item whose action shows every problem. A `no-view` command's
+HUD, toast or `closeBar` becomes the outcome of its run (closing the bar by default); a
+`view` command's List is checked (section 6.4) and pushed onto the bar, and its actions run
+in the plugin. Reload Plugins reads the folders again.
+
+### 6.4 Views from plugins
+
+Until the reconciler exists, a view command returns `{ type: "list", items | sections,
+searchBarPlaceholder, showDetail, isLoading, emptyView }`, rows with `id`, `title`,
+`subtitle`, `icon`, `keywords`, `accessories` (`{text}` or `{tag}`), `detail` (`markdown`,
+`metadata`) and `actions`. An action has a `title`, an optional `shortcut` and `style`, and
+either an `onAction` function or a preset: `{ type: "copy", content }` or `{ type: "open",
+url }` (web and mail links only). Presets need no capability: the user picks them. Icons are
+an emoji, an image inside the plugin folder, `{glyph}` or `{color}`; never a URL or a path
+outside the plugin. The app checks every value and refuses unknown properties, more than
+2000 rows or 20 actions per row, with a message that names the place
+(`items[2].actions[0].url: must be an http, https or mailto link`). The bar filters the list
+with the root search scorer.
+
 ## 7. Capability broker
 
 Every privileged request from a plugin or the AI runtime goes through `glinto-broker`:
 
-1. Look up the caller's granted capabilities (from its manifest, approved by the user).
-2. Match the request (for example `network` host `api.github.com`, `fs.read` path glob,
-   `shell` command and argument pattern).
-3. Allow, deny, or ask the user (for capabilities marked "ask each time").
+1. Look up what the caller's manifest declares and what the user approved for it.
+2. Match the request: a `network` host against host patterns (`*.example.org` matches
+   subdomains only, a pattern with a port only that port), an `fs.read` / `fs.write` path
+   against globs (`~` expanded, `*` within a folder, `**` across, paths with `..` refused),
+   a `shell` program by name with its arguments joined by spaces matching the whole pattern,
+   the switches (`selection`, `apps`, …) as they are.
+3. Allow only when the declaration **and** the approval cover the request and the user did
+   not revoke the capability; otherwise deny with the reason (not declared, not approved,
+   revoked), which the plugin sees as `PermissionDenied`. Asking the user (first use, or
+   capabilities marked "ask each time") comes with the permission dialogs.
 4. Append an entry to the audit log that powers the privacy dashboard (EXT-11).
+
+**Approvals** live in `plugin-grants.json` in the data folder: per plugin the approved
+capabilities, revoked keys, how they were approved and when. Writes go to a temporary file
+that is synced and renamed; a damaged file is moved aside and approvals are asked for again.
+Development plugins are approved as declared each time they load, keeping the user's
+revocations. `Broker::unapproved` lists what an update adds beyond the approval (narrowing
+never asks).
+
+**The audit log** is `plugin-audit.log` in the data folder: one JSON line per decision with
+the time, plugin, capability, what was reached (host, path, program, `read`/`write`; never
+contents), the decision and the reason. It is append-only and rotates at 1 MB, keeping three
+older files (`plugin-audit.log.1` newest). A line cut short by a crash is skipped when read
+and ended before the next entry.
 
 ## 8. Data and configuration
 
@@ -830,6 +955,7 @@ Every privileged request from a plugin or the AI runtime goes through `glinto-br
 | File index | data folder, `file-index.bin` | own binary snapshot, checked with BLAKE3 |
 | Clipboard content | data folder | encrypted (XChaCha20-Poly1305) with a key in the OS credential store; where there is none, in a key file only the user can read |
 | Plugin storage | data folder, per plugin | SQLite key-value namespace |
+| Plugin approvals, audit log | data folder, `plugin-grants.json`, `plugin-audit.log` | JSON, JSON lines (section 7) |
 | Secrets (plugin passwords, OAuth tokens, API keys) | OS keychain | — |
 | Models | cache folder | GGUF files + manifest |
 
@@ -929,6 +1055,7 @@ unknown keys survive, and the file is created with a commented header. Keys, all
 | `[automations] shortcuts-in-root` | `true`; on macOS every shortcut is a command in root search (SYS-3) |
 | `[window-management] gap` | pixels around windows Glinto moves (0–64) |
 | `[ai] download-model` | `false`; download the on-device model once Glinto offers one (asked during onboarding; the model manager comes with M6) |
+| `[plugins] dev-folders` | plugins in development: a folder with `glinto.json`, or a folder whose subfolders hold plugins (absolute or `~`); loaded again when the list changes or with Reload Plugins |
 | `[advanced] log-level` | `"error"`, `"warn"`, `"info"` (default), `"debug"`, `"trace"` |
 
 A value that is wrong (wrong type, out of range, a hotkey that does not parse) is reported by
