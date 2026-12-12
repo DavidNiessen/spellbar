@@ -11,6 +11,7 @@
   overflow-y: hidden;
   overscroll-behavior: contain;
   scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--g-space-3);
   scrollbar-width: none;
   border-bottom: 1px solid var(--g-separator);
 }

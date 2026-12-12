@@ -5,6 +5,7 @@
 // while hidden). The window that shows the frame pings it and unloads a frame that stops
 // answering.
 (() => {
+  // biome-ignore lint/suspicious/noRedundantUseStrict: the page loads this as a classic script, not a module
   "use strict";
   const parentWindow = window.parent;
   const MIN_TIMER_MS = 100;
@@ -77,7 +78,7 @@
   window.addEventListener("message", (event) => {
     if (event.source !== parentWindow) return;
     const message = event.data;
-    if (!message || message.spellbar !== 1) return;
+    if (message?.spellbar !== 1) return;
     switch (message.type) {
       case "result": {
         const call = pending.get(message.id);

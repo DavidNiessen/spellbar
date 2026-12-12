@@ -900,7 +900,7 @@ fn widgets_are_listed_and_canvas_frames_get_a_narrow_api() {
     assert!(catalog[1].canvas && !catalog[0].canvas);
     assert_eq!(
         fixture.plugins.widget_interval(&plugin, "stars"),
-        Some(Duration::from_secs(300))
+        Some(Duration::from_mins(5))
     );
 
     // The canvas widget renders as its frame's path, served from its entry's folder.
