@@ -5,6 +5,7 @@
 //! typed commands in [`commands`].
 
 mod bar;
+mod browsers;
 mod cli;
 mod client;
 mod clipboard;

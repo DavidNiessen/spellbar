@@ -29,6 +29,10 @@
 //! roots = ["~"]               # folders file search indexes; the home folder by default
 //! include-hidden = false
 //!
+//! [browsers]
+//! bookmarks-in-root = true    # browser bookmarks in root search
+//! history-in-root = false     # visited pages in root search; off for privacy
+//!
 //! [developer]
 //! project-roots = ["~/code"]  # folders searched for git repositories; usual ones by default
 //! editor = "Zed"              # app name or ID projects open in; a known editor by default
@@ -100,6 +104,8 @@ mod keys {
     pub const IGNORE_PASSWORDS: (&str, &str) = ("clipboard", "ignore-passwords");
     pub const ROOTS: (&str, &str) = ("files", "roots");
     pub const INCLUDE_HIDDEN: (&str, &str) = ("files", "include-hidden");
+    pub const BOOKMARKS_IN_ROOT: (&str, &str) = ("browsers", "bookmarks-in-root");
+    pub const HISTORY_IN_ROOT: (&str, &str) = ("browsers", "history-in-root");
     pub const PROJECT_ROOTS: (&str, &str) = ("developer", "project-roots");
     pub const EDITOR: (&str, &str) = ("developer", "editor");
     pub const TERMINAL: (&str, &str) = ("developer", "terminal");
@@ -124,6 +130,8 @@ mod keys {
         IGNORE_PASSWORDS,
         ROOTS,
         INCLUDE_HIDDEN,
+        BOOKMARKS_IN_ROOT,
+        HISTORY_IN_ROOT,
         PROJECT_ROOTS,
         EDITOR,
         TERMINAL,
@@ -314,6 +322,26 @@ pub struct Files {
     pub include_hidden: bool,
 }
 
+/// Browser bookmarks and history (BROWSE-1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Browsers {
+    /// Bookmarks show up in root search.
+    pub bookmarks_in_root: bool,
+    /// Visited pages show up in root search.
+    pub history_in_root: bool,
+}
+
+impl Default for Browsers {
+    fn default() -> Self {
+        Self {
+            bookmarks_in_root: true,
+            history_in_root: false,
+        }
+    }
+}
+
 /// Developer projects and SSH hosts (DEV-1).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -372,6 +400,8 @@ pub struct Settings {
     pub clipboard: Clipboard,
     /// File search.
     pub files: Files,
+    /// Browser bookmarks and history.
+    pub browsers: Browsers,
     /// Developer projects and SSH hosts.
     pub developer: Developer,
     /// Window management.
@@ -406,6 +436,7 @@ impl Default for Settings {
                 ignore_passwords: true,
             },
             files: Files::default(),
+            browsers: Browsers::default(),
             developer: Developer::default(),
             window_management: WindowManagement::default(),
             ai: Ai::default(),
@@ -460,6 +491,10 @@ pub enum SettingChange {
     FileRoots(Vec<String>),
     /// Index hidden files.
     IncludeHiddenFiles(bool),
+    /// Bookmarks in root search.
+    BookmarksInRoot(bool),
+    /// Visited pages in root search.
+    HistoryInRoot(bool),
     /// Folders searched for projects; empty for the usual ones.
     ProjectRoots(Vec<String>),
     /// The editor projects open in; empty for a known one.
@@ -498,6 +533,8 @@ impl SettingChange {
             Self::IgnorePasswords(_) => keys::IGNORE_PASSWORDS,
             Self::FileRoots(_) => keys::ROOTS,
             Self::IncludeHiddenFiles(_) => keys::INCLUDE_HIDDEN,
+            Self::BookmarksInRoot(_) => keys::BOOKMARKS_IN_ROOT,
+            Self::HistoryInRoot(_) => keys::HISTORY_IN_ROOT,
             Self::ProjectRoots(_) => keys::PROJECT_ROOTS,
             Self::Editor(_) => keys::EDITOR,
             Self::Terminal(_) => keys::TERMINAL,
@@ -516,6 +553,8 @@ impl SettingChange {
             | Self::ClipboardHistory(on)
             | Self::IgnorePasswords(on)
             | Self::IncludeHiddenFiles(on)
+            | Self::BookmarksInRoot(on)
+            | Self::HistoryInRoot(on)
             | Self::DownloadModel(on) => Value::from(*on),
             Self::Theme(theme) => Value::from(theme.as_str()),
             Self::LogLevel(level) => Value::from(level.as_str()),
@@ -778,6 +817,14 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
             include_hidden: reader
                 .boolean(keys::INCLUDE_HIDDEN)
                 .unwrap_or(defaults.files.include_hidden),
+        },
+        browsers: Browsers {
+            bookmarks_in_root: reader
+                .boolean(keys::BOOKMARKS_IN_ROOT)
+                .unwrap_or(defaults.browsers.bookmarks_in_root),
+            history_in_root: reader
+                .boolean(keys::HISTORY_IN_ROOT)
+                .unwrap_or(defaults.browsers.history_in_root),
         },
         developer: Developer {
             project_roots: reader.roots(keys::PROJECT_ROOTS).unwrap_or_default(),

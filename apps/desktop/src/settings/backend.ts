@@ -4,6 +4,7 @@ import { commands, events } from "../ipc/bindings.gen";
 import type {
   AppChoice,
   AppInfo,
+  BrowserSource,
   ClipboardStatus,
   CommandGroup,
   ConfigFile,
@@ -37,6 +38,8 @@ export interface SettingsBackend {
   clearClipboard(keepPinned: boolean): Promise<number>;
   installedApps(): Promise<AppChoice[]>;
   fileIndexStatus(): Promise<FileIndexStatus>;
+  /** The browser profiles bookmarks were read from. */
+  browserSources(): Promise<BrowserSource[]>;
   /** The editor and terminal developer commands use, and the usual project folders. */
   developerTools(): Promise<DeveloperTools>;
   rebuildFileIndex(): Promise<void>;
@@ -84,6 +87,7 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     installedApps: () => commands.installedApps(),
     fileIndexStatus: () => commands.fileIndexStatus(),
     developerTools: () => commands.developerTools(),
+    browserSources: () => commands.browserSources(),
     rebuildFileIndex: async () => {
       await commands.rebuildFileIndex();
     },

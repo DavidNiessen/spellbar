@@ -73,6 +73,9 @@ pub fn apply(app: &AppHandle) {
     if changed(|a, b| a.clipboard == b.clipboard) {
         state.apply_clipboard(&settings.clipboard);
     }
+    if changed(|a, b| a.browsers == b.browsers) {
+        crate::browsers::apply(&state.browsers, &settings.browsers);
+    }
     if changed(|a, b| a.developer == b.developer) {
         state.developer.apply(&settings.developer);
     }

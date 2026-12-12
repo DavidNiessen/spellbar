@@ -99,6 +99,8 @@ export const commands = {
 	fileIndexStatus: (options?: InvokeOptions) => __TAURI_INVOKE<FileIndexStatus_Serialize>("file_index_status", undefined, options),
 	/** The editor and terminal in use, and the default project folders. */
 	developerTools: (options?: InvokeOptions) => __TAURI_INVOKE<DeveloperTools_Serialize>("developer_tools", undefined, options),
+	/** The browser profiles bookmarks were read from at the last reading. */
+	browserSources: (options?: InvokeOptions) => __TAURI_INVOKE<BrowserSource_Serialize[]>("browser_sources", undefined, options),
 	/** Reads every indexed folder again from scratch. */
 	rebuildFileIndex: (options?: InvokeOptions) => __TAURI_INVOKE<null>("rebuild_file_index", undefined, options),
 	/** The text of `file-index.ignore`. */
@@ -507,6 +509,41 @@ export type BarShown_Serialize = {
 	 *  showed anyway.
 	 */
 	reset: boolean,
+};
+
+/**  A browser profile Glinto reads bookmarks from. */
+export type BrowserSource = BrowserSource_Serialize | BrowserSource_Deserialize;
+
+/**  A browser profile Glinto reads bookmarks from. */
+export type BrowserSource_Deserialize = {
+	/**  The browser's name. */
+	browser: string,
+	/**  The profile, empty when the browser has only one. */
+	profile: string,
+	/**  Bookmarks read from it. */
+	bookmarks: number,
+	/**  Why it could not be read, if it could not. */
+	problem?: string | null,
+};
+
+/**  A browser profile Glinto reads bookmarks from. */
+export type BrowserSource_Serialize = {
+	/**  The browser's name. */
+	browser: string,
+	/**  The profile, empty when the browser has only one. */
+	profile: string,
+	/**  Bookmarks read from it. */
+	bookmarks: number,
+	/**  Why it could not be read, if it could not. */
+	problem: string | null,
+};
+
+/**  Browser bookmarks and history (BROWSE-1). */
+export type Browsers = {
+	/**  Bookmarks show up in root search. */
+	bookmarksInRoot: boolean,
+	/**  Visited pages show up in root search. */
+	historyInRoot: boolean,
 };
 
 /**  An on/off choice with a label of its own. */
@@ -2099,6 +2136,8 @@ export type SectionKind =
 "systemCommands" | 
 /**  Quicklinks. */
 "quicklinks" | 
+/**  Browser bookmarks and, when the user wants it, browser history. */
+"bookmarks" | 
 /**  Snippets. */
 "snippets" | 
 /**  Settings pages. */
@@ -2173,6 +2212,10 @@ export type SettingChange =
 { setting: "fileRoots"; value: string[] } | 
 /**  Index hidden files. */
 { setting: "includeHiddenFiles"; value: boolean } | 
+/**  Bookmarks in root search. */
+{ setting: "bookmarksInRoot"; value: boolean } | 
+/**  Visited pages in root search. */
+{ setting: "historyInRoot"; value: boolean } | 
 /**  Folders searched for projects; empty for the usual ones. */
 { setting: "projectRoots"; value: string[] } | 
 /**  The editor projects open in; empty for a known one. */
@@ -2200,6 +2243,8 @@ export type Settings = {
 	clipboard: Clipboard,
 	/**  File search. */
 	files: Files,
+	/**  Browser bookmarks and history. */
+	browsers: Browsers,
 	/**  Developer projects and SSH hosts. */
 	developer: Developer,
 	/**  Window management. */

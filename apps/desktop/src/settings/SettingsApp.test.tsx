@@ -356,3 +356,14 @@ describe("developer page", () => {
     await waitFor(() => expect(backend.current().developer.editor).toBe(""));
   });
 });
+
+describe("browsers page", () => {
+  it("keeps history out of root search until it is turned on", async () => {
+    const { user, backend } = setup("browsers");
+    expect(await screen.findByText("Google Chrome · Work")).toBeInTheDocument();
+    const history = screen.getByRole("switch", { name: "Browser History" });
+    expect(backend.current().browsers.historyInRoot).toBe(false);
+    await user.click(history);
+    await waitFor(() => expect(backend.current().browsers.historyInRoot).toBe(true));
+  });
+});

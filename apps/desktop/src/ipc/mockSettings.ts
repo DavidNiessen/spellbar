@@ -116,6 +116,7 @@ const DEFAULT_SETTINGS: Settings = {
     ignorePasswords: true,
   },
   files: { roots: [], includeHidden: false },
+  browsers: { bookmarksInRoot: true, historyInRoot: false },
   developer: { projectRoots: [], editor: "", terminal: "" },
   windowManagement: { gap: 0 },
   ai: { downloadModel: false },
@@ -138,6 +139,8 @@ const KEYS: Record<SettingChange["setting"], string> = {
   ignorePasswords: "clipboard.ignore-passwords",
   fileRoots: "files.roots",
   includeHiddenFiles: "files.include-hidden",
+  bookmarksInRoot: "browsers.bookmarks-in-root",
+  historyInRoot: "browsers.history-in-root",
   projectRoots: "developer.project-roots",
   editor: "developer.editor",
   terminal: "developer.terminal",
@@ -238,6 +241,12 @@ function apply(settings: Settings, change: SettingChange): Settings {
       break;
     case "includeHiddenFiles":
       next.files.includeHidden = change.value;
+      break;
+    case "bookmarksInRoot":
+      next.browsers.bookmarksInRoot = change.value;
+      break;
+    case "historyInRoot":
+      next.browsers.historyInRoot = change.value;
       break;
     case "projectRoots":
       next.developer.projectRoots = change.value;
@@ -483,6 +492,14 @@ export function createMockSettingsBackend({
         defaultRoots: ["/home/ada"],
         ignorePath: "/home/ada/.config/glinto/file-index.ignore",
       };
+    },
+    async browserSources() {
+      await wait();
+      return [
+        { browser: "Firefox", profile: "", bookmarks: 214, problem: null },
+        { browser: "Google Chrome", profile: "Personal", bookmarks: 87, problem: null },
+        { browser: "Google Chrome", profile: "Work", bookmarks: 12, problem: null },
+      ];
     },
     async developerTools() {
       await wait();

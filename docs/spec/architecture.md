@@ -460,6 +460,23 @@ host trait, so the desktop app only supplies the selection, clipboard, bar and n
   blocks that name the same host (first value wins, as in `ssh`) and leaves out patterns;
   Connect runs `ssh <alias>` in the terminal (`ssh://` links for Terminal, iTerm and Warp on
   macOS; a console window on Windows without a terminal app).
+- **Browsers** (BROWSE-1): profiles are found in each browser's own folders per system
+  (Chromium "User Data" folders with `Local State` for Chrome, Edge, Brave, Vivaldi, Arc
+  and Chromium, including Flatpak and Snap installs; Firefox's `profiles.ini`; Safari's
+  `~/Library/Safari`). Bookmarks come from `Bookmarks` JSON, `places.sqlite` and
+  `Bookmarks.plist`; history from `History`, `places.sqlite` and `History.db`. Browsers
+  lock their databases, so each read copies the database and its write-ahead log to a
+  temporary folder, queries the copy and deletes it. Bookmarks are read at start, after the
+  application scan (for the browsers' icons), every five minutes and when Search Bookmarks
+  opens; they appear in root search in their own section, each URL once, credited to the
+  first browser that has it, and open in the browser they came from. History is read when
+  Search Browser History opens; it reaches root search only with
+  `[browsers] history-in-root = true` (off by default). Open tabs are listed on macOS only,
+  with AppleScript sent to Safari and the Chromium browsers that run (Automation permission,
+  asked by macOS; browsers that do not run are never started). Windows and Linux browsers
+  offer no local way for other apps to read tabs, so Search Browser Tabs is not offered
+  there; a companion browser extension would be needed. Safari needs Full Disk Access; the
+  Browsers settings page lists each profile found and why one could not be read.
 
 ### 5.1 File index
 

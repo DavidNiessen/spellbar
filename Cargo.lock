@@ -1942,6 +1942,8 @@ dependencies = [
  "log",
  "md-5",
  "notify",
+ "plist",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha1",

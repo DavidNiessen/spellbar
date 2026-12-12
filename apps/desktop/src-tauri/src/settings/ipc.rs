@@ -448,6 +448,38 @@ pub async fn installed_apps(state: State<'_, AppState>) -> Result<Vec<AppChoice>
     Ok(apps)
 }
 
+/// A browser profile Glinto reads bookmarks from.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserSource {
+    /// The browser's name.
+    pub browser: String,
+    /// The profile, empty when the browser has only one.
+    pub profile: String,
+    /// Bookmarks read from it.
+    pub bookmarks: u32,
+    /// Why it could not be read, if it could not.
+    pub problem: Option<String>,
+}
+
+/// The browser profiles bookmarks were read from at the last reading.
+#[tauri::command]
+pub async fn browser_sources(
+    state: State<'_, AppState>,
+) -> Result<Vec<BrowserSource>, CommandError> {
+    Ok(state
+        .browsers
+        .sources()
+        .into_iter()
+        .map(|source| BrowserSource {
+            browser: source.browser.name().to_owned(),
+            profile: source.profile,
+            bookmarks: u32::try_from(source.bookmarks).unwrap_or(u32::MAX),
+            problem: source.problem,
+        })
+        .collect())
+}
+
 /// The editor and terminal developer commands use, and the usual project folders.
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

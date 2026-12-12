@@ -3,6 +3,7 @@
 export type {
   AppChoice,
   AppInfo,
+  BrowserSource_Serialize as BrowserSource,
   ClipboardStatus,
   CommandError,
   CommandGroup_Serialize as CommandGroup,

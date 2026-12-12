@@ -378,3 +378,17 @@ fn reads_and_edits_the_developer_settings() {
         .expect("valid");
     assert!(file.settings().developer.project_roots.is_empty());
 }
+
+#[test]
+fn browser_history_stays_out_of_root_search_by_default() {
+    let mut file = parse("");
+    assert!(file.settings().browsers.bookmarks_in_root);
+    assert!(!file.settings().browsers.history_in_root);
+    file.apply(&SettingChange::HistoryInRoot(true))
+        .expect("valid");
+    assert!(
+        file.to_text()
+            .contains("[browsers]\nhistory-in-root = true")
+    );
+    assert!(file.settings().browsers.history_in_root);
+}

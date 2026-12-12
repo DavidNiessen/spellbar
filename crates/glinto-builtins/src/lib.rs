@@ -8,6 +8,7 @@
 //!
 //! | Provider ID | Section | Commands |
 //! | --- | --- | --- |
+//! | `browsers`, `browser-commands` | Bookmarks, Commands | Browser bookmarks (and history if wanted) in root search; Search Bookmarks, Search Browser History, Search Browser Tabs ([`browsers`]) |
 //! | `colors` | Commands | Pick Color, Color History, Convert Color; typed colors answer ([`color`]) |
 //! | `developer` | Commands | Search Projects, Search SSH Hosts ([`developer`]) |
 //! | `clipboard` | Commands | Clipboard History, Clear Clipboard History ([`clipboard`]) |
@@ -30,6 +31,7 @@
 //! general settings file.
 
 mod arguments;
+pub mod browsers;
 pub mod choose;
 pub mod clipboard;
 pub mod color;
