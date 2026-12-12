@@ -9,6 +9,8 @@ dist/
 examples/plugins/*/dist/*.map
 # Plugin packages written by spellbar-plugin pack.
 *.spellbar
+# A package the CLI wrote, which the app's tests check byte for byte.
+!crates/spellbar-market/tests/fixtures/**/*.spellbar
 target/
 # Sidecars copied for the bundler by scripts/build-sidecars.mjs.
 apps/desktop/src-tauri/binaries/

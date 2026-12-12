@@ -327,7 +327,8 @@ fn copy_key(target: &mut Capabilities, source: &Capabilities, key: &str) {
 }
 
 /// Whether everything `declared` lists under `key` is also in `granted`.
-fn key_covered(declared: &Capabilities, granted: &Capabilities, key: &str) -> bool {
+/// Whether `granted` covers everything `declared` lists under the capability `key`.
+pub fn key_covered(declared: &Capabilities, granted: &Capabilities, key: &str) -> bool {
     fn subset<T: PartialEq>(declared: &[T], granted: &[T]) -> bool {
         declared.iter().all(|item| granted.contains(item))
     }
