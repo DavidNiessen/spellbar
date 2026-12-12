@@ -1,17 +1,25 @@
-//! What kind of file an entry is, for labels and the kind filter.
+//! What kind of file something is, for labels and kind filters.
 
 use std::path::Path;
 
-/// The kinds the list tells apart.
+/// Broad kinds of files and folders, as lists label and filter them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum FileKind {
+pub enum FileKind {
+    /// A folder.
     Folder,
+    /// Text, PDF, office and e-book documents.
     Document,
+    /// Pictures.
     Image,
+    /// Sound.
     Audio,
+    /// Movies.
     Video,
+    /// Compressed archives.
     Archive,
+    /// Source code and configuration.
     Code,
+    /// Anything else.
     Other,
 }
 
@@ -51,8 +59,20 @@ const DOCUMENT_TYPES: &[&str] = &[
 ];
 
 impl FileKind {
+    /// Every kind, in the order of their [`index`](Self::index).
+    pub const ALL: [Self; 8] = [
+        Self::Folder,
+        Self::Document,
+        Self::Image,
+        Self::Audio,
+        Self::Video,
+        Self::Archive,
+        Self::Code,
+        Self::Other,
+    ];
+
     /// The kind of `path`, given whether it is a folder and its MIME type if known.
-    pub(crate) fn of(path: &Path, is_dir: bool, mime_type: Option<&str>) -> Self {
+    pub fn of(path: &Path, is_dir: bool, mime_type: Option<&str>) -> Self {
         if is_dir {
             return Self::Folder;
         }
@@ -75,15 +95,47 @@ impl FileKind {
             "audio" => Self::Audio,
             "video" => Self::Video,
             "text" => Self::Document,
-            "inode" if mime_type == glinto_platform::files::FOLDER_MIME_TYPE => Self::Folder,
+            "inode" if mime_type == super::FOLDER_MIME_TYPE => Self::Folder,
             _ if ARCHIVE_TYPES.contains(&mime_type) => Self::Archive,
             _ if DOCUMENT_TYPES.iter().any(|t| mime_type.starts_with(t)) => Self::Document,
             _ => Self::Other,
         }
     }
 
-    /// The kind, for the detail pane.
-    pub(crate) fn label(self) -> &'static str {
+    /// The kind of `path` from its name alone: whether it is a folder and its extension,
+    /// through [`guess_mime_type`](super::guess_mime_type).
+    pub fn guess(path: &Path, is_dir: bool) -> Self {
+        if is_dir {
+            Self::Folder
+        } else {
+            Self::of(path, false, super::guess_mime_type(path))
+        }
+    }
+
+    /// The position of the kind in [`ALL`](Self::ALL), to store it in a byte.
+    pub fn index(self) -> u8 {
+        match self {
+            Self::Folder => 0,
+            Self::Document => 1,
+            Self::Image => 2,
+            Self::Audio => 3,
+            Self::Video => 4,
+            Self::Archive => 5,
+            Self::Code => 6,
+            Self::Other => 7,
+        }
+    }
+
+    /// The kind at `index` in [`ALL`](Self::ALL); [`Other`](Self::Other) for unknown values.
+    pub fn from_index(index: u8) -> Self {
+        Self::ALL
+            .get(usize::from(index))
+            .copied()
+            .unwrap_or(Self::Other)
+    }
+
+    /// The kind as a label, such as "Document".
+    pub fn label(self) -> &'static str {
         match self {
             Self::Folder => "Folder",
             Self::Document => "Document",
@@ -130,5 +182,29 @@ mod tests {
         );
         assert_eq!(kind("/a", None), FileKind::Other);
         assert!(CODE_EXTENSIONS.windows(2).all(|pair| pair[0] < pair[1]));
+    }
+
+    #[test]
+    fn guesses_from_names_and_round_trips_through_bytes() {
+        assert_eq!(
+            FileKind::guess(Path::new("a/Photo.JPG"), false),
+            FileKind::Image
+        );
+        assert_eq!(
+            FileKind::guess(Path::new("a/photos"), true),
+            FileKind::Folder
+        );
+        assert_eq!(
+            FileKind::guess(Path::new("notes.md"), false),
+            FileKind::Document
+        );
+        assert_eq!(
+            FileKind::guess(Path::new("Makefile"), false),
+            FileKind::Other
+        );
+        for kind in FileKind::ALL {
+            assert_eq!(FileKind::from_index(kind.index()), kind);
+        }
+        assert_eq!(FileKind::from_index(200), FileKind::Other);
     }
 }

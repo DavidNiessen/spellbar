@@ -18,7 +18,6 @@
 //! "Files" section, but only for queries of two or more characters that match a name well
 //! ([`RecentFiles::min_score`]), so recent files never crowd out applications and commands.
 
-mod kind;
 mod view;
 
 use std::collections::HashMap;
@@ -33,10 +32,10 @@ use glinto_core::{
     ActionContext, ActionError, ActionOutcome, Item, ItemId, ItemKind, Outcome, Provider,
     SectionKind,
 };
+use glinto_platform::files::FileKind;
 use glinto_platform::files::recent::{RecentFile, RecentWatcher};
 use glinto_store::Store;
 
-pub(crate) use kind::FileKind;
 pub use view::RecentFilesView;
 
 /// Provider ID; items are `recent:<path>`.
