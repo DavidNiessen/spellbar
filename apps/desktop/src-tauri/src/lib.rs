@@ -7,6 +7,7 @@
 mod bar;
 mod clipboard;
 mod commands;
+mod dialogs;
 mod error;
 mod files;
 mod hud;
@@ -14,6 +15,7 @@ mod icons;
 mod ipc;
 mod media;
 mod output;
+mod scripts;
 mod snippets;
 mod state;
 mod tray;

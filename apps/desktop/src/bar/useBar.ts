@@ -327,6 +327,50 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     setShowCount((count) => count + 1);
   });
 
+  /** Latest refresh per view, so an older answer never replaces a newer one. */
+  const viewRefreshes = useRef(new Map<ViewId, number>());
+
+  /** A view changed on its own (a running script printed): fetch it again, wherever it is. */
+  const onViewChanged = useEffectEvent((id: ViewId) => {
+    const entry = stack.find((candidate) => candidate.id === id);
+    if (!entry) return;
+    const { query: entryQuery } = entry;
+    const refresh = (viewRefreshes.current.get(id) ?? 0) + 1;
+    viewRefreshes.current.set(id, refresh);
+    backend
+      .viewSearch(id, entryQuery)
+      .then((view) => {
+        if (viewRefreshes.current.get(id) !== refresh) return;
+        setStack((current) =>
+          current.map((candidate) => {
+            if (candidate.id !== id || candidate.query !== entryQuery) return candidate;
+            const previous = viewIds(candidate.view)[candidate.selected];
+            const selected = previous === undefined ? 0 : indexOfId(viewIds(view), previous);
+            return { ...candidate, view, selected };
+          }),
+        );
+      })
+      // The view may have closed meanwhile; there is nothing to update then.
+      .catch(() => {});
+  });
+
+  /** Root search results changed on their own (inline scripts): search again in place. */
+  const onResultsChanged = useEffectEvent(() => {
+    if (phase !== "shown" || stack.length) return;
+    const started = sequence.current;
+    const text = rootQuery;
+    const previous = results[rootSelected]?.result.item.id;
+    (text.trim() ? backend.search(text) : backend.emptyState())
+      .then((next) => {
+        // A search the user started meanwhile wins.
+        if (sequence.current !== started) return;
+        setResponse(next);
+        const ids = flatResults(next).map(({ result }) => result.item.id);
+        setRootSelected(previous === undefined ? 0 : indexOfId(ids, previous));
+      })
+      .catch(() => {});
+  });
+
   // Subscribe once per backend: re-subscribing while typing could miss an event.
   useEffect(() => {
     const unlistenShown = backend.onBarShown((presented) => onShown(presented));
@@ -336,9 +380,13 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       setPanelOpen(false);
       setPending(null);
     });
+    const unlistenView = backend.onViewChanged((id) => onViewChanged(id));
+    const unlistenResults = backend.onResultsChanged(() => onResultsChanged());
     return () => {
       unlistenShown();
       unlistenHidden();
+      unlistenView();
+      unlistenResults();
     };
   }, [backend]);
 

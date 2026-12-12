@@ -1,6 +1,6 @@
 import type { Backend } from "./backend";
 import { isHexColor, isMediaPath } from "./media";
-import { type MockCommand, type MockView, mockCommands } from "./mockCommands";
+import { type MockCommand, type MockScripts, type MockView, mockCommands } from "./mockCommands";
 import type {
   ActionOutcome,
   Icon,
@@ -299,12 +299,21 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
   present(view: MockView, icon: Icon): void;
   /** Simulates the main process sending a HUD message. */
   hud(message: string): void;
+  /**
+   * Lets the mock's scripts make progress: the running script prints a line (or finishes
+   * with `finish`) and the inline script prints `inline`, and the bar is told as the main
+   * process would.
+   */
+  advanceScripts(step: { line?: string; finish?: boolean; inline?: string }): void;
 } {
   const shown = new Set<(view: PresentedView | null) => void>();
   const hidden = new Set<() => void>();
   const hudListeners = new Set<(message: string) => void>();
+  const viewListeners = new Set<(viewId: number) => void>();
+  const resultListeners = new Set<() => void>();
   const recent: string[] = [];
-  const commands: MockCommand[] = mockCommands();
+  const scripts: MockScripts = { output: [], running: false, inline: "Sunny, 21°" };
+  const commands: MockCommand[] = mockCommands(scripts);
   const views = new Map<number, MockView & { query: string }>();
   let nextViewId = 1;
   let visible = false;
@@ -473,6 +482,8 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
     },
     onBarHidden: (listener) => listen(hidden, listener),
     onHudMessage: (listener) => listen(hudListeners, listener),
+    onViewChanged: (listener) => listen(viewListeners, listener),
+    onResultsChanged: (listener) => listen(resultListeners, listener),
     iconUrl: iconDataUrl,
     mediaUrl: mediaDataUrl,
     openViews: () => views.size,
@@ -488,6 +499,20 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
     },
     hud(message) {
       for (const listener of hudListeners) listener(message);
+    },
+    advanceScripts({ line, finish, inline }) {
+      if (line !== undefined) scripts.output.push(line);
+      if (finish) scripts.running = false;
+      if (line !== undefined || finish) {
+        for (const [id, view] of views)
+          if (view.title === "Build Project") for (const listener of viewListeners) listener(id);
+      }
+      if (inline !== undefined) {
+        scripts.inline = inline;
+        const weather = commands.find((command) => command.item.id.endsWith("/weather.sh"));
+        if (weather) weather.item.subtitle = inline;
+        for (const listener of resultListeners) listener();
+      }
     },
   };
 }

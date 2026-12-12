@@ -67,6 +67,8 @@ export const events = {
 	barHidden: makeEvent<BarHidden, BarHidden>("bar-hidden"),
 	barShown: makeEvent<BarShown_Serialize, BarShown_Deserialize>("bar-shown"),
 	hudMessage: makeEvent<HudMessage, HudMessage>("hud-message"),
+	resultsChanged: makeEvent<ResultsChanged, ResultsChanged>("results-changed"),
+	viewChanged: makeEvent<ViewChanged, ViewChanged>("view-changed"),
 };
 
 /** Built-in Tauri events */
@@ -827,6 +829,13 @@ url: string } |
 { type: "file"; 
 /**  The path. */
 path: string } | 
+/**
+ *  An image file on this computer (PNG everywhere, SVG on Linux), drawn at icon size.
+ *  Never a URL: icons do not make network requests.
+ */
+{ type: "image"; 
+/**  Absolute path of the image. */
+path: string } | 
 /**  A swatch of a color. */
 { type: "color"; 
 /**  The color as `#rrggbb` or `#rrggbbaa`. */
@@ -1107,6 +1116,12 @@ export type Range<T> = {
 	start: T,
 	end: T,
 };
+
+/**
+ *  Root search results changed on their own, such as the output an inline script command
+ *  shows. The bar searches again if it shows root search.
+ */
+export type ResultsChanged = null;
 
 /**  An action to run on a root search result. */
 export type RunAction = {
@@ -1452,6 +1467,15 @@ export type ViewAction_Serialize = {
 	confirmed: boolean,
 	/**  For a form view: the values of its fields, by field ID. `None` for other views. */
 	form: FormValues | null,
+};
+
+/**
+ *  An open view changed on its own, such as the output of a running script. The bar fetches
+ *  it again with `view_search` if the view is still on its stack.
+ */
+export type ViewChanged = {
+	/**  The view. */
+	viewId: ViewId,
 };
 
 /**  A newly opened view, for the app to show. */
