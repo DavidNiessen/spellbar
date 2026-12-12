@@ -39,7 +39,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - Window management and window switcher (WIN-1, WIN-2)
 - ✅ Emoji and symbols picker with skin tones, hiding emoji the system font cannot draw (EMOJI-1)
 - ✅ System commands with confirmations (SYS-1)
-- OS settings search (SYS-2)
+- ✅ OS settings search (SYS-2)
 - Recent files (FILE-8)
 - Script commands (SCRIPT-1)
 - ✅ Fallback commands, web search and command arguments with remembered values (BAR-6, BAR-7)

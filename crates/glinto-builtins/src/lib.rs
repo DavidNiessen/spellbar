@@ -10,12 +10,14 @@
 //! | `clipboard` | Commands | Clipboard History, Clear Clipboard History ([`clipboard`]) |
 //! | `snippets`, `snippet-commands` | Snippets, Commands | Saved snippets, search, create, import, export ([`snippets`]) |
 //! | `glinto` | Commands | Search Emoji & Symbols ([`emoji`]) |
+//! | `settings` | Settings | The operating system's settings pages ([`settings`]) |
 //! | `system` | System | Lock, sleep, restart, shut down, log out, trash, appearance, eject ([`system`]) |
 //! | `web` | Commands | Search the Web, also a fallback ([`web`]) |
 
 pub mod clipboard;
 pub mod emoji;
 pub mod keyboard;
+pub mod settings;
 pub mod snippets;
 pub mod system;
 pub mod web;
