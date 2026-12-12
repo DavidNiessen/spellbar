@@ -69,6 +69,15 @@ export const commands = {
 	pickerState: (options?: InvokeOptions) => __TAURI_INVOKE<PickerFrame | null>("picker_state", undefined, options),
 	/** The user picked the pixel `point` of capture `generation`, or cancelled (`None`). */
 	pickerDone: (generation: number, point: PickerPoint | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("picker_done", { generation, point }, options),
+	/**
+	 * Every alert the alert window shows, newest first. The window asks once it listens for
+	 * [`crate::alert::AlertsChanged`], which may have been sent before it loaded.
+	 */
+	alertState: (options?: InvokeOptions) => __TAURI_INVOKE<Alert_Serialize[]>("alert_state", undefined, options),
+	/** The user dismissed alert `id`. */
+	alertDismiss: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("alert_dismiss", { id }, options),
+	/** The user pressed the action button of alert `id`, such as restarting the timer. */
+	alertPerform: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("alert_perform", { id }, options),
 	/** Opens the settings window at `page`, or the page it showed last. */
 	openSettings: (page: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_settings", { page }, options),
 	/** The settings file: its values, problems and path. */
@@ -155,6 +164,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	alertsChanged: makeEvent<AlertsChanged_Serialize, AlertsChanged_Deserialize>("alerts-changed"),
 	barHidden: makeEvent<BarHidden, BarHidden>("bar-hidden"),
 	barHotkeyPressed: makeEvent<BarHotkeyPressed, BarHotkeyPressed>("bar-hotkey-pressed"),
 	barShown: makeEvent<BarShown_Serialize, BarShown_Deserialize>("bar-shown"),
@@ -386,6 +396,52 @@ export type Ai = {
 	 *  onboarding); the model manager acts on it when it arrives.
 	 */
 	downloadModel: boolean,
+};
+
+/**  An alert the window shows. */
+export type Alert = Alert_Serialize | Alert_Deserialize;
+
+/**  An alert the window shows. */
+export type Alert_Deserialize = {
+	/**  Unique while the app runs. */
+	id: number,
+	/**  The first line, such as the timer's name. */
+	title: string,
+	/**  The text below it. */
+	body: string,
+	/**  Label of the action button, if the alert has one. */
+	action?: string | null,
+	/**  When it was shown, in milliseconds since the Unix epoch. */
+	shownAtMs: number | null,
+};
+
+/**  An alert the window shows. */
+export type Alert_Serialize = {
+	/**  Unique while the app runs. */
+	id: number,
+	/**  The first line, such as the timer's name. */
+	title: string,
+	/**  The text below it. */
+	body: string,
+	/**  Label of the action button, if the alert has one. */
+	action: string | null,
+	/**  When it was shown, in milliseconds since the Unix epoch. */
+	shownAtMs: number | null,
+};
+
+/**  The alerts changed. The window shows these, newest first; none hides it. */
+export type AlertsChanged = AlertsChanged_Serialize | AlertsChanged_Deserialize;
+
+/**  The alerts changed. The window shows these, newest first; none hides it. */
+export type AlertsChanged_Deserialize = {
+	/**  Every alert shown, newest first. */
+	alerts: Alert_Deserialize[],
+};
+
+/**  The alerts changed. The window shows these, newest first; none hides it. */
+export type AlertsChanged_Serialize = {
+	/**  Every alert shown, newest first. */
+	alerts: Alert_Serialize[],
 };
 
 /**  An installed application, to pick for a list. */

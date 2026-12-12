@@ -1,29 +1,19 @@
-//! Timers in the desktop app (TIMER-1): their file in the data folder, the notification
-//! when one ends, and the tray showing what runs.
+//! Timers in the desktop app (TIMER-1): their file in the data folder, telling the user when
+//! one ends, and the tray showing what runs.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, Weak};
 
 use glinto_builtins::timers::{SystemClock, Timer, TimerHost, Timers, TimersProvider, TrayStatus};
 use glinto_config::UserFile;
 use glinto_core::SearchEngine;
 use tauri::{AppHandle, Manager};
-use tauri_plugin_notification::NotificationExt;
 
-use crate::{hud, tray};
+use crate::alert::Action;
+use crate::notifications::{self, Notice};
+use crate::tray;
 
 /// Name of the timers file in the app's data folder.
 const TIMERS_FILE: &str = "timers.json";
-
-/// The sound a finished timer plays with its notification: a system sound by the name each
-/// platform's notification service knows (`NSSound` on macOS, the toast sounds on Windows, the
-/// freedesktop sound theme elsewhere).
-const SOUND: &str = if cfg!(target_os = "macos") {
-    "Glass"
-} else if cfg!(windows) {
-    "Reminder"
-} else {
-    "alarm-clock-elapsed"
-};
 
 /// Reads the saved timers, registers the timer commands and starts ticking.
 pub fn start(
@@ -31,11 +21,12 @@ pub fn start(
     engine: &SearchEngine,
 ) -> Result<Arc<Timers>, Box<dyn std::error::Error>> {
     let file = UserFile::new(app.path().app_data_dir()?.join(TIMERS_FILE));
-    let timers = Timers::new(
-        Arc::new(DesktopHost { app: app.clone() }),
-        Arc::new(SystemClock),
-        Some(file),
-    );
+    let host = Arc::new(DesktopHost {
+        app: app.clone(),
+        timers: OnceLock::new(),
+    });
+    let timers = Timers::new(host.clone(), Arc::new(SystemClock), Some(file));
+    let _ = host.timers.set(Arc::downgrade(&timers));
     engine.register(Arc::new(TimersProvider::new(&timers)));
     timers.start_ticking()?;
     Ok(timers)
@@ -44,23 +35,36 @@ pub fn start(
 /// Carries out what timers ask of the app.
 struct DesktopHost {
     app: AppHandle,
+    /// The timers, for restarting one from the alert that says it ended.
+    timers: OnceLock<Weak<Timers>>,
 }
 
 impl TimerHost for DesktopHost {
+    fn countdown_started(&self, _timer: &Timer) {
+        notifications::prepare(&self.app);
+    }
+
     fn finished(&self, timer: &Timer, message: &str) {
-        let shown = self
-            .app
-            .notification()
-            .builder()
-            .title(timer.title())
-            .body(message)
-            .sound(SOUND)
-            .show();
-        if let Err(error) = shown {
-            // No notification service (a bare X session): the HUD says it instead.
-            log::warn!("could not show the timer notification: {error}");
-            hud::show(&self.app, &format!("{}: {message}", timer.title()));
-        }
+        let restart = self.timers.get().cloned().map(|timers| {
+            let id = timer.id;
+            Action {
+                label: "Restart".into(),
+                run: Arc::new(move || {
+                    if let Some(timers) = timers.upgrade() {
+                        timers.update(id, Timer::restart);
+                    }
+                }),
+            }
+        });
+        notifications::notify(
+            &self.app,
+            Notice {
+                title: timer.title(),
+                body: message.to_owned(),
+                sound: true,
+                action: restart,
+            },
+        );
     }
 
     fn set_status(&self, status: Option<&TrayStatus>) {

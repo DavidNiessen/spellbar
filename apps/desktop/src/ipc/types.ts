@@ -5,6 +5,7 @@ export type {
   Accessory,
   ActionOutcome_Serialize as ActionOutcome,
   ActionSpec_Serialize as ActionSpec,
+  Alert_Serialize as Alert,
   ArgumentKind,
   ArgumentSpec,
   BarShown_Serialize as BarShown,

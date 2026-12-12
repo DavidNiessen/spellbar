@@ -1,6 +1,7 @@
 import type { Appearance } from "../env";
 import type {
   ActionOutcome,
+  Alert,
   BarShown,
   EmojiProbe,
   Icon,
@@ -58,6 +59,16 @@ export interface Backend {
   pickerPixels(frame: PickerFrame): Promise<Uint8ClampedArray>;
   /** Ends the pick of capture `generation` with the pixel at `point`, or cancels it (`null`). */
   pickerDone(generation: number, point: PickerPoint | null): Promise<void>;
+  /**
+   * Calls `listener` with every alert the alert window is to show, newest first, whenever
+   * they change, and once as soon as listening starts: they can be shown before the page has
+   * loaded. Alerts stand in for notifications the system cannot show.
+   */
+  onAlertsChanged(listener: (alerts: Alert[]) => void): Unlisten;
+  /** Dismisses alert `id`. */
+  alertDismiss(id: number): Promise<void>;
+  /** Runs the action of alert `id`, such as restarting the timer, and dismisses it. */
+  alertPerform(id: number): Promise<void>;
   /**
    * Calls `listener` whenever the bar is shown, and once as soon as listening starts if the
    * bar is already showing: it can be shown before the page has loaded. `shown.view` is a

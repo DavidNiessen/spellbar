@@ -367,3 +367,30 @@ pub fn picker_state() -> Option<crate::color_picker::PickerFrame> {
 pub fn picker_done(generation: u32, point: Option<crate::color_picker::PickerPoint>) {
     crate::color_picker::done(generation, point);
 }
+
+/// Every alert the alert window shows, newest first. The window asks once it listens for
+/// [`crate::alert::AlertsChanged`], which may have been sent before it loaded.
+#[tauri::command]
+pub fn alert_state() -> Vec<crate::alert::Alert> {
+    crate::alert::list()
+}
+
+/// The user dismissed alert `id`.
+#[tauri::command]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects the handle by value"
+)]
+pub fn alert_dismiss(app: AppHandle, id: u32) {
+    crate::alert::dismiss(&app, id);
+}
+
+/// The user pressed the action button of alert `id`, such as restarting the timer.
+#[tauri::command]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects the handle by value"
+)]
+pub fn alert_perform(app: AppHandle, id: u32) {
+    crate::alert::perform(&app, id);
+}
