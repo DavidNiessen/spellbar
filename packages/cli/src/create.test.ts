@@ -1,7 +1,7 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolveSpec, writePlugin } from "./create";
+import { resolveSpec, sdkWorkspace, writePlugin } from "./create";
 import { tempFolder } from "./fixtures.test-utils";
 import { checkProject } from "./lint";
 import { pngSize } from "./png";
@@ -40,6 +40,19 @@ async function scaffold(template: string) {
 }
 
 describe("create", () => {
+  it("uses the SDK's own workspace when the plugin becomes a member of it", () => {
+    const root = tempFolder();
+    writeFileSync(
+      join(root, "pnpm-workspace.yaml"),
+      "packages:\n  - packages/*\n  - examples/plugins/*\n",
+    );
+    mkdirSync(join(root, "packages", "api"), { recursive: true });
+    writeFileSync(join(root, "packages", "api", "package.json"), '{ "name": "@glinto/api" }');
+    expect(sdkWorkspace(join(root, "examples", "plugins", "todo"))).toBe(root);
+    expect(sdkWorkspace(join(root, "elsewhere", "todo"))).toBeNull();
+    expect(sdkWorkspace(join(tempFolder(), "todo"))).toBeNull();
+  });
+
   it("names things from the answers", async () => {
     expect(slugify("Search To-dos! ")).toBe("search-to-dos");
     expect(slugify("Café Crème")).toBe("cafe-creme");

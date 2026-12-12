@@ -3,10 +3,10 @@
  * the terminal is interactive.
  */
 
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { MANIFEST_FILE, PRODUCT } from "./brand";
+import { MANIFEST_FILE, PRODUCT, SDK_PACKAGE } from "./brand";
 import { checkManifest } from "./manifest";
 import { bold, cyan, dim, green, say, UsageError } from "./output";
 import {
@@ -148,6 +148,32 @@ export function writePlugin(folder: string, spec: PluginSpec): string[] {
   return written;
 }
 
+/**
+ * The pnpm workspace that would take a plugin in `folder` as a member and that holds the SDK
+ * itself (this repository), or null. There the plugin uses the workspace's packages.
+ */
+export function sdkWorkspace(folder: string): string | null {
+  let root = dirname(folder);
+  for (;;) {
+    const file = join(root, "pnpm-workspace.yaml");
+    if (existsSync(file)) {
+      const sdk = join(root, "packages", "api", "package.json");
+      if (!existsSync(sdk)) return null;
+      if ((JSON.parse(readFileSync(sdk, "utf8")) as { name?: string }).name !== SDK_PACKAGE) {
+        return null;
+      }
+      const parent = relative(root, dirname(folder)).split("\\").join("/");
+      const member = readFileSync(file, "utf8")
+        .split("\n")
+        .some((line) => line.trim().replace(/^-\s*/, "").replace(/["']/g, "") === `${parent}/*`);
+      return member ? root : null;
+    }
+    const up = dirname(root);
+    if (up === root) return null;
+    root = up;
+  }
+}
+
 /** The `create` command. */
 export async function createCommand(options: CreateOptions): Promise<number> {
   const interactive = !options.yes && Boolean(process.stdin.isTTY && process.stdout.isTTY);
@@ -159,6 +185,8 @@ export async function createCommand(options: CreateOptions): Promise<number> {
     asker?.close();
   }
   const folder = resolve(options.folder ?? slugify(spec.name));
+  const workspace = options.sdk || options.cli ? null : sdkWorkspace(folder);
+  if (workspace) spec = { ...spec, sdkVersion: "workspace:*", cliVersion: "workspace:*" };
   const written = writePlugin(folder, spec);
   const shown = relative(process.cwd(), folder) || ".";
   say(`${green("✓")} created ${bold(spec.name)} (${spec.id}) in ${shown}`);
@@ -166,8 +194,10 @@ export async function createCommand(options: CreateOptions): Promise<number> {
   say();
   say("Next:");
   say(`  cd ${shown}`);
-  say("  npm install");
-  say(`  npm run dev     ${dim(`# then run “${spec.commandTitle}” in ${PRODUCT}`)}`);
+  say(workspace ? "  pnpm install" : "  npm install");
+  say(
+    `  ${workspace ? "pnpm" : "npm run"} dev     ${dim(`# then run “${spec.commandTitle}” in ${PRODUCT}`)}`,
+  );
   const source =
     written.find(
       (path) => path.startsWith(`src/${commandName(spec)}.`) && !path.includes(".test."),
