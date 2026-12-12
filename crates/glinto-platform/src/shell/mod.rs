@@ -61,6 +61,20 @@ pub fn open_path(path: &Path) -> Result<()> {
     open_path_impl(&path)
 }
 
+/// Opens a text file for editing, never running it, which [`open_path`] may do with
+/// scripts and batch files.
+///
+/// - macOS: the default text editor (`open -t`).
+/// - Windows: the file type's `edit` verb, which opens scripts in an editor, else Notepad.
+/// - Linux: `xdg-open`; desktops open scripts in the text editor that handles their type.
+pub fn edit_file(path: &Path) -> Result<()> {
+    if !path.is_file() {
+        return Err(Error::io(path, std::io::ErrorKind::NotFound.into()));
+    }
+    let path = std::path::absolute(path).map_err(|err| Error::io(path, err))?;
+    edit_file_impl(&path)
+}
+
 /// Checks that `url` is an absolute, percent-encoded URL and returns it trimmed.
 pub fn validate_url(url: &str) -> Result<&str> {
     let url = url.trim();
@@ -105,6 +119,21 @@ fn open_path_impl(path: &Path) -> Result<()> {
     sys::open_path(path)
 }
 
+#[cfg(target_os = "linux")]
+fn edit_file_impl(path: &Path) -> Result<()> {
+    sys::open_path(path)
+}
+
+#[cfg(any(target_os = "macos", windows))]
+fn edit_file_impl(path: &Path) -> Result<()> {
+    sys::edit_file(path)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+fn edit_file_impl(_path: &Path) -> Result<()> {
+    Err(Error::unsupported("editing files on this platform"))
+}
+
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn reveal_impl(_path: &Path) -> Result<()> {
     Err(Error::unsupported("revealing files on this platform"))
@@ -128,6 +157,14 @@ mod tests {
     fn reveal_rejects_missing_paths() {
         let err = reveal(Path::new("/nonexistent/glinto/file")).expect_err("must fail");
         assert!(matches!(err, Error::Io { .. }), "{err}");
+    }
+
+    #[test]
+    fn edit_file_rejects_missing_files_and_folders() {
+        let err = edit_file(Path::new("/nonexistent/glinto/file")).expect_err("must fail");
+        assert!(matches!(err, Error::Io { .. }), "{err}");
+        let dir = std::env::temp_dir();
+        assert!(edit_file(&dir).is_err());
     }
 
     #[test]

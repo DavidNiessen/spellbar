@@ -21,6 +21,19 @@ pub(super) fn open_path(path: &Path) -> Result<()> {
     shell_execute(&name, path.as_os_str(), Some("open"), "", None)
 }
 
+/// Opens a file in an editor: its type's `edit` verb, else Notepad.
+pub(super) fn edit_file(path: &Path) -> Result<()> {
+    let name = path.display().to_string();
+    shell_execute(&name, path.as_os_str(), Some("edit"), "", None).or_else(|err| {
+        log::debug!("no edit verb for {name}, using Notepad: {err}");
+        Command::new("notepad.exe")
+            .arg(path)
+            .spawn()
+            .map(drop)
+            .map_err(|err| Error::launch("notepad.exe", err))
+    })
+}
+
 /// Opens an Explorer window on the parent folder with the item selected, reusing an open
 /// window when there is one.
 pub(super) fn reveal(path: &Path) -> Result<()> {

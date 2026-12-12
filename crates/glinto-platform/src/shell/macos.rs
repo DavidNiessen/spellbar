@@ -35,6 +35,24 @@ pub(super) fn open_path(path: &Path) -> Result<()> {
     })
 }
 
+/// Opens a file in the default text editor.
+pub(super) fn edit_file(path: &Path) -> Result<()> {
+    let child = std::process::Command::new("/usr/bin/open")
+        .arg("-t")
+        .arg(path)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|err| Error::launch("open", err))?;
+    // `open` returns at once; wait for it on a small thread so it never lingers as a zombie.
+    std::thread::spawn(move || {
+        let mut child = child;
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
 fn open(url: &NSURL, target: &str) -> Result<()> {
     if NSWorkspace::sharedWorkspace().openURL(url) {
         Ok(())
