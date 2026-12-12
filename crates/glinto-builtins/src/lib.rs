@@ -14,6 +14,7 @@
 //! | `settings` | Settings | The operating system's settings pages ([`settings`]) |
 //! | `system` | System | Lock, sleep, restart, shut down, log out, trash, appearance, eject ([`system`]) |
 //! | `web` | Commands | Search the Web, also a fallback ([`web`]) |
+//! | `window` | Commands | Window layouts, Restore, displays, Switch Windows ([`window`]) |
 
 pub mod clipboard;
 pub mod emoji;
@@ -23,7 +24,10 @@ pub mod recent;
 pub mod settings;
 pub mod snippets;
 pub mod system;
+#[cfg(test)]
+mod testing;
 pub mod web;
+pub mod window;
 
 use glinto_core::SectionKind;
 use glinto_core::providers::CommandsProvider;
