@@ -23,7 +23,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use glinto_plugin::{Capabilities, CapabilityInfo, PluginId};
 
-pub use audit::{AuditEntry, AuditLog};
+pub use audit::{AuditEntry, AuditFilter, AuditLog, LastUse, LastUses};
 pub use grants::{Grant, GrantSource, GrantStore};
 pub use request::{Request, covers};
 
@@ -112,7 +112,14 @@ impl Broker {
     /// decision.
     pub fn check(&self, plugin: &PluginId, declared: &Capabilities, request: &Request) -> Decision {
         let decision = self.decide(plugin, declared, request);
-        let entry = AuditEntry {
+        self.record(&Self::entry(plugin, request, decision));
+        decision
+    }
+
+    /// The audit entry for `decision` on `request`, timed now; callers add what they learn
+    /// later (a web request's status) before they [`record`](Self::record) it.
+    pub fn entry(plugin: &PluginId, request: &Request, decision: Decision) -> AuditEntry {
+        AuditEntry {
             time: now_ms(),
             plugin: plugin.to_string(),
             capability: request.capability().to_owned(),
@@ -122,14 +129,26 @@ impl Broker {
                 Decision::Allowed => None,
                 Decision::Denied(denial) => Some(denial.reason().to_owned()),
             },
-        };
-        if let Err(error) = lock(&self.audit).append(&entry) {
-            log::warn!("cannot write the plugin audit log: {error}");
+            ..AuditEntry::default()
         }
-        decision
     }
 
-    fn decide(&self, plugin: &PluginId, declared: &Capabilities, request: &Request) -> Decision {
+    /// Appends an entry to the audit log; a log that cannot be written is reported, not
+    /// fatal.
+    pub fn record(&self, entry: &AuditEntry) {
+        if let Err(error) = lock(&self.audit).append(entry) {
+            log::warn!("cannot write the plugin audit log: {error}");
+        }
+    }
+
+    /// Decides a request without recording it, for callers that record the outcome
+    /// themselves: after asking the user, or with a web request's answer.
+    pub fn decide(
+        &self,
+        plugin: &PluginId,
+        declared: &Capabilities,
+        request: &Request,
+    ) -> Decision {
         if !covers(declared, request, &self.home) {
             return Decision::Denied(Denial::NotDeclared);
         }
@@ -227,6 +246,39 @@ impl Broker {
     /// The audit log, oldest first, optionally of one plugin.
     pub fn audit(&self, plugin: Option<&PluginId>) -> io::Result<Vec<AuditEntry>> {
         lock(&self.audit).read(plugin)
+    }
+
+    /// At most `limit` audit entries that `filter` accepts, newest first.
+    pub fn audit_page(&self, filter: &AuditFilter, limit: usize) -> io::Result<Vec<AuditEntry>> {
+        lock(&self.audit).query(filter, limit)
+    }
+
+    /// When each plugin last used each capability, by plugin and capability key.
+    pub fn last_uses(&self) -> io::Result<LastUses> {
+        lock(&self.audit).last_uses().cloned()
+    }
+
+    /// Writes the audit entries `filter` accepts as a JSON array, oldest first; returns how
+    /// many.
+    pub fn export_audit(
+        &self,
+        filter: &AuditFilter,
+        out: &mut impl io::Write,
+    ) -> io::Result<usize> {
+        lock(&self.audit).export(filter, out)
+    }
+
+    /// The size of the audit log with its rotated files, in bytes.
+    pub fn audit_size(&self) -> u64 {
+        lock(&self.audit).size()
+    }
+
+    /// Every approval, by plugin.
+    pub fn grants(&self) -> Vec<(PluginId, Grant)> {
+        lock(&self.grants)
+            .all()
+            .map(|(plugin, grant)| (plugin.clone(), grant.clone()))
+            .collect()
     }
 }
 
