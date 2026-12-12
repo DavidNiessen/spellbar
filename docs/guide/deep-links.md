@@ -17,6 +17,9 @@ spellbar://commands/web/search?query=rust%20ownership
 Applications, commands, quicklinks, snippets, settings and script commands have links.
 Calculator answers, files and folders do not.
 
+Spellbar was called Glinto before. Links that start with `glinto://` still work for now; they
+will stop working in a later release, so update links you saved.
+
 ## Links
 
 | Link | What it does |

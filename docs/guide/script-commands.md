@@ -35,7 +35,8 @@ gh pr list --repo "${1:-spellbar/spellbar}"
 Spellbar reads the files directly in each folder, not in sub-folders, and skips hidden files.
 A file is a script command when one of its first 64 lines holds an `@spellbar.` key. Adding,
 changing, renaming or removing a script takes effect right away, and so does saving
-`scripts.toml`.
+`scripts.toml`. Scripts written when Spellbar was called Glinto, with `@glinto.` keys, keep
+working; Spellbar shows a warning that asks you to rename the keys.
 
 **Create Script Command** writes a new script from a template (Bash, Python, Node.js,
 PowerShell, and AppleScript on macOS) into the scripts folder and opens it in your text

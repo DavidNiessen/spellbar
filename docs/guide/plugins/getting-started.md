@@ -9,12 +9,16 @@ built-in command. The contract is in [the extensions spec](../../spec/extensions
 Until `@spellbar/api` and `@spellbar/cli` are on npm, create plugins inside this repository under
 `examples/plugins/`: `create` notices the workspace and links both packages from it.
 
+Spellbar was called Glinto before. A plugin folder made then has a `glinto.json`: rename it to
+`spellbar.json`, and `@glinto/api` and `@glinto/cli` in `package.json` and imports to
+`@spellbar/api` and `@spellbar/cli`.
+
 ## 0. Create a plugin
 
 ```sh
-node packages/cli/bin/spellbar-plugin.js create examples/plugins/todo   # or: npx @spellbar/cli create
+node packages/cli/bin/spellbar-plugin.js create examples/plugins/todo  # or: npx @spellbar/cli create
 cd examples/plugins/todo
-pnpm install                                                          # npm install outside this repository
+pnpm install                                                           # npm install outside this repository
 ```
 
 `create` asks for a name, author, description, template and the first command's title; pass

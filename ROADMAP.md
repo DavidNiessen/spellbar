@@ -113,6 +113,8 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 
 ## M8 · Open source and release ⏳
 
+- ✅ Product name Spellbar (was Glinto), kept in `brand.json` and changed with `pnpm rename-brand`; the first start carries over the old name's settings, data, credential store entries and login item, and `glinto://` links and `@glinto.` script keys keep working
+- Remove the `glinto://` link alias one release after the first public one: set `linkAlias` to `false` in `brand.json` and run `pnpm rename-brand`; drop reading `@glinto.` script keys at the same time
 - Licence, README, contributing guide, code of conduct, security policy, issue forms
 - release-please for the app and packages
 - Signed builds for all platforms, auto-update manifest

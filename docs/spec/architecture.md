@@ -1276,6 +1276,41 @@ Folders follow each OS's conventions and can be overridden with `SPELLBAR_CONFIG
 `SPELLBAR_DATA_DIR`. Pointing the config folder at a synced folder or a git repository is the
 supported way to sync (SET-4).
 
+### 8.2 The product's name
+
+`brand.json` is the one place the name is defined: display name, slug, app identifier and
+repository, and under `previous` the names the product had before, newest first (it was
+called Glinto until 2026-12). `pnpm rename-brand --name <Name>` rewrites every tracked file
+and path from the current values to new ones: every casing (`Name`, `slug`, `SLUG_`,
+`slug_` in identifiers), crates, npm packages and their scope, binaries and the command line,
+the plugin CLI, the manifest and package file names, the link scheme, environment variables,
+the identifier and repository links. It moves renamed folders as a whole, records the old
+name under `previous`, regenerates `crates/<slug>-core/src/brand.rs` and the link schemes in
+`tauri.conf.json`, and lists files that still mention the old name in another spelling.
+Running it again changes nothing; `pnpm test` fails when the generated files are stale.
+
+Folders, credential store entries and the login item are named after the identifier and
+name, so the app carries over what an earlier name left (`rebrand` in the desktop crate),
+before anything opens its folders:
+
+- The newest earlier name with a config or data folder that has no `MIGRATED` note is
+  carried over. Each folder is copied to a staging folder beside the new one, files named
+  after the old name (`<slug>.db` and its journal) are renamed, and the copy is moved into
+  place with one rename, so the new folder is complete or absent; a staging folder left by
+  an interrupted start is removed first. A new folder with anything in it is never touched.
+  The old folder stays, with a `MIGRATED` note saying where it went. Caches and logs are not
+  carried over.
+- Built-in commands' provider is the slug, so their IDs move to the new one: in the database
+  (`Store::rename_provider`: frecency, usage, arguments), and in `commands.toml` and
+  `settings.toml` (quoted IDs only; snippets and other user text are left as written).
+- The clipboard key is copied to the new credential store service unless that has one; plugin
+  passwords are copied the first time they are read, and deleting one deletes the old entry
+  too. The old name's login item is removed; the settings create the new one.
+- Links with the scheme of an earlier name marked `linkAlias` still work, and IDs of the old
+  built-in provider in links and `run` name the new one. Script command keys with an earlier
+  name's prefix (`@<old slug>.title`) still count, with a warning.
+- What happened is logged at start (target `rebrand`).
+
 ## 9. Windows and animation
 
 - The bar window is created once at the largest size it can take and never resized by the OS;
