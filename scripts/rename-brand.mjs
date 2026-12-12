@@ -112,24 +112,49 @@ function pagesPath(repository) {
 
 /**
  * Applies replacements to a string in a single pass, so a replacement's output is never
- * replaced again.
+ * replaced again. Columns stay aligned: when a name changes length, the next run of two or
+ * more spaces on its line (padding before an aligned comment or table cell) takes up the
+ * difference, keeping at least two spaces.
  *
  * @param {string} text
  * @param {Replacement[]} replacements
  */
 export function applyReplacements(text, replacements) {
   if (replacements.length === 0) return text;
-  const pattern = new RegExp(replacements.map(([a]) => escapeRegExp(a)).join("|"), "g");
+  const names = replacements.map(([a]) => escapeRegExp(a)).join("|");
+  const pattern = new RegExp(`${names}|( {2,})|(\\n)`, "g");
   const lookup = new Map(replacements.map((replacement) => [replacement[0], replacement]));
-  return text.replace(pattern, (match, /** @type {number} */ offset) => {
-    const replacement = lookup.get(match);
-    if (!replacement) return match;
-    const [, plain, identifier] = replacement;
-    const before = text[offset - 1] ?? "";
-    const after = text[offset + match.length] ?? "";
-    const inIdentifier = /\w/.test(before) || /\w/.test(after);
-    return inIdentifier && identifier !== undefined ? identifier : plain;
-  });
+  // How much longer the line has become since its last padding.
+  let drift = 0;
+  return text.replace(
+    pattern,
+    (
+      match,
+      /** @type {string | undefined} */ padding,
+      /** @type {string | undefined} */ newline,
+      /** @type {number} */ offset,
+    ) => {
+      if (newline !== undefined) {
+        drift = 0;
+        return match;
+      }
+      if (padding !== undefined) {
+        if (drift === 0) return match;
+        const width = Math.max(2, padding.length - drift);
+        drift -= padding.length - width;
+        return " ".repeat(width);
+      }
+      const replacement = lookup.get(match);
+      if (!replacement) return match;
+      const [, plain, identifier] = replacement;
+      const before = text[offset - 1] ?? "";
+      const after = text[offset + match.length] ?? "";
+      const inIdentifier = /\w/.test(before) || /\w/.test(after);
+      const output = inIdentifier && identifier !== undefined ? identifier : plain;
+      drift += output.length - match.length;
+      return output;
+    },
+  );
 }
 
 /** @param {string} value */

@@ -98,6 +98,18 @@ describe("rename-brand", () => {
     );
   });
 
+  it("keeps columns aligned when the name changes length", () => {
+    const longer = buildReplacements(from, { ...to, name: "Longername", slug: "longername" });
+    assert.equal(
+      applyReplacements("  oldname-core/     search\n  other/            text\noldname  x", longer),
+      "  longername-core/  search\n  other/            text\nlongername  x",
+    );
+    assert.equal(
+      applyReplacements("| oldname   | a |\n| --------- | - |", replacements),
+      "| lumen     | a |\n| --------- | - |",
+    );
+  });
+
   it("never re-replaces its own output", () => {
     const swap = buildReplacements(from, { ...from, name: "Oldnamee", slug: "oldnamee" });
     assert.equal(applyReplacements("Oldname oldname", swap), "Oldnamee oldnamee");
