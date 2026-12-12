@@ -6,9 +6,9 @@
 //! a capability covering it **and** the user approved that capability **and** did not
 //! revoke it since. Every decision is appended to the [`AuditLog`].
 //!
-//! The dialogs that ask the user come later; until then a declared but unapproved capability
-//! is denied with [`Denial::NotApproved`], and development plugins are approved as declared
-//! when they load ([`GrantSource::Development`]).
+//! A declared but unapproved capability is denied with [`Denial::NotApproved`]; the app then
+//! asks the user on first use and records the answer with [`Broker::approve_key`] (always),
+//! by allowing the one request (once), or with [`Broker::revoke`] (deny).
 
 #![warn(missing_docs)]
 
@@ -157,6 +157,25 @@ impl Broker {
         lock(&self.grants).approve(plugin, capabilities, source, now_ms())
     }
 
+    /// The user allowed a capability for good when it was first used: approves what
+    /// `declared` lists under `key`, in addition to what was approved before, and turns the
+    /// capability back on if it was off.
+    pub fn approve_key(
+        &self,
+        plugin: &PluginId,
+        declared: &Capabilities,
+        key: &str,
+    ) -> io::Result<()> {
+        let mut grants = lock(&self.grants);
+        let (mut capabilities, source) = grants.get(plugin).map_or_else(
+            || (Capabilities::default(), GrantSource::User),
+            |grant| (grant.capabilities.clone(), grant.source),
+        );
+        copy_key(&mut capabilities, declared, key);
+        grants.approve(plugin, capabilities, source, now_ms())?;
+        grants.restore(plugin, key)
+    }
+
     /// Turns off one capability of `plugin` by its key.
     pub fn revoke(&self, plugin: &PluginId, key: &str) -> io::Result<()> {
         lock(&self.grants).revoke(plugin, key)
@@ -195,6 +214,26 @@ impl Broker {
     /// The audit log, oldest first, optionally of one plugin.
     pub fn audit(&self, plugin: Option<&PluginId>) -> io::Result<Vec<AuditEntry>> {
         lock(&self.audit).read(plugin)
+    }
+}
+
+/// Sets what `target` lists under `key` to what `source` lists there.
+fn copy_key(target: &mut Capabilities, source: &Capabilities, key: &str) {
+    match key {
+        "network" => target.network.clone_from(&source.network),
+        "fs.read" => target.fs_read.clone_from(&source.fs_read),
+        "fs.write" => target.fs_write.clone_from(&source.fs_write),
+        "clipboard" => target.clipboard.clone_from(&source.clipboard),
+        "clipboard.history" => target.clipboard_history = source.clipboard_history,
+        "shell" => target.shell.clone_from(&source.shell),
+        "selection" => target.selection = source.selection,
+        "apps" => target.apps = source.apps,
+        "windows" => target.windows = source.windows,
+        "notifications" => target.notifications = source.notifications,
+        "ai" => target.ai = source.ai,
+        "ai.tools" => target.ai_tools = source.ai_tools,
+        "oauth" => target.oauth.clone_from(&source.oauth),
+        _ => {}
     }
 }
 
@@ -328,6 +367,57 @@ mod tests {
                 clip(false, Some("revoked")),
                 clip(true, None),
             ]
+        );
+    }
+
+    #[test]
+    fn first_use_answers() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let broker = Broker::open(dir.path(), "/".into()).expect("open");
+        let declared = caps(json!({
+            "clipboard": ["write"],
+            "network": ["a.example.com", "b.example.com"]
+        }));
+        let host = |name: &str| Request::Network {
+            host: name.into(),
+            port: None,
+        };
+        // "Always" for the network approves every declared host, and nothing else.
+        broker
+            .approve_key(&plugin(), &declared, "network")
+            .expect("approve");
+        assert_eq!(
+            broker.check(&plugin(), &declared, &host("b.example.com")),
+            Decision::Allowed
+        );
+        assert_eq!(
+            broker.check(&plugin(), &declared, &WRITE),
+            Decision::Denied(Denial::NotApproved)
+        );
+        // "Deny" turns the capability off, so the plugin is not asked about again.
+        broker.revoke(&plugin(), "clipboard").expect("revoke");
+        assert_eq!(
+            broker.check(&plugin(), &declared, &WRITE),
+            Decision::Denied(Denial::Revoked)
+        );
+        // Allowing it later turns it on and keeps the network.
+        broker
+            .approve_key(&plugin(), &declared, "clipboard")
+            .expect("approve");
+        assert_eq!(
+            broker.check(&plugin(), &declared, &WRITE),
+            Decision::Allowed
+        );
+        assert_eq!(
+            broker.check(&plugin(), &declared, &host("a.example.com")),
+            Decision::Allowed
+        );
+        // A plugin never approved can be denied too.
+        let other = PluginId::parse("acme.other").expect("id");
+        broker.revoke(&other, "clipboard").expect("revoke");
+        assert_eq!(
+            broker.check(&other, &declared, &WRITE),
+            Decision::Denied(Denial::Revoked)
         );
     }
 

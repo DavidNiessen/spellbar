@@ -129,13 +129,18 @@ impl GrantStore {
 
     /// Turns a capability of `plugin` off until it is approved again.
     pub fn revoke(&mut self, plugin: &PluginId, key: &str) -> io::Result<()> {
-        if let Some(grant) = self.grants.get_mut(plugin)
-            && !grant.revoked.iter().any(|revoked| revoked == key)
-        {
-            grant.revoked.push(key.to_owned());
-            return self.save();
+        let grant = self.grants.entry(plugin.clone()).or_insert_with(|| Grant {
+            // Nothing approved yet: the user turned the capability off before its first use.
+            capabilities: Capabilities::default(),
+            revoked: Vec::new(),
+            source: GrantSource::User,
+            approved_at: 0,
+        });
+        if grant.revoked.iter().any(|revoked| revoked == key) {
+            return Ok(());
         }
-        Ok(())
+        grant.revoked.push(key.to_owned());
+        self.save()
     }
 
     /// Turns a revoked capability back on.
