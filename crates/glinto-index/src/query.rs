@@ -14,10 +14,13 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use glinto_platform::files::FileKind;
 use memchr::memmem;
 
+use crate::operators::{self, DateSpec, Parsed};
 use crate::text::fold;
 use crate::tree::{NONE, Tree, flags, id_of};
 
@@ -49,6 +52,139 @@ mod points {
 pub struct Query {
     words: Vec<String>,
     kinds: u16,
+    filters: Filters,
+}
+
+/// What search operators (FILE-7) ask for besides words, resolved to what nodes are checked
+/// against.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Filters {
+    excluded_kinds: u16,
+    /// Folded, without the dot.
+    extensions: Vec<String>,
+    excluded_extensions: Vec<String>,
+    /// Folded words and phrases the name must not contain.
+    excluded: Vec<String>,
+    folders: Vec<Folder>,
+    excluded_folders: Vec<Folder>,
+    /// Last changed in this span; ends included, open ends unbounded.
+    pub(crate) modified: Option<(Option<SystemTime>, Option<SystemTime>)>,
+    /// Size in bytes.
+    pub(crate) size: Option<operators::Range>,
+}
+
+/// An `in:` folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Folder {
+    /// A folder whose folded name contains this.
+    Name(String),
+    /// Below this path.
+    Path(PathBuf),
+}
+
+impl Filters {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Whether the node passes the filters that the tree can answer.
+    fn accepts(&self, tree: &Tree, id: u32, folders: &[Option<u32>]) -> bool {
+        let node = tree.node(id);
+        if self.excluded_kinds & (1 << node.kind) != 0 {
+            return false;
+        }
+        let name = tree.folded(id);
+        if !self.extensions.is_empty()
+            && (node.is(flags::DIR) || !self.extensions.iter().any(|ext| has_extension(name, ext)))
+        {
+            return false;
+        }
+        if self
+            .excluded_extensions
+            .iter()
+            .any(|ext| has_extension(name, ext))
+        {
+            return false;
+        }
+        if self
+            .excluded
+            .iter()
+            .any(|word| memmem::find(name, word.as_bytes()).is_some())
+        {
+            return false;
+        }
+        let (wanted, unwanted) = folders.split_at(self.folders.len());
+        self.folders
+            .iter()
+            .zip(wanted)
+            .all(|(folder, node)| in_folder(tree, id, folder, *node))
+            && !self
+                .excluded_folders
+                .iter()
+                .zip(unwanted)
+                .any(|(folder, node)| in_folder(tree, id, folder, *node))
+    }
+
+    /// Whether files must be looked at on disk: their time or size is asked for.
+    pub(crate) fn needs_metadata(&self) -> bool {
+        self.modified.is_some() || self.size.is_some()
+    }
+
+    /// Whether a file's time and size pass.
+    pub(crate) fn accepts_metadata(&self, modified: Option<SystemTime>, size: u64) -> bool {
+        if let Some((from, to)) = self.modified {
+            let Some(modified) = modified else {
+                return false;
+            };
+            if from.is_some_and(|from| modified < from) || to.is_some_and(|to| modified > to) {
+                return false;
+            }
+        }
+        self.size.is_none_or(|range| range.contains(size))
+    }
+}
+
+/// Whether the folded name ends with `.ext`.
+fn has_extension(name: &[u8], ext: &str) -> bool {
+    name.len() > ext.len()
+        && name.ends_with(ext.as_bytes())
+        && name[name.len() - ext.len() - 1] == b'.'
+}
+
+/// Whether node `id` is below `folder`; `node` is the folder's node when the index has it.
+fn in_folder(tree: &Tree, id: u32, folder: &Folder, node: Option<u32>) -> bool {
+    match (folder, node) {
+        (Folder::Path(_), Some(target)) => {
+            let mut current = tree.node(id).parent;
+            while current != NONE {
+                if current == target {
+                    return true;
+                }
+                current = tree.node(current).parent;
+            }
+            false
+        }
+        (Folder::Path(path), None) => tree.path(id).starts_with(path),
+        (Folder::Name(name), _) => {
+            let mut current = tree.node(id).parent;
+            while current != NONE {
+                let node = tree.node(current);
+                let found = if node.is(flags::ROOT) {
+                    // A root's name is its whole path: compare its last component.
+                    let path = tree.path(current);
+                    path.file_name()
+                        .is_some_and(|last| fold(&last.to_string_lossy()).contains(name.as_str()))
+                } else {
+                    memmem::find(tree.folded(current), name.as_bytes()).is_some()
+                };
+                if found {
+                    return true;
+                }
+                current = node.parent;
+            }
+            false
+        }
+    }
 }
 
 impl Query {
@@ -66,21 +202,90 @@ impl Query {
         }
         // Longer words first: they are rarer, so their scans narrow the candidates most.
         words.sort_by_key(|word| Reverse(word.len()));
-        Self { words, kinds: 0 }
+        Self {
+            words,
+            kinds: 0,
+            filters: Filters::default(),
+        }
+    }
+
+    /// Parses `text` with search operators (FILE-7, see [`operators`]): `kind:`, `ext:`,
+    /// `in:`, `modified:`, `size:`, quoted phrases and `-exclusions`. Times are relative to
+    /// now in the system's time zone.
+    pub fn with_operators(text: &str) -> Self {
+        Self::from_parsed(
+            &operators::parse(text),
+            &jiff::ZonedDateTime::now(),
+            std::env::home_dir().as_deref(),
+        )
+    }
+
+    /// The query for parsed operators, with times relative to `now` and `~` meaning `home`.
+    pub fn from_parsed(parsed: &Parsed, now: &jiff::ZonedDateTime, home: Option<&Path>) -> Self {
+        let mut query = Self::new(&parsed.words.join(" "));
+        for phrase in &parsed.phrases {
+            let phrase = fold(phrase.trim()).into_owned();
+            if !phrase.is_empty() && !query.words.contains(&phrase) && query.words.len() < MAX_WORDS
+            {
+                query.words.push(phrase);
+            }
+        }
+        query.words.sort_by_key(|word| Reverse(word.len()));
+        let query = query.with_kinds(&parsed.kinds);
+        let folded = |values: &[String]| -> Vec<String> {
+            values
+                .iter()
+                .map(|value| fold(value).into_owned())
+                .filter(|value| !value.is_empty())
+                .collect()
+        };
+        let to_folder = |value: &String| -> Folder {
+            let expanded = match (value.strip_prefix('~'), home) {
+                (Some(rest), Some(home)) if rest.is_empty() || rest.starts_with(['/', '\\']) => {
+                    Some(home.join(rest.trim_start_matches(['/', '\\'])))
+                }
+                _ => None,
+            };
+            match expanded {
+                Some(path) => Folder::Path(path),
+                None if Path::new(value).is_absolute() => Folder::Path(PathBuf::from(value)),
+                None => Folder::Name(fold(value.trim_matches(['/', '\\'])).into_owned()),
+            }
+        };
+        let filters = Filters {
+            excluded_kinds: mask(&parsed.excluded_kinds),
+            extensions: folded(&parsed.extensions),
+            excluded_extensions: folded(&parsed.excluded_extensions),
+            excluded: folded(&parsed.excluded),
+            folders: parsed.folders.iter().map(to_folder).collect(),
+            excluded_folders: parsed.excluded_folders.iter().map(to_folder).collect(),
+            modified: parsed.modified.map(|spec| time_span(spec, now)),
+            size: parsed.size,
+        };
+        Self { filters, ..query }
     }
 
     /// Only finds files of these kinds; an empty list finds every kind.
     #[must_use]
     pub fn with_kinds(mut self, kinds: &[FileKind]) -> Self {
-        self.kinds = kinds
-            .iter()
-            .fold(0, |mask, kind| mask | (1 << kind.index()));
+        self.kinds = mask(kinds);
         self
     }
 
-    /// Whether the query has no words; it then matches nothing.
+    /// Whether the query has neither words nor filters; it then matches nothing. A query of
+    /// filters alone (`kind:pdf modified:today`) matches every file that passes them.
     pub fn is_empty(&self) -> bool {
-        self.words.is_empty()
+        self.words.is_empty() && self.kinds == 0 && self.filters.is_empty()
+    }
+
+    /// Whether the query has no words, only filters: its matches are best listed newest
+    /// first.
+    pub fn has_words(&self) -> bool {
+        !self.words.is_empty()
+    }
+
+    pub(crate) fn filters(&self) -> &Filters {
+        &self.filters
     }
 
     /// The folded words, longest first.
@@ -90,6 +295,55 @@ impl Query {
 
     fn accepts(&self, kind: u8) -> bool {
         self.kinds == 0 || self.kinds & (1 << kind) != 0
+    }
+}
+
+fn mask(kinds: &[FileKind]) -> u16 {
+    kinds
+        .iter()
+        .fold(0, |mask, kind| mask | (1 << kind.index()))
+}
+
+/// The span a [`DateSpec`] means at `now`.
+fn time_span(
+    spec: DateSpec,
+    now: &jiff::ZonedDateTime,
+) -> (Option<SystemTime>, Option<SystemTime>) {
+    use jiff::ToSpan as _;
+    use jiff::civil::Date;
+    let start_of = |date: Date| -> Option<SystemTime> {
+        let zoned = date.to_zoned_datetime(now.time_zone().clone()).ok()?;
+        SystemTime::try_from(zoned.timestamp()).ok()
+    };
+    let now_time = SystemTime::try_from(now.timestamp()).unwrap_or_else(|_| SystemTime::now());
+    let today = now.date();
+    // From the start of `from` to the start of `to` (exclusive, so one second less).
+    let days = |from: Option<Date>, to: Option<Date>| {
+        (
+            from.and_then(start_of),
+            to.and_then(start_of)
+                .and_then(|end| end.checked_sub(Duration::from_secs(1))),
+        )
+    };
+    let monday = today
+        .checked_sub(i64::from(jiff::civil::Weekday::Monday.until(today.weekday())).days())
+        .unwrap_or(today);
+    let first_of_month = today.first_of_month();
+    let first_of_year = today.first_of_year();
+    let add = |date: Date, span: jiff::Span| date.checked_add(span).ok();
+    let sub = |date: Date, span: jiff::Span| date.checked_sub(span).ok();
+    match spec {
+        DateSpec::Today => (start_of(today), None),
+        DateSpec::Yesterday => days(sub(today, 1.day()), Some(today)),
+        DateSpec::ThisWeek => (start_of(monday), None),
+        DateSpec::LastWeek => days(sub(monday, 1.week()), Some(monday)),
+        DateSpec::ThisMonth => (start_of(first_of_month), None),
+        DateSpec::LastMonth => days(sub(first_of_month, 1.month()), Some(first_of_month)),
+        DateSpec::ThisYear => (start_of(first_of_year), None),
+        DateSpec::LastYear => days(sub(first_of_year, 1.year()), Some(first_of_year)),
+        DateSpec::Within(seconds) => (now_time.checked_sub(Duration::from_secs(seconds)), None),
+        DateSpec::OlderThan(seconds) => (None, now_time.checked_sub(Duration::from_secs(seconds))),
+        DateSpec::Days(from, to) => days(from, to.and_then(|to| add(to, 1.day()))),
     }
 }
 
@@ -121,6 +375,10 @@ pub(crate) fn search(tree: &Tree, query: &Query, limit: usize) -> (Vec<Hit>, usi
     if query.is_empty() || limit == 0 || tree.nodes.is_empty() {
         return (Vec::new(), 0);
     }
+    let folders = folder_nodes(tree, &query.filters);
+    if query.words.is_empty() {
+        return filter_all(tree, query, &folders, limit);
+    }
     let finders: Vec<memmem::Finder<'_>> = query
         .words
         .iter()
@@ -140,7 +398,10 @@ pub(crate) fn search(tree: &Tree, query: &Query, limit: usize) -> (Vec<Hit>, usi
             any &= any - 1;
             let id = id_of(block * 64 + bit as usize);
             let node = tree.node(id);
-            if !node.is_searchable() || !query.accepts(node.kind) {
+            if !node.is_searchable()
+                || !query.accepts(node.kind)
+                || !query.filters.accepts(tree, id, &folders)
+            {
                 continue;
             }
             let mut own = 0u32;
@@ -161,6 +422,50 @@ pub(crate) fn search(tree: &Tree, query: &Query, limit: usize) -> (Vec<Hit>, usi
                 best.pop();
                 best.push(hit);
             }
+        }
+    }
+    (best.into_sorted_vec(), total)
+}
+
+/// The index's nodes for the `in:` paths (wanted, then unwanted), where it has them.
+fn folder_nodes(tree: &Tree, filters: &Filters) -> Vec<Option<u32>> {
+    filters
+        .folders
+        .iter()
+        .chain(&filters.excluded_folders)
+        .map(|folder| match folder {
+            Folder::Path(path) => tree.lookup(path),
+            Folder::Name(_) => None,
+        })
+        .collect()
+}
+
+/// A query of filters alone: every node that passes, shallow and short names first.
+fn filter_all(
+    tree: &Tree,
+    query: &Query,
+    folders: &[Option<u32>],
+    limit: usize,
+) -> (Vec<Hit>, usize) {
+    let mut best: BinaryHeap<Hit> = BinaryHeap::with_capacity(limit + 1);
+    let mut total = 0;
+    for (index, node) in tree.nodes.iter().enumerate() {
+        let id = id_of(index);
+        if !node.is_searchable()
+            || !query.accepts(node.kind)
+            || !query.filters.accepts(tree, id, folders)
+        {
+            continue;
+        }
+        total += 1;
+        let depth = i64::from(tree.depth(id));
+        let score = -depth * points::DEPTH - i64::from(node.len) * points::LENGTH;
+        let hit = Hit { node: id, score };
+        if best.len() < limit {
+            best.push(hit);
+        } else if best.peek().is_some_and(|worst| hit < *worst) {
+            best.pop();
+            best.push(hit);
         }
     }
     (best.into_sorted_vec(), total)
@@ -394,6 +699,106 @@ mod tests {
         );
         let overlapping = match_ranges(&tree, id, &Query::new("voi inv"));
         assert_eq!((overlapping.len(), overlapping.first()), (1, Some(&(3..8))));
+    }
+
+    fn with(text: &str) -> Query {
+        let now = jiff::civil::date(2026, 3, 18)
+            .at(15, 30, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .expect("now");
+        Query::from_parsed(&operators::parse(text), &now, Some(Path::new("/home")))
+    }
+
+    #[test]
+    fn operators_filter_names_and_folders() {
+        let tree = tree();
+        assert_eq!(names(&tree, &with("invoice ext:pdf")), ["Invoice.pdf"]);
+        assert_eq!(names(&tree, &with("invoice kind:pdf")), ["Invoice.pdf"]);
+        assert_eq!(
+            names(&tree, &with("invoice -draft -kind:folder")),
+            ["invoice", "Invoice.pdf", "reinvoiced.txt"]
+        );
+        assert_eq!(
+            names(&tree, &with("ext:pdf in:2026")),
+            ["march.pdf", "Invoice.pdf"]
+        );
+        assert_eq!(
+            names(&tree, &with("ext:pdf -in:2026")),
+            Vec::<String>::new()
+        );
+        // Paths, with `~` for the home folder; the root's own name counts as a folder.
+        assert_eq!(
+            names(&tree, &with("march in:~/invoices/Invoices")),
+            ["march.pdf"]
+        );
+        assert_eq!(names(&tree, &with("march in:/home")), ["march.pdf"]);
+        assert_eq!(
+            names(&tree, &with("march in:/elsewhere")),
+            Vec::<String>::new()
+        );
+        assert_eq!(names(&tree, &with("ext:txt in:invoices")).len(), 2);
+        // Phrases keep their spaces; filters alone match every node that passes.
+        assert_eq!(
+            names(&tree, &with(r#""invoice-draft""#)),
+            ["my-invoice-draft.txt"]
+        );
+        assert_eq!(
+            names(&tree, &with("ext:txt")),
+            ["reinvoiced.txt", "my-invoice-draft.txt"]
+        );
+        assert!(!with("ext:txt").has_words() && !with("ext:txt").is_empty());
+    }
+
+    #[test]
+    fn times_resolve_against_now() {
+        let span = |text: &str| {
+            let (from, to) = with(text).filters.modified.expect("a time");
+            let secs = |time: Option<SystemTime>| {
+                time.map(|time| {
+                    time.duration_since(SystemTime::UNIX_EPOCH)
+                        .expect("after 1970")
+                        .as_secs()
+                })
+            };
+            (secs(from), secs(to))
+        };
+        let day = |y, m, d| {
+            jiff::civil::date(y, m, d)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .expect("day")
+                .timestamp()
+                .as_second()
+                .cast_unsigned()
+        };
+        assert_eq!(span("modified:today"), (Some(day(2026, 3, 18)), None));
+        assert_eq!(
+            span("modified:yesterday"),
+            (Some(day(2026, 3, 17)), Some(day(2026, 3, 18) - 1))
+        );
+        // 2026-03-18 is a Wednesday.
+        assert_eq!(span("modified:this-week"), (Some(day(2026, 3, 16)), None));
+        assert_eq!(
+            span("modified:last-week"),
+            (Some(day(2026, 3, 9)), Some(day(2026, 3, 16) - 1))
+        );
+        assert_eq!(
+            span("modified:last-month"),
+            (Some(day(2026, 2, 1)), Some(day(2026, 3, 1) - 1))
+        );
+        assert_eq!(span("modified:this-year"), (Some(day(2026, 1, 1)), None));
+        let now = day(2026, 3, 18) + 15 * 3600 + 30 * 60;
+        assert_eq!(span("modified:<7d"), (Some(now - 7 * 86_400), None));
+        assert_eq!(span("modified:>1h"), (None, Some(now - 3600)));
+        assert_eq!(
+            span("modified:2026-01..2026-02"),
+            (Some(day(2026, 1, 1)), Some(day(2026, 3, 1) - 1))
+        );
+        let filters = &with("modified:today size:>1k").filters;
+        let at = |secs: u64| Some(SystemTime::UNIX_EPOCH + Duration::from_secs(secs));
+        assert!(filters.accepts_metadata(at(now), 2048));
+        assert!(!filters.accepts_metadata(at(now), 10));
+        assert!(!filters.accepts_metadata(at(day(2026, 3, 17)), 2048));
+        assert!(!filters.accepts_metadata(None, 2048));
     }
 
     #[test]

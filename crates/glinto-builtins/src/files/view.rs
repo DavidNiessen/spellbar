@@ -169,7 +169,11 @@ impl ViewController for SearchFilesView {
                 items,
             }
         } else {
-            let query = Query::new(text).with_kinds(self.filter.map_or(&[], KindFilter::kinds));
+            // The dropdown's kind wins over a `kind:` in the text.
+            let mut query = Query::with_operators(text);
+            if let Some(filter) = self.filter {
+                query = query.with_kinds(filter.kinds());
+            }
             let results = self.service.index.search(&query, MAX_ROWS);
             let items = results
                 .matches
@@ -196,7 +200,7 @@ impl ViewController for SearchFilesView {
         };
         ListView {
             search: SearchBar {
-                placeholder: Some("Search files and folders…".into()),
+                placeholder: Some("Search files, or filter with kind: in: modified: size:…".into()),
                 filtering: false,
                 dropdown: Some(KindFilter::dropdown(self.filter)),
             },

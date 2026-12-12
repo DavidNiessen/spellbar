@@ -2065,6 +2065,7 @@ dependencies = [
  "blake3",
  "glinto-platform",
  "ignore",
+ "jiff 1.1.1",
  "log",
  "memchr",
  "notify",

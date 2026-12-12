@@ -559,6 +559,21 @@ prefix, start of a word, anywhere, in a folder), with shorter and shallower path
 only the best few are kept in a bounded heap. A kind filter (folders, documents, images,
 audio, video, archives, code) uses the kind stored in each node.
 
+**Operators** (FILE-7). `glinto_index::operators` parses a query into words and filters, as
+a pure function: `kind:` (a kind, or any other value as an extension: `kind:pdf|image`),
+`ext:md,txt`, `in:` (a folder name anywhere above the file, or a path, `~` for home),
+`modified:` (`today`, `yesterday`, `this-week`, `last-month`, `this-year`, `<7d`, `>2w`,
+`2026-01`, `2026-01..2026-03`, `>=2026-03-14`), `size:` (`>10mb`, `<100k`, `1mb..5mb`, powers
+of 1024), `"quoted phrases"` (one word with its spaces) and `-` before a word, phrase or
+operator to leave it out. Values that do not parse leave the token a word, so `c:` or
+`size:big` are still searched for. Times stay relative until the query is built, against the
+current time in the system's time zone. Name filters (kind, extension, exclusions, folders)
+are checked per node during the scan; a query of filters alone scans every node. Time and
+size need the disk: the best 2,000 name matches are looked at with `stat` after the lock is
+released, and a query of filters alone lists the newest first. In root search the Files
+provider claims a query with operators (section 4), so `invoice kind:pdf` lists only files,
+ranked by `invoice`; the files scope (`f`) and Search Files understand the same operators.
+
 **What is indexed.** The roots default to the home folder (plus iCloud Drive on macOS);
 the settings window will let the user choose roots and exclusions. Left out, in order of
 precedence: hidden files and folders unless they are a root or hidden files are turned on;
