@@ -139,7 +139,9 @@ pub fn check_alias(alias: &str) -> Result<&str, EditError> {
         return Err(EditError::InvalidAlias("Enter an alias".into()));
     }
     if alias.chars().any(char::is_whitespace) {
-        return Err(EditError::InvalidAlias("An alias can't contain spaces".into()));
+        return Err(EditError::InvalidAlias(
+            "An alias can't contain spaces".into(),
+        ));
     }
     Ok(alias)
 }
@@ -283,9 +285,10 @@ impl CommandsFile {
                     }
                     self.favorites.push(ItemId::from(id));
                 }
-                _ => self
-                    .problems
-                    .push(format!("`{FAVORITES}` holds {value}, which is not an item ID")),
+                _ => self.problems.push(format!(
+                    "`{FAVORITES}` holds {}, which is not an item ID",
+                    value.to_string().trim()
+                )),
             }
         }
     }
@@ -295,8 +298,9 @@ impl CommandsFile {
             return;
         };
         let Some(tables) = item.as_table_like() else {
-            self.problems
-                .push(format!("`{COMMANDS}` must hold [{COMMANDS}.\"<item ID>\"] tables"));
+            self.problems.push(format!(
+                "`{COMMANDS}` must hold [{COMMANDS}.\"<item ID>\"] tables"
+            ));
             return;
         };
         let mut aliases: HashMap<String, ItemId> = HashMap::new();
@@ -358,19 +362,24 @@ impl CommandsFile {
     /// Fails when `favorites` is not a list.
     pub fn set_favorite(&mut self, id: &ItemId, favorite: bool) -> Result<bool, EditError> {
         let array = self.favorites_mut()?;
-        let position = position(array, id);
+        let mut list = FavoriteList::read(array);
+        let position = list.position(id);
         let changed = match (position, favorite) {
             (None, true) => {
-                array.push(id.as_str());
+                list.elements.push(Element {
+                    value: Value::from(id.as_str()),
+                    comment: String::new(),
+                    above: String::new(),
+                });
                 true
             }
             (Some(index), false) => {
-                array.remove(index);
+                list.elements.remove(index);
                 true
             }
             _ => false,
         };
-        format_array(array);
+        list.write(array);
         self.read();
         Ok(changed)
     }
@@ -382,19 +391,20 @@ impl CommandsFile {
     /// Fails when `favorites` is not a list.
     pub fn move_favorite(&mut self, id: &ItemId, offset: isize) -> Result<bool, EditError> {
         let array = self.favorites_mut()?;
-        let Some(from) = position(array, id) else {
+        let mut list = FavoriteList::read(array);
+        let Some(from) = list.position(id) else {
             return Ok(false);
         };
         let Some(to) = from
             .checked_add_signed(offset)
-            .filter(|to| *to < array.len())
+            .filter(|to| *to < list.elements.len())
         else {
             return Ok(false);
         };
-        // Values carry their own comments, so they move with them.
-        let value = array.remove(from);
-        array.insert_formatted(to, value);
-        format_array(array);
+        // Comments belong to their value and move with it.
+        let element = list.elements.remove(from);
+        list.elements.insert(to, element);
+        list.write(array);
         self.read();
         Ok(true)
     }
@@ -438,23 +448,20 @@ impl CommandsFile {
         id: &ItemId,
         hotkey: Option<(&Hotkey, HotkeyMode)>,
     ) -> Result<(), EditError> {
-        match hotkey {
-            Some((hotkey, mode)) => {
-                if let Some(owner) = self.hotkey_owner(hotkey).filter(|owner| *owner != id) {
-                    return Err(EditError::HotkeyTaken(owner.clone()));
-                }
-                let table = self.command_mut(id)?;
-                glinto_config::list::set(table, HOTKEY, hotkey.to_string());
-                if mode == HotkeyMode::Open {
-                    table.remove(HOTKEY_MODE);
-                } else {
-                    glinto_config::list::set(table, HOTKEY_MODE, mode.as_str());
-                }
+        if let Some((hotkey, mode)) = hotkey {
+            if let Some(owner) = self.hotkey_owner(hotkey).filter(|owner| *owner != id) {
+                return Err(EditError::HotkeyTaken(owner.clone()));
             }
-            None => {
-                self.remove_setting(id, HOTKEY)?;
-                self.remove_setting(id, HOTKEY_MODE)?;
+            let table = self.command_mut(id)?;
+            glinto_config::list::set(table, HOTKEY, hotkey.to_string());
+            if mode == HotkeyMode::Open {
+                table.remove(HOTKEY_MODE);
+            } else {
+                glinto_config::list::set(table, HOTKEY_MODE, mode.as_str());
             }
+        } else {
+            self.remove_setting(id, HOTKEY)?;
+            self.remove_setting(id, HOTKEY_MODE)?;
         }
         self.read();
         Ok(())
@@ -599,31 +606,128 @@ fn show(value: &Item) -> String {
     value.to_string().trim().to_owned()
 }
 
-fn position(array: &Array, id: &ItemId) -> Option<usize> {
-    array
-        .iter()
-        .position(|value| value.as_str().map(str::trim) == Some(id.as_str()))
+/// One favorite with the comments that belong to it.
+struct Element {
+    /// The value, without decoration.
+    value: Value,
+    /// A comment after it on its line, such as ` # the shell first`.
+    comment: String,
+    /// Comment lines above it, each ending with a newline.
+    above: String,
 }
 
-/// Lists of more than one favorite go one per line, so they are easy to reorder by hand.
-fn format_array(array: &mut Array) {
-    let multiline = array.len() > 1;
-    for value in array.iter_mut() {
-        let decor = value.decor_mut();
-        let keeps_comment = decor
-            .prefix()
-            .and_then(|prefix| prefix.as_str())
-            .is_some_and(|prefix| prefix.contains('#'));
-        if !keeps_comment {
-            decor.set_prefix(if multiline { "\n    " } else { "" });
+/// The favorites list taken apart, so values can move with their comments.
+///
+/// In the TOML text, a comment after a value sits in the decoration of the next value (or
+/// the array's end), and comment lines above a value in its own. Taking them apart and
+/// putting them back attaches each comment to the value it describes.
+struct FavoriteList {
+    /// A comment after the opening bracket.
+    opening: String,
+    elements: Vec<Element>,
+}
+
+impl FavoriteList {
+    fn read(array: &Array) -> Self {
+        let mut opening = String::new();
+        let mut elements: Vec<Element> = Vec::with_capacity(array.len());
+        for (index, value) in array.iter().enumerate() {
+            let prefix = value
+                .decor()
+                .prefix()
+                .and_then(|prefix| prefix.as_str())
+                .unwrap_or("");
+            let (same_line, above) = split_comment(prefix);
+            if index == 0 {
+                opening = same_line;
+            } else if let Some(previous) = elements.last_mut() {
+                previous.comment = same_line;
+            }
+            let mut bare = value.clone();
+            bare.decor_mut().clear();
+            elements.push(Element {
+                value: bare,
+                comment: String::new(),
+                above,
+            });
         }
-        decor.set_suffix("");
+        let (same_line, _) = split_comment(array.trailing().as_str().unwrap_or(""));
+        match elements.last_mut() {
+            Some(last) => last.comment = same_line,
+            None => opening = same_line,
+        }
+        Self { opening, elements }
     }
-    if multiline {
-        array.set_trailing_comma(true);
-        array.set_trailing("\n");
+
+    fn position(&self, id: &ItemId) -> Option<usize> {
+        self.elements
+            .iter()
+            .position(|element| element.value.as_str().map(str::trim) == Some(id.as_str()))
+    }
+
+    /// Writes the list back: one value per line once there are several or any comments, so
+    /// they are easy to reorder by hand.
+    fn write(self, array: &mut Array) {
+        let commented = !self.opening.is_empty()
+            || self
+                .elements
+                .iter()
+                .any(|element| !element.comment.is_empty() || !element.above.is_empty());
+        let multiline = self.elements.len() > 1 || commented;
+        array.clear();
+        let mut before = self.opening;
+        let mut last_comment = String::new();
+        for element in self.elements {
+            let mut value = element.value;
+            if multiline {
+                value
+                    .decor_mut()
+                    .set_prefix(format!("{before}\n{}    ", element.above));
+            } else {
+                value.decor_mut().set_prefix("");
+            }
+            value.decor_mut().set_suffix("");
+            array.push_formatted(value);
+            before.clone_from(&element.comment);
+            last_comment = element.comment;
+        }
+        if array.is_empty() {
+            array.set_trailing_comma(false);
+            array.set_trailing(if before.is_empty() {
+                String::new()
+            } else {
+                format!("{before}\n")
+            });
+        } else if multiline {
+            array.set_trailing_comma(true);
+            array.set_trailing(format!("{last_comment}\n"));
+        } else {
+            array.set_trailing_comma(false);
+            array.set_trailing("");
+        }
+    }
+}
+
+/// Splits a value's decoration into the comment on the line before it (the previous
+/// value's) and the comment lines above it.
+fn split_comment(prefix: &str) -> (String, String) {
+    let (same_line, rest) = match prefix.split_once('\n') {
+        Some((same_line, rest)) => (same_line, rest),
+        None => (prefix, ""),
+    };
+    let same_line = if same_line.contains('#') {
+        format!(" {}", same_line.trim())
     } else {
-        array.set_trailing_comma(false);
-        array.set_trailing("");
+        String::new()
+    };
+    let mut above = String::new();
+    for line in rest
+        .lines()
+        .filter(|line| line.trim_start().starts_with('#'))
+    {
+        above.push_str("    ");
+        above.push_str(line.trim());
+        above.push('\n');
     }
+    (same_line, above)
 }
