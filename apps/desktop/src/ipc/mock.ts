@@ -9,6 +9,8 @@ import type {
   Icon,
   Item,
   PendingConfirmation,
+  PickerFrame,
+  PickerPoint,
   RunAction,
   ScoredItem,
   SearchResponse,
@@ -275,6 +277,21 @@ function answerSection(query: string): Section | null {
 }
 
 /** App icons as colored letter tiles; files have none, so they draw their glyph. */
+/** The mock's screen capture: pixel (x, y) is rgb(x, y, 128), both modulo 256. */
+function gradient(width: number, height: number): Uint8ClampedArray {
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const at = (y * width + x) * 4;
+      pixels[at] = x % 256;
+      pixels[at + 1] = y % 256;
+      pixels[at + 2] = 128;
+      pixels[at + 3] = 255;
+    }
+  }
+  return pixels;
+}
+
 function iconDataUrl(icon: Icon, size: number): string | null {
   if (icon.type !== "app") return null;
   const appId = icon.appId;
@@ -353,6 +370,13 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
   /** Simulates the main process sending a HUD message, marked as a failure if `failed`. */
   hud(message: string, failed?: boolean): void;
   /**
+   * Simulates the main process starting a color pick over a capture of `width` × `height`
+   * pixels: a gradient whose pixel (x, y) is rgb(x, y, 128) (both modulo 256).
+   */
+  startPicker(width: number, height: number): void;
+  /** How the color picks ended: the point picked, or `null` when cancelled. */
+  pickerAnswers(): { generation: number; point: PickerPoint | null }[];
+  /**
    * Lets the mock's scripts make progress: the running script prints a line (or finishes
    * with `finish`) and the inline script prints `inline`, and the bar is told as the main
    * process would.
@@ -362,6 +386,9 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
   const shown = new Set<(shown: BarShown) => void>();
   const hidden = new Set<() => void>();
   const hudListeners = new Set<(message: string, failed: boolean) => void>();
+  const pickerListeners = new Set<(frame: PickerFrame) => void>();
+  const pickerAnswers: { generation: number; point: PickerPoint | null }[] = [];
+  let picker: PickerFrame | null = null;
   const viewListeners = new Set<(viewId: number) => void>();
   const resultListeners = new Set<() => void>();
   const settingsOpened: (string | null)[] = [];
@@ -602,6 +629,20 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
       hideWindow();
     },
     async hudDone() {},
+    onPickerStarted(listener) {
+      const unlisten = listen(pickerListeners, listener);
+      const waiting = picker;
+      if (waiting) queueMicrotask(() => pickerListeners.has(listener) && listener(waiting));
+      return unlisten;
+    },
+    async pickerPixels(frame) {
+      return gradient(frame.width, frame.height);
+    },
+    async pickerDone(generation, point) {
+      if (picker?.generation !== generation) return;
+      picker = null;
+      pickerAnswers.push({ generation, point });
+    },
     onBarShown(listener) {
       const unlisten = listen(shown, listener);
       if (visible) queueMicrotask(() => shown.has(listener) && listener(presented));
@@ -659,6 +700,12 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
     hud(message, failed = false) {
       for (const listener of hudListeners) listener(message, failed);
     },
+    startPicker(width, height) {
+      picker = { generation: (picker?.generation ?? pickerAnswers.length) + 1, width, height };
+      const frame = picker;
+      for (const listener of pickerListeners) listener(frame);
+    },
+    pickerAnswers: () => [...pickerAnswers],
     advanceScripts({ line, finish, inline }) {
       if (line !== undefined) scripts.output.push(line);
       if (finish) scripts.running = false;

@@ -4,6 +4,8 @@ import type {
   BarShown,
   EmojiProbe,
   Icon,
+  PickerFrame,
+  PickerPoint,
   RunAction,
   SearchResponse,
   View,
@@ -46,6 +48,16 @@ export interface Backend {
   openSettings(page: string | null): Promise<void>;
   hideBar(): Promise<void>;
   hudDone(): Promise<void>;
+  /**
+   * Calls `listener` with every screen capture the color picker window is to show, and once
+   * as soon as listening starts if one is already waiting: it can start before the page has
+   * loaded.
+   */
+  onPickerStarted(listener: (frame: PickerFrame) => void): Unlisten;
+  /** The pixels of a capture as RGBA, four bytes per pixel, row by row from the top. */
+  pickerPixels(frame: PickerFrame): Promise<Uint8ClampedArray>;
+  /** Ends the pick of capture `generation` with the pixel at `point`, or cancels it (`null`). */
+  pickerDone(generation: number, point: PickerPoint | null): Promise<void>;
   /**
    * Calls `listener` whenever the bar is shown, and once as soon as listening starts if the
    * bar is already showing: it can be shown before the page has loaded. `shown.view` is a

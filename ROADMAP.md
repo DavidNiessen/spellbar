@@ -50,7 +50,9 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 
 ## M2.5 · More built-in commands ⏳
 
-- Text tools and generators (TEXT-1), timers (TIMER-1), color picker (COLOR-1)
+- ✅ Text tools and generators (TEXT-1)
+- ✅ Timers, stopwatches and Pomodoro (TIMER-1)
+- ✅ Color picker, color history and conversions (COLOR-1)
 - Dictionary and inline definitions (DICT-1, BAR-4)
 - Contacts (CONTACT-1) and calendar with "join next meeting" (CAL-1)
 - Processes (APP-5), developer projects and SSH hosts (DEV-1)

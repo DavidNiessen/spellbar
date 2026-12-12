@@ -35,6 +35,28 @@ export function createTauriBackend(platform: Platform): Backend {
     },
     hideBar: () => commands.hideBar(),
     hudDone: () => commands.hudDone(),
+    onPickerStarted: (listener) => {
+      let active = true;
+      const registration = events.pickerStarted
+        .listen((event) => listener(event.payload.frame))
+        .then(async (unlisten) => {
+          // Ask only once listening, so a start can't slip between the answer and the listener.
+          const frame = await commands.pickerState();
+          if (frame && active) listener(frame);
+          return unlisten;
+        });
+      const unlisten = deferUnlisten(registration);
+      return () => {
+        active = false;
+        unlisten();
+      };
+    },
+    pickerPixels: async (frame) => {
+      const response = await fetch(`${mediaBase}/picker/${frame.generation}`);
+      if (!response.ok) throw new Error(`the capture is gone (${response.status})`);
+      return new Uint8ClampedArray(await response.arrayBuffer());
+    },
+    pickerDone: (generation, point) => commands.pickerDone(generation, point),
     onBarShown: (listener) => {
       let active = true;
       const registration = events.barShown

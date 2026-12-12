@@ -8,6 +8,7 @@
 //!
 //! | Provider ID | Section | Commands |
 //! | --- | --- | --- |
+//! | `colors` | Commands | Pick Color, Color History, Convert Color; typed colors answer ([`color`]) |
 //! | `clipboard` | Commands | Clipboard History, Clear Clipboard History ([`clipboard`]) |
 //! | `files`, `search-files` | Files, Commands | The file index in root search, Search Files ([`files`]) |
 //! | `quicklinks`, `quicklink-commands` | Quicklinks, Commands | Saved links, search, create, presets, open the file ([`quicklinks`]) |
@@ -16,6 +17,8 @@
 //! | `snippets`, `snippet-commands` | Snippets, Commands | Saved snippets, search, create, import, export ([`snippets`]) |
 //! | `glinto` | Commands | Search Emoji & Symbols ([`emoji`]) |
 //! | `settings` | Settings | The operating system's settings pages ([`settings`]) |
+//! | `text` | Commands | Transform Text, Count Text, every transform on its own, generators ([`text`]) |
+//! | `timers` | Commands | Start Timer, Start Stopwatch, Start Pomodoro, Timers; “timer 10m” answers ([`timers`]) |
 //! | `system` | System | Lock, sleep, restart, shut down, log out, trash, appearance, eject ([`system`]) |
 //! | `web` | Commands | Search the Web, also a fallback ([`web`]) |
 //! | `window` | Commands | Window layouts, Restore, displays, Switch Windows ([`window`]) |
@@ -27,6 +30,7 @@
 mod arguments;
 pub mod choose;
 pub mod clipboard;
+pub mod color;
 pub mod customize;
 pub mod dialogs;
 pub mod emoji;
@@ -43,6 +47,8 @@ pub mod snippets;
 pub mod system;
 #[cfg(test)]
 mod testing;
+pub mod text;
+pub mod timers;
 pub mod web;
 pub mod window;
 
