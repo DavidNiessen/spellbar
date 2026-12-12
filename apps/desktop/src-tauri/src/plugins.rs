@@ -31,6 +31,7 @@ use tauri_specta::Event;
 use crate::error::CommandError;
 use crate::ipc::ViewsClosed;
 use crate::output::Output;
+use crate::rebrand::{LegacySecrets, OsKeychain};
 use crate::state::AppState;
 use crate::{bar, hud};
 
@@ -80,6 +81,7 @@ pub fn start(
         keychain: Secrets::new(app.config().identifier.clone()),
         file: data_dir.join("plugin-secrets.json"),
         lock: Mutex::new(()),
+        legacy: Some(LegacySecrets::new(Arc::new(OsKeychain))),
     });
     let plugins = Plugins::new(
         HostConfig::new(program),
@@ -267,6 +269,8 @@ struct DesktopSecrets {
     keychain: Secrets,
     file: PathBuf,
     lock: Mutex<()>,
+    /// Entries of earlier names of the app, copied over when first read.
+    legacy: Option<LegacySecrets>,
 }
 
 impl DesktopSecrets {
@@ -309,8 +313,22 @@ impl SecretStore for DesktopSecrets {
             Ok(None) => {}
             Err(error) => log::debug!("credential store: {error}"),
         }
-        let _guard = lock(&self.lock);
-        Ok(self.read_file().get(name).cloned())
+        let stored = {
+            let _guard = lock(&self.lock);
+            self.read_file().get(name).cloned()
+        };
+        if stored.is_some() {
+            return Ok(stored);
+        }
+        let Some(secret) = self.legacy.as_ref().and_then(|legacy| legacy.find(name)) else {
+            return Ok(None);
+        };
+        let secret = String::from_utf8_lossy(&secret).into_owned();
+        match self.set(name, &secret) {
+            Ok(()) => log::info!("carried a plugin secret over from an earlier name of the app"),
+            Err(error) => log::warn!("could not carry a plugin secret over: {error}"),
+        }
+        Ok(Some(secret))
     }
 
     fn set(&self, name: &str, value: &str) -> Result<(), String> {
@@ -330,6 +348,10 @@ impl SecretStore for DesktopSecrets {
     fn delete(&self, name: &str) -> Result<(), String> {
         if let Err(error) = self.keychain.delete(name) {
             log::debug!("credential store: {error}");
+        }
+        // Or it would come back from there.
+        if let Some(legacy) = &self.legacy {
+            legacy.delete(name);
         }
         self.edit_file(|values| {
             values.remove(name);
@@ -754,6 +776,7 @@ mod tests {
             keychain: Secrets::new("spellbar-test-unused"),
             file: dir.path().join("plugin-secrets.json"),
             lock: Mutex::new(()),
+            legacy: None,
         };
         secrets.set("plugin/a.b//token", "s3cret").expect("set");
         assert_eq!(
@@ -761,6 +784,35 @@ mod tests {
             Some("s3cret")
         );
         secrets.delete("plugin/a.b//token").expect("delete");
+        assert_eq!(secrets.get("plugin/a.b//token").expect("get"), None);
+    }
+
+    #[test]
+    fn secrets_of_an_earlier_name_are_carried_over_when_read() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let old = crate::rebrand::tests::FakeKeychain::with(&[(
+            "io.example.old",
+            "plugin/a.b//token",
+            b"s3cret",
+        )]);
+        let old = Arc::new(old);
+        let secrets = DesktopSecrets {
+            keychain: Secrets::new("spellbar-test-unused"),
+            file: dir.path().join("plugin-secrets.json"),
+            lock: Mutex::new(()),
+            legacy: Some(LegacySecrets::with_services(
+                old.clone(),
+                vec!["io.example.old"],
+            )),
+        };
+        assert_eq!(
+            secrets.get("plugin/a.b//token").expect("get").as_deref(),
+            Some("s3cret")
+        );
+        assert_eq!(secrets.get("plugin/a.b//other").expect("get"), None);
+        // Now the current name has it, and deleting it deletes the old one too.
+        secrets.delete("plugin/a.b//token").expect("delete");
+        assert_eq!(old.entry("io.example.old", "plugin/a.b//token"), None);
         assert_eq!(secrets.get("plugin/a.b//token").expect("get"), None);
     }
 

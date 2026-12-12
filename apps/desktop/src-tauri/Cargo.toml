@@ -17,7 +17,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build.workspace = true
 
 [dependencies]
+auto-launch.workspace = true
 clap.workspace = true
+dirs.workspace = true
 spellbar-calc.workspace = true
 spellbar-core = { workspace = true, features = ["specta"] }
 spellbar-builtins = { workspace = true, features = ["specta"] }

@@ -33,6 +33,7 @@ mod plugins;
 mod privacy;
 mod processes;
 mod quicklinks;
+mod rebrand;
 mod route;
 mod run;
 mod scripts;
@@ -62,6 +63,8 @@ pub fn main() -> i32 {
 /// Panics if the Tauri runtime fails to start, which is unrecoverable.
 fn run(initial: Option<cli::Invocation>) {
     route::started();
+    // Before anything opens the app's folders; logged once the logger runs.
+    let carried_over = carry_over_earlier_name();
     let ipc = ipc::builder();
 
     tauri::Builder::default()
@@ -96,6 +99,7 @@ fn run(initial: Option<cli::Invocation>) {
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, media::handle)
         .invoke_handler(ipc.invoke_handler())
         .setup(move |app| {
+            carried_over.log();
             ipc.mount_events(app)?;
 
             // No Dock icon and no app switcher entry: the bar is summoned with the hotkey.
@@ -138,6 +142,20 @@ fn run(initial: Option<cli::Invocation>) {
         })
         .run(tauri::generate_context!())
         .expect("failed to start the Tauri application");
+}
+
+/// Carries over the folders, keys and login item an earlier name of the app left (see
+/// [`rebrand`]).
+fn carry_over_earlier_name() -> rebrand::Report {
+    let Some(dirs) = rebrand::BaseDirs::of_user() else {
+        return rebrand::Report::default();
+    };
+    rebrand::carry_over(&rebrand::Environment {
+        dirs,
+        keychain: &rebrand::OsKeychain,
+        login_items: &rebrand::OsLoginItems,
+        database_file: state::DATABASE_FILE,
+    })
 }
 
 /// Receives `spellbar://` links (SET-6). Linux and Windows start the program with the link as

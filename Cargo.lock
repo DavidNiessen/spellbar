@@ -5291,7 +5291,9 @@ dependencies = [
 name = "spellbar-desktop"
 version = "0.0.0"
 dependencies = [
+ "auto-launch",
  "clap",
+ "dirs 7.0.0",
  "interprocess",
  "jiff 1.1.1",
  "libc",

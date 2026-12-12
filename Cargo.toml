@@ -74,6 +74,8 @@ objc2-user-notifications = { version = "0.3", default-features = false }
 objc2-contacts = { version = "0.3", default-features = false }
 objc2-event-kit = { version = "0.3", default-features = false }
 tempfile = "3"
+dirs = "7"
+auto-launch = "0.6"
 flate2 = "1"
 calcard = { version = "0.3.14", default-features = false }
 chrono = { version = "0.4.46", default-features = false, features = ["std"] }
