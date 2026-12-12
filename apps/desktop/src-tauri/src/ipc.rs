@@ -4,18 +4,56 @@
 //! bindings in `src/ipc/bindings.gen.ts`. Debug builds regenerate the file on start; the
 //! `bindings_are_up_to_date` test fails when it is stale.
 
-use glinto_core::{Icon, ViewHandle, ViewId};
+use glinto_core::{Confirmation, Icon, SearchResponse, ViewHandle, ViewId};
 use serde::{Deserialize, Serialize};
 use tauri_specta::{Builder, Event, collect_commands, collect_events};
 
 use crate::commands;
 
 /// The bar became visible. The UI resets its state and plays the show animation.
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, Event)]
+#[derive(Debug, Clone, Default, Serialize, specta::Type, Event)]
 pub struct BarShown {
     /// A view the bar opens with instead of root search, such as the arguments of a snippet
     /// whose keyword was typed in another application.
     pub view: Option<PresentedView>,
+    /// A root search the bar opens with, from a link or the command line.
+    pub search: Option<PresentedSearch>,
+}
+
+/// A root search the main process opened the bar with. It replaces whatever the bar showed.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+pub struct PresentedSearch {
+    /// The search text.
+    pub query: String,
+    /// One item shown alone instead of the results for `query`, such as one a link asked to
+    /// run that needs input or confirmation first.
+    pub item: Option<PresentedItem>,
+}
+
+/// An item shown alone at root search, selected, with its arguments filled in.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PresentedItem {
+    /// The item, alone in its section.
+    pub results: SearchResponse,
+    /// Values of its argument fields, one per argument.
+    pub arguments: Vec<String>,
+    /// The argument field to focus, because it is required and empty.
+    pub focus: Option<u32>,
+    /// A question to ask before running the item's primary action.
+    pub confirmation: Option<PendingConfirmation>,
+}
+
+/// A question asked before running an item that a link or the command line opened.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingConfirmation {
+    /// The question.
+    pub confirmation: Confirmation,
+    /// `true`: the action asked it, so agreeing runs the action confirmed. `false`: a link
+    /// asks first, and the action then runs as if started in the bar, with any confirmation
+    /// of its own.
+    pub from_action: bool,
 }
 
 /// A view the main process opened for the bar to show on its own.

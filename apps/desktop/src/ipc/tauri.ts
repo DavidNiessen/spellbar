@@ -35,11 +35,11 @@ export function createTauriBackend(platform: Platform): Backend {
     onBarShown: (listener) => {
       let active = true;
       const registration = events.barShown
-        .listen((event) => listener(event.payload.view ?? null))
+        .listen((event) => listener(event.payload))
         .then(async (unlisten) => {
           // Ask only once listening, so a show can't slip between the answer and the listener.
           const shown = await commands.barState();
-          if (shown && active) listener(shown.view ?? null);
+          if (shown && active) listener(shown);
           return unlisten;
         });
       const unlisten = deferUnlisten(registration);

@@ -142,6 +142,15 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
     return true;
   }, []);
 
+  // A link or the command line opened a command whose field still needs a value: go there
+  // once the fields have rendered.
+  useEffect(() => {
+    if (!bar.argumentFocus) return;
+    const { index } = bar.argumentFocus;
+    const frame = requestAnimationFrame(() => focusArgument(index));
+    return () => cancelAnimationFrame(frame);
+  }, [bar.argumentFocus, focusArgument]);
+
   /** Runs an action; when the command still needs input, points at the field instead. */
   const runAction = useCallback(
     async (action: ActionSpec, index?: number) => {

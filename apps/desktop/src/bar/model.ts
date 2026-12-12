@@ -19,6 +19,9 @@ import type {
 } from "../ipc/types";
 
 /** What a list row shows, whether it is a root search result or a row of a view. */
+/** The action the app adds to root items a link can run; it needs no argument values. */
+export const COPY_DEEP_LINK = "copy-deep-link";
+
 export interface Entry {
   id: string;
   title: string;
