@@ -10,6 +10,13 @@
 //! or elevation. Glinto expands `Exec` itself, wraps `Terminal=true` apps in the user's
 //! terminal, uses D-Bus activation for `DBusActivatable=true` apps when no options are given,
 //! and starts the process detached (see [`crate::process::spawn_detached`]).
+//!
+//! The applications for a file ([`handlers_for`]) come from its MIME type ([`mime`]) and the
+//! associations of desktop entries and `mimeapps.list` files ([`associations`]). The
+//! desktop files are read again for each request rather than keeping every entry's
+//! `MimeType=` with the search snapshot: the request is rare, takes a few milliseconds, and
+//! sees associations changed since the last scan, including those of entries hidden from
+//! menus (`NoDisplay=true`), which exist precisely to open files.
 
 use std::collections::{HashMap, HashSet};
 use std::os::unix::fs::PermissionsExt;
@@ -19,11 +26,15 @@ use std::time::Duration;
 
 use super::desktop_entry::{DesktopEntry, Locale};
 use super::exec::{self, FieldCodes};
-use super::{AppEntry, AppId, AppKind, Candidate, IconRef, LaunchOptions, OpenTarget};
+use super::{
+    AppEntry, AppId, AppKind, Candidate, FileHandlers, IconRef, LaunchOptions, OpenTarget,
+};
 use crate::process::{Detached, spawn_detached};
 use crate::{Error, Result};
 
+mod associations;
 mod icons;
+mod mime;
 
 pub(crate) use icons::{load_icon, render_svg};
 
@@ -166,8 +177,25 @@ pub(crate) fn discover() -> Result<Vec<Candidate>> {
     Ok(scan(&ScanEnv::from_process()))
 }
 
+/// Which entries a scan keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    /// Applications to list in search: entries with `NoDisplay=true` are left out.
+    Menus,
+    /// Applications that open files: entries hidden from menus are kept.
+    Handlers,
+}
+
 /// Scans all data directories and evaluates the visible entries.
 pub(crate) fn scan(env: &ScanEnv) -> Vec<Candidate> {
+    scan_for(env, Purpose::Menus)
+        .into_iter()
+        .map(|(candidate, _)| candidate)
+        .collect()
+}
+
+/// Scans all data directories for `purpose`; each candidate comes with its desktop entry.
+fn scan_for(env: &ScanEnv, purpose: Purpose) -> Vec<(Candidate, DesktopEntry)> {
     let mut seen: HashSet<String> = HashSet::new();
     let mut out = Vec::new();
     let mut files = Vec::new();
@@ -191,8 +219,8 @@ pub(crate) fn scan(env: &ScanEnv) -> Vec<Candidate> {
             };
             match DesktopEntry::parse(&text) {
                 Ok(entry) => {
-                    if let Some(candidate) = evaluate(&entry, &id, &path, kind, env) {
-                        out.push(candidate);
+                    if let Some(candidate) = evaluate_for(&entry, &id, &path, kind, env, purpose) {
+                        out.push((candidate, entry));
                     }
                 }
                 Err(err) => log::debug!("skipping {}: {err}", path.display()),
@@ -235,7 +263,9 @@ pub(crate) fn desktop_file_id(root: &Path, path: &Path) -> Option<String> {
     Some(parts?.join("-"))
 }
 
-/// Applies the visibility rules and builds the entry, or returns `None` if it is hidden.
+/// Applies the visibility rules for menus and builds the entry, or returns `None` if it is
+/// hidden.
+#[cfg(test)]
 pub(crate) fn evaluate(
     entry: &DesktopEntry,
     id: &str,
@@ -243,10 +273,26 @@ pub(crate) fn evaluate(
     dir_kind: AppKind,
     env: &ScanEnv,
 ) -> Option<Candidate> {
+    evaluate_for(entry, id, path, dir_kind, env, Purpose::Menus)
+}
+
+/// Applies the visibility rules for `purpose` and builds the entry, or returns `None` if it
+/// is hidden. `Hidden=true` means deleted and always hides an entry; `NoDisplay=true` only
+/// keeps it out of menus.
+pub(crate) fn evaluate_for(
+    entry: &DesktopEntry,
+    id: &str,
+    path: &Path,
+    dir_kind: AppKind,
+    env: &ScanEnv,
+    purpose: Purpose,
+) -> Option<Candidate> {
     if entry.string("Type").as_deref() != Some("Application") {
         return None;
     }
-    if entry.bool("Hidden") == Some(true) || entry.bool("NoDisplay") == Some(true) {
+    if entry.bool("Hidden") == Some(true)
+        || (purpose == Purpose::Menus && entry.bool("NoDisplay") == Some(true))
+    {
         return None;
     }
     if !shown_in(entry, &env.desktops) {
@@ -391,6 +437,72 @@ pub(crate) fn find_executable(program: &str, path: &[PathBuf]) -> Option<PathBuf
     path.iter()
         .map(|dir| dir.join(program))
         .find(|candidate| is_executable(candidate))
+}
+
+/// The applications for a file or folder: see [`super::handlers_for`] and the module
+/// documentation.
+pub(crate) fn handlers_for(path: &Path, installed: &[AppEntry]) -> Result<FileHandlers> {
+    let env = ScanEnv::from_process();
+    let db = mime::MimeDb::load(&env.data_dirs);
+    let mime_type = db.detect(path)?;
+    let lists: Vec<associations::MimeAppsList> =
+        associations::mimeapps_paths(|key| std::env::var(key).ok(), &env.desktops, &env.data_dirs)
+            .iter()
+            .filter_map(|file| std::fs::read_to_string(file).ok())
+            .map(|text| associations::MimeAppsList::parse(&text, |t| db.unalias(t)))
+            .collect();
+    let handlers = handler_entries(&env, &db);
+    Ok(choose_handlers(
+        &db.ancestors(&mime_type),
+        &lists,
+        &handlers,
+        installed,
+    ))
+}
+
+/// Every entry that may open files, with the canonical types of its `MimeType=` key.
+fn handler_entries(env: &ScanEnv, db: &mime::MimeDb) -> Vec<(AppEntry, Vec<String>)> {
+    scan_for(env, Purpose::Handlers)
+        .into_iter()
+        .map(|(candidate, entry)| {
+            let mut types: Vec<String> = Vec::new();
+            for mime_type in entry.list("MimeType") {
+                let mime_type = db.unalias(&mime_type);
+                if !mime_type.is_empty() && !types.contains(&mime_type) {
+                    types.push(mime_type);
+                }
+            }
+            (candidate.entry, types)
+        })
+        .collect()
+}
+
+/// Resolves the handlers of `chain` (a type and its parents) and turns their IDs into
+/// entries, preferring the `installed` entry of the same ID.
+pub(crate) fn choose_handlers(
+    chain: &[String],
+    lists: &[associations::MimeAppsList],
+    handlers: &[(AppEntry, Vec<String>)],
+    installed: &[AppEntry],
+) -> FileHandlers {
+    let declared: Vec<associations::Declared<'_>> = handlers
+        .iter()
+        .map(|(app, types)| associations::Declared {
+            id: app.id.as_str(),
+            mime_types: types,
+        })
+        .collect();
+    let resolved = associations::resolve(chain, lists, &declared);
+    let mut by_id: HashMap<&str, &AppEntry> = handlers
+        .iter()
+        .map(|(app, _)| (app.id.as_str(), app))
+        .collect();
+    by_id.extend(installed.iter().map(|app| (app.id.as_str(), app)));
+    let entry = |id: &String| by_id.get(id.as_str()).map(|app| (*app).clone());
+    FileHandlers {
+        default: resolved.default.as_ref().and_then(entry),
+        suggested: resolved.others.iter().filter_map(entry).collect(),
+    }
 }
 
 /// Starts the entry with the path or URL in place of its file or URL field code (`%f`,

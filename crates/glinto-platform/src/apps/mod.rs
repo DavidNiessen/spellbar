@@ -1,10 +1,10 @@
 //! Installed applications: discovery, launching, icons and change notifications (APP-1, APP-2).
 //!
-//! | Platform | Sources | Launch | Icons |
-//! | --- | --- | --- | --- |
-//! | macOS | `.app` bundles in the standard application folders | `NSWorkspace` | `NSWorkspace` file icons |
-//! | Windows | Start menu shortcuts and packaged (MSIX/UWP) apps from the Apps folder | `ShellExecuteExW`, `IApplicationActivationManager` | Shell image factory |
-//! | Linux | `.desktop` entries in the XDG data directories, including Flatpak and Snap exports | Own `Exec` expansion, or D-Bus activation | Freedesktop icon themes |
+//! | Platform | Sources | Launch | Icons | Applications for a file |
+//! | --- | --- | --- | --- | --- |
+//! | macOS | `.app` bundles in the standard application folders | `NSWorkspace` | `NSWorkspace` file icons | Launch Services |
+//! | Windows | Start menu shortcuts and packaged (MSIX/UWP) apps from the Apps folder | `ShellExecuteExW`, `IApplicationActivationManager` | Shell image factory | `SHAssocEnumHandlers` |
+//! | Linux | `.desktop` entries in the XDG data directories, including Flatpak and Snap exports | Own `Exec` expansion, or D-Bus activation | Freedesktop icon themes | shared-mime-info, `MimeType=` and `mimeapps.list` |
 //!
 //! [`discover`] is synchronous and meant to run on a background thread. Its result is
 //! deduplicated and sorted by name, ready to be turned into a search snapshot. [`AppWatcher`]
@@ -111,6 +111,10 @@ pub enum AppKind {
     Flatpak,
     /// A Linux `.desktop` entry exported by Snap.
     Snap,
+    /// A Windows file type handler that has no Start menu entry, such as a viewer that is
+    /// part of the system. It only opens files, through the shell's association handler;
+    /// [`handlers_for`] returns it, [`discover`] never does.
+    FileHandler,
 }
 
 /// How to obtain an application's icon. Pass it to [`load_icon`].
@@ -239,6 +243,53 @@ pub fn open_with(app: &AppEntry, target: OpenTarget<'_>) -> Result<()> {
             sys::open_with(app, OpenTarget::Url(url))
         }
     }
+}
+
+/// The applications that can open a file, as the file manager's "Open With" offers them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileHandlers {
+    /// The application that opens the file when it is double-clicked, if the system knows
+    /// one.
+    pub default: Option<AppEntry>,
+    /// The other applications registered for the file's type, most relevant first.
+    pub suggested: Vec<AppEntry>,
+}
+
+/// Lists the applications that can open the file or folder at `path`.
+///
+/// `installed` are the applications from [`discover`]. A handler that is one of them comes
+/// back as that entry, so its ID matches the one search uses; handlers that [`discover`] does
+/// not list (Linux entries with `NoDisplay=true`, macOS apps outside the application
+/// folders, Windows handlers without a Start menu entry) come back as entries of their own.
+/// Either kind opens the file with [`open_with`].
+///
+/// - Linux: the file's MIME type from the shared-mime-info database (`inode/directory` for
+///   folders), then the desktop entries whose `MimeType=` lists it or one of its parent types,
+///   adjusted by the `mimeapps.list` files.
+/// - macOS: Launch Services (`NSWorkspace URLsForApplicationsToOpenURL:` and
+///   `URLForApplicationToOpenURL:`).
+/// - Windows: `SHAssocEnumHandlers` for the file's extension, matched to Start menu entries
+///   by their target. Folders and files without an extension have no handlers here.
+///
+/// This does blocking I/O; call it from a background thread.
+///
+/// # Errors
+///
+/// Fails when the path cannot be read or the platform API fails.
+pub fn handlers_for(path: &std::path::Path, installed: &[AppEntry]) -> Result<FileHandlers> {
+    let path = std::path::absolute(path).map_err(|err| crate::Error::io(path, err))?;
+    if !path.exists() {
+        return Err(crate::Error::io(&path, std::io::ErrorKind::NotFound.into()));
+    }
+    let mut handlers = sys::handlers_for(&path, installed)?;
+    // A handler listed twice, or the default again among the others, shows once.
+    let mut seen: Vec<AppId> = handlers.default.iter().map(|app| app.id.clone()).collect();
+    handlers.suggested.retain(|app| {
+        let new = !seen.contains(&app.id);
+        seen.push(app.id.clone());
+        new
+    });
+    Ok(handlers)
 }
 
 /// Renders an application icon as PNG bytes, scaled to fit `size_px` × `size_px`.

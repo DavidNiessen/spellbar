@@ -9,6 +9,10 @@
 //! supports arguments and environment variables and reports failures (such as a damaged or
 //! quarantined app) through the completion handler. If the app is already running, macOS
 //! activates it and ignores the arguments, as Finder and the Dock do.
+//!
+//! The applications for a file come from Launch Services: `NSWorkspace
+//! URLsForApplicationsToOpenURL:` on macOS 12 and later, `LSCopyApplicationURLsForURL`
+//! before, and `URLForApplicationToOpenURL:` for the default.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -16,8 +20,9 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use block2::RcBlock;
-use objc2::AllocAnyThread;
 use objc2::rc::{Retained, autoreleasepool};
+use objc2::runtime::NSObjectProtocol as _;
+use objc2::{AllocAnyThread, sel};
 use objc2_app_kit::{
     NSBitmapImageFileType, NSBitmapImageRep, NSRunningApplication, NSWorkspace,
     NSWorkspaceOpenConfiguration,
@@ -27,7 +32,9 @@ use objc2_foundation::{
 };
 
 use super::bundle::{self, BundleInfo, Strings};
-use super::{AppEntry, AppId, AppKind, Candidate, IconRef, LaunchOptions, OpenTarget, icon};
+use super::{
+    AppEntry, AppId, AppKind, Candidate, FileHandlers, IconRef, LaunchOptions, OpenTarget, icon,
+};
 use crate::{Error, Result};
 
 /// Folders scanned for bundles, in priority order.
@@ -179,6 +186,80 @@ fn preferred_languages() -> Vec<String> {
             .map(ToString::to_string)
             .collect()
     })
+}
+
+/// The applications Launch Services offers for a file or folder. Bundles are matched to
+/// `installed` by their resolved path; others are read like discovered bundles.
+pub(crate) fn handlers_for(path: &Path, installed: &[AppEntry]) -> Result<FileHandlers> {
+    let (default, all) = autoreleasepool(|_| -> Result<_> {
+        let url = NSURL::from_file_path(path)
+            .ok_or_else(|| Error::os("NSURL", "the path is not a valid file URL"))?;
+        let workspace = NSWorkspace::sharedWorkspace();
+        let default = workspace
+            .URLForApplicationToOpenURL(&url)
+            .and_then(|app| app.to_file_path());
+        let all: Vec<PathBuf> = if workspace.respondsToSelector(sel!(URLsForApplicationsToOpenURL:))
+        {
+            workspace
+                .URLsForApplicationsToOpenURL(&url)
+                .iter()
+                .filter_map(|app| app.to_file_path())
+                .collect()
+        } else {
+            application_urls_before_monterey(&url)
+        };
+        Ok((default, all))
+    })?;
+
+    let languages = preferred_languages();
+    let installed: Vec<(PathBuf, &AppEntry)> = installed
+        .iter()
+        .filter(|app| app.kind == AppKind::Bundle)
+        .map(|app| (canonical(&app.path), app))
+        .collect();
+    let entry = |bundle: &Path| -> Option<AppEntry> {
+        let resolved = canonical(bundle);
+        installed
+            .iter()
+            .find(|(path, _)| *path == resolved)
+            .map(|(_, app)| (*app).clone())
+            .or_else(|| read_bundle(bundle, &resolved, &languages).map(|c| c.entry))
+    };
+    let default_path = default.as_deref().map(canonical);
+    Ok(FileHandlers {
+        default: default.as_deref().and_then(entry),
+        suggested: all
+            .iter()
+            .filter(|bundle| Some(canonical(bundle)) != default_path)
+            .filter_map(|bundle| entry(bundle))
+            .collect(),
+    })
+}
+
+fn canonical(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// `LSCopyApplicationURLsForURL`, for macOS releases without `URLsForApplicationsToOpenURL:`.
+#[expect(deprecated, reason = "the replacement needs macOS 12")]
+fn application_urls_before_monterey(url: &NSURL) -> Vec<PathBuf> {
+    use objc2_core_foundation::CFURL;
+    use objc2_core_services::{LSCopyApplicationURLsForURL, LSRolesMask};
+
+    let cf_url: *const NSURL = url;
+    // SAFETY: NSURL is toll-free bridged with CFURL; the reference lives as long as `url`.
+    let cf_url = unsafe { &*cf_url.cast::<CFURL>() };
+    // SAFETY: a valid URL and role mask; the returned array is owned by the CFRetained.
+    let Some(retained) = (unsafe { LSCopyApplicationURLsForURL(cf_url, LSRolesMask::All) }) else {
+        return Vec::new();
+    };
+    let array: *const NSArray<NSURL> = objc2_core_foundation::CFRetained::as_ptr(&retained)
+        .as_ptr()
+        .cast();
+    // SAFETY: CFArray is toll-free bridged with NSArray, and Launch Services fills it with
+    // CFURLs; `retained` keeps it alive while it is read.
+    let urls = unsafe { &*array };
+    urls.iter().filter_map(|app| app.to_file_path()).collect()
 }
 
 /// Hands a file or URL to the app through Launch Services, which starts the app or passes it
