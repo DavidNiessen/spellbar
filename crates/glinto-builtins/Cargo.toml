@@ -1,6 +1,6 @@
 [package]
 name = "glinto-builtins"
-description = "Glinto's built-in commands: emoji picker, system commands, web search"
+description = "Glinto's built-in commands: emoji picker, system commands, web search, script commands"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -21,6 +21,7 @@ glinto-store.workspace = true
 image.workspace = true
 jiff.workspace = true
 log.workspace = true
+notify.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 getrandom.workspace = true

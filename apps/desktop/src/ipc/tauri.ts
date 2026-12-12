@@ -50,11 +50,18 @@ export function createTauriBackend(platform: Platform): Backend {
     },
     onBarHidden: (listener) => deferUnlisten(events.barHidden.listen(() => listener())),
     onHudMessage: (listener) =>
-      deferUnlisten(events.hudMessage.listen((event) => listener(event.payload.message))),
+      deferUnlisten(
+        events.hudMessage.listen((event) => listener(event.payload.message, event.payload.failed)),
+      ),
+    onViewChanged: (listener) =>
+      deferUnlisten(events.viewChanged.listen((event) => listener(event.payload.viewId))),
+    onResultsChanged: (listener) => deferUnlisten(events.resultsChanged.listen(() => listener())),
     iconUrl: (icon, size) => {
       const query = `?size=${size * density}`;
       if (icon.type === "app") return `${iconBase}/app/${encodeURIComponent(icon.appId)}${query}`;
       if (icon.type === "file") return `${iconBase}/file/${encodeURIComponent(icon.path)}${query}`;
+      if (icon.type === "image")
+        return `${iconBase}/image/${encodeURIComponent(icon.path)}${query}`;
       return null;
     },
     mediaUrl: (path) => (isMediaPath(path) ? `${mediaBase}/${path}` : null),

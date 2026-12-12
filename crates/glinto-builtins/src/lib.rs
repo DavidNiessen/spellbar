@@ -10,6 +10,7 @@
 //! | `clipboard` | Commands | Clipboard History, Clear Clipboard History ([`clipboard`]) |
 //! | `files`, `search-files` | Files, Commands | The file index in root search, Search Files ([`files`]) |
 //! | `recent`, `recent-files` | Files, Commands | Recent files and folders, Recent Files ([`recent`]) |
+//! | `scripts`, `script-commands` | Commands | The user's script commands; create, add a folder, open the folder, manage ([`scripts`]) |
 //! | `snippets`, `snippet-commands` | Snippets, Commands | Saved snippets, search, create, import, export ([`snippets`]) |
 //! | `glinto` | Commands | Search Emoji & Symbols ([`emoji`]) |
 //! | `settings` | Settings | The operating system's settings pages ([`settings`]) |
@@ -18,11 +19,13 @@
 //! | `window` | Commands | Window layouts, Restore, displays, Switch Windows ([`window`]) |
 
 pub mod clipboard;
+pub mod dialogs;
 pub mod emoji;
 pub mod files;
 mod format;
 pub mod keyboard;
 pub mod recent;
+pub mod scripts;
 pub mod settings;
 pub mod snippets;
 pub mod system;

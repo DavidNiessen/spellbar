@@ -14,10 +14,13 @@ use glinto_platform::files::recent::RecentWatcher;
 use glinto_platform::secrets::Secrets;
 use glinto_store::Store;
 use tauri::{AppHandle, Manager};
+use tauri_specta::Event as _;
 
 use crate::clipboard::{self, DesktopOutput};
 use crate::files::FilesRuntime;
+use crate::ipc::ViewChanged;
 use crate::output::Output;
+use crate::scripts::{self, ScriptsRuntime};
 use crate::snippets::{self, SnippetsRuntime};
 use crate::window_management;
 
@@ -49,6 +52,13 @@ pub struct AppState {
         reason = "only held, so snippets stay live as long as the app"
     )]
     snippets: Option<SnippetsRuntime>,
+    /// Keeps the script folders followed and inline scripts refreshing; `None` when script
+    /// commands could not start.
+    #[expect(
+        dead_code,
+        reason = "only held, so script commands stay live as long as the app"
+    )]
+    scripts: Option<ScriptsRuntime>,
     /// Feeds typing to text expansion and paste sequences; `None` when the platform cannot
     /// watch the keyboard.
     #[expect(
@@ -128,6 +138,11 @@ impl AppState {
             .ok();
         let keyboard = watch_keyboard(snippets.as_ref(), clipboard.as_ref());
 
+        let scripts = scripts::start(app, &engine)
+            .inspect_err(|error| log::error!("script commands are unavailable: {error}"))
+            .ok();
+        notify_view_changes(app, &engine);
+
         let state = Self {
             engine,
             apps,
@@ -136,6 +151,7 @@ impl AppState {
             windows,
             files,
             snippets,
+            scripts,
             keyboard,
             watcher: Mutex::new(None),
             recent_watcher: Mutex::new(None),
@@ -203,6 +219,16 @@ fn load_recent_files_in_background(app: AppHandle, recent: Arc<RecentFiles>) {
     if let Err(error) = spawned {
         log::warn!("not reading recent files: {error}");
     }
+}
+
+/// Tells the bar when an open view changes on its own, such as a running script's output.
+fn notify_view_changes(app: &AppHandle, engine: &SearchEngine) {
+    let app = app.clone();
+    engine.views().set_change_listener(move |view_id| {
+        if let Err(error) = (ViewChanged { view_id }).emit_to(&app, crate::bar::LABEL) {
+            log::warn!("could not notify the bar: {error}");
+        }
+    });
 }
 
 /// Starts the one keyboard monitor that text expansion and paste sequences share.

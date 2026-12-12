@@ -4,7 +4,7 @@
 //! bindings in `src/ipc/bindings.gen.ts`. Debug builds regenerate the file on start; the
 //! `bindings_are_up_to_date` test fails when it is stale.
 
-use glinto_core::{Icon, ViewHandle};
+use glinto_core::{Icon, ViewHandle, ViewId};
 use serde::{Deserialize, Serialize};
 use tauri_specta::{Builder, Event, collect_commands, collect_events};
 
@@ -36,7 +36,23 @@ pub struct BarHidden;
 pub struct HudMessage {
     /// Text to show, such as "Copied to Clipboard".
     pub message: String,
+    /// Whether the message reports a failure rather than a confirmation.
+    pub failed: bool,
 }
+
+/// An open view changed on its own, such as the output of a running script. The bar fetches
+/// it again with `view_search` if the view is still on its stack.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewChanged {
+    /// The view.
+    pub view_id: ViewId,
+}
+
+/// Root search results changed on their own, such as the output an inline script command
+/// shows. The bar searches again if it shows root search.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, Event)]
+pub struct ResultsChanged;
 
 /// Path of the generated bindings, relative to the `src-tauri` directory.
 pub const BINDINGS_PATH: &str = "../src/ipc/bindings.gen.ts";
@@ -62,7 +78,13 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::bar_state,
             commands::hud_done,
         ])
-        .events(collect_events![BarShown, BarHidden, HudMessage]);
+        .events(collect_events![
+            BarShown,
+            BarHidden,
+            HudMessage,
+            ViewChanged,
+            ResultsChanged
+        ]);
 
     #[cfg(debug_assertions)]
     if let Err(error) = export(&builder, BINDINGS_PATH) {

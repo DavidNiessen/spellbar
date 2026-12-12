@@ -13,11 +13,20 @@
 //! guaranteed); a submission with empty required fields never reaches the controller. To
 //! reject values, a controller answers [`ActionOutcome::Invalid`] with a message per field;
 //! the bar shows them under the fields and the form stays open with the user's input.
+//!
+//! # Views that change on their own
+//!
+//! Most views change only when the user acts on them. Some follow something that goes on
+//! without the user, such as the output of a running script. Their controller keeps the
+//! [`ViewNotifier`] it gets in [`ViewController::attach`] and calls
+//! [`notify`](ViewNotifier::notify) when its content changed; the host then renders it afresh
+//! on the next request and tells the app's change listener
+//! ([`ViewHost::set_change_listener`]), which asks the bar to fetch the view again.
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 use glinto_protocol::{FormView, GridItem, ListItem, TextRange, View};
 use serde::{Deserialize, Serialize};
@@ -79,6 +88,53 @@ pub trait ViewController: Send {
 
     /// The user picked another value in the search bar dropdown.
     fn set_dropdown(&mut self, _value: &str) {}
+
+    /// Called once when the view opens, before its first rendering. Controllers whose content
+    /// changes without the user acting keep `notifier` and call it after each change.
+    fn attach(&mut self, _notifier: ViewNotifier) {}
+}
+
+/// Called with the ID of a view whose content changed on its own.
+type ChangeListener = Arc<dyn Fn(ViewId) + Send + Sync>;
+
+/// Tells the host and the app that an open view changed on its own; see
+/// [`ViewController::attach`]. Cheap to clone and to call from any thread; calls after the
+/// view closed do nothing harmful (the app ignores unknown views).
+#[derive(Clone)]
+pub struct ViewNotifier {
+    id: ViewId,
+    stale: Arc<AtomicBool>,
+    listener: Arc<RwLock<Option<ChangeListener>>>,
+}
+
+impl fmt::Debug for ViewNotifier {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ViewNotifier")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl ViewNotifier {
+    /// The view this notifier belongs to.
+    pub fn id(&self) -> ViewId {
+        self.id
+    }
+
+    /// Reports that the view's content changed: the host renders it again on the next
+    /// request, and the app is told so the bar can ask for it. Callers that change often
+    /// (streaming output) should call this at most a few times per second.
+    pub fn notify(&self) {
+        self.stale.store(true, Ordering::Release);
+        let listener = self
+            .listener
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some(listener) = listener {
+            listener(self.id);
+        }
+    }
 }
 
 /// Most views kept open at once. Opening one more closes the oldest, so a UI that forgets to
@@ -93,6 +149,8 @@ struct Slot {
     filter: Option<Filter>,
     /// The latest rendering of a form view, to check submitted values against.
     form: Option<Box<FormView>>,
+    /// Set by the view's [`ViewNotifier`]: the cached rendering is out of date.
+    stale: Arc<AtomicBool>,
 }
 
 struct Filter {
@@ -111,6 +169,7 @@ pub struct ViewHost {
     next_id: AtomicU32,
     views: Mutex<BTreeMap<ViewId, Arc<Mutex<Slot>>>>,
     weights: Weights,
+    listener: Arc<RwLock<Option<ChangeListener>>>,
 }
 
 impl fmt::Debug for ViewHost {
@@ -134,7 +193,18 @@ impl ViewHost {
             next_id: AtomicU32::new(1),
             views: Mutex::new(BTreeMap::new()),
             weights,
+            listener: Arc::new(RwLock::new(None)),
         }
+    }
+
+    /// Calls `listener` with the ID of every open view that reports a change of its own
+    /// ([`ViewNotifier::notify`]), on the thread that reported it. Replaces the previous
+    /// listener.
+    pub fn set_change_listener(&self, listener: impl Fn(ViewId) + Send + Sync + 'static) {
+        *self
+            .listener
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(listener));
     }
 
     /// Number of open views.
@@ -150,6 +220,12 @@ impl ViewHost {
     /// Opens a view and renders it for an empty query.
     pub fn open(&self, mut controller: Box<dyn ViewController>) -> ViewHandle {
         let id = ViewId(self.next_id.fetch_add(1, Ordering::Relaxed));
+        let stale = Arc::new(AtomicBool::new(false));
+        controller.attach(ViewNotifier {
+            id,
+            stale: Arc::clone(&stale),
+            listener: Arc::clone(&self.listener),
+        });
         let title = controller.title();
         let view = controller.render("");
         let mut slot = Slot {
@@ -157,6 +233,7 @@ impl ViewHost {
             query: String::new(),
             filter: None,
             form: None,
+            stale,
         };
         let view = Self::present(&mut slot, view);
         let mut views = lock(&self.views);
@@ -265,7 +342,11 @@ impl ViewHost {
             query,
             filter,
             form,
+            stale,
         } = slot;
+        if stale.swap(false, Ordering::AcqRel) {
+            *filter = None;
+        }
         if filter.is_none() {
             let view = controller.render(query);
             if !filters(&view) {
@@ -345,6 +426,11 @@ fn filter_view(filter: &mut Filter, query: &str, weights: &Weights) -> View {
             }
             list.sections.retain(|section| !section.items.is_empty());
             list.selected = None;
+            if list.sections.is_empty() {
+                // The view's empty state speaks of having nothing at all; the bar says
+                // that nothing matches instead.
+                list.empty = None;
+            }
         }
         View::Grid(grid) => {
             let mut picked: Vec<Vec<GridItem>> = vec![Vec::new(); grid.sections.len()];
@@ -357,6 +443,9 @@ fn filter_view(filter: &mut Filter, query: &str, weights: &Weights) -> View {
             }
             grid.sections.retain(|section| !section.items.is_empty());
             grid.selected = None;
+            if grid.sections.is_empty() {
+                grid.empty = None;
+            }
         }
         // Detail and form views have no search bar, so they never filter.
         _ => {}
@@ -407,8 +496,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests {
     use glinto_protocol::{
-        ActionSpec, Dropdown, DropdownOption, FormErrors, FormValues, GridContent, GridSection,
-        GridView, ListSection, ListView, SearchBar, TextArea, TextField,
+        ActionSpec, Dropdown, DropdownOption, EmptyView, FormErrors, FormValues, GridContent,
+        GridSection, GridView, Icon, ListSection, ListView, SearchBar, TextArea, TextField,
     };
 
     use super::*;
@@ -461,6 +550,13 @@ mod tests {
                     ..SearchBar::default()
                 },
                 sections: vec![section("Red", red), section("Other", other)],
+                empty: Some(EmptyView {
+                    title: "No Fruit".into(),
+                    description: None,
+                    icon: Icon::Emoji {
+                        emoji: "🍎".into()
+                    },
+                }),
                 ..ListView::default()
             })
         }
@@ -540,6 +636,22 @@ mod tests {
             1,
             "no render per keystroke"
         );
+    }
+
+    #[test]
+    fn filtering_that_matches_nothing_drops_the_views_empty_state() {
+        let host = ViewHost::default();
+        let (fruit, _) = Fruit::boxed(true);
+        let handle = host.open(fruit);
+        let View::List(none) = host.search(handle.id, "zzz").expect("search") else {
+            panic!("list")
+        };
+        assert!(none.sections.is_empty());
+        assert_eq!(none.empty, None, "the bar says that nothing matches");
+        let View::List(all) = host.search(handle.id, "").expect("search") else {
+            panic!("list")
+        };
+        assert!(all.empty.is_some());
     }
 
     #[test]
@@ -917,5 +1029,75 @@ mod tests {
             ViewHost::default().resolve(Outcome::Refresh),
             ActionOutcome::KeepOpen
         );
+    }
+
+    /// A filtering list whose rows change on their own, like a running script's output.
+    struct Ticker {
+        rows: Arc<Mutex<Vec<&'static str>>>,
+        notifier: Arc<Mutex<Option<ViewNotifier>>>,
+    }
+
+    impl ViewController for Ticker {
+        fn title(&self) -> String {
+            "Ticker".into()
+        }
+
+        fn render(&mut self, _query: &str) -> View {
+            let rows = lock(&self.rows).clone();
+            View::from(ListView {
+                search: SearchBar {
+                    filtering: true,
+                    ..SearchBar::default()
+                },
+                sections: vec![ListSection {
+                    title: None,
+                    items: rows
+                        .into_iter()
+                        .map(|row| ListItem::new(row.to_lowercase(), row))
+                        .collect(),
+                }],
+                ..ListView::default()
+            })
+        }
+
+        fn perform(&mut self, _: &str, _: &str, _: &ActionContext) -> Result<Outcome, ActionError> {
+            Ok(Outcome::Refresh)
+        }
+
+        fn attach(&mut self, notifier: ViewNotifier) {
+            *lock(&self.notifier) = Some(notifier);
+        }
+    }
+
+    #[test]
+    fn views_that_change_on_their_own_are_rendered_again_and_reported() {
+        let host = ViewHost::default();
+        let changed = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&changed);
+        host.set_change_listener(move |id| lock(&seen).push(id));
+        let rows = Arc::new(Mutex::new(vec!["Apple"]));
+        let notifier = Arc::new(Mutex::new(None));
+        let handle = host.open(Box::new(Ticker {
+            rows: Arc::clone(&rows),
+            notifier: Arc::clone(&notifier),
+        }));
+        let notifier = lock(&notifier).clone().expect("attached before rendering");
+        assert_eq!(notifier.id(), handle.id);
+        assert_eq!(titles(&handle.view), [["Apple"]]);
+
+        // Without a notification the filtered rendering is reused.
+        lock(&rows).push("Apricot");
+        let view = host.search(handle.id, "ap").expect("open");
+        assert_eq!(titles(&view), [["Apple"]]);
+
+        notifier.notify();
+        assert_eq!(*lock(&changed), [handle.id]);
+        let view = host.search(handle.id, "ap").expect("open");
+        assert_eq!(titles(&view), [["Apple", "Apricot"]]);
+
+        // Notifying after the view closed is harmless.
+        host.close(handle.id);
+        notifier.notify();
+        assert_eq!(lock(&changed).len(), 2);
     }
 }

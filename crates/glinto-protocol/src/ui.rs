@@ -41,6 +41,12 @@ pub enum Icon {
         /// The path.
         path: String,
     },
+    /// An image file on this computer (PNG everywhere, SVG on Linux), drawn at icon size.
+    /// Never a URL: icons do not make network requests.
+    Image {
+        /// Absolute path of the image.
+        path: String,
+    },
     /// A swatch of a color.
     Color {
         /// The color as `#rrggbb` or `#rrggbbaa`.

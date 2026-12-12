@@ -50,7 +50,12 @@ export interface Backend {
    */
   onBarShown(listener: (view: PresentedView | null) => void): Unlisten;
   onBarHidden(listener: () => void): Unlisten;
-  onHudMessage(listener: (message: string) => void): Unlisten;
+  /** Calls `listener` with a HUD message, and whether it reports a failure. */
+  onHudMessage(listener: (message: string, failed: boolean) => void): Unlisten;
+  /** Calls `listener` when an open view changed on its own, such as a running script's output. */
+  onViewChanged(listener: (viewId: ViewId) => void): Unlisten;
+  /** Calls `listener` when root search results changed on their own (inline scripts). */
+  onResultsChanged(listener: () => void): Unlisten;
   /**
    * URL of an application or file icon at `size` CSS pixels (the backend picks the pixel
    * density); `null` for other icons and icons the backend cannot serve.
