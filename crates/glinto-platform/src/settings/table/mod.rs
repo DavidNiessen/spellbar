@@ -55,7 +55,6 @@ const VPN: &[&str] = &[
 ];
 const BLUETOOTH: &[&str] = &[
     "bluetooth",
-    "wireless",
     "pair",
     "headphones",
     "earbuds",

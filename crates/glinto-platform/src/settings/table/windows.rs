@@ -688,8 +688,8 @@ const SETTINGS: &[SettingsPage] = &[
         ]],
     ),
     page(
-        "accessibility-keyboard",
-        "Accessibility Keyboard",
+        "sticky-keys",
+        "Sticky Keys",
         "keyboard",
         ms("easeofaccess-keyboard"),
         &[&[
@@ -697,6 +697,7 @@ const SETTINGS: &[SettingsPage] = &[
             "filter keys",
             "toggle keys",
             "on-screen keyboard",
+            "accessibility keyboard",
             "accessibility",
         ]],
     ),
