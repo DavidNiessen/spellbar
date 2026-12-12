@@ -564,7 +564,11 @@ impl Widgets {
     }
 
     /// Checks that `widget` exists in `size`.
-    fn check(&self, widget: &str, size: WidgetSize) -> Result<(), String> {
+    ///
+    /// # Errors
+    ///
+    /// When there is no such widget, or not in that size.
+    pub fn check(&self, widget: &str, size: WidgetSize) -> Result<(), String> {
         let info = self
             .catalog()
             .into_iter()

@@ -153,6 +153,11 @@
   flex: 1;
 }
 
+.notice {
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-xs);
+}
+
 .error {
   color: var(--g-danger);
   font-size: var(--g-text-xs);

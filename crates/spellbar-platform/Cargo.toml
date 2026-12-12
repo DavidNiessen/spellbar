@@ -96,6 +96,7 @@ objc2-core-graphics = { workspace = true, features = [
     "CGEventTypes",
     "CGRemoteOperation",
     "CGWindow",
+    "CGWindowLevel",
 ] }
 objc2-core-services = { workspace = true, features = [
     "std",

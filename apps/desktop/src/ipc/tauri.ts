@@ -129,6 +129,24 @@ export function createTauriBackend(platform: Platform): Backend {
     canvasUrl: (path) => `${canvasBase}/${path.split("/").map(encodeURIComponent).join("/")}`,
     canvasCall: async (instance, method, params) =>
       JSON.parse(await commands.canvasCall(instance, method, JSON.stringify(params ?? {}))),
+    desktopWidget: (instance) => commands.desktopWidget(instance),
+    updateDesktopWidget: async (instance, change) => {
+      await commands.updateDesktopWidget(instance, change);
+    },
+    dragDesktopWidget: async (instance) => {
+      await commands.dragDesktopWidget(instance);
+    },
+    copyWidgetTo: (instance, surface) => commands.copyWidgetTo(instance, surface),
+    removeWidget: async (instance) => {
+      await commands.removeWidget(instance);
+    },
+    dockState: () => commands.dockState(),
+    updateDock: async (change) => {
+      await commands.updateDock(change);
+    },
+    dockReveal: async (revealed) => {
+      await commands.dockReveal(revealed);
+    },
     onCustomizeWidgets: (listener) =>
       deferUnlisten(events.customizeWidgets.listen(() => listener())),
     onPluginQuestion: (listener) =>

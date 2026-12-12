@@ -1,5 +1,9 @@
 import type {
   ActionOutcome,
+  DesktopWidgetChange,
+  DesktopWidgetState,
+  DockChange,
+  DockState,
   WidgetCard,
   WidgetContent,
   WidgetInfo,
@@ -192,14 +196,32 @@ function openAction(id: string, title: string) {
   return { id, title, shortcut: null, style: "regular" as const };
 }
 
-/** The mock's widget row and the contents of its placements. */
-export function mockWidgets(initial: WidgetPlacement[]) {
-  let row = [...initial];
-  let next = row.length + 1;
+/** Where the mock's widgets are placed at first. */
+export interface MockWidgetLayout {
+  row?: WidgetPlacement[];
+  desktop?: DesktopWidgetState[];
+  dock?: Partial<DockState>;
+}
+
+/** The mock's widget row, desktop widgets and dock, and the contents of their placements. */
+export function mockWidgets(initial: MockWidgetLayout) {
+  let row = [...(initial.row ?? [])];
+  let desktop = [...(initial.desktop ?? [])];
+  let dock: DockState & { enabled: boolean } = {
+    items: [],
+    edge: "bottom",
+    autoHide: false,
+    revealed: false,
+    enabled: true,
+    ...initial.dock,
+  };
+  const all = () => [...row, ...desktop.map((widget) => widget.placement), ...dock.items];
+  let next = all().length + 1;
   const listeners = new Set<(changed: WidgetsChanged) => void>();
   const customize = new Set<() => void>();
   const actions: { instance: string; row: string; action: string }[] = [];
   const calls: { instance: string; method: string; params: unknown }[] = [];
+  const drags: string[] = [];
   const storage = new Map<string, unknown>();
   const changed = (event: WidgetsChanged) => {
     for (const listener of listeners) listener(event);
@@ -208,7 +230,7 @@ export function mockWidgets(initial: WidgetPlacement[]) {
     widgetRow: async () => ({ catalog: MOCK_WIDGET_CATALOG, row: [...row], error: null }),
     widgetContents: async (instances: string[]): Promise<WidgetCard[]> =>
       instances.map((instance) => {
-        const placement = row.find((candidate) => candidate.instance === instance);
+        const placement = all().find((candidate) => candidate.instance === instance);
         return {
           instance,
           content: placement ? render(placement.widget, placement.size, Date.now()) : null,
@@ -252,6 +274,59 @@ export function mockWidgets(initial: WidgetPlacement[]) {
     },
     /** The calls canvas frames made, in order. */
     canvasCalls: () => [...calls],
+    desktopWidget: async (instance: string) =>
+      desktop.find((widget) => widget.placement.instance === instance) ?? null,
+    updateDesktopWidget: async (instance: string, change: DesktopWidgetChange) => {
+      desktop = desktop.map((widget) =>
+        widget.placement.instance === instance
+          ? {
+              placement: { ...widget.placement, size: change.size ?? widget.placement.size },
+              level: change.level ?? widget.level,
+              locked: change.locked ?? widget.locked,
+            }
+          : widget,
+      );
+      changed({ layout: true, instances: [] });
+    },
+    dragDesktopWidget: async (instance: string) => {
+      drags.push(instance);
+    },
+    copyWidgetTo: async (instance: string, surface: "desktop" | "dock") => {
+      const placement = all().find((candidate) => candidate.instance === instance);
+      if (!placement) throw { kind: "notFound", message: `no widget ${instance}` };
+      const copy = { ...placement, instance: `w${next++}` };
+      if (surface === "desktop")
+        desktop = [...desktop, { placement: copy, level: "desktop", locked: false }];
+      else dock = { ...dock, enabled: true, items: [...dock.items, { ...copy, size: "small" }] };
+      changed({ layout: true, instances: [] });
+      return copy.instance;
+    },
+    removeWidget: async (instance: string) => {
+      row = row.filter((placement) => placement.instance !== instance);
+      desktop = desktop.filter((widget) => widget.placement.instance !== instance);
+      dock = { ...dock, items: dock.items.filter((placement) => placement.instance !== instance) };
+      changed({ layout: true, instances: [] });
+    },
+    dockState: async (): Promise<DockState> => {
+      const { enabled: _, ...state } = dock;
+      return state;
+    },
+    updateDock: async (change: DockChange) => {
+      dock = {
+        ...dock,
+        edge: change.edge ?? dock.edge,
+        autoHide: change.autoHide ?? dock.autoHide,
+        enabled: change.enabled ?? dock.enabled,
+      };
+      changed({ layout: true, instances: [] });
+    },
+    dockReveal: async (revealed: boolean) => {
+      dock = { ...dock, revealed };
+    },
+    /** The desktop widgets the UI started to drag, in order. */
+    drags: () => [...drags],
+    /** The desktop widgets and the dock as the main process would keep them. */
+    savedLayout: () => ({ desktop: [...desktop], dock: { ...dock } }),
     onCustomizeWidgets: (listener: () => void) => {
       customize.add(listener);
       return () => customize.delete(listener);

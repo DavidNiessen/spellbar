@@ -3,11 +3,13 @@ import type { Backend } from "./backend";
 import { isHexColor, isMediaPath } from "./media";
 import { type MockCommand, type MockScripts, type MockView, mockCommands } from "./mockCommands";
 import { customizeAction, customized, type MockCustomizations } from "./mockCustomize";
-import { mockWidgets } from "./mockWidgets";
+import { type MockWidgetLayout, mockWidgets } from "./mockWidgets";
 import type {
   ActionOutcome,
   Alert,
   BarShown,
+  DesktopWidgetState,
+  DockState,
   Icon,
   Item,
   PendingConfirmation,
@@ -397,6 +399,8 @@ export interface MockOptions {
   favorites?: string[];
   /** The bar's widget row (EXT-5). */
   widgets?: WidgetPlacement[];
+  /** Desktop widgets and the dock. */
+  widgetLayout?: Omit<MockWidgetLayout, "row">;
 }
 
 /** Creates the in-memory backend. */
@@ -404,6 +408,7 @@ export function createMockBackend({
   latencyMs = 0,
   favorites = [],
   widgets: initialWidgets = [],
+  widgetLayout = {},
 }: MockOptions = {}): Backend & {
   /** Number of views the UI has open, to check that it closes them. */
   openViews(): number;
@@ -469,8 +474,12 @@ export function createMockBackend({
   widgetActions(): { instance: string; row: string; action: string }[];
   /** The calls canvas frames made, in order. */
   canvasCalls(): { instance: string; method: string; params: unknown }[];
+  /** The desktop widgets the UI started to drag, in order. */
+  drags(): string[];
+  /** The desktop widgets and the dock as the main process would keep them. */
+  savedLayout(): { desktop: DesktopWidgetState[]; dock: DockState & { enabled: boolean } };
 } {
-  const widgets = mockWidgets(initialWidgets);
+  const widgets = mockWidgets({ ...widgetLayout, row: initialWidgets });
   const shown = new Set<(shown: BarShown) => void>();
   const hidden = new Set<() => void>();
   const hudListeners = new Set<(message: string, failed: boolean) => void>();

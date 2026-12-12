@@ -1,0 +1,107 @@
+.dock {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100vh;
+  padding: 8px;
+  overflow: hidden;
+  border: 1px solid var(--g-panel-border);
+  border-radius: var(--g-radius-lg);
+  background: var(--g-panel-translucent);
+  box-shadow: var(--g-shadow-popover);
+  animation: dock-in var(--g-duration-normal) var(--g-ease-out);
+}
+
+.dock[data-vertical] {
+  flex-direction: column;
+}
+
+@keyframes dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.dock[data-vertical] {
+  animation-name: dock-in-side;
+}
+
+@keyframes dock-in-side {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+
+.item {
+  position: relative;
+  flex: none;
+  width: 172px;
+  height: 172px;
+}
+
+.remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--g-row-hover);
+  color: var(--g-text-secondary);
+  font: inherit;
+  font-size: var(--g-text-xs);
+  opacity: 0;
+  transition: opacity var(--g-duration-fast) var(--g-ease-standard);
+}
+
+.item:hover .remove {
+  opacity: 1;
+}
+
+.toolbar {
+  position: absolute;
+  right: 10px;
+  bottom: 4px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity var(--g-duration-fast) var(--g-ease-standard);
+}
+
+.dock:hover .toolbar {
+  opacity: 1;
+}
+
+.toolbar button {
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--g-panel-border);
+  border-radius: var(--g-radius-sm);
+  background: var(--g-panel);
+  color: var(--g-text-secondary);
+  font: inherit;
+  font-size: var(--g-text-xs);
+}
+
+.toolbar button[aria-pressed="true"] {
+  color: var(--g-accent);
+}
+
+.sliver {
+  width: 100vw;
+  height: 100vh;
+  border-radius: 3px;
+  background: var(--g-accent-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock {
+    animation-duration: calc(var(--g-duration-normal) / 2);
+  }
+}

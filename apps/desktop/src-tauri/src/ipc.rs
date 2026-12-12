@@ -12,6 +12,7 @@ use crate::alert::AlertsChanged;
 use crate::canvas;
 use crate::color_picker::PickerStarted;
 use crate::commands;
+use crate::desktop_widgets;
 use crate::onboarding::{BarHotkeyPressed, ipc as onboarding};
 use crate::plugins::{self, PluginQuestion};
 use crate::privacy;
@@ -228,6 +229,14 @@ pub fn builder() -> Builder<tauri::Wry> {
             widgets::refresh_widget,
             widgets::widget_action,
             canvas::canvas_call,
+            desktop_widgets::desktop_widget,
+            desktop_widgets::update_desktop_widget,
+            desktop_widgets::drag_desktop_widget,
+            desktop_widgets::copy_widget_to,
+            desktop_widgets::remove_widget,
+            desktop_widgets::dock_state,
+            desktop_widgets::update_dock,
+            desktop_widgets::dock_reveal,
         ])
         .events(collect_events![
             BarShown,

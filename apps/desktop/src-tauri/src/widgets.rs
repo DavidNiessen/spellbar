@@ -104,10 +104,13 @@ pub fn start(app: &AppHandle, sources: Sources<'_>) -> Option<Widgets> {
     let handle = app.clone();
     widgets.on_change(move |event| {
         let changed = match event {
-            WidgetsEvent::Layout => WidgetsChanged {
-                layout: true,
-                instances: Vec::new(),
-            },
+            WidgetsEvent::Layout => {
+                crate::desktop_widgets::sync_later(&handle);
+                WidgetsChanged {
+                    layout: true,
+                    instances: Vec::new(),
+                }
+            }
             WidgetsEvent::Contents(instances) => WidgetsChanged {
                 layout: false,
                 instances: instances.clone(),
@@ -138,6 +141,39 @@ pub fn customize_command(app: &AppHandle) -> Command {
         name: "layout-grid".into(),
     })
     .with_keywords(&["widgets", "widget row", "dashboard", "customize"])
+}
+
+/// The "Unlock Desktop Widgets" command: locked desktop widgets let the pointer through, so
+/// they are unlocked from the bar.
+pub fn unlock_command(app: &AppHandle) -> Command {
+    let app = app.clone();
+    Command::new(
+        "unlock-desktop-widgets",
+        "Unlock Desktop Widgets",
+        move |_: &str, _: &ActionContext| -> Result<Outcome, ActionError> {
+            let widgets = app
+                .try_state::<AppState>()
+                .and_then(|state| state.widgets.clone())
+                .ok_or_else(|| ActionError::Failed("Widgets are unavailable".into()))?;
+            widgets
+                .edit(|file| {
+                    for widget in &mut file.desktop {
+                        widget.locked = false;
+                    }
+                    Ok(())
+                })
+                .map_err(ActionError::Failed)?;
+            Ok(ActionOutcome::Hud {
+                message: "Desktop Widgets Unlocked".into(),
+            }
+            .into())
+        },
+    )
+    .with_subtitle("Spellbar")
+    .with_icon(Icon::Glyph {
+        name: "lock".into(),
+    })
+    .with_keywords(&["widgets", "desktop", "unlock", "move"])
 }
 
 /// Tells the widgets whether the bar, and with it the widget row, is showing.
@@ -207,10 +243,12 @@ pub async fn refresh_widget(
 }
 
 /// Runs action `action` of row `row` (`""` for the card itself) of a placement, and carries
-/// out what it asks for, like an action in the bar.
+/// out what it asks for, like an action in the bar. A view it opens from a desktop widget or
+/// the dock shows in the bar.
 #[tauri::command]
 pub async fn widget_action(
     app: AppHandle,
+    window: tauri::WebviewWindow,
     state: State<'_, AppState>,
     instance: String,
     row: String,
@@ -220,6 +258,19 @@ pub async fn widget_action(
         .action(&instance, &row, &action)
         .map_err(CommandError::NotFound)?;
     let outcome = resolve(&app, &state.engine, outcome)?;
+    // A view a desktop widget or the dock opens shows in the bar.
+    if window.label() != crate::bar::LABEL
+        && let ActionOutcome::Push { view } = outcome
+    {
+        crate::bar::present(
+            &app,
+            crate::ipc::PresentedView {
+                view,
+                icon: Icon::None,
+            },
+        );
+        return Ok(ActionOutcome::KeepOpen);
+    }
     carry_out(&app, &state, &outcome)?;
     Ok(outcome)
 }

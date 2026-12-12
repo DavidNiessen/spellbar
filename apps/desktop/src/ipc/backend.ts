@@ -3,6 +3,10 @@ import type {
   ActionOutcome,
   Alert,
   BarShown,
+  DesktopWidgetChange,
+  DesktopWidgetState,
+  DockChange,
+  DockState,
   EmojiProbe,
   Icon,
   PickerFrame,
@@ -152,6 +156,22 @@ export interface Backend {
    * fetch, open), answered by the main process for placement `instance`.
    */
   canvasCall(instance: string, method: string, params: unknown): Promise<unknown>;
+  /** A desktop widget, for its window; `null` once it is gone. */
+  desktopWidget(instance: string): Promise<DesktopWidgetState | null>;
+  /** Changes a desktop widget: its level, lock or size. */
+  updateDesktopWidget(instance: string, change: DesktopWidgetChange): Promise<void>;
+  /** Starts moving a desktop widget's window with the pointer. */
+  dragDesktopWidget(instance: string): Promise<void>;
+  /** Places a copy of a placement on the desktop or in the dock; resolves to the new one. */
+  copyWidgetTo(instance: string, surface: "desktop" | "dock"): Promise<string>;
+  /** Removes a placement from wherever it is. */
+  removeWidget(instance: string): Promise<void>;
+  /** The dock, for its window. */
+  dockState(): Promise<DockState>;
+  /** Changes the dock: its edge, auto-hide, or whether it shows. */
+  updateDock(change: DockChange): Promise<void>;
+  /** Slides an auto-hiding dock out, or back. */
+  dockReveal(revealed: boolean): Promise<void>;
   /** Calls `listener` when the bar should enter customize mode for its widget row. */
   onCustomizeWidgets(listener: () => void): Unlisten;
   /**

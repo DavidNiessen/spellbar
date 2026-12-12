@@ -442,6 +442,7 @@ fn register_basics(app: &AppHandle, engine: &SearchEngine) {
         crate::settings::ipc::open_settings_command(app),
         crate::privacy::dashboard_command(app),
         crate::widgets::customize_command(app),
+        crate::widgets::unlock_command(app),
     ])));
     engine.register(Arc::new(spellbar_builtins::system::commands()));
     engine.register(Arc::new(spellbar_builtins::settings::commands()));

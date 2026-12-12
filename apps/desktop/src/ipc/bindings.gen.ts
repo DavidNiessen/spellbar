@@ -242,7 +242,8 @@ export const commands = {
 	refreshWidget: (instance: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("refresh_widget", { instance }, options),
 	/**
 	 * Runs action `action` of row `row` (`""` for the card itself) of a placement, and carries
-	 * out what it asks for, like an action in the bar.
+	 * out what it asks for, like an action in the bar. A view it opens from a desktop widget or
+	 * the dock shows in the bar.
 	 */
 	widgetAction: (instance: string, row: string, action: string, options?: InvokeOptions) => __TAURI_INVOKE<ActionOutcome_Serialize>("widget_action", { instance, row, action }, options),
 	/**
@@ -252,6 +253,25 @@ export const commands = {
 	 * answer are JSON text: the frame's values pass through untouched.
 	 */
 	canvasCall: (instance: string, method: string, params: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("canvas_call", { instance, method, params }, options),
+	/** A desktop widget, for its window; `null` once it is gone. */
+	desktopWidget: (instance: string, options?: InvokeOptions) => __TAURI_INVOKE<DesktopWidgetState | null>("desktop_widget", { instance }, options),
+	/** Changes a desktop widget: its level, lock or size. */
+	updateDesktopWidget: (instance: string, change: DesktopWidgetChange_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_desktop_widget", { instance, change }, options),
+	/** Starts dragging a desktop widget's window with the pointer. */
+	dragDesktopWidget: (instance: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("drag_desktop_widget", { instance }, options),
+	/**
+	 * Places a copy of a placement on the desktop (`desktop`) or in the dock (`dock`); returns
+	 * the new placement.
+	 */
+	copyWidgetTo: (instance: string, surface: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("copy_widget_to", { instance, surface }, options),
+	/** Removes a placement from wherever it is: the row, the desktop or the dock. */
+	removeWidget: (instance: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_widget", { instance }, options),
+	/** The dock, for its window. */
+	dockState: (options?: InvokeOptions) => __TAURI_INVOKE<DockState>("dock_state", undefined, options),
+	/** Changes the dock: its edge, auto-hide, or whether it shows. */
+	updateDock: (change: DockChange_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_dock", { change }, options),
+	/** Slides an auto-hiding dock out (the pointer reached it) or back. */
+	dockReveal: (revealed: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("dock_reveal", { revealed }, options),
 };
 
 /** Events */
@@ -1299,6 +1319,49 @@ export type DatePicker_Serialize = {
 	required: boolean,
 };
 
+/**  Where a desktop widget's window stays among the others. */
+export type DesktopLevel = 
+/**
+ *  On the desktop, below every window (and below the desktop's icons where the system
+ *  allows it).
+ */
+"desktop" | 
+/**  A window like any other. */
+"normal";
+
+/**  What to change about a desktop widget; fields left out stay. */
+export type DesktopWidgetChange = DesktopWidgetChange_Serialize | DesktopWidgetChange_Deserialize;
+
+/**  What to change about a desktop widget; fields left out stay. */
+export type DesktopWidgetChange_Deserialize = {
+	/**  Below other windows or among them. */
+	level?: DesktopLevel | null,
+	/**  Ignores the pointer. */
+	locked?: boolean | null,
+	/**  Its size. */
+	size?: WidgetSize | null,
+};
+
+/**  What to change about a desktop widget; fields left out stay. */
+export type DesktopWidgetChange_Serialize = {
+	/**  Below other windows or among them. */
+	level: DesktopLevel | null,
+	/**  Ignores the pointer. */
+	locked: boolean | null,
+	/**  Its size. */
+	size: WidgetSize | null,
+};
+
+/**  A desktop widget, for its window. */
+export type DesktopWidgetState = {
+	/**  The widget and its size. */
+	placement: WidgetPlacement,
+	/**  Below other windows or among them. */
+	level: DesktopLevel,
+	/**  Ignores the pointer. */
+	locked: boolean,
+};
+
 /**  A full-screen Markdown document. */
 export type DetailView = DetailView_Serialize | DetailView_Deserialize;
 
@@ -1357,6 +1420,52 @@ export type DeveloperTools_Serialize = {
 	terminal: AppChoice | null,
 	/**  The folders searched for projects when the settings name none. */
 	defaultRoots: string[],
+};
+
+/**  What to change about the dock; fields left out stay. */
+export type DockChange = DockChange_Serialize | DockChange_Deserialize;
+
+/**  What to change about the dock; fields left out stay. */
+export type DockChange_Deserialize = {
+	/**  The edge. */
+	edge?: DockEdge | null,
+	/**  Auto-hide. */
+	autoHide?: boolean | null,
+	/**  Shown at all. */
+	enabled?: boolean | null,
+};
+
+/**  What to change about the dock; fields left out stay. */
+export type DockChange_Serialize = {
+	/**  The edge. */
+	edge: DockEdge | null,
+	/**  Auto-hide. */
+	autoHide: boolean | null,
+	/**  Shown at all. */
+	enabled: boolean | null,
+};
+
+/**  The screen edge the dock is attached to. */
+export type DockEdge = 
+/**  The top edge. */
+"top" | 
+/**  The bottom edge. */
+"bottom" | 
+/**  The left edge. */
+"left" | 
+/**  The right edge. */
+"right";
+
+/**  The dock, for its window. */
+export type DockState = {
+	/**  Its widgets, in order. */
+	items: WidgetPlacement[],
+	/**  The edge it is on. */
+	edge: DockEdge,
+	/**  Hides until the pointer reaches the edge. */
+	autoHide: boolean,
+	/**  Out, while it auto-hides. */
+	revealed: boolean,
 };
 
 /**  A choice of one option, optionally in titled sections. */

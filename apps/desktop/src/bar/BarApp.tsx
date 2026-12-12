@@ -686,6 +686,9 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         contents={widgets.contents}
         iconUrl={backend.iconUrl}
         onSave={saveRow}
+        onCopy={async (instance, surface) => {
+          await backend.copyWidgetTo(instance, surface);
+        }}
         onCancel={() => {
           setCustomizing(false);
           focusScreen(false);

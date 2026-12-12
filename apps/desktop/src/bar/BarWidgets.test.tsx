@@ -133,6 +133,24 @@ describe("customize mode", () => {
     expect(backend.savedRow()[1]?.instance).not.toBe("");
   });
 
+  it("pins the chosen widget to the desktop or the dock", async () => {
+    const { user, backend } = setup();
+    await waitFor(() => expect(screen.getByText("Up Next")).toBeTruthy());
+    act(() => backend.customizeWidgets());
+    await waitFor(() => expect(slots()).toHaveLength(2));
+    await user.keyboard("{ArrowRight}d");
+    await waitFor(() =>
+      expect(backend.savedLayout().desktop.map((widget) => widget.placement.widget)).toEqual([
+        "builtin:calendar",
+      ]),
+    );
+    expect(screen.getByText("Up Next is on the desktop")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Add to Dock" }));
+    await waitFor(() => expect(backend.savedLayout().dock.items).toHaveLength(1));
+    // The row itself stays as it was.
+    expect(backend.savedRow()).toEqual(ROW);
+  });
+
   it("leaves everything as it was on Escape", async () => {
     const { user, backend } = setup();
     await waitFor(() => expect(screen.getByText("Up Next")).toBeTruthy());

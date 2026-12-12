@@ -16,6 +16,7 @@ mod color_picker;
 mod commands;
 mod control;
 mod customize;
+mod desktop_widgets;
 mod developer;
 mod dialogs;
 mod dictionary;
@@ -119,6 +120,8 @@ fn run(initial: Option<cli::Invocation>) {
 
             bar::create(app.handle())?;
             hud::create(app.handle())?;
+            // Desktop widgets and the dock, as the widgets file left them.
+            desktop_widgets::sync(app.handle());
             // Registers the bar's hotkey, shows the tray icon and applies the rest of the
             // settings file; from then on every change to it.
             settings::apply(app.handle());

@@ -19,6 +19,8 @@ export interface WidgetCustomizeProps {
   /** Saves the new row; rejects with what is wrong with it. */
   onSave(row: WidgetPlacement[]): Promise<void>;
   onCancel(): void;
+  /** Places a copy of a saved placement on the desktop or in the dock. */
+  onCopy(instance: string, surface: "desktop" | "dock"): Promise<void>;
 }
 
 type Zone = "row" | "gallery";
@@ -36,12 +38,14 @@ export function WidgetCustomize({
   iconUrl,
   onSave,
   onCancel,
+  onCopy,
 }: WidgetCustomizeProps) {
   const [draft, setDraft] = useState<WidgetPlacement[]>(row);
   const [zone, setZone] = useState<Zone>(row.length ? "row" : "gallery");
   const [index, setIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const helpId = useId();
 
@@ -88,6 +92,24 @@ export function WidgetCustomize({
     change(draft.map((item, position) => (position === at ? { ...item, size: next } : item)));
   };
 
+  const chosenPlacement = zone === "row" ? draft[current] : undefined;
+  const copy = async (surface: "desktop" | "dock") => {
+    const placement = chosenPlacement;
+    if (!placement) return;
+    if (!placement.instance) {
+      setError("Save the row first, then pin the new widget");
+      return;
+    }
+    try {
+      await onCopy(placement.instance, surface);
+      const title = widgetTitle(catalog, placement.widget);
+      setError(null);
+      setNotice(surface === "desktop" ? `${title} is on the desktop` : `${title} is in the dock`);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    }
+  };
+
   const save = async () => {
     if (saving) return;
     setSaving(true);
@@ -128,6 +150,15 @@ export function WidgetCustomize({
       case "S":
         if (zone === "row") resize(current);
         break;
+      case "d":
+      case "D":
+        void copy("desktop");
+        break;
+      case "k":
+      case "K":
+        if (moveKey) handled = false;
+        else void copy("dock");
+        break;
       case "Enter": {
         const info = catalog[current];
         if (zone === "gallery" && info && !(event.metaKey || event.ctrlKey)) add(info);
@@ -160,7 +191,7 @@ export function WidgetCustomize({
       <div className={styles.heading}>
         <span>Widget Row</span>
         <span className={styles.hint} id={helpId}>
-          ← → choose · ⌥← ⌥→ move · S size · ⌫ remove · ↓ gallery
+          ← → choose · ⌥← ⌥→ move · S size · ⌫ remove · D desktop · K dock · ↓ gallery
         </span>
       </div>
       <div className={styles.row} data-zone-active={zone === "row" || undefined}>
@@ -274,8 +305,28 @@ export function WidgetCustomize({
             {error}
           </span>
         ) : (
-          <span />
+          <span className={styles.notice} role="status">
+            {notice}
+          </span>
         )}
+        <button
+          type="button"
+          tabIndex={-1}
+          className={styles.button}
+          disabled={!chosenPlacement}
+          onClick={() => void copy("desktop")}
+        >
+          Pin to Desktop
+        </button>
+        <button
+          type="button"
+          tabIndex={-1}
+          className={styles.button}
+          disabled={!chosenPlacement}
+          onClick={() => void copy("dock")}
+        >
+          Add to Dock
+        </button>
         <button type="button" tabIndex={-1} className={styles.button} onClick={onCancel}>
           Cancel
         </button>
