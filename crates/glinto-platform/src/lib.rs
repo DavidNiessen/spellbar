@@ -18,6 +18,8 @@
 //! - [`settings`]: the operating system's settings pages, and opening them (SYS-2).
 //! - [`shell`]: opening URLs and files with their default application, revealing files.
 //! - [`system`]: system commands such as lock, sleep, empty trash and dark mode (SYS-1).
+//! - [`window`]: moving and sizing the windows of other applications, and switching between
+//!   them (WIN-1, WIN-2).
 
 #![warn(missing_docs)]
 
@@ -34,5 +36,6 @@ pub mod selection;
 pub mod settings;
 pub mod shell;
 pub mod system;
+pub mod window;
 
 pub use error::{Error, Permission, Result};

@@ -36,7 +36,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Snippets, text expansion and dynamic placeholders (SNIP-1, SNIP-2)
 - Quicklinks (LINK-1)
 - File index and file search (FILE-1, FILE-2)
-- Window management and window switcher (WIN-1, WIN-2)
+- ✅ Window management and window switcher (WIN-1, WIN-2)
 - ✅ Emoji and symbols picker with skin tones, hiding emoji the system font cannot draw (EMOJI-1)
 - ✅ System commands with confirmations (SYS-1)
 - ✅ OS settings search (SYS-2)

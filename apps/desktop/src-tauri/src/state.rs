@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use glinto_builtins::clipboard::ClipboardService;
 use glinto_builtins::keyboard::{KeyListener, KeyboardWatch};
 use glinto_builtins::recent::RecentFiles;
+use glinto_builtins::window::WindowManager;
 use glinto_core::providers::{ApplicationsProvider, CalculatorProvider};
 use glinto_core::{RankingSettings, SearchEngine};
 use glinto_platform::apps::AppWatcher;
@@ -17,6 +18,7 @@ use tauri::{AppHandle, Manager};
 use crate::clipboard::{self, DesktopOutput};
 use crate::output::Output;
 use crate::snippets::{self, SnippetsRuntime};
+use crate::window_management;
 
 /// File name of the local database inside the app data folder.
 const DATABASE_FILE: &str = "glinto.db";
@@ -31,6 +33,8 @@ pub struct AppState {
     pub output: Arc<Output>,
     /// Clipboard history; `None` when it could not be opened.
     pub clipboard: Option<Arc<ClipboardService>>,
+    /// Window commands and the switcher; told about the window in front when the bar opens.
+    pub windows: Arc<WindowManager>,
     /// Keeps the snippets file watcher and text expansion running; `None` when the
     /// snippets file could not be opened.
     #[expect(
@@ -107,6 +111,8 @@ impl AppState {
         engine.register(recent.clone());
         engine.register(Arc::new(glinto_builtins::recent::commands(&recent)));
 
+        let windows = window_management::start(app, &engine, Arc::clone(&apps));
+
         let snippets = snippets::start(app, &engine, Arc::clone(&output), clipboard.clone())
             .inspect_err(|error| log::error!("snippets are unavailable: {error}"))
             .ok();
@@ -117,6 +123,7 @@ impl AppState {
             apps,
             output,
             clipboard,
+            windows,
             snippets,
             keyboard,
             watcher: Mutex::new(None),

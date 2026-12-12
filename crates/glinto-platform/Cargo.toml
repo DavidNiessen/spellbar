@@ -23,7 +23,7 @@ unicode-segmentation.workspace = true
 libc.workspace = true
 quick-xml.workspace = true
 resvg.workspace = true
-x11rb = { workspace = true, features = ["record", "xkb", "xtest"] }
+x11rb = { workspace = true, features = ["randr", "record", "xkb", "xtest"] }
 xkbcommon.workspace = true
 xkeysym.workspace = true
 zbus.workspace = true
@@ -35,26 +35,36 @@ objc2.workspace = true
 objc2-app-kit = { workspace = true, features = [
     "std",
     "block2",
+    "libc",
     "objc2-core-graphics",
+    "NSApplication",
     "NSBitmapImageRep",
     "NSGraphicsContext",
     "NSImage",
     "NSImageRep",
     "NSPasteboard",
     "NSPasteboardItem",
+    "NSResponder",
     "NSRunningApplication",
+    "NSScreen",
     "NSWorkspace",
 ] }
 objc2-application-services = { workspace = true, features = [
     "std",
+    "libc",
     "AXError",
     "AXUIElement",
+    "AXValue",
     "HIServices",
 ] }
 objc2-core-foundation = { workspace = true, features = [
     "std",
+    "CFArray",
+    "CFCGTypes",
     "CFDate",
+    "CFDictionary",
     "CFMachPort",
+    "CFNumber",
     "CFRunLoop",
     "CFString",
 ] }
@@ -64,6 +74,7 @@ objc2-core-graphics = { workspace = true, features = [
     "CGEventSource",
     "CGEventTypes",
     "CGRemoteOperation",
+    "CGWindow",
 ] }
 objc2-core-services = { workspace = true, features = [
     "std",
@@ -95,6 +106,7 @@ plist.workspace = true
 unicode-normalization.workspace = true
 windows = { workspace = true, features = [
     "Win32_Foundation",
+    "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_Storage_FileSystem",

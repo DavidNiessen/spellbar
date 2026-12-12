@@ -162,6 +162,12 @@ fn show_with(app: &AppHandle, view: Option<PresentedView>) {
         return;
     };
     crate::hud::hide(app);
+    // Window commands act on the window in front before the bar takes the focus.
+    if !window.is_visible().unwrap_or(false)
+        && let Some(state) = app.try_state::<crate::state::AppState>()
+    {
+        state.windows.note_front_window();
+    }
     position(app, &window);
     PRESENTED
         .lock()

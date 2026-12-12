@@ -46,6 +46,9 @@ pub enum Error {
     /// owning module's request function, or send the user to [`Permission::settings_url`].
     #[error("the {0} permission is not granted")]
     PermissionDenied(Permission),
+    /// A window is no longer open.
+    #[error("the window is no longer open")]
+    WindowNotFound,
     /// An operating system API failed.
     #[error("{api} failed: {message}")]
     Os {

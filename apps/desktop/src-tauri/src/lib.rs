@@ -16,6 +16,7 @@ mod output;
 mod snippets;
 mod state;
 mod tray;
+mod window_management;
 
 use tauri::Manager;
 

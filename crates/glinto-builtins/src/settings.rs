@@ -44,7 +44,6 @@ fn command(page: &SettingsPageInfo) -> Command {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
     use std::sync::Arc;
 
     use glinto_core::{RankingSettings, SearchEngine};
@@ -181,19 +180,7 @@ mod tests {
     /// Every icon must be a glyph the bar can draw.
     #[test]
     fn icons_are_known_glyphs() {
-        let glyph_source = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../packages/ui/src/components/Glyph.tsx"
-        ))
-        .expect("Glyph.tsx");
-        let start = glyph_source.find("const GLYPHS = {").expect("glyph table");
-        let table = &glyph_source[start..];
-        let table = &table[..table.find("} satisfies").expect("end of glyph table")];
-        let known: HashSet<&str> = table
-            .lines()
-            .filter_map(|line| line.trim().split_once(':'))
-            .map(|(name, _)| name.trim_matches('"'))
-            .collect();
+        let known = crate::testing::known_glyphs();
         for platform in SettingsPlatform::ALL {
             for page in all_pages(platform) {
                 assert!(
