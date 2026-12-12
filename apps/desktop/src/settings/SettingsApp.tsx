@@ -1,0 +1,382 @@
+import { Glyph, type Platform } from "@glinto/ui";
+import { Search } from "lucide-react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { errorMessage } from "../ipc/backend";
+import type { SettingsBackend } from "./backend";
+import {
+  isPageId,
+  PAGES,
+  type PageId,
+  pageTitle,
+  type SettingEntry,
+  searchSettings,
+} from "./catalog";
+import { SettingsProvider } from "./context";
+import { Banner, Button, rowAnchor } from "./controls";
+import { ClipboardPage } from "./pages/ClipboardPage";
+import { CommandsPage } from "./pages/CommandsPage";
+import { FallbacksPage } from "./pages/FallbacksPage";
+import { FilesPage } from "./pages/FilesPage";
+import { GeneralPage } from "./pages/GeneralPage";
+import {
+  AboutPage,
+  AdvancedPage,
+  QuicklinksPage,
+  ScriptsPage,
+  SnippetsPage,
+  WindowManagementPage,
+} from "./pages/OtherPages";
+import styles from "./SettingsApp.module.css";
+import type { SettingsState } from "./types";
+
+const PAGE_COMPONENTS: Record<PageId, () => ReactNode> = {
+  general: GeneralPage,
+  commands: CommandsPage,
+  fallbacks: FallbacksPage,
+  clipboard: ClipboardPage,
+  files: FilesPage,
+  "window-management": WindowManagementPage,
+  snippets: SnippetsPage,
+  quicklinks: QuicklinksPage,
+  scripts: ScriptsPage,
+  advanced: AdvancedPage,
+  about: AboutPage,
+};
+
+const LAST_PAGE_KEY = "glinto.settings.page";
+
+/** How long a row found by search stays highlighted. */
+const HIGHLIGHT_MS = 1600;
+
+function lastPage(): PageId {
+  try {
+    const stored = localStorage.getItem(LAST_PAGE_KEY);
+    return isPageId(stored) ? stored : "general";
+  } catch {
+    return "general";
+  }
+}
+
+export interface SettingsAppProps {
+  backend: SettingsBackend;
+  platform: Platform;
+  /** The page to open first: from a link or the command line; else the last page shown. */
+  initialPage?: string | null;
+}
+
+/** The settings window (SET-1): a sidebar of pages with search, and the page. */
+export function SettingsApp({ backend, platform, initialPage = null }: SettingsAppProps) {
+  const [state, setState] = useState<SettingsState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [page, setPageState] = useState<PageId>(() =>
+    isPageId(initialPage) ? initialPage : lastPage(),
+  );
+  const [query, setQuery] = useState("");
+  const [target, setTarget] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const navRefs = useRef<Partial<Record<PageId, HTMLButtonElement | null>>>({});
+  const resultRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const setPage = useCallback((next: PageId) => {
+    setPageState(next);
+    try {
+      localStorage.setItem(LAST_PAGE_KEY, next);
+    } catch {
+      // Private mode or no storage: the window just opens at General next time.
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    backend
+      .state()
+      .then((loaded) => {
+        if (!cancelled) setState(loaded);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setLoadError(errorMessage(error));
+      });
+    const stopSettings = backend.onSettingsChanged(setState);
+    const stopPages = backend.onShowPage((next) => {
+      if (isPageId(next)) {
+        setQuery("");
+        setPage(next);
+      }
+    });
+    return () => {
+      cancelled = true;
+      stopSettings();
+      stopPages();
+    };
+  }, [backend, setPage]);
+
+  // A page change starts at the top, unless search asked for a row.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the page is the trigger.
+  useEffect(() => {
+    if (!target) mainRef.current?.scrollTo?.({ top: 0 });
+  }, [page]);
+
+  // Scroll to the row search picked, highlight it and focus its control.
+  useEffect(() => {
+    if (!target || !state) return;
+    const row = document.getElementById(rowAnchor(target));
+    setTarget(null);
+    if (!row) return;
+    row.scrollIntoView({ block: "center" });
+    row.setAttribute("data-highlight", "");
+    const control = row.querySelector<HTMLElement>(
+      "input, select, textarea, button:not([disabled]), [tabindex='0']",
+    );
+    control?.focus({ preventScroll: true });
+    const timer = setTimeout(() => row.removeAttribute("data-highlight"), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [target, state]);
+
+  const results = useMemo(() => searchSettings(query), [query]);
+  const searching = query.trim().length > 0;
+
+  const openResult = (result: SettingEntry) => {
+    setQuery("");
+    setPage(result.page);
+    setTarget(result.id);
+  };
+
+  // Mod+F searches the settings from anywhere in the window.
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      const mod = platform === "macos" ? event.metaKey : event.ctrlKey;
+      if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [platform]);
+
+  const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape" && query) {
+      event.preventDefault();
+      setQuery("");
+    } else if (event.key === "Enter" && results[0]) {
+      event.preventDefault();
+      openResult(results[0]);
+    } else if (event.key === "ArrowDown" && searching) {
+      event.preventDefault();
+      resultRefs.current[0]?.focus();
+    }
+  };
+
+  const onResultKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const next = index + (event.key === "ArrowDown" ? 1 : -1);
+      if (next < 0) searchRef.current?.focus();
+      else resultRefs.current[next]?.focus();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setQuery("");
+      searchRef.current?.focus();
+    }
+  };
+
+  const onNavKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    let next: number | undefined;
+    if (step) next = (index + step + PAGES.length) % PAGES.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = PAGES.length - 1;
+    if (next === undefined) return;
+    event.preventDefault();
+    const nextPage = PAGES[next];
+    if (!nextPage) return;
+    setPage(nextPage.id);
+    navRefs.current[nextPage.id]?.focus();
+  };
+
+  const Page = PAGE_COMPONENTS[page];
+
+  return (
+    <div className={styles.window}>
+      <aside className={styles.sidebar}>
+        <label className={styles.search}>
+          <Search size={15} aria-hidden="true" />
+          <input
+            ref={searchRef}
+            type="search"
+            placeholder="Search settings"
+            aria-label="Search settings"
+            aria-controls="settings-results"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={onSearchKeyDown}
+            spellCheck={false}
+            autoComplete="off"
+          />
+        </label>
+        <nav aria-label="Settings pages">
+          <ul className={styles.nav}>
+            {PAGES.map((entry, index) => (
+              <li key={entry.id}>
+                <button
+                  ref={(element) => {
+                    navRefs.current[entry.id] = element;
+                  }}
+                  type="button"
+                  className={styles.navItem}
+                  aria-current={!searching && entry.id === page ? "page" : undefined}
+                  tabIndex={entry.id === page ? 0 : -1}
+                  onClick={() => {
+                    setQuery("");
+                    setPage(entry.id);
+                  }}
+                  onKeyDown={(event) => onNavKeyDown(event, index)}
+                >
+                  <span className={styles.navIcon}>
+                    <Glyph name={entry.glyph} size={14} />
+                  </span>
+                  {entry.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </aside>
+      <main ref={mainRef} className={styles.main} aria-labelledby="settings-title">
+        <div className={styles.content}>
+          {searching ? (
+            <SearchResults
+              query={query}
+              results={results}
+              resultRefs={resultRefs}
+              onOpen={openResult}
+              onKeyDown={onResultKeyDown}
+            />
+          ) : (
+            <>
+              <h1 id="settings-title" className={styles.title}>
+                {pageTitle(page)}
+              </h1>
+              {loadError && <Banner tone="danger">{loadError}</Banner>}
+              {state && <FileBanners state={state} backend={backend} />}
+              {state ? (
+                <SettingsProvider
+                  backend={backend}
+                  platform={platform}
+                  state={state}
+                  onState={setState}
+                >
+                  <div key={page} className={styles.page}>
+                    <Page />
+                  </div>
+                </SettingsProvider>
+              ) : (
+                !loadError && <p className={styles.loading}>Loading…</p>
+              )}
+            </>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function SearchResults({
+  query,
+  results,
+  resultRefs,
+  onOpen,
+  onKeyDown,
+}: {
+  query: string;
+  results: SettingEntry[];
+  resultRefs: React.RefObject<(HTMLButtonElement | null)[]>;
+  onOpen(result: SettingEntry): void;
+  onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number): void;
+}) {
+  return (
+    <section id="settings-results" aria-labelledby="settings-title">
+      <h1 id="settings-title" className={styles.title}>
+        Search Results
+      </h1>
+      <p className={styles.resultCount} role="status">
+        {results.length === 0
+          ? `No settings match “${query.trim()}”.`
+          : results.length === 1
+            ? "1 setting found"
+            : `${results.length} settings found`}
+      </p>
+      <ul className={styles.results}>
+        {results.map((result, index) => {
+          const page = PAGES.find((entry) => entry.id === result.page);
+          return (
+            <li key={`${result.page}-${result.id}`}>
+              <button
+                ref={(element) => {
+                  resultRefs.current[index] = element;
+                }}
+                type="button"
+                className={styles.result}
+                onClick={() => onOpen(result)}
+                onKeyDown={(event) => onKeyDown(event, index)}
+              >
+                <span className={styles.navIcon}>
+                  <Glyph name={page?.glyph ?? "settings"} size={14} />
+                </span>
+                <span className={styles.resultLabel}>{result.label}</span>
+                <span className={styles.resultPage}>{page?.title}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** What is wrong with settings.toml: a syntax error, or values that can't be used. */
+function FileBanners({ state, backend }: { state: SettingsState; backend: SettingsBackend }) {
+  const open = () => void backend.openConfigFile("settings", "edit").catch(() => {});
+  if (state.error) {
+    return (
+      <Banner tone="danger">
+        <p>
+          <strong>settings.toml can't be read</strong>, so Glinto keeps the settings it had. Changes
+          here are saved once the file is fixed.
+        </p>
+        <p className={styles.bannerDetail}>{state.error}</p>
+        <Button onClick={open}>Open settings.toml</Button>
+      </Banner>
+    );
+  }
+  if (!state.problems.length) return null;
+  return (
+    <Banner>
+      <p>
+        <strong>
+          {state.problems.length === 1
+            ? "settings.toml has a problem"
+            : `settings.toml has ${state.problems.length} problems`}
+        </strong>
+        . Glinto uses the default for a value it can't use until the file is fixed.
+      </p>
+      <ul className={styles.problemList}>
+        {state.problems.map((problem) => (
+          <li key={problem.key}>
+            <code>{problem.key}</code> {problem.message}
+          </li>
+        ))}
+      </ul>
+    </Banner>
+  );
+}

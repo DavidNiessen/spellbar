@@ -1,0 +1,168 @@
+/**
+ * The settings window's pages and every setting on them, for the sidebar and for search
+ * (SET-1). Each entry's `id` is the anchor of its row (`setting-<id>`), so a search result
+ * can scroll to it and focus its control.
+ */
+
+export type PageId =
+  | "general"
+  | "commands"
+  | "fallbacks"
+  | "clipboard"
+  | "files"
+  | "window-management"
+  | "snippets"
+  | "quicklinks"
+  | "scripts"
+  | "advanced"
+  | "about";
+
+export interface Page {
+  id: PageId;
+  title: string;
+  /** Glyph name from `@glinto/ui`. */
+  glyph: string;
+}
+
+/** The pages in sidebar order. Links and the command line use the same IDs. */
+export const PAGES: readonly Page[] = [
+  { id: "general", title: "General", glyph: "settings" },
+  { id: "commands", title: "Commands", glyph: "command" },
+  { id: "fallbacks", title: "Fallback Commands", glyph: "list-checks" },
+  { id: "clipboard", title: "Clipboard", glyph: "clipboard" },
+  { id: "files", title: "Files", glyph: "folder" },
+  { id: "window-management", title: "Window Management", glyph: "layout-grid" },
+  { id: "snippets", title: "Snippets", glyph: "text" },
+  { id: "quicklinks", title: "Quicklinks", glyph: "globe" },
+  { id: "scripts", title: "Scripts", glyph: "script" },
+  { id: "advanced", title: "Advanced", glyph: "wrench" },
+  { id: "about", title: "About", glyph: "info" },
+];
+
+export function isPageId(value: string | null | undefined): value is PageId {
+  return PAGES.some((page) => page.id === value);
+}
+
+export function pageTitle(id: PageId): string {
+  return PAGES.find((page) => page.id === id)?.title ?? id;
+}
+
+/** One setting, as search finds it. */
+export interface SettingEntry {
+  /** Anchor of the setting's row. */
+  id: string;
+  page: PageId;
+  label: string;
+  /** Other words it is found by. */
+  keywords: readonly string[];
+}
+
+const entry = (page: PageId, id: string, label: string, keywords: string[] = []) => ({
+  id,
+  page,
+  label,
+  keywords,
+});
+
+/** Every setting, in page order. */
+export const SETTINGS: readonly SettingEntry[] = [
+  entry("general", "hotkey", "Glinto Hotkey", ["shortcut", "open", "toggle", "keyboard", "key"]),
+  entry("general", "launch-at-login", "Launch at Login", ["startup", "autostart", "boot"]),
+  entry("general", "show-in-tray", "Show in Menu Bar or Tray", ["tray", "icon", "menu bar"]),
+  entry("general", "pop-to-root", "Return to Root Search", [
+    "pop to root",
+    "reset",
+    "delay",
+    "remember",
+  ]),
+  entry("general", "theme", "Appearance", ["theme", "dark", "light", "mode", "color"]),
+  entry("general", "reduce-motion", "Reduce Motion", ["animation", "accessibility", "motion"]),
+  entry("commands", "commands", "Aliases and Hotkeys", [
+    "alias",
+    "hotkey",
+    "shortcut",
+    "disable",
+    "hide",
+    "extensions",
+    "applications",
+  ]),
+  entry("fallbacks", "fallbacks", "Fallback Commands", [
+    "fallback",
+    "web search",
+    "order",
+    "use with",
+  ]),
+  entry("clipboard", "clipboard-history", "Clipboard History", ["record", "copy", "history"]),
+  entry("clipboard", "keep-days", "Keep Clips For", ["retention", "days", "period", "delete"]),
+  entry("clipboard", "max-items", "Most Clips Kept", ["limit", "items", "size"]),
+  entry("clipboard", "ignore-passwords", "Ignore Passwords", [
+    "concealed",
+    "password manager",
+    "privacy",
+    "secret",
+  ]),
+  entry("clipboard", "exclude-apps", "Ignored Applications", [
+    "exclude",
+    "privacy",
+    "apps",
+    "blocklist",
+  ]),
+  entry("clipboard", "clear-history", "Clear Clipboard History", ["delete", "erase", "wipe"]),
+  entry("files", "roots", "Indexed Folders", ["roots", "file search", "index", "folders"]),
+  entry("files", "include-hidden", "Hidden Files", ["dotfiles", "hidden", "index"]),
+  entry("files", "ignore-rules", "Excluded Files and Folders", [
+    "ignore",
+    "exclusions",
+    "gitignore",
+    "patterns",
+  ]),
+  entry("files", "reindex", "Rebuild Index", ["reindex", "crawl", "refresh", "status"]),
+  entry("window-management", "gap", "Gap Between Windows", ["margin", "padding", "spacing"]),
+  entry("snippets", "snippets-file", "Snippets File", ["text expansion", "keywords"]),
+  entry("quicklinks", "quicklinks-file", "Quicklinks File", ["links", "urls", "bookmarks"]),
+  entry("scripts", "script-folders", "Script Folders", ["scripts", "directories", "commands"]),
+  entry("advanced", "config-folder", "Configuration Folder", ["toml", "sync", "files", "path"]),
+  entry("advanced", "log-level", "Log Level", ["logs", "debug", "trace", "verbose"]),
+  entry("advanced", "reset-ranking", "Reset Ranking", [
+    "frecency",
+    "learned",
+    "history",
+    "results order",
+  ]),
+  entry("about", "version", "Version", ["about", "update", "licenses"]),
+];
+
+/** Lower case without accents, for matching. */
+function fold(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+}
+
+/**
+ * The settings `query` finds: every word of the query must start a word of the setting's
+ * label, its keywords or its page title. Labels that start with the query come first.
+ */
+export function searchSettings(query: string): SettingEntry[] {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const scored: { entry: SettingEntry; score: number; index: number }[] = [];
+  SETTINGS.forEach((setting, index) => {
+    const label = fold(setting.label);
+    const haystack = [label, ...setting.keywords.map(fold), fold(pageTitle(setting.page))];
+    const starts = haystack.flatMap((text) => text.split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+    const phrases = haystack;
+    const matches = words.every(
+      (word) =>
+        starts.some((start) => start.startsWith(word)) ||
+        phrases.some((phrase) => phrase.startsWith(word)),
+    );
+    if (!matches) return;
+    const score = label.startsWith(words.join(" ")) ? 0 : label.includes(words[0] ?? "") ? 1 : 2;
+    scored.push({ entry: setting, score, index });
+  });
+  return scored
+    .sort((a, b) => a.score - b.score || a.index - b.index)
+    .map(({ entry: found }) => found);
+}
