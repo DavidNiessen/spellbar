@@ -2,10 +2,11 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use glinto_core::protocol::{ListView, Metadata, View};
-use glinto_core::{RankingSettings, SearchEngine, ViewController};
+use glinto_core::{ActionOutcome, RankingSettings, SearchEngine, ViewController};
 use glinto_store::{ManualClock, StoreOptions};
 
 use super::*;
+use crate::files::{COPY_FILE, COPY_NAME, COPY_PATH, OPEN, PREVIEW, REVEAL, TRASH};
 
 /// Records what was put on the clipboard.
 #[derive(Default)]
@@ -152,7 +153,7 @@ fn files_opened_in_glinto_join_the_list() {
     // Opening again from the view moves an older file up.
     fixture.clock.advance(Duration::from_mins(1));
     let notes = fixture.service.state().entries()[1].clone();
-    fixture.service.record_open(&notes);
+    fixture.service.record_opened(&notes.path, "");
     assert_eq!(fixture.names(), ["notes.txt", "main.rs"]);
     let rendered = list(&mut view, "");
     let detail = rendered.sections[0].items[0]
@@ -216,7 +217,12 @@ fn copy_actions_put_the_path_or_the_file_on_the_clipboard() {
     let mut view = RecentFilesView::new(Arc::clone(&fixture.service));
     let row = list(&mut view, "").sections[0].items[0].clone();
     let actions: Vec<&str> = row.actions.iter().map(|a| a.id.as_str()).collect();
-    assert_eq!(actions, [OPEN, REVEAL, COPY_PATH, COPY_FILE]);
+    assert_eq!(
+        actions,
+        [
+            OPEN, REVEAL, PREVIEW, COPY_FILE, COPY_PATH, COPY_NAME, TRASH
+        ]
+    );
 
     let context = ActionContext::default();
     let path = fixture.path("notes.txt");
@@ -232,6 +238,22 @@ fn copy_actions_put_the_path_or_the_file_on_the_clipboard() {
         *fixture.clipboard.copied.lock().expect("not poisoned"),
         [vec![path]]
     );
+    assert!(matches!(
+        view.perform(&row.id, COPY_NAME, &context),
+        Ok(Outcome::Action(ActionOutcome::CopyText { text })) if text == "notes.txt"
+    ));
+    assert!(matches!(
+        view.perform(&row.id, PREVIEW, &context),
+        Ok(Outcome::Push(_))
+    ));
+    assert!(
+        matches!(
+            view.perform(&row.id, TRASH, &context),
+            Ok(Outcome::Action(ActionOutcome::Confirm { .. }))
+        ),
+        "trashing asks first"
+    );
+    assert!(fixture.path("notes.txt").exists());
     assert!(matches!(
         view.perform("/not/listed", COPY_PATH, &context),
         Err(ActionError::ItemNotFound(_))

@@ -1811,6 +1811,7 @@ dependencies = [
  "glinto-config",
  "glinto-core",
  "glinto-emoji",
+ "glinto-index",
  "glinto-placeholders",
  "glinto-platform",
  "glinto-store",
