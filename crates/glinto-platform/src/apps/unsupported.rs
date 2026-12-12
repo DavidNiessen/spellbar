@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use super::{AppEntry, Candidate, IconRef, LaunchOptions};
+use super::{AppEntry, Candidate, IconRef, LaunchOptions, OpenTarget};
 use crate::{Error, Result};
 
 pub(crate) fn discover() -> Result<Vec<Candidate>> {
@@ -14,6 +14,12 @@ pub(crate) fn discover() -> Result<Vec<Candidate>> {
 pub(crate) fn launch(_app: &AppEntry, _options: &LaunchOptions) -> Result<()> {
     Err(Error::unsupported(
         "launching applications on this platform",
+    ))
+}
+
+pub(crate) fn open_with(_app: &AppEntry, _target: OpenTarget<'_>) -> Result<()> {
+    Err(Error::unsupported(
+        "opening files with an application on this platform",
     ))
 }
 

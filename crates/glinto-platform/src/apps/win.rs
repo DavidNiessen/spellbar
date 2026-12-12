@@ -31,17 +31,18 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::Shell::PropertiesSystem::PSGetPropertyKeyFromName;
 use windows::Win32::UI::Shell::{
     AO_NONE, ApplicationActivationManager, BHID_EnumItems, FOLDERID_AppsFolder,
-    IApplicationActivationManager, IEnumShellItems, IShellItem, IShellItem2,
+    IApplicationActivationManager, IEnumShellItems, IShellItem, IShellItem2, IShellItemArray,
     IShellItemImageFactory, IShellLinkW, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC,
-    SHCreateItemFromParsingName, SHELLEXECUTEINFOW, SHGetKnownFolderItem, SIGDN,
-    SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY, ShellExecuteExW, ShellLink,
+    SHCreateItemFromParsingName, SHCreateShellItemArrayFromShellItem, SHELLEXECUTEINFOW,
+    SHGetKnownFolderItem, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY,
+    ShellExecuteExW, ShellLink,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, Interface, PCWSTR, PWSTR};
 
 use super::cmdline::{append, join_args};
 use super::shortcut_filter::is_noise;
-use super::{AppEntry, AppId, AppKind, Candidate, IconRef, LaunchOptions, icon};
+use super::{AppEntry, AppId, AppKind, Candidate, IconRef, LaunchOptions, OpenTarget, icon};
 use crate::{Error, Result};
 
 /// Folder levels below a Start menu folder that may contain shortcuts.
@@ -308,6 +309,50 @@ fn from_wide_buffer(buffer: &[u16]) -> String {
 
 fn to_wide(value: &OsStr) -> Vec<u16> {
     value.encode_wide().chain(std::iter::once(0)).collect()
+}
+
+/// Starts a shortcut's target with the path or URL as its argument, or activates a packaged
+/// app for the file or the URL's protocol, as the shell's "Open with" does.
+pub(crate) fn open_with(app: &AppEntry, target: OpenTarget<'_>) -> Result<()> {
+    let _com = ComGuard::new();
+    if app.kind == AppKind::Packaged {
+        return activate_packaged_for(app, target);
+    }
+    let argument = match target {
+        OpenTarget::Path(path) => path.to_string_lossy().into_owned(),
+        OpenTarget::Url(url) => url.to_owned(),
+    };
+    launch(
+        app,
+        &LaunchOptions {
+            args: vec![argument],
+            ..LaunchOptions::default()
+        },
+    )
+}
+
+fn activate_packaged_for(app: &AppEntry, target: OpenTarget<'_>) -> Result<()> {
+    let parsing_name = match target {
+        OpenTarget::Path(path) => HSTRING::from(path.as_os_str()),
+        OpenTarget::Url(url) => HSTRING::from(url),
+    };
+    // SAFETY: standard COM calls; the strings outlive them.
+    unsafe {
+        let item: IShellItem = SHCreateItemFromParsingName(&parsing_name, None)
+            .map_err(|err| Error::os("SHCreateItemFromParsingName", err))?;
+        let items: IShellItemArray = SHCreateShellItemArrayFromShellItem(&item)
+            .map_err(|err| Error::os("SHCreateShellItemArrayFromShellItem", err))?;
+        let manager: IApplicationActivationManager =
+            CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_LOCAL_SERVER)
+                .map_err(|err| Error::os("IApplicationActivationManager", err))?;
+        let app_id = HSTRING::from(app.id.as_str());
+        let activated = match target {
+            OpenTarget::Path(_) => manager.ActivateForFile(&app_id, &items, &HSTRING::from("open")),
+            OpenTarget::Url(_) => manager.ActivateForProtocol(&app_id, &items),
+        };
+        activated.map_err(|err| Error::launch(&app.name, err))?;
+    }
+    Ok(())
 }
 
 pub(crate) fn launch(app: &AppEntry, options: &LaunchOptions) -> Result<()> {

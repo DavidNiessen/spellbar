@@ -204,6 +204,43 @@ pub fn launch(app: &AppEntry, options: &LaunchOptions) -> Result<()> {
     sys::launch(app, options)
 }
 
+/// What [`open_with`] hands to an application.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenTarget<'a> {
+    /// A file or folder.
+    Path(&'a std::path::Path),
+    /// An absolute, percent-encoded URL, such as a web page or a custom scheme.
+    Url(&'a str),
+}
+
+/// Opens a file, folder or URL with `app` instead of its default application.
+///
+/// - macOS: `NSWorkspace openURLs:withApplicationAtURL:`, which also reaches apps that are
+///   already running.
+/// - Windows: Start menu shortcuts start their target with the path or URL as an argument;
+///   packaged apps are activated for the file or the URL's protocol.
+/// - Linux: the entry's `Exec` with the path or URL in place of its file or URL field code.
+///
+/// # Errors
+///
+/// Fails when the path does not exist, the URL is not valid (see
+/// [`crate::shell::validate_url`]), or the application cannot be started.
+pub fn open_with(app: &AppEntry, target: OpenTarget<'_>) -> Result<()> {
+    match target {
+        OpenTarget::Path(path) => {
+            if !path.exists() {
+                return Err(crate::Error::io(path, std::io::ErrorKind::NotFound.into()));
+            }
+            let path = std::path::absolute(path).map_err(|err| crate::Error::io(path, err))?;
+            sys::open_with(app, OpenTarget::Path(&path))
+        }
+        OpenTarget::Url(url) => {
+            let url = crate::shell::validate_url(url)?;
+            sys::open_with(app, OpenTarget::Url(url))
+        }
+    }
+}
+
 /// Renders an application icon as PNG bytes, scaled to fit `size_px` × `size_px`.
 ///
 /// Returns `Ok(None)` when the entry has no icon or the icon cannot be found. Doing blocking

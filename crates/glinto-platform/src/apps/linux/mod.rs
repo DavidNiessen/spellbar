@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use super::desktop_entry::{DesktopEntry, Locale};
 use super::exec::{self, FieldCodes};
-use super::{AppEntry, AppId, AppKind, Candidate, IconRef, LaunchOptions};
+use super::{AppEntry, AppId, AppKind, Candidate, IconRef, LaunchOptions, OpenTarget};
 use crate::process::{Detached, spawn_detached};
 use crate::{Error, Result};
 
@@ -391,6 +391,22 @@ pub(crate) fn find_executable(program: &str, path: &[PathBuf]) -> Option<PathBuf
     path.iter()
         .map(|dir| dir.join(program))
         .find(|candidate| is_executable(candidate))
+}
+
+/// Starts the entry with the path or URL in place of its file or URL field code (`%f`,
+/// `%F`, `%u`, `%U`), which is how file managers open files with an application.
+pub(crate) fn open_with(app: &AppEntry, target: OpenTarget<'_>) -> Result<()> {
+    let argument = match target {
+        OpenTarget::Path(path) => path.to_string_lossy().into_owned(),
+        OpenTarget::Url(url) => url.to_owned(),
+    };
+    launch(
+        app,
+        &LaunchOptions {
+            args: vec![argument],
+            ..LaunchOptions::default()
+        },
+    )
 }
 
 pub(crate) fn launch(app: &AppEntry, options: &LaunchOptions) -> Result<()> {
