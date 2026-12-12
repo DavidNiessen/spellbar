@@ -8,6 +8,8 @@ export function createTauriBackend(platform: Platform): Backend {
   // Windows' webview serves custom schemes as http://<scheme>.localhost.
   const iconBase = platform === "windows" ? "http://icon.localhost" : "icon://localhost";
   const mediaBase = platform === "windows" ? "http://media.localhost" : "media://localhost";
+  const canvasBase =
+    platform === "windows" ? "http://widget-canvas.localhost" : "widget-canvas://localhost";
   const density = Math.max(1, Math.round(window.devicePixelRatio || 1));
 
   return {
@@ -124,6 +126,9 @@ export function createTauriBackend(platform: Platform): Backend {
     widgetAction: (instance, row, action) => commands.widgetAction(instance, row, action),
     onWidgetsChanged: (listener) =>
       deferUnlisten(events.widgetsChanged.listen((event) => listener(event.payload))),
+    canvasUrl: (path) => `${canvasBase}/${path.split("/").map(encodeURIComponent).join("/")}`,
+    canvasCall: async (instance, method, params) =>
+      JSON.parse(await commands.canvasCall(instance, method, JSON.stringify(params ?? {}))),
     onCustomizeWidgets: (listener) =>
       deferUnlisten(events.customizeWidgets.listen(() => listener())),
     onPluginQuestion: (listener) =>

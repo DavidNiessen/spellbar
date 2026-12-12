@@ -589,6 +589,8 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
             onSelect={setRowSelected}
             onAction={runWidgetAction}
             onCustomize={() => setCustomizing(true)}
+            canvasUrl={backend.canvasUrl}
+            canvasCall={backend.canvasCall}
           />
           {body}
         </>

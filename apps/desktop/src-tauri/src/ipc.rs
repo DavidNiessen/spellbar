@@ -9,6 +9,7 @@ use spellbar_core::{Confirmation, Icon, SearchResponse, ToastStyle, ViewHandle, 
 use tauri_specta::{Builder, Event, collect_commands, collect_events};
 
 use crate::alert::AlertsChanged;
+use crate::canvas;
 use crate::color_picker::PickerStarted;
 use crate::commands;
 use crate::onboarding::{BarHotkeyPressed, ipc as onboarding};
@@ -226,6 +227,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             widgets::set_widget_row,
             widgets::refresh_widget,
             widgets::widget_action,
+            canvas::canvas_call,
         ])
         .events(collect_events![
             BarShown,

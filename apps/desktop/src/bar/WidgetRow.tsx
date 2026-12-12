@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import type { ActionSpec, Icon, WidgetContent, WidgetInfo, WidgetPlacement } from "../ipc/types";
+import { CanvasFrame } from "../widgets/CanvasFrame";
 import { SIZE_COLUMNS, WidgetCard } from "../widgets/WidgetCard";
 import styles from "./WidgetRow.module.css";
 
@@ -15,6 +16,10 @@ export interface WidgetRowProps {
   /** Runs an action of a widget (`row` `""` for the card itself). */
   onAction(instance: string, row: string, action: ActionSpec): void;
   onCustomize(): void;
+  /** URL of a canvas widget's frame. */
+  canvasUrl(path: string): string;
+  /** Answers a canvas widget's bridge. */
+  canvasCall(instance: string, method: string, params: unknown): Promise<unknown>;
 }
 
 /** DOM id of a widget of the row, for `aria-activedescendant`. */
@@ -41,6 +46,8 @@ export function WidgetRow({
   onSelect,
   onAction,
   onCustomize,
+  canvasUrl,
+  canvasCall,
 }: WidgetRowProps) {
   const rowRef = useRef<HTMLDivElement>(null);
 
@@ -89,6 +96,16 @@ export function WidgetRow({
               selected={selected === index}
               iconUrl={iconUrl}
               onAction={(rowId, action) => onAction(placement.instance, rowId, action)}
+              renderCanvas={(path, frameTitle) => (
+                <CanvasFrame
+                  instance={placement.instance}
+                  url={canvasUrl(path)}
+                  title={frameTitle}
+                  size={placement.size}
+                  visible
+                  call={canvasCall}
+                />
+              )}
             />
           </div>
         );

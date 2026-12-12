@@ -8,6 +8,7 @@ mod alert;
 mod automations;
 mod bar;
 mod browsers;
+mod canvas;
 mod cli;
 mod client;
 mod clipboard;
@@ -98,6 +99,7 @@ fn run(initial: Option<cli::Invocation>) {
         .plugin(bar::hotkey_plugin())
         .register_asynchronous_uri_scheme_protocol(icons::SCHEME, icons::handle)
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, media::handle)
+        .register_asynchronous_uri_scheme_protocol(canvas::SCHEME, canvas::handle)
         .invoke_handler(ipc.invoke_handler())
         .setup(move |app| {
             carried_over.log();

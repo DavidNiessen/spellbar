@@ -199,6 +199,8 @@ export function mockWidgets(initial: WidgetPlacement[]) {
   const listeners = new Set<(changed: WidgetsChanged) => void>();
   const customize = new Set<() => void>();
   const actions: { instance: string; row: string; action: string }[] = [];
+  const calls: { instance: string; method: string; params: unknown }[] = [];
+  const storage = new Map<string, unknown>();
   const changed = (event: WidgetsChanged) => {
     for (const listener of listeners) listener(event);
   };
@@ -237,6 +239,19 @@ export function mockWidgets(initial: WidgetPlacement[]) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    canvasUrl: (path: string) => `/canvas/${path}`,
+    canvasCall: async (instance: string, method: string, params: unknown): Promise<unknown> => {
+      calls.push({ instance, method, params });
+      if (method === "storage.get") return storage.get((params as { key: string }).key) ?? null;
+      if (method === "storage.set") {
+        const { key, value } = params as { key: string; value: unknown };
+        storage.set(key, value);
+        return null;
+      }
+      throw { kind: "failed", message: `PermissionDenied: ${method} is not allowed here` };
+    },
+    /** The calls canvas frames made, in order. */
+    canvasCalls: () => [...calls],
     onCustomizeWidgets: (listener: () => void) => {
       customize.add(listener);
       return () => customize.delete(listener);

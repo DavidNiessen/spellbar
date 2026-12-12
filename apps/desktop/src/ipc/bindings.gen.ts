@@ -245,6 +245,13 @@ export const commands = {
 	 * out what it asks for, like an action in the bar.
 	 */
 	widgetAction: (instance: string, row: string, action: string, options?: InvokeOptions) => __TAURI_INVOKE<ActionOutcome_Serialize>("widget_action", { instance, row, action }, options),
+	/**
+	 * A call of a canvas widget's frame, through the bridge: storage, preferences, environment,
+	 * `fetch` (checked against the plugin's `network` capability) or opening a web link. Only
+	 * placed canvas widgets of loaded plugins that are turned on may call. `params` and the
+	 * answer are JSON text: the frame's values pass through untouched.
+	 */
+	canvasCall: (instance: string, method: string, params: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("canvas_call", { instance, method, params }, options),
 };
 
 /** Events */

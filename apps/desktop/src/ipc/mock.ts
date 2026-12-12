@@ -467,6 +467,8 @@ export function createMockBackend({
   savedRow(): WidgetPlacement[];
   /** The widget actions the UI ran, in order. */
   widgetActions(): { instance: string; row: string; action: string }[];
+  /** The calls canvas frames made, in order. */
+  canvasCalls(): { instance: string; method: string; params: unknown }[];
 } {
   const widgets = mockWidgets(initialWidgets);
   const shown = new Set<(shown: BarShown) => void>();

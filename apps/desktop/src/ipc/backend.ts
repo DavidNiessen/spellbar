@@ -145,6 +145,13 @@ export interface Backend {
   widgetAction(instance: string, row: string, action: string): Promise<ActionOutcome>;
   /** Calls `listener` when the widget layout or the content of placements changed. */
   onWidgetsChanged(listener: (changed: WidgetsChanged) => void): Unlisten;
+  /** URL of a canvas widget's frame, from its content's `path`. */
+  canvasUrl(path: string): string;
+  /**
+   * A call of a canvas widget's frame through its bridge (storage, preferences, environment,
+   * fetch, open), answered by the main process for placement `instance`.
+   */
+  canvasCall(instance: string, method: string, params: unknown): Promise<unknown>;
   /** Calls `listener` when the bar should enter customize mode for its widget row. */
   onCustomizeWidgets(listener: () => void): Unlisten;
   /**
