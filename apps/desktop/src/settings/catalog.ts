@@ -77,6 +77,13 @@ export const SETTINGS: readonly SettingEntry[] = [
   ]),
   entry("general", "theme", "Appearance", ["theme", "dark", "light", "mode", "color"]),
   entry("general", "reduce-motion", "Reduce Motion", ["animation", "accessibility", "motion"]),
+  entry("general", "download-model", "Download the On-Device Model", [
+    "ai",
+    "model",
+    "llm",
+    "assistant",
+    "offline",
+  ]),
   entry("commands", "commands", "Aliases and Hotkeys", [
     "alias",
     "hotkey",
@@ -128,6 +135,13 @@ export const SETTINGS: readonly SettingEntry[] = [
     "learned",
     "history",
     "results order",
+  ]),
+  entry("advanced", "run-setup", "Run Setup Again", [
+    "onboarding",
+    "welcome",
+    "first run",
+    "permissions",
+    "wizard",
   ]),
   entry("about", "version", "Version", ["about", "update", "licenses"]),
 ];

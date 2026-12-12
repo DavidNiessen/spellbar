@@ -116,6 +116,8 @@ enum Command {
         #[arg(value_name = "PAGE")]
         page: Option<String>,
     },
+    /// Run the first-run setup again: hotkey, permissions, file search, clipboard history.
+    Onboarding,
     /// Show the lines of standard input in the bar and print the one chosen.
     ///
     /// Exits with 0 and the chosen line (one line per choice with --multi), 1 when the user
@@ -186,6 +188,7 @@ where
                     .transpose()?;
                 request(Request::Settings { page }, Origin::CommandLine)
             }
+            Command::Onboarding => request(Request::Onboarding, Origin::CommandLine),
             Command::Choose { prompt, multi } => {
                 Invocation::Choose(glinto_builtins::choose::ChooseOptions { prompt, multi })
             }
@@ -313,6 +316,12 @@ mod tests {
             error(&["settings", "general", "more"]),
             ErrorKind::UnknownArgument
         );
+    }
+
+    #[test]
+    fn onboarding_runs_again() {
+        assert_eq!(invocation(&["onboarding"]), cli(Request::Onboarding));
+        assert_eq!(error(&["onboarding", "now"]), ErrorKind::UnknownArgument);
     }
 
     #[test]

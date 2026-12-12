@@ -7,6 +7,7 @@
 //! glinto://search?q=<text>                      show the bar searching for <text>
 //! glinto://commands/<provider>/<key>[?…]        run the root item <provider>:<key>
 //! glinto://settings[/<page>]                    open the settings window
+//! glinto://onboarding                           run the first-run setup again
 //! glinto://extensions/<publisher>/<plugin>/<command>   reserved for plugins
 //! ```
 //!
@@ -79,6 +80,8 @@ pub enum Request {
         /// One of the window's pages, such as `clipboard`; `None` for the one it showed last.
         page: Option<String>,
     },
+    /// Open the onboarding window (SET-2) at its first step.
+    Onboarding,
     /// A link that could not be understood. The app reports why, so a link that a browser
     /// handed over never fails without a word.
     Invalid {
@@ -290,6 +293,14 @@ pub fn parse(link: &str) -> Result<Request, LinkError> {
                 [] => Ok(Request::Settings { page: None }),
                 [page] => settings_page(page).map(|page| Request::Settings { page: Some(page) }),
                 _ => Err(LinkError::ExtraPath),
+            }
+        }
+        "onboarding" => {
+            no_parameters(&parameters)?;
+            if tail.is_empty() {
+                Ok(Request::Onboarding)
+            } else {
+                Err(LinkError::ExtraPath)
             }
         }
         "extensions" => match tail {
@@ -604,6 +615,20 @@ mod tests {
         assert_eq!(
             parse("glinto://settings?page=general"),
             Err(LinkError::UnknownParameter("page".into()))
+        );
+    }
+
+    #[test]
+    fn onboarding_links() {
+        assert_eq!(parse("glinto://onboarding"), Ok(Request::Onboarding));
+        assert_eq!(parse("glinto://Onboarding/"), Ok(Request::Onboarding));
+        assert_eq!(
+            parse("glinto://onboarding/hotkey"),
+            Err(LinkError::ExtraPath)
+        );
+        assert_eq!(
+            parse("glinto://onboarding?step=2"),
+            Err(LinkError::UnknownParameter("step".into()))
         );
     }
 

@@ -117,6 +117,7 @@ const DEFAULT_SETTINGS: Settings = {
   },
   files: { roots: [], includeHidden: false },
   windowManagement: { gap: 0 },
+  ai: { downloadModel: false },
   advanced: { logLevel: "info" },
 };
 
@@ -137,6 +138,7 @@ const KEYS: Record<SettingChange["setting"], string> = {
   fileRoots: "files.roots",
   includeHiddenFiles: "files.include-hidden",
   windowGap: "window-management.gap",
+  downloadModel: "ai.download-model",
   logLevel: "advanced.log-level",
 };
 
@@ -234,6 +236,9 @@ function apply(settings: Settings, change: SettingChange): Settings {
       break;
     case "windowGap":
       next.windowManagement.gap = change.value;
+      break;
+    case "downloadModel":
+      next.ai.downloadModel = change.value;
       break;
     case "logLevel":
       next.advanced.logLevel = change.value;
@@ -514,6 +519,9 @@ export function createMockSettingsBackend({
       };
     },
     async openUrl() {},
+    async openOnboarding() {
+      await wait();
+    },
     onSettingsChanged: (listener) => listen(settingsListeners, listener),
     onCommandsChanged: (listener) => listen(commandListeners, listener),
     onShowPage: (listener) => listen(pageListeners, listener),

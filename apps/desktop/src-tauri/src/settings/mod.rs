@@ -219,7 +219,12 @@ fn create(app: &AppHandle, page: Option<&str>) -> tauri::Result<()> {
         WindowEvent::CloseRequested { .. } => placement::save(&handle, &tracked),
         WindowEvent::Destroyed => {
             #[cfg(target_os = "macos")]
-            let _ = handle.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            if handle
+                .get_webview_window(crate::onboarding::LABEL)
+                .is_none()
+            {
+                let _ = handle.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            }
         }
         _ => {}
     });

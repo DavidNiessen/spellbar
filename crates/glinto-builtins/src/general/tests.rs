@@ -30,6 +30,7 @@ fn an_empty_file_has_the_defaults() {
         Some(Duration::from_hours(30 * 24))
     );
     assert_eq!(settings.advanced.log_level, LogLevel::Info);
+    assert!(!settings.ai.download_model);
 }
 
 #[test]
@@ -66,6 +67,9 @@ include-hidden = true
 [window-management]
 gap = 8
 
+[ai]
+download-model = true
+
 [advanced]
 log-level = "debug"
 "#,
@@ -87,6 +91,7 @@ log-level = "debug"
     assert_eq!(s.files.roots, ["~", "/srv/projects"]);
     assert!(s.files.include_hidden);
     assert_eq!(s.window_management.gap, 8);
+    assert!(s.ai.download_model);
     assert_eq!(s.advanced.log_level, LogLevel::Debug);
 }
 
@@ -306,6 +311,10 @@ fn changes_are_serialised_with_their_setting_name() {
         serde_json::from_str(r#"{"setting":"theme","value":"dark"}"#).expect("parses");
     assert_eq!(back, SettingChange::Theme(Theme::Dark));
     assert_eq!(SettingChange::WindowGap(2).key(), "window-management.gap");
+    assert_eq!(
+        SettingChange::DownloadModel(true).key(),
+        "ai.download-model"
+    );
 }
 
 #[test]

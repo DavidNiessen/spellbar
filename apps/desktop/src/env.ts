@@ -1,7 +1,7 @@
 import { type AppearancePreference, detectPlatform, type Platform } from "@glinto/ui";
 
 /** Which window this webview renders. */
-export type View = "bar" | "hud" | "settings";
+export type View = "bar" | "hud" | "settings" | "onboarding";
 
 /** The look the settings file asks for. */
 export interface Appearance {
@@ -43,7 +43,7 @@ const DEFAULT_APPEARANCE: Appearance = { theme: "system", reduceMotion: false };
 /**
  * Reads the environment. Outside the app (vite dev server, tests, screenshots) it falls back
  * to query parameters: `?view=hud&platform=macos&vibrancy=1&theme=dark&page=clipboard`; the
- * settings page (`settings.html`) is the settings view.
+ * settings and onboarding pages (`settings.html`, `onboarding.html`) are their own views.
  */
 export function readEnv(location: Location = window.location): GlintoEnv {
   const injected = window.__GLINTO__;
@@ -63,12 +63,7 @@ export function readEnv(location: Location = window.location): GlintoEnv {
   const view = params.get("view");
   const theme = params.get("theme");
   return {
-    view:
-      location.pathname.endsWith("/settings.html") || view === "settings"
-        ? "settings"
-        : view === "hud"
-          ? "hud"
-          : "bar",
+    view: viewOf(location.pathname, view),
     platform:
       platform === "macos" || platform === "windows" || platform === "linux"
         ? platform
@@ -81,4 +76,10 @@ export function readEnv(location: Location = window.location): GlintoEnv {
     page: params.get("page"),
     host: "browser",
   };
+}
+
+function viewOf(pathname: string, asked: string | null): View {
+  if (pathname.endsWith("/settings.html") || asked === "settings") return "settings";
+  if (pathname.endsWith("/onboarding.html") || asked === "onboarding") return "onboarding";
+  return asked === "hud" ? "hud" : "bar";
 }

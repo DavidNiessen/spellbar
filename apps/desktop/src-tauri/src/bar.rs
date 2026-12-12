@@ -62,7 +62,8 @@ pub fn initialization_script_with(
     let config = serde_json::json!({
         "view": view,
         "platform": platform,
-        "vibrancy": cfg!(any(target_os = "macos", target_os = "windows")) && view != "settings",
+        "vibrancy": cfg!(any(target_os = "macos", target_os = "windows"))
+            && !matches!(view, "settings" | "onboarding"),
         "appearance": appearance,
         "extra": extra,
     });
@@ -313,7 +314,11 @@ pub fn hotkey_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                 return;
             }
             if is_bar_shortcut(shortcut) {
-                toggle(app);
+                let tried =
+                    hotkey().is_some_and(|text| crate::onboarding::bar_hotkey_pressed(app, &text));
+                if !tried {
+                    toggle(app);
+                }
             } else if let Some(state) = app.try_state::<crate::state::AppState>()
                 && let Some(hotkeys) = state.hotkeys()
             {

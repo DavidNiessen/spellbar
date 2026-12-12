@@ -19,6 +19,7 @@ mod icons;
 mod ipc;
 mod links;
 mod media;
+mod onboarding;
 mod output;
 mod quicklinks;
 mod route;
@@ -86,6 +87,9 @@ fn run(initial: Option<cli::Invocation>) {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
+            // Decided before the app state creates the database, which marks a computer
+            // that used Glinto before onboarding existed.
+            let onboard = onboarding::due_at_start(app.handle());
             let state = state::AppState::initialize(app.handle())?;
             app.manage(state);
 
@@ -105,6 +109,10 @@ fn run(initial: Option<cli::Invocation>) {
             }
             deep_links(app.handle());
 
+            if onboard {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || onboarding::open(&handle));
+            }
             match initial {
                 None | Some(cli::Invocation::Launch) => {}
                 Some(invocation) => route::handle_invocation(app.handle(), invocation),
