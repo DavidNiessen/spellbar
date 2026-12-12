@@ -38,6 +38,7 @@ import {
   SnippetsPage,
   WindowManagementPage,
 } from "./pages/OtherPages";
+import { PrivacyPage } from "./pages/PrivacyPage";
 import styles from "./SettingsApp.module.css";
 import type { SettingsState } from "./types";
 
@@ -55,6 +56,7 @@ const PAGE_COMPONENTS: Record<PageId, () => ReactNode> = {
   quicklinks: QuicklinksPage,
   scripts: ScriptsPage,
   extensions: ExtensionsPage,
+  privacy: PrivacyPage,
   advanced: AdvancedPage,
   about: AboutPage,
 };
