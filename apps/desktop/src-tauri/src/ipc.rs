@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use tauri_specta::{Builder, Event, collect_commands, collect_events};
 
 use crate::commands;
+use crate::settings::{CommandsChanged, SettingsChanged, ShowSettingsPage, ipc as settings};
 
 /// The bar became visible. The UI plays the show animation.
 #[derive(Debug, Clone, Default, Serialize, specta::Type, Event)]
@@ -120,13 +121,38 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::hide_bar,
             commands::bar_state,
             commands::hud_done,
+            settings::open_settings,
+            settings::settings_state,
+            settings::update_setting,
+            settings::command_list,
+            settings::set_command_alias,
+            settings::set_command_hotkey,
+            settings::set_command_enabled,
+            settings::fallback_list,
+            settings::clipboard_status,
+            settings::clear_clipboard_history,
+            settings::installed_apps,
+            settings::file_index_status,
+            settings::rebuild_file_index,
+            settings::file_ignore_rules,
+            settings::save_file_ignore_rules,
+            settings::pick_folder,
+            settings::library_summary,
+            settings::add_script_folder,
+            settings::remove_script_folder,
+            settings::open_config_file,
+            settings::reset_all_ranking,
+            settings::app_info,
         ])
         .events(collect_events![
             BarShown,
             BarHidden,
             HudMessage,
             ViewChanged,
-            ResultsChanged
+            ResultsChanged,
+            SettingsChanged,
+            CommandsChanged,
+            ShowSettingsPage
         ]);
 
     #[cfg(debug_assertions)]

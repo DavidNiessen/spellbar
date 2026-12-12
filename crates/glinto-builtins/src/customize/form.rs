@@ -2,17 +2,16 @@
 
 use std::sync::Arc;
 
-use glinto_config::SaveError;
 use glinto_core::protocol::{
-    ActionSpec as Action, Dropdown, FormErrors, FormView, Hotkey, HotkeyField, TextField, View,
+    ActionSpec as Action, Dropdown, FormErrors, FormView, HotkeyField, TextField, View,
 };
 use glinto_core::{
     ActionContext, ActionError, ActionOutcome, DropdownOption, Item, ItemId, Outcome,
     ViewController,
 };
 
-use super::ItemSettings;
-use super::file::{EditError, HotkeyMode, check_alias};
+use super::file::HotkeyMode;
+use super::{ItemSettings, Refusal};
 
 const SAVE: &str = "save";
 const ALIAS: &str = "alias";
@@ -108,33 +107,22 @@ impl ViewController for AliasForm {
         }
         let typed = values(context)?.text(ALIAS).unwrap_or_default().to_owned();
         self.value.clone_from(&typed);
-        let alias = match check_alias(&typed) {
-            Ok(alias) => alias.to_owned(),
-            Err(error) => return Ok(invalid(ALIAS, error.to_string())),
-        };
-        if let Some(owner) = self
-            .settings
-            .engine()
-            .and_then(|engine| engine.alias_owner(&alias, &self.item))
-        {
-            return Ok(invalid(
-                ALIAS,
-                format!("“{alias}” is already the alias of {}", owner.title),
-            ));
+        Ok(match self.settings.save_alias(&self.item, &typed) {
+            Ok(()) => ActionOutcome::Pop.into(),
+            Err(refusal) => refused(ALIAS, refusal),
+        })
+    }
+}
+
+/// Rejects the form for a refused value: under its field, or for the whole form when the
+/// file is at fault.
+fn refused(field: &str, refusal: Refusal) -> Outcome {
+    match refusal {
+        Refusal::Value(message) => invalid(field, message),
+        Refusal::File(message) => ActionOutcome::Invalid {
+            errors: FormErrors::new().with_message(message),
         }
-        match self
-            .settings
-            .edit(|file| file.set_alias(&self.item, Some(&alias)))
-        {
-            Ok(()) => Ok(ActionOutcome::Pop.into()),
-            Err(error @ SaveError::Edit(EditError::AliasTaken(_) | EditError::InvalidAlias(_))) => {
-                Ok(invalid(ALIAS, self.settings.message(&error)))
-            }
-            Err(error) => Ok(ActionOutcome::Invalid {
-                errors: FormErrors::new().with_message(self.settings.message(&error)),
-            }
-            .into()),
-        }
+        .into(),
     }
 }
 
@@ -170,22 +158,6 @@ impl HotkeyForm {
             hotkey,
             mode: current.map_or(HotkeyMode::Open, |command| command.hotkey_mode),
         }
-    }
-
-    /// Why `hotkey` cannot be this item's, if it cannot.
-    fn conflict(&self, hotkey: &Hotkey) -> Option<String> {
-        let owner = self
-            .settings
-            .store
-            .read(|file| file.hotkey_owner(hotkey).cloned())
-            .filter(|owner| *owner != self.item);
-        if let Some(owner) = owner {
-            return Some(format!(
-                "{hotkey} already runs {}",
-                self.settings.title_of(&owner)
-            ));
-        }
-        self.settings.hotkeys.check(&self.item, hotkey).err()
     }
 }
 
@@ -253,26 +225,12 @@ impl ViewController for HotkeyForm {
             Some("toggle") if self.app => HotkeyMode::Toggle,
             _ => HotkeyMode::Open,
         };
-        let hotkey: Hotkey = match self.hotkey.parse() {
-            Ok(hotkey) => hotkey,
-            Err(error) => return Ok(invalid(HOTKEY, error.to_string())),
-        };
-        if let Some(message) = self.conflict(&hotkey) {
-            return Ok(invalid(HOTKEY, message));
-        }
         let mode = self.mode;
-        match self
-            .settings
-            .edit(|file| file.set_hotkey(&self.item, Some((&hotkey, mode))))
-        {
-            Ok(()) => Ok(ActionOutcome::Pop.into()),
-            Err(error @ SaveError::Edit(EditError::HotkeyTaken(_))) => {
-                Ok(invalid(HOTKEY, self.settings.message(&error)))
-            }
-            Err(error) => Ok(ActionOutcome::Invalid {
-                errors: FormErrors::new().with_message(self.settings.message(&error)),
-            }
-            .into()),
-        }
+        Ok(
+            match self.settings.save_hotkey(&self.item, &self.hotkey, mode) {
+                Ok(()) => ActionOutcome::Pop.into(),
+                Err(refusal) => refused(HOTKEY, refusal),
+            },
+        )
     }
 }

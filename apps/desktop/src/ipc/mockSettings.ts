@@ -1,0 +1,539 @@
+import type { SettingsBackend } from "../settings/backend";
+import type {
+  AppChoice,
+  CommandGroup,
+  CommandRow,
+  FallbackRow,
+  FileIndexStatus,
+  HotkeyMode,
+  Icon,
+  LibrarySummary,
+  Problem,
+  SettingChange,
+  Settings,
+  SettingsState,
+} from "../settings/types";
+
+/** Rejects like a command does: `{ kind, message }`. */
+function invalid(message: string): never {
+  throw { kind: "invalidArgument", message };
+}
+
+const glyph = (name: string): Icon => ({ type: "glyph", name });
+const app = (appId: string): Icon => ({ type: "app", appId });
+
+function row(id: string, title: string, icon: Icon, extra: Partial<CommandRow> = {}): CommandRow {
+  return {
+    id,
+    title,
+    subtitle: null,
+    icon,
+    ownAlias: null,
+    alias: null,
+    hotkey: null,
+    hotkeyMode: "open",
+    enabled: true,
+    application: false,
+    ...extra,
+  };
+}
+
+function initialGroups(): CommandGroup[] {
+  const application = (key: string, title: string, extra: Partial<CommandRow> = {}) =>
+    row(`apps:${key}`, title, app(key), { application: true, ...extra });
+  return [
+    {
+      id: "apps",
+      title: "Applications",
+      commands: [
+        application("org.gnome.Calculator.desktop", "Calculator"),
+        application("firefox.desktop", "Firefox", { alias: "ff", hotkey: "Ctrl+Alt+F" }),
+        application("org.keepassxc.KeePassXC.desktop", "KeePassXC"),
+        application("org.gnome.Terminal.desktop", "Terminal", {
+          hotkey: "Ctrl+Alt+T",
+          hotkeyMode: "toggle",
+        }),
+        application("code.desktop", "Visual Studio Code", { ownAlias: "code" }),
+      ],
+    },
+    {
+      id: "glinto",
+      title: "Glinto",
+      commands: [
+        row("glinto:settings", "Open Settings", glyph("settings"), { subtitle: "Glinto" }),
+        row("glinto:emoji", "Search Emoji & Symbols", glyph("smile")),
+        row("web:search", "Search the Web", glyph("globe")),
+      ],
+    },
+    {
+      id: "system",
+      title: "System",
+      commands: [
+        row("system:lock", "Lock Screen", glyph("lock")),
+        row("system:sleep", "Sleep", glyph("moon"), { enabled: false }),
+        row("system:restart", "Restart", glyph("rotate-ccw")),
+      ],
+    },
+    {
+      id: "window",
+      title: "Window Management",
+      commands: [
+        row("window:left-half", "Left Half", glyph("panel-left"), { hotkey: "Ctrl+Alt+Left" }),
+        row("window:right-half", "Right Half", glyph("panel-right")),
+      ],
+    },
+    {
+      id: "clipboard",
+      title: "Clipboard",
+      commands: [row("clipboard:history", "Clipboard History", glyph("clipboard"))],
+    },
+    {
+      id: "quicklinks",
+      title: "Quicklinks",
+      commands: [
+        row("quicklinks:github-search", "GitHub Search", glyph("globe"), { alias: "gh" }),
+        row("quicklinks:docs", "Team Docs", glyph("globe")),
+      ],
+    },
+    {
+      id: "scripts",
+      title: "Scripts",
+      commands: [row("scripts:/home/ada/scripts/build.sh", "Build Project", glyph("terminal"))],
+    },
+  ];
+}
+
+const DEFAULT_SETTINGS: Settings = {
+  general: { launchAtLogin: false, showInTray: true },
+  appearance: { theme: "system", reduceMotion: false },
+  bar: { hotkey: "Alt+Space", popToRootAfter: 90 },
+  fallbacks: { order: [], disabled: [] },
+  clipboard: {
+    history: true,
+    keepDays: 30,
+    maxItems: 1000,
+    excludeApps: [],
+    ignorePasswords: true,
+  },
+  files: { roots: [], includeHidden: false },
+  windowManagement: { gap: 0 },
+  advanced: { logLevel: "info" },
+};
+
+const KEYS: Record<SettingChange["setting"], string> = {
+  launchAtLogin: "general.launch-at-login",
+  showInTray: "general.show-in-tray",
+  theme: "appearance.theme",
+  reduceMotion: "appearance.reduce-motion",
+  hotkey: "bar.hotkey",
+  popToRootAfter: "bar.pop-to-root-after",
+  fallbackOrder: "fallbacks.order",
+  disabledFallbacks: "fallbacks.disabled",
+  clipboardHistory: "clipboard.history",
+  keepDays: "clipboard.keep-days",
+  maxItems: "clipboard.max-items",
+  excludeApps: "clipboard.exclude-apps",
+  ignorePasswords: "clipboard.ignore-passwords",
+  fileRoots: "files.roots",
+  includeHiddenFiles: "files.include-hidden",
+  windowGap: "window-management.gap",
+  logLevel: "advanced.log-level",
+};
+
+/** The checks the settings file makes, with its messages. */
+function check(change: SettingChange): string | null {
+  const whole = (value: number, min: number, max: number) =>
+    Number.isInteger(value) && value >= min && value <= max
+      ? null
+      : `must be a whole number from ${min} to ${max}, not ${value}`;
+  switch (change.setting) {
+    case "keepDays":
+      return whole(change.value, 0, 3650);
+    case "maxItems":
+      return whole(change.value, 1, 100000);
+    case "windowGap":
+      return whole(change.value, 0, 64);
+    case "popToRootAfter": {
+      const seconds = change.value ?? Number.NaN;
+      return seconds >= 0 && seconds <= 86400
+        ? null
+        : `must be a number of seconds from 0 to 86400, not ${seconds}`;
+    }
+    case "hotkey":
+      return change.value === "" ? null : checkHotkey(change.value);
+    case "fileRoots": {
+      const bad = change.value.find((root) => !/^(~$|~[/\\]|\/|[A-Za-z]:[/\\])/.test(root));
+      return bad
+        ? `“${bad}” is not a full path; start it with / or ~ (or a drive on Windows)`
+        : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** The hotkey parser's main rules: one key, and a modifier unless it is a function key. */
+function checkHotkey(hotkey: string): string | null {
+  const parts = hotkey.split("+");
+  const key = parts.at(-1) ?? "";
+  const modifiers = parts.slice(0, -1);
+  if (!key) return "Add a key to the modifiers";
+  const strong = modifiers.some((part) => ["Ctrl", "Alt", "Super", "Cmd"].includes(part));
+  if (!strong && !/^F\d+$/.test(key))
+    return "Add Ctrl, Alt or Super, or the hotkey would fire while typing";
+  return null;
+}
+
+function apply(settings: Settings, change: SettingChange): Settings {
+  const next: Settings = structuredClone(settings);
+  switch (change.setting) {
+    case "launchAtLogin":
+      next.general.launchAtLogin = change.value;
+      break;
+    case "showInTray":
+      next.general.showInTray = change.value;
+      break;
+    case "theme":
+      next.appearance.theme = change.value;
+      break;
+    case "reduceMotion":
+      next.appearance.reduceMotion = change.value;
+      break;
+    case "hotkey":
+      next.bar.hotkey = change.value;
+      break;
+    case "popToRootAfter":
+      next.bar.popToRootAfter = change.value;
+      break;
+    case "fallbackOrder":
+      next.fallbacks.order = change.value;
+      break;
+    case "disabledFallbacks":
+      next.fallbacks.disabled = change.value;
+      break;
+    case "clipboardHistory":
+      next.clipboard.history = change.value;
+      break;
+    case "keepDays":
+      next.clipboard.keepDays = change.value;
+      break;
+    case "maxItems":
+      next.clipboard.maxItems = change.value;
+      break;
+    case "excludeApps":
+      next.clipboard.excludeApps = change.value;
+      break;
+    case "ignorePasswords":
+      next.clipboard.ignorePasswords = change.value;
+      break;
+    case "fileRoots":
+      next.files.roots = change.value;
+      break;
+    case "includeHiddenFiles":
+      next.files.includeHidden = change.value;
+      break;
+    case "windowGap":
+      next.windowManagement.gap = change.value;
+      break;
+    case "logLevel":
+      next.advanced.logLevel = change.value;
+      break;
+  }
+  return next;
+}
+
+const BUILT_IN_FALLBACKS: FallbackRow[] = [
+  {
+    id: "web:search",
+    title: "Search the Web",
+    subtitle: "Google",
+    icon: glyph("globe"),
+    enabled: true,
+    builtIn: true,
+  },
+  {
+    id: "files:search",
+    title: "Search Files",
+    subtitle: null,
+    icon: glyph("file-search"),
+    enabled: true,
+    builtIn: true,
+  },
+];
+
+const FALLBACK_CANDIDATES: FallbackRow[] = [
+  {
+    id: "quicklinks:github-search",
+    title: "GitHub Search",
+    subtitle: "Quicklink",
+    icon: glyph("globe"),
+    enabled: true,
+    builtIn: false,
+  },
+  {
+    id: "quicklinks:wikipedia",
+    title: "Wikipedia",
+    subtitle: "Quicklink",
+    icon: glyph("globe"),
+    enabled: true,
+    builtIn: false,
+  },
+];
+
+const INSTALLED_APPS: AppChoice[] = [
+  ["1Password", "1password.desktop"],
+  ["Bitwarden", "bitwarden.desktop"],
+  ["Firefox", "firefox.desktop"],
+  ["KeePassXC", "org.keepassxc.KeePassXC.desktop"],
+  ["Signal", "signal-desktop.desktop"],
+  ["Terminal", "org.gnome.Terminal.desktop"],
+].map(([name, id]) => ({ value: name ?? "", name: name ?? "", icon: app(id ?? "") }));
+
+export interface MockSettingsOptions {
+  latencyMs?: number;
+  settings?: Partial<Settings>;
+}
+
+/** The in-memory settings backend for the browser preview, tests and screenshots. */
+export function createMockSettingsBackend({
+  latencyMs = 0,
+  settings: overrides = {},
+}: MockSettingsOptions = {}): SettingsBackend & {
+  /** Simulates a hand edit of settings.toml: new values, problems or a syntax error. */
+  handEdit(edit: { settings?: Settings; problems?: Problem[]; error?: string | null }): void;
+  /** Simulates a hand edit of commands.toml. */
+  editCommands(change: (groups: CommandGroup[]) => void): void;
+  /** The current settings, as the file has them. */
+  current(): Settings;
+  /** The pages the window was asked to show. */
+  showPage(page: string): void;
+} {
+  let state: SettingsState = {
+    settings: { ...structuredClone(DEFAULT_SETTINGS), ...overrides },
+    problems: [],
+    error: null,
+    path: "/home/ada/.config/glinto/settings.toml",
+  };
+  const groups = initialGroups();
+  let clips = 42;
+  let pinned = 3;
+  let ignoreRules = "# Files and folders that file search leaves out.\n*.log\n/Downloads/\n";
+  const scriptFolders = [
+    { path: "/home/ada/.config/glinto/scripts", isDefault: true, problem: null },
+  ];
+  const settingsListeners = new Set<(state: SettingsState) => void>();
+  const commandListeners = new Set<() => void>();
+  const pageListeners = new Set<(page: string) => void>();
+  const wait = () =>
+    latencyMs ? new Promise((resolve) => setTimeout(resolve, latencyMs)) : Promise.resolve();
+  const listen = <T>(set: Set<T>, listener: T) => {
+    set.add(listener);
+    return () => {
+      set.delete(listener);
+    };
+  };
+  const announce = () => {
+    for (const listener of settingsListeners) listener(state);
+  };
+  const announceCommands = () => {
+    for (const listener of commandListeners) listener();
+  };
+  const allRows = () => groups.flatMap((group) => group.commands);
+  const findRow = (itemId: string) => {
+    const found = allRows().find((candidate) => candidate.id === itemId);
+    if (!found) throw { kind: "notFound", message: `Nothing found for “${itemId}”` };
+    return found;
+  };
+
+  return {
+    async state() {
+      await wait();
+      return state;
+    },
+    async update(change) {
+      await wait();
+      if (state.error)
+        throw { kind: "failed", message: `The file has an error; fix it first: ${state.error}` };
+      if (change.setting === "hotkey" && change.value) {
+        const owner = allRows().find((candidate) => candidate.hotkey === change.value);
+        if (owner) invalid(`${change.value} already runs ${owner.title}`);
+      }
+      const problem = check(change);
+      if (problem) invalid(problem);
+      const key = KEYS[change.setting];
+      state = {
+        ...state,
+        settings: apply(state.settings, change),
+        problems: state.problems.filter((existing) => existing.key !== key),
+      };
+      queueMicrotask(announce);
+      return state;
+    },
+    async commandList() {
+      await wait();
+      return structuredClone(groups);
+    },
+    async setAlias(itemId, alias) {
+      await wait();
+      const target = findRow(itemId);
+      if (alias === null) {
+        target.alias = null;
+      } else {
+        const trimmed = alias.trim();
+        if (!trimmed) invalid("Enter an alias");
+        if (/\s/.test(trimmed)) invalid("An alias can't contain spaces");
+        const owner = allRows().find(
+          (candidate) =>
+            candidate.id !== itemId &&
+            [candidate.alias, candidate.ownAlias].some(
+              (other) => other?.toLowerCase() === trimmed.toLowerCase(),
+            ),
+        );
+        if (owner) invalid(`“${trimmed}” is already the alias of ${owner.title}`);
+        target.alias = trimmed;
+      }
+      queueMicrotask(announceCommands);
+    },
+    async setHotkey(itemId, hotkey, mode: HotkeyMode) {
+      await wait();
+      const target = findRow(itemId);
+      if (hotkey === null) {
+        target.hotkey = null;
+        target.hotkeyMode = "open";
+      } else {
+        const problem = checkHotkey(hotkey);
+        if (problem) invalid(problem);
+        if (hotkey === state.settings.bar.hotkey) invalid(`${hotkey} opens Glinto`);
+        const owner = allRows().find(
+          (candidate) => candidate.id !== itemId && candidate.hotkey === hotkey,
+        );
+        if (owner) invalid(`${hotkey} already runs ${owner.title}`);
+        target.hotkey = hotkey;
+        target.hotkeyMode = mode;
+      }
+      queueMicrotask(announceCommands);
+    },
+    async setEnabled(itemId, enabled) {
+      await wait();
+      findRow(itemId).enabled = enabled;
+      queueMicrotask(announceCommands);
+    },
+    async fallbackList() {
+      await wait();
+      const { order, disabled } = state.settings.fallbacks;
+      const known = [...BUILT_IN_FALLBACKS, ...FALLBACK_CANDIDATES];
+      const listed = order
+        .map((id) => known.find((candidate) => candidate.id === id))
+        .filter((candidate): candidate is FallbackRow => candidate !== undefined);
+      const rest = BUILT_IN_FALLBACKS.filter((candidate) => !order.includes(candidate.id));
+      const fallbacks = [...listed, ...rest].map((candidate) => ({
+        ...candidate,
+        enabled: !disabled.includes(candidate.id),
+      }));
+      return {
+        fallbacks,
+        candidates: FALLBACK_CANDIDATES.filter(
+          (candidate) => !fallbacks.some((shown) => shown.id === candidate.id),
+        ),
+      };
+    },
+    async clipboardStatus() {
+      await wait();
+      return { available: true, watching: state.settings.clipboard.history, clips, pinned };
+    },
+    async clearClipboard(keepPinned) {
+      await wait();
+      const deleted = keepPinned ? clips - pinned : clips;
+      clips -= deleted;
+      if (!keepPinned) pinned = 0;
+      return deleted;
+    },
+    async installedApps() {
+      await wait();
+      return INSTALLED_APPS;
+    },
+    async fileIndexStatus(): Promise<FileIndexStatus> {
+      await wait();
+      return {
+        phase: "ready",
+        entries: 184_213,
+        watching: true,
+        limitReached: false,
+        defaultRoots: ["/home/ada"],
+        ignorePath: "/home/ada/.config/glinto/file-index.ignore",
+      };
+    },
+    async rebuildFileIndex() {
+      await wait();
+    },
+    async ignoreRules() {
+      await wait();
+      return ignoreRules;
+    },
+    async saveIgnoreRules(rules) {
+      await wait();
+      ignoreRules = rules;
+    },
+    async pickFolder() {
+      await wait();
+      return "/home/ada/Projects";
+    },
+    async librarySummary(): Promise<LibrarySummary> {
+      await wait();
+      return {
+        snippets: 12,
+        quicklinks: 7,
+        scripts: 4,
+        scriptFolders: structuredClone(scriptFolders),
+        problems: [],
+      };
+    },
+    async addScriptFolder(path) {
+      await wait();
+      if (scriptFolders.some((folder) => folder.path === path))
+        throw { kind: "failed", message: `${path} is already a script folder` };
+      scriptFolders.push({ path, isDefault: false, problem: null });
+    },
+    async removeScriptFolder(path) {
+      await wait();
+      const index = scriptFolders.findIndex((folder) => folder.path === path && !folder.isDefault);
+      if (index >= 0) scriptFolders.splice(index, 1);
+    },
+    async openConfigFile() {
+      await wait();
+    },
+    async resetAllRanking() {
+      await wait();
+    },
+    async appInfo() {
+      await wait();
+      return {
+        version: "0.1.0",
+        configDir: "/home/ada/.config/glinto",
+        dataDir: "/home/ada/.local/share/glinto",
+      };
+    },
+    async openUrl() {},
+    onSettingsChanged: (listener) => listen(settingsListeners, listener),
+    onCommandsChanged: (listener) => listen(commandListeners, listener),
+    onShowPage: (listener) => listen(pageListeners, listener),
+    iconUrl: () => null,
+    handEdit({ settings, problems, error }) {
+      state = {
+        ...state,
+        settings: settings ?? state.settings,
+        problems: problems ?? state.problems,
+        error: error === undefined ? state.error : error,
+      };
+      announce();
+    },
+    editCommands(change) {
+      change(groups);
+      announceCommands();
+    },
+    current: () => state.settings,
+    showPage(page) {
+      for (const listener of pageListeners) listener(page);
+    },
+  };
+}

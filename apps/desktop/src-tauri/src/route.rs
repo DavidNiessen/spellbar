@@ -83,6 +83,10 @@ pub fn handle(app: &AppHandle, request: Request, origin: Origin) -> Result<(), S
             Ok(())
         }
         Request::Run { item, arguments } => run_item(app, &item, &arguments, origin),
+        Request::Settings { page } => {
+            crate::settings::open(app, page.as_deref());
+            Ok(())
+        }
         Request::Invalid { reason } => Err(reason),
         Request::Extension { .. } => Err(LinkError::ExtensionsUnavailable.to_string()),
     };

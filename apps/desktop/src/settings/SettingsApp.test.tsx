@@ -1,0 +1,341 @@
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createMockSettingsBackend } from "../ipc/mockSettings";
+import { searchSettings } from "./catalog";
+import { filterCommands } from "./pages/CommandsPage";
+import { move } from "./pages/FallbacksPage";
+import { SettingsApp } from "./SettingsApp";
+
+afterEach(cleanup);
+beforeEach(() => localStorage.clear());
+
+// The few DOM assertions these tests need.
+interface DomMatchers<R = unknown> {
+  toBeInTheDocument(): R;
+  toHaveFocus(): R;
+  toHaveAttribute(name: string, value: string): R;
+  toHaveTextContent(text: string): R;
+  toHaveValue(value: string): R;
+  toHaveAccessibleDescription(pattern: RegExp): R;
+}
+declare module "vitest" {
+  interface Matchers<R extends void | Promise<void> = void | Promise<void>, T = unknown>
+    extends DomMatchers<R> {
+    // Unused here; the declaration must take the same parameters as vitest's.
+    readonly __received?: T;
+  }
+}
+
+const description = (element: Element) =>
+  (element.getAttribute("aria-describedby") ?? "")
+    .split(/\s+/)
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join(" ");
+
+expect.extend({
+  toBeInTheDocument: (element: Element | null) => ({
+    pass: element !== null && document.body.contains(element),
+    message: () => "expected the element to be in the document",
+  }),
+  toHaveFocus: (element: Element) => ({
+    pass: document.activeElement === element,
+    message: () => `expected focus on the element, not on ${document.activeElement?.outerHTML}`,
+  }),
+  toHaveAttribute: (element: Element, name: string, value: string) => ({
+    pass: element.getAttribute(name) === value,
+    message: () => `expected ${name}="${value}", got "${element.getAttribute(name)}"`,
+  }),
+  toHaveTextContent: (element: Element, text: string) => ({
+    pass: (element.textContent ?? "").includes(text),
+    message: () => `expected text "${text}" in "${element.textContent}"`,
+  }),
+  toHaveValue: (element: HTMLInputElement, value: string) => ({
+    pass: element.value === value,
+    message: () => `expected value "${value}", got "${element.value}"`,
+  }),
+  toHaveAccessibleDescription: (element: Element, pattern: RegExp) => ({
+    pass: pattern.test(description(element)),
+    message: () => `expected a description matching ${pattern}, got "${description(element)}"`,
+  }),
+});
+
+function setup(page: string | null = "general", backend = createMockSettingsBackend()) {
+  const user = userEvent.setup();
+  render(<SettingsApp backend={backend} platform="linux" initialPage={page} />);
+  return { user, backend };
+}
+
+describe("settings search", () => {
+  it("finds settings by label, keyword and page, best label matches first", () => {
+    expect(searchSettings("").map((entry) => entry.id)).toEqual([]);
+    expect(searchSettings("launch").map((entry) => entry.id)).toEqual(["launch-at-login"]);
+    // Keywords: "autostart" is not in the label.
+    expect(searchSettings("autostart").map((entry) => entry.id)).toEqual(["launch-at-login"]);
+    // Every word must match the start of a word.
+    expect(searchSettings("clip keep").map((entry) => entry.id)).toEqual(["keep-days"]);
+    expect(searchSettings("xyzzy")).toEqual([]);
+    // A label that starts with the query beats one that only mentions it.
+    const hotkey = searchSettings("hotkey").map((entry) => entry.id);
+    expect(hotkey[0]).toBe("hotkey");
+    expect(hotkey).toContain("commands");
+  });
+
+  it("shows results in place of the page and jumps to the setting", async () => {
+    const { user } = setup("about");
+    await screen.findByText(/Version/);
+    await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "password");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Search Results");
+    expect(screen.getByRole("status", { name: "" })).toHaveTextContent("1 setting found");
+    await user.click(screen.getByRole("button", { name: /Ignore Passwords/ }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Clipboard");
+    await waitFor(() =>
+      expect(screen.getByRole("switch", { name: "Ignore Passwords" })).toHaveFocus(),
+    );
+  });
+
+  it("opens the first result with Enter and clears with Escape", async () => {
+    const { user } = setup();
+    const search = await screen.findByRole("searchbox", { name: "Search settings" });
+    await user.type(search, "gap{Escape}");
+    expect(search).toHaveValue("");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("General");
+    await user.type(search, "gap{Enter}");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Window Management");
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Gap Between Windows" })).toHaveFocus(),
+    );
+  });
+});
+
+describe("sidebar", () => {
+  it("moves between pages with the arrow keys and remembers the last one", async () => {
+    const { user } = setup();
+    const general = await screen.findByRole("button", { name: "General" });
+    expect(general).toHaveAttribute("aria-current", "page");
+    general.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("button", { name: "Commands" })).toHaveFocus();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Commands");
+    expect(localStorage.getItem("glinto.settings.page")).toBe("commands");
+  });
+
+  it("shows the page the app asks for", async () => {
+    const backend = createMockSettingsBackend();
+    setup("general", backend);
+    await screen.findByRole("switch", { name: "Launch at Login" });
+    act(() => backend.showPage("clipboard"));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Clipboard");
+  });
+});
+
+describe("general page", () => {
+  it("saves switches and choices to the settings file", async () => {
+    const { user, backend } = setup();
+    await user.click(await screen.findByRole("switch", { name: "Launch at Login" }));
+    await waitFor(() => expect(backend.current().general.launchAtLogin).toBe(true));
+    expect(screen.getByRole("switch", { name: "Launch at Login" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    // The theme is a radio group moved through with the arrows.
+    await user.click(screen.getByRole("radio", { name: "Light" }));
+    await user.keyboard("{ArrowRight}");
+    await waitFor(() => expect(backend.current().appearance.theme).toBe("dark"));
+    expect(screen.getByRole("radio", { name: "Dark" })).toHaveFocus();
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Return to Root Search" }),
+      "After 10 seconds",
+    );
+    await waitFor(() => expect(backend.current().bar.popToRootAfter).toBe(10));
+  });
+
+  it("records the bar hotkey and explains a refused one", async () => {
+    const { user, backend } = setup();
+    const recorder = await screen.findByRole("textbox", { name: "Glinto Hotkey" });
+    recorder.focus();
+    await user.keyboard("{Control>}{Alt>}k{/Alt}{/Control}");
+    await waitFor(() => expect(backend.current().bar.hotkey).toBe("Ctrl+Alt+K"));
+    // Ctrl+Alt+T already runs Terminal.
+    await user.keyboard("{Control>}{Alt>}t{/Alt}{/Control}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ctrl+Alt+T already runs Terminal");
+    expect(recorder).toHaveAttribute("aria-invalid", "true");
+    expect(backend.current().bar.hotkey).toBe("Ctrl+Alt+K");
+  });
+
+  it("shows hand-edited problems inline and a broken file on top", async () => {
+    const backend = createMockSettingsBackend();
+    setup("general", backend);
+    await screen.findByRole("switch", { name: "Launch at Login" });
+    act(() =>
+      backend.handEdit({
+        problems: [
+          { key: "bar.pop-to-root-after", message: 'must be a number of seconds, not "soon"' },
+        ],
+      }),
+    );
+    expect(screen.getByText("settings.toml has a problem", { exact: false })).toBeInTheDocument();
+    const select = screen.getByRole("combobox", { name: "Return to Root Search" });
+    expect(select).toHaveAttribute("aria-invalid", "true");
+    expect(select).toHaveAccessibleDescription(/must be a number of seconds/);
+
+    act(() => backend.handEdit({ error: "expected `=`, line 3", problems: [] }));
+    expect(screen.getByText("settings.toml can't be read", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("expected `=`, line 3")).toBeInTheDocument();
+  });
+
+  it("follows hand edits of values", async () => {
+    const backend = createMockSettingsBackend();
+    setup("general", backend);
+    const motion = await screen.findByRole("switch", { name: "Reduce Motion" });
+    expect(motion).toHaveAttribute("aria-checked", "false");
+    const settings = structuredClone(backend.current());
+    settings.appearance.reduceMotion = true;
+    act(() => backend.handEdit({ settings }));
+    expect(motion).toHaveAttribute("aria-checked", "true");
+  });
+});
+
+describe("commands page", () => {
+  it("filters rows by name, alias and group", async () => {
+    const backend = createMockSettingsBackend();
+    const groups = await backend.commandList();
+    const titles = (query: string) =>
+      filterCommands(groups, query).flatMap((group) => group.commands.map((row) => row.title));
+    expect(titles("ff")).toEqual(["Firefox"]);
+    expect(titles("window half")).toEqual(["Left Half", "Right Half"]);
+    expect(titles("nothing like this")).toEqual([]);
+
+    const { user } = setup("commands", backend);
+    await screen.findByRole("textbox", { name: "Alias for Firefox" });
+    await user.type(screen.getByRole("searchbox", { name: "Filter commands" }), "lock");
+    const table = screen.getByRole("table");
+    expect(
+      within(table)
+        .getAllByRole("row")
+        .map((row) => row.textContent),
+    ).toEqual([expect.stringContaining("Name"), "System", expect.stringContaining("Lock Screen")]);
+  });
+
+  it("edits an alias in place and shows why one is refused", async () => {
+    const { user, backend } = setup("commands");
+    const alias = await screen.findByRole("textbox", { name: "Alias for Calculator" });
+    await user.type(alias, "calc{Enter}");
+    await waitFor(async () => {
+      const rows = (await backend.commandList()).flatMap((group) => group.commands);
+      expect(rows.find((row) => row.title === "Calculator")?.alias).toBe("calc");
+    });
+
+    const terminal = screen.getByRole("textbox", { name: "Alias for Terminal" });
+    await user.type(terminal, "ff{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "“ff” is already the alias of Firefox",
+    );
+    expect(terminal).toHaveAttribute("aria-invalid", "true");
+    // Escape puts the saved alias back and clears the message.
+    await user.keyboard("{Escape}");
+    expect(terminal).toHaveValue("");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("records hotkeys and hides commands from root search", async () => {
+    const { user, backend } = setup("commands");
+    const recorder = await screen.findByRole("textbox", { name: "Hotkey for Calculator" });
+    recorder.focus();
+    await user.keyboard("{Control>}{Alt>}c{/Alt}{/Control}");
+    await user.click(screen.getByRole("switch", { name: "Show Lock Screen in root search" }));
+    await waitFor(async () => {
+      const rows = (await backend.commandList()).flatMap((group) => group.commands);
+      expect(rows.find((row) => row.title === "Calculator")?.hotkey).toBe("Ctrl+Alt+C");
+      expect(rows.find((row) => row.title === "Lock Screen")?.enabled).toBe(false);
+    });
+    expect(screen.getByRole("switch", { name: "Show Lock Screen in root search" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+  });
+});
+
+describe("fallback commands page", () => {
+  it("moves list entries", () => {
+    expect(move(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
+    expect(move(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
+    expect(move(["a", "b", "c"], 1, 1)).toEqual(["a", "b", "c"]);
+  });
+
+  it("reorders with Alt+arrows, keeps focus and saves the order", async () => {
+    const { user, backend } = setup("fallbacks");
+    const list = await screen.findByRole("list", { name: "Fallback commands, in order" });
+    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
+    const first = within(list).getAllByRole("listitem")[0];
+    first?.focus();
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await waitFor(() =>
+      expect(backend.current().fallbacks.order).toEqual(["files:search", "web:search"]),
+    );
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
+      "Search Files, position 1 of 2",
+      "Search the Web, position 2 of 2",
+    ]);
+    expect(rows[1]).toHaveFocus();
+    expect(screen.getByText("Search the Web moved to position 2 of 2")).toBeInTheDocument();
+  });
+
+  it("turns fallbacks off with Space and adds others", async () => {
+    const { user, backend } = setup("fallbacks");
+    const list = await screen.findByRole("list", { name: "Fallback commands, in order" });
+    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
+    within(list).getAllByRole("listitem")[0]?.focus();
+    await user.keyboard(" ");
+    await waitFor(() => expect(backend.current().fallbacks.disabled).toEqual(["web:search"]));
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Add a fallback command" }),
+      "GitHub Search (Quicklink)",
+    );
+    await waitFor(() =>
+      expect(backend.current().fallbacks.order).toEqual([
+        "web:search",
+        "files:search",
+        "quicklinks:github-search",
+      ]),
+    );
+    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(3));
+  });
+});
+
+describe("clipboard page", () => {
+  it("refuses numbers out of range before saving", async () => {
+    const { user, backend } = setup("clipboard");
+    const days = await screen.findByRole("textbox", { name: "Keep Clips For" });
+    await user.clear(days);
+    await user.type(days, "5000{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Enter a whole number from 0 to 3650",
+    );
+    expect(days).toHaveAccessibleDescription(/Enter a whole number from 0 to 3650/);
+    await user.clear(days);
+    await user.type(days, "7{Enter}");
+    await waitFor(() => expect(backend.current().clipboard.keepDays).toBe(7));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("adds an ignored app from the installed apps and asks before clearing", async () => {
+    const { user, backend } = setup("clipboard");
+    await user.click(await screen.findByRole("button", { name: "Add Application…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ignore an Application" });
+    await user.type(within(dialog).getByRole("combobox"), "kee");
+    await within(dialog).findByRole("option", { name: "KeePassXC" });
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(backend.current().clipboard.excludeApps).toEqual(["KeePassXC"]));
+    expect(screen.getByRole("button", { name: "Stop ignoring KeePassXC" })).toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", { name: "Clear History…" }));
+    const confirm = screen.getByRole("alertdialog", { name: "Clear clipboard history?" });
+    expect(within(confirm).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await user.click(within(confirm).getByRole("button", { name: "Clear History" }));
+    expect(await screen.findByText("Deleted 39 clips.")).toBeInTheDocument();
+  });
+});

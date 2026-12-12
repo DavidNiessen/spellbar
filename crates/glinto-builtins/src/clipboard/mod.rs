@@ -105,6 +105,8 @@ pub struct ClipboardService {
     excluded: RwLock<Vec<String>>,
     /// Whether a watcher feeds the history, so the view can say when it cannot.
     watching: AtomicBool,
+    /// Read copies marked as concealed or transient: the user turned "ignore passwords" off.
+    read_marked: Arc<AtomicBool>,
     /// Hash of the identity of what the service last put on the clipboard itself. The
     /// watcher reports that copy like any other; it is not recorded again, so the clip keeps
     /// its source application.
@@ -131,6 +133,7 @@ impl ClipboardService {
             clips: RwLock::new(Vec::new()),
             excluded: RwLock::new(Vec::new()),
             watching: AtomicBool::new(false),
+            read_marked: Arc::new(AtomicBool::new(false)),
             own_write: Mutex::new(None),
             sequence: Mutex::new(None),
         });
@@ -144,12 +147,51 @@ impl ClipboardService {
     pub fn watch(self: &Arc<Self>) -> glinto_platform::Result<Watcher> {
         let filter = Arc::clone(self);
         let recorder = Arc::clone(self);
-        let watcher = Watcher::start(
+        let read_marked = Arc::clone(&self.read_marked);
+        let watcher = Watcher::start_with(
+            move || read_marked.load(Ordering::Relaxed),
             move |app| !filter.is_excluded(app),
             move |change| recorder.record(&change),
         )?;
         self.watching.store(true, Ordering::Relaxed);
         Ok(watcher)
+    }
+
+    /// Applies the user's privacy settings (CLIP-2): the applications whose copies are not
+    /// read, and whether to skip passwords, which covers copies marked as concealed or
+    /// transient and the known password managers ([`DEFAULT_EXCLUDED_APPS`]).
+    pub fn set_privacy(&self, excluded_apps: &[String], ignore_passwords: bool) {
+        let defaults = DEFAULT_EXCLUDED_APPS
+            .iter()
+            .copied()
+            .filter(|_| ignore_passwords);
+        self.set_excluded_apps(defaults.chain(excluded_apps.iter().map(String::as_str)));
+        self.read_marked.store(!ignore_passwords, Ordering::Relaxed);
+    }
+
+    /// Notes that the watcher was stopped, so the history view can say so.
+    pub fn stopped_watching(&self) {
+        self.watching.store(false, Ordering::Relaxed);
+    }
+
+    /// Replaces how many clips are kept and for how long, and applies it right away.
+    pub fn set_limits(&self, max_items: usize, retention: Option<std::time::Duration>) {
+        let options = glinto_store::ClipboardOptions {
+            max_items,
+            retention,
+            ..self.history.options()
+        };
+        if options != self.history.options() {
+            self.history.set_options(options);
+            self.prune();
+        }
+    }
+
+    /// How many clips the history holds, and how many of them are pinned.
+    pub fn counts(&self) -> (usize, usize) {
+        let clips = read(&self.clips);
+        let pinned = clips.iter().filter(|clip| clip.meta.is_pinned()).count();
+        (clips.len(), pinned)
     }
 
     /// Replaces the applications whose copies are not read.
@@ -330,7 +372,8 @@ impl ClipboardService {
         read(&self.clips)
     }
 
-    pub(crate) fn is_watching(&self) -> bool {
+    /// Whether a watcher records copies.
+    pub fn is_watching(&self) -> bool {
         self.watching.load(Ordering::Relaxed)
     }
 

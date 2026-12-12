@@ -25,6 +25,7 @@ use crate::ipc::ViewChanged;
 use crate::output::Output;
 use crate::quicklinks::{self, QuicklinksRuntime};
 use crate::scripts::{self, ScriptsRuntime};
+use crate::settings::SettingsRuntime;
 use crate::snippets::{self, SnippetsRuntime};
 use crate::window_management;
 
@@ -43,32 +44,18 @@ pub struct AppState {
     pub clipboard: Option<Arc<ClipboardService>>,
     /// Window commands and the switcher; told about the window in front when the bar opens.
     pub windows: Arc<WindowManager>,
-    /// The file index and its ignore file watcher; `None` when the index could not start.
-    #[expect(
-        dead_code,
-        reason = "only held, so the file index runs as long as the app"
-    )]
-    files: Option<FilesRuntime>,
-    /// Keeps the snippets file watcher and text expansion running; `None` when the
-    /// snippets file could not be opened.
-    #[expect(
-        dead_code,
-        reason = "only held, so snippets stay live as long as the app"
-    )]
-    snippets: Option<SnippetsRuntime>,
-    /// Keeps the quicklinks file followed; `None` when it could not be opened.
-    #[expect(
-        dead_code,
-        reason = "only held, so quicklinks stay live as long as the app"
-    )]
-    quicklinks: Option<QuicklinksRuntime>,
-    /// Keeps the script folders followed and inline scripts refreshing; `None` when script
+    /// The file index and its ignore file; `None` when the index could not start.
+    pub files: Option<FilesRuntime>,
+    /// The snippets file, keyword expansion and its watcher; `None` when the snippets file
+    /// could not be opened.
+    pub snippets: Option<SnippetsRuntime>,
+    /// The quicklinks file, followed; `None` when it could not be opened.
+    pub quicklinks: Option<QuicklinksRuntime>,
+    /// The script folders, followed, and inline scripts refreshing; `None` when script
     /// commands could not start.
-    #[expect(
-        dead_code,
-        reason = "only held, so script commands stay live as long as the app"
-    )]
-    scripts: Option<ScriptsRuntime>,
+    pub scripts: Option<ScriptsRuntime>,
+    /// The settings file (SET-3).
+    settings: SettingsRuntime,
     /// Feeds typing to text expansion and paste sequences; `None` when the platform cannot
     /// watch the keyboard.
     #[expect(
@@ -76,19 +63,15 @@ pub struct AppState {
         reason = "only held, so the keyboard is watched as long as the app runs"
     )]
     keyboard: Option<KeyboardWatch>,
-    /// Favorites, aliases, item hotkeys and the general settings; `None` when the config
+    /// Favorites, aliases and item hotkeys; `None` when the config
     /// folder could not be opened.
     customize: Option<CustomizeRuntime>,
     /// Keeps the application folder watcher alive.
     watcher: Mutex<Option<AppWatcher>>,
     /// Keeps the recent files watcher alive.
     recent_watcher: Mutex<Option<RecentWatcher>>,
-    /// Keeps the clipboard watcher alive; dropping it stops watching.
-    #[expect(
-        dead_code,
-        reason = "only held, so the watcher runs as long as the app"
-    )]
-    clipboard_watcher: Option<ClipboardWatcher>,
+    /// The clipboard watcher while clipboard history is on; dropping it stops watching.
+    clipboard_watcher: Mutex<Option<ClipboardWatcher>>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -104,6 +87,10 @@ impl AppState {
     pub fn initialize(app: &AppHandle) -> Result<Self, Box<dyn std::error::Error>> {
         let data_dir = app.path().app_data_dir()?;
         std::fs::create_dir_all(&data_dir)?;
+        let config_dir = app.path().app_config_dir()?;
+        std::fs::create_dir_all(&config_dir)?;
+        let settings = SettingsRuntime::open(&config_dir);
+        let initial = settings.settings();
         let store = Store::open(data_dir.join(DATABASE_FILE))?;
 
         let engine = Arc::new(SearchEngine::new(store, RankingSettings::default()));
@@ -112,7 +99,9 @@ impl AppState {
         engine.register(Arc::new(CalculatorProvider::new(
             glinto_calc::Settings::default(),
         )));
-        engine.register(Arc::new(glinto_builtins::glinto_commands()));
+        engine.register(Arc::new(glinto_builtins::glinto_commands_with([
+            crate::settings::ipc::open_settings_command(app),
+        ])));
         engine.register(Arc::new(glinto_builtins::system::commands()));
         engine.register(Arc::new(glinto_builtins::settings::commands()));
         engine.register(Arc::new(glinto_builtins::web::commands(
@@ -128,14 +117,10 @@ impl AppState {
                     Arc::new(DesktopOutput::new(app.clone(), Arc::clone(&output))),
                 )
             });
-        let clipboard_watcher = clipboard.as_ref().and_then(|service| {
+        if let Some(service) = &clipboard {
             engine.register(Arc::new(glinto_builtins::clipboard::commands(service)));
             clipboard::prune_periodically(service);
-            service
-                .watch()
-                .inspect_err(|error| log::warn!("not watching the clipboard: {error}"))
-                .ok()
-        });
+        }
 
         let windows = window_management::start(app, &engine, Arc::clone(&apps));
 
@@ -167,6 +152,7 @@ impl AppState {
         engine.register(Arc::new(glinto_builtins::recent::commands(&recent)));
         let files = crate::files::start(
             app,
+            crate::files::index_preferences(&initial.files),
             &engine,
             &recent,
             Arc::clone(&output) as _,
@@ -197,9 +183,10 @@ impl AppState {
             scripts,
             keyboard,
             customize,
+            settings,
             watcher: Mutex::new(None),
             recent_watcher: Mutex::new(None),
-            clipboard_watcher,
+            clipboard_watcher: Mutex::new(None),
         };
         state.load_applications_in_background(app.clone());
         load_recent_files_in_background(app.clone(), recent);
@@ -211,12 +198,61 @@ impl AppState {
         self.customize.as_ref().map(|runtime| &runtime.hotkeys)
     }
 
+    /// Favorites, aliases and hotkeys of items, once they could be set up.
+    pub fn items(&self) -> Option<&Arc<glinto_builtins::customize::ItemSettings>> {
+        self.customize.as_ref().map(|runtime| &runtime.items)
+    }
+
+    /// The settings file.
+    pub fn settings_runtime(&self) -> &SettingsRuntime {
+        &self.settings
+    }
+
+    /// The settings, with defaults where the file has none or a wrong value.
+    pub fn settings(&self) -> glinto_builtins::general::Settings {
+        self.settings.settings()
+    }
+
     /// How long the bar may stay hidden and still open where the user left it (BAR-10).
     pub fn pop_to_root_after(&self) -> std::time::Duration {
-        self.customize.as_ref().map_or(
-            glinto_builtins::general::DEFAULT_POP_TO_ROOT_AFTER,
-            |runtime| runtime.general().pop_to_root_after,
-        )
+        self.settings.settings().bar.pop_to_root_after()
+    }
+
+    /// Applies the clipboard settings: privacy, limits, and whether copies are recorded.
+    pub fn apply_clipboard(&self, settings: &glinto_builtins::general::Clipboard) {
+        let Some(service) = &self.clipboard else {
+            return;
+        };
+        service.set_privacy(&settings.exclude_apps, settings.ignore_passwords);
+        service.set_limits(
+            usize::try_from(settings.max_items).unwrap_or(usize::MAX),
+            settings.retention(),
+        );
+        let mut watcher = self
+            .clipboard_watcher
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match (settings.history, watcher.is_some()) {
+            (true, false) => {
+                *watcher = service
+                    .watch()
+                    .inspect_err(|error| log::warn!("not watching the clipboard: {error}"))
+                    .ok();
+            }
+            (false, true) => {
+                *watcher = None;
+                service.stopped_watching();
+                log::info!("clipboard history is off");
+            }
+            _ => {}
+        }
+    }
+
+    /// Applies the file search settings: the roots and hidden files.
+    pub fn apply_files(&self, settings: &glinto_builtins::general::Files) {
+        if let Some(files) = &self.files {
+            files.set_preferences(crate::files::index_preferences(settings));
+        }
     }
 
     /// Scans installed applications off the main thread, then watches for installs and
@@ -230,6 +266,7 @@ impl AppState {
                 match apps.refresh() {
                     Ok(count) => {
                         log::info!("found {count} applications in {:?}", started.elapsed());
+                        crate::settings::ipc::commands_changed(&app);
                     }
                     Err(error) => log::error!("application scan failed: {error}"),
                 }

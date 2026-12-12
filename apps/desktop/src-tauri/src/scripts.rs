@@ -21,7 +21,8 @@ const SCRIPTS_FOLDER: &str = "scripts";
 
 /// Script commands as the app runs them. Dropping it stops following the folders.
 pub struct ScriptsRuntime {
-    _scripts: Arc<Scripts>,
+    /// The scripts and their folders.
+    pub scripts: Arc<Scripts>,
     _watch: Option<LibraryWatch>,
 }
 
@@ -55,7 +56,7 @@ pub fn start(
         Arc::new(DesktopDialogs::new(app)),
     )));
     Ok(ScriptsRuntime {
-        _scripts: scripts,
+        scripts,
         _watch: watch,
     })
 }

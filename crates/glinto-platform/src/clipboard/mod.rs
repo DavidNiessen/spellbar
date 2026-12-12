@@ -358,6 +358,17 @@ impl Watcher {
     /// read the selection.
     pub fn start(
         accept: impl Fn(Option<&SourceApp>) -> bool + Send + 'static,
+        on_change: impl FnMut(Change) + Send + 'static,
+    ) -> Result<Self> {
+        Self::start_with(|| false, accept, on_change)
+    }
+
+    /// Starts watching like [`Watcher::start`], reading copies marked as concealed or
+    /// transient too while `read_marked` says so: for users who turned that protection off.
+    /// It is asked for every marked copy, so the choice applies at once.
+    pub fn start_with(
+        read_marked: impl Fn() -> bool + Send + 'static,
+        accept: impl Fn(Option<&SourceApp>) -> bool + Send + 'static,
         mut on_change: impl FnMut(Change) + Send + 'static,
     ) -> Result<Self> {
         let mut source = sys::change_source()?;
@@ -378,7 +389,11 @@ impl Watcher {
                         }
                     };
                     let app = source.frontmost_app();
-                    if let Some(change) = classify(marks, app, &accept, || clipboard.read()) {
+                    let marked = marks.concealed || marks.transient;
+                    let read_marked = marked && read_marked();
+                    if let Some(change) =
+                        classify(marks, read_marked, app, &accept, || clipboard.read())
+                    {
                         on_change(change);
                     }
                 }
@@ -405,9 +420,11 @@ impl Drop for Watcher {
     }
 }
 
-/// Decides what a change becomes, reading the clipboard only when allowed.
+/// Decides what a change becomes, reading the clipboard only when allowed. Marked copies are
+/// read only with `read_marked`.
 fn classify(
     marks: Marks,
+    read_marked: bool,
     source: Option<SourceApp>,
     accept: impl Fn(Option<&SourceApp>) -> bool,
     read: impl FnOnce() -> Contents,
@@ -415,9 +432,9 @@ fn classify(
     if marks.own {
         return None;
     }
-    let skipped = if marks.concealed {
+    let skipped = if marks.concealed && !read_marked {
         Some(Skipped::Concealed)
-    } else if marks.transient {
+    } else if marks.transient && !read_marked {
         Some(Skipped::Transient)
     } else if !accept(source.as_ref()) {
         Some(Skipped::Excluded)
@@ -471,7 +488,7 @@ mod tests {
             transient: true,
             own: false,
         };
-        let change = classify(concealed, Some(app("x")), |_| true, read).expect("reported");
+        let change = classify(concealed, false, Some(app("x")), |_| true, read).expect("reported");
         assert!(matches!(
             change,
             Change::Skipped {
@@ -483,7 +500,7 @@ mod tests {
             transient: true,
             ..Marks::default()
         };
-        let change = classify(transient, None, |_| true, read).expect("reported");
+        let change = classify(transient, false, None, |_| true, read).expect("reported");
         assert!(matches!(
             change,
             Change::Skipped {
@@ -491,8 +508,14 @@ mod tests {
                 source: None
             }
         ));
-        let change = classify(Marks::default(), Some(app("vault")), |a| a.is_none(), read)
-            .expect("reported");
+        let change = classify(
+            Marks::default(),
+            false,
+            Some(app("vault")),
+            |a| a.is_none(),
+            read,
+        )
+        .expect("reported");
         assert!(matches!(
             change,
             Change::Skipped {
@@ -509,18 +532,51 @@ mod tests {
             own: true,
             ..Marks::default()
         };
-        assert!(classify(own, Some(app("editor")), |_| true, read).is_none());
+        assert!(classify(own, false, Some(app("editor")), |_| true, read).is_none());
         let concealed = Marks {
             concealed: true,
             ..own
         };
-        assert!(classify(concealed, None, |_| true, read).is_none());
+        assert!(classify(concealed, false, None, |_| true, read).is_none());
+    }
+
+    #[test]
+    fn marked_copies_are_read_only_when_asked_and_own_ones_never() {
+        let concealed = Marks {
+            concealed: true,
+            ..Marks::default()
+        };
+        let change = classify(concealed, true, None, |_| true, || Contents::text("secret"))
+            .expect("reported");
+        assert!(matches!(change, Change::Copied { .. }));
+        // Exclusions still apply.
+        let change = classify(
+            concealed,
+            true,
+            Some(app("vault")),
+            |_| false,
+            || panic!("must not read"),
+        )
+        .expect("reported");
+        assert!(matches!(
+            change,
+            Change::Skipped {
+                reason: Skipped::Excluded,
+                ..
+            }
+        ));
+        let own = Marks {
+            own: true,
+            ..concealed
+        };
+        assert!(classify(own, true, None, |_| true, || panic!("must not read")).is_none());
     }
 
     #[test]
     fn copies_are_read_and_empty_ones_dropped() {
         let change = classify(
             Marks::default(),
+            false,
             Some(app("editor")),
             |_| true,
             || Contents::text("hello"),
@@ -532,8 +588,17 @@ mod tests {
             }
             other => panic!("unexpected {other:?}"),
         }
-        assert!(classify(Marks::default(), None, |_| true, Contents::default).is_none());
-        assert!(classify(Marks::default(), None, |_| true, || Contents::text("")).is_none());
+        assert!(classify(Marks::default(), false, None, |_| true, Contents::default).is_none());
+        assert!(
+            classify(
+                Marks::default(),
+                false,
+                None,
+                |_| true,
+                || Contents::text("")
+            )
+            .is_none()
+        );
     }
 
     #[test]

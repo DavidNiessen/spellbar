@@ -1,8 +1,7 @@
-import { Kbd, type Platform, Tag } from "@glinto/ui";
+import { hotkeyShortcut, Kbd, type Platform, Tag } from "@glinto/ui";
 import { memo } from "react";
 import type { Icon } from "../ipc/types";
 import { Highlight } from "./Highlight";
-import { hotkeyShortcut } from "./hotkey";
 import { ItemIcon } from "./ItemIcon";
 import type { Entry } from "./model";
 import styles from "./ResultRow.module.css";

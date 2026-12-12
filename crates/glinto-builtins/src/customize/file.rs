@@ -49,7 +49,11 @@ const HEADER: &str = "\
 ";
 
 /// What a hotkey does to an application that is already in front (APP-2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum HotkeyMode {
     /// Open or bring it to the front, always.
     #[default]
@@ -521,6 +525,13 @@ impl CommandsFile {
                  it by hand first"
             ))
         };
+        // A file of only comments (the header) keeps them above the first table.
+        let trailing = self.document.trailing().as_str().unwrap_or("").to_owned();
+        let header = (self.document.is_empty() && !trailing.trim().is_empty())
+            .then(|| format!("{}\n\n", trailing.trim_end()));
+        if header.is_some() {
+            self.document.set_trailing("");
+        }
         if self.document.get(COMMANDS).is_none() {
             let mut commands = Table::new();
             commands.set_implicit(true);
@@ -534,8 +545,12 @@ impl CommandsFile {
         if commands.get(id.as_str()).is_none() {
             let mut table = Table::new();
             table.decor_mut().set_prefix("\n");
+            if let Some(header) = &header {
+                table.decor_mut().set_prefix(header.clone());
+            }
             commands.insert(id.as_str(), Item::Table(table));
         }
+
         commands
             .get_mut(id.as_str())
             .and_then(Item::as_table_mut)

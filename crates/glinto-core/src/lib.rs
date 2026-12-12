@@ -76,7 +76,7 @@ pub mod views;
 pub use glinto_protocol as protocol;
 
 pub use customize::{Customizations, Customizer, UserAction};
-pub use engine::SearchEngine;
+pub use engine::{FallbackOrder, SearchEngine};
 pub use glinto_protocol::{
     ArgumentKind, ArgumentSpec, DropdownOption, FormErrors, FormValue, FormValues, View,
 };

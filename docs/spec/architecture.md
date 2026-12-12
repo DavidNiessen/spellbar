@@ -103,6 +103,7 @@ development builds and AppImages register it at start (`tauri-plugin-deep-link`)
 | `glinto://hide`, `glinto://toggle` | Hides or toggles it. |
 | `glinto://search?q=<text>` | Shows the bar searching for the text (`query=` also works). |
 | `glinto://commands/<provider>/<key>?<arguments>` | Runs the root item `<provider>:<key>` (app, command, quicklink, snippet, script command…). |
+| `glinto://settings` or `glinto://settings/<page>` | Opens the settings window, at a page (section 8.1). |
 | `glinto://extensions/<publisher>/<plugin>/<command>` | Reserved for plugins (M3); fails with “Plugin commands are not available yet”. |
 
 Path parts and values are percent-encoded, `+` is a space in values, and the key is the rest
@@ -135,7 +136,7 @@ none, since they do not stay the same.
 **Command line.** `glinto` without arguments starts the app or shows the bar of the running
 one; `glinto <link>` is how the OS hands links over; `glinto toggle|show|hide`, `glinto run
 <item-id|link> [values…]` (values fill arguments in order), `glinto search <query…>` and
-`glinto choose` (alias `dmenu`) are commands. `--toggle` keeps working.
+`glinto choose` (alias `dmenu`) and `glinto settings [page]` are commands. `--toggle` keeps working.
 
 **Control socket.** The running app listens on a local socket of the current user: a Unix
 domain socket in `$XDG_RUNTIME_DIR/glinto/` (else a `0700` folder in the temporary folder) on
@@ -188,7 +189,10 @@ Frecency is stored per (query prefix, item) with exponential decay, so typing "t
 "Terminal" separately from "Text Editor".
 
 6. **Fallbacks** (BAR-7) are listed after the results of every query under "Use “…” with"
-   and run with the query as their argument. The user chooses and orders them.
+   and run with the query as their argument. The user chooses and orders them in
+   `settings.toml` (`[fallbacks] order` and `disabled`, item IDs): listed items come first,
+   in that order; built-in fallbacks the list leaves out follow in their default order; any
+   root item whose first argument is text can be listed; disabled ones are left out.
 
 ### 4.1 Actions, arguments and views
 
@@ -664,9 +668,55 @@ with that question; an
 application in toggle mode whose window is in front has its windows minimized instead. Hotkeys
 the OS refuses after a hand edit are named in the HUD.
 
-**General settings** live in `settings.toml`. For now it holds `[bar] pop-to-root-after`, the
-seconds the bar may stay hidden and still open where the user left it (default 90; 0 always
-starts over). The settings window (SET-1) will edit this file.
+**General settings** live in `settings.toml` (`glinto_builtins::general`), edited through
+`toml_edit` like the other files: a change rewrites one value in place, so comments, order and
+unknown keys survive, and the file is created with a commented header. Keys, all optional:
+
+| Key | Value |
+| --- | --- |
+| `[general] launch-at-login` | `false`; kept in sync with the OS login items (autostart plugin) |
+| `[general] show-in-tray` | `true`; the tray or menu bar icon (Open Glinto, Settings…, Quit) |
+| `[appearance] theme`, `reduce-motion` | `"system"`, `"light"` or `"dark"`; `false` |
+| `[bar] hotkey` | `"Alt+Space"`; `""` for none (then `glinto toggle` or a link) |
+| `[bar] pop-to-root-after` | seconds the bar may stay hidden and still open where the user left it (90; 0 always starts over; at most 86400) |
+| `[fallbacks] order`, `disabled` | item IDs (section 4) |
+| `[clipboard] history`, `keep-days`, `max-items` | `true`; 30 (0: no age limit); 1000 |
+| `[clipboard] exclude-apps` | apps whose copies are never recorded: bundle IDs on macOS, app names elsewhere |
+| `[clipboard] ignore-passwords` | `true`: skip concealed and transient copies and the built-in list of password managers |
+| `[files] roots`, `include-hidden` | folders file search indexes (absolute or `~`; empty: the home folder); `false` |
+| `[window-management] gap` | pixels around windows Glinto moves (0–64) |
+| `[advanced] log-level` | `"error"`, `"warn"`, `"info"` (default), `"debug"`, `"trace"` |
+
+A value that is wrong (wrong type, out of range, a hotkey that does not parse) is reported by
+key with a message, and its default is used; an unknown key is reported and kept. A file that
+does not parse keeps the last good settings in use, and edits are refused until it is fixed.
+Every change, from the settings window or by hand, is applied by diffing the old and new
+settings: the hotkey is re-registered (a refused one is named in the HUD), the tray icon,
+login item and log level follow, the engine gets the new fallback order, and the clipboard
+watcher, its limits and the file index are reconfigured without a restart.
+
+**The settings window** (SET-1, SET-9) is a second webview window, label `settings`, built
+from its own page (`settings.html`, same Vite app and design tokens). It is a normal decorated
+window of 900×640 logical pixels (720×480 at least), created on demand and reused: opening it
+again focuses it and shows the page asked for. Its size and position are saved in the data
+folder (`settings-window.json`, not the config folder, which users sync between computers)
+when it closes or the app quits, and restored when that place is still on a display. While it
+is open on macOS the app becomes a regular app with a Dock icon, so it can be switched to.
+It opens from the tray menu (Settings…), the root command Open Settings (`mod+,` in the bar,
+which hides the bar first), `glinto://settings/<page>` and `glinto settings [page]`; pages are
+`general`, `commands`, `fallbacks`, `clipboard`, `files`, `window-management`, `snippets`,
+`quicklinks`, `scripts`, `advanced` and `about`. The window talks to the main process only
+through typed commands (`settings_state`, `update_setting` with one `SettingChange`,
+`command_list`, `set_command_alias`/`hotkey`/`enabled`, `fallback_list`, …) and learns about
+changes, its own and hand edits, from the `settingsChanged` and `commandsChanged` events, so
+it always shows the files. The Commands table edits `commands.toml` through the same
+`ItemSettings` checks as the bar's alias and hotkey forms, so both refuse the same things with
+the same messages. Problems of the file show above the page and next to the setting they
+belong to. A sidebar search finds every setting by its label, its page and extra keywords,
+then scrolls to it and focuses its control. Every control is labelled for screen readers,
+the window is fully usable from the keyboard (arrows in the sidebar and in choices, Alt+↑/↓
+to reorder fallbacks, `mod+F` to search), focus rings are always visible, and animations stop
+when the OS or `reduce-motion` asks for it.
 
 **Script commands** read `scripts.toml` from the config folder: a `directories` list of
 folders, absolute, relative to the config folder or starting with `~`. A commented template

@@ -62,8 +62,8 @@ pub(crate) struct UserState {
     pub(crate) aliases: HashMap<ItemId, String>,
     pub(crate) hotkeys: HashMap<ItemId, String>,
     pub(crate) disabled: HashSet<ItemId>,
-    /// Which fallback commands to offer, in order; `None` offers every provider's.
-    fallback_order: Option<Vec<ItemId>>,
+    /// The user's choice and order of fallback commands.
+    fallback_order: FallbackOrder,
     /// Bumped on every change, so indexes built for older settings are rebuilt.
     pub(crate) generation: u64,
 }
@@ -221,24 +221,66 @@ impl SearchEngine {
         user.generation += 1;
     }
 
-    /// Chooses the fallback commands and their order (BAR-7). `None` offers every
-    /// provider's fallbacks in registration order; IDs that no provider offers as a fallback
-    /// are ignored, so a list saved before a plugin was removed stays valid.
-    pub fn set_fallback_order(&self, ids: Option<Vec<ItemId>>) {
-        write(&self.user).fallback_order = ids;
+    /// Chooses the fallback commands and their order (BAR-7). IDs that name nothing are
+    /// ignored, so a list saved before a plugin was removed stays valid.
+    pub fn set_fallback_order(&self, order: FallbackOrder) {
+        write(&self.user).fallback_order = order;
     }
 
-    /// The fallback commands offered for every query, in order (BAR-7).
+    /// The fallback commands offered for every query, in order (BAR-7): the listed ones in
+    /// the user's order (a listed command that is no fallback of its own counts when its
+    /// first argument takes text), then the providers' own fallbacks the user did not list,
+    /// in registration order. Disabled ones are left out.
     pub fn fallbacks(&self) -> Vec<Item> {
         let providers = read(&self.providers).clone();
-        let all = all_fallbacks(&providers);
-        match &read(&self.user).fallback_order {
-            None => all,
-            Some(order) => order
-                .iter()
-                .filter_map(|id| all.iter().find(|item| item.id == *id).cloned())
-                .collect(),
+        let own = all_fallbacks(&providers);
+        // Copied, so looking items up below never holds the lock.
+        let FallbackOrder { order, disabled } = read(&self.user).fallback_order.clone();
+        let mut chosen: Vec<Item> = Vec::new();
+        for id in order.iter().filter(|id| !disabled.contains(*id)) {
+            if chosen.iter().any(|item| item.id == *id) {
+                continue;
+            }
+            if let Some(item) = own.iter().find(|item| item.id == *id) {
+                chosen.push(item.clone());
+            } else if let Some(item) = self.snapshot_item(&providers, id).filter(takes_text_first) {
+                chosen.push(item);
+            }
         }
+        chosen.extend(
+            own.into_iter()
+                .filter(|item| !order.contains(&item.id) && !disabled.contains(&item.id)),
+        );
+        chosen
+    }
+
+    /// The providers' own fallback commands, in registration order, whatever the user chose.
+    pub fn default_fallbacks(&self) -> Vec<Item> {
+        all_fallbacks(&read(&self.providers).clone())
+    }
+
+    /// Every item in the providers' snapshots, by provider in registration order: what the
+    /// user can give an alias, a hotkey or a place among the fallbacks. Items found per
+    /// query (files), answers and fallbacks are not in it.
+    pub fn catalog(&self) -> Vec<(String, SectionKind, Arc<[Item]>)> {
+        read(&self.providers)
+            .iter()
+            .map(|registered| {
+                (
+                    registered.id.clone(),
+                    registered.section,
+                    registered.provider.items(),
+                )
+            })
+            .filter(|(_, _, items)| !items.is_empty())
+            .collect()
+    }
+
+    /// A snapshot item, undecorated.
+    fn snapshot_item(&self, providers: &[Arc<Registered>], id: &ItemId) -> Option<Item> {
+        let registered = providers.iter().find(|p| p.id == id.provider())?;
+        let index = self.index(registered);
+        index.get(id).map(|(item, _)| item.clone())
     }
 
     /// Replaces all user aliases at once, for loading configuration.
@@ -491,6 +533,13 @@ impl SearchEngine {
         Ok(())
     }
 
+    /// Forgets everything learned about every item: ranking starts over as on a new install.
+    pub fn reset_all_ranking(&self) -> Result<()> {
+        self.store.reset_all()?;
+        write(&self.usage).clear();
+        Ok(())
+    }
+
     /// Forgets everything learned about an item (BAR-3 "reset ranking").
     pub fn reset_item(&self, item_id: &ItemId) -> Result<()> {
         self.store.reset_item(item_id.as_str())?;
@@ -675,6 +724,22 @@ fn answers(providers: &[Arc<Registered>], query: &str) -> Vec<Item> {
             item
         })
         .collect()
+}
+
+/// Whether a command's first argument takes text, so it can run with the query.
+fn takes_text_first(item: &Item) -> bool {
+    item.arguments
+        .first()
+        .is_some_and(|argument| argument.kind == ArgumentKind::Text)
+}
+
+/// The user's choice of fallback commands (BAR-7).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FallbackOrder {
+    /// Listed first, in this order.
+    pub order: Vec<ItemId>,
+    /// Never offered.
+    pub disabled: HashSet<ItemId>,
 }
 
 /// Every provider's fallbacks in registration order. A provider can only offer its own items,

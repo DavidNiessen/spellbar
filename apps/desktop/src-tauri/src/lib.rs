@@ -23,6 +23,7 @@ mod output;
 mod quicklinks;
 mod route;
 mod scripts;
+mod settings;
 mod snippets;
 mod state;
 mod tray;
@@ -63,15 +64,17 @@ fn run(initial: Option<cli::Invocation>) {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(
+            // Everything reaches the logger; the level in the settings file decides what is
+            // kept (`log::set_max_level`), so it can change while the app runs.
             tauri_plugin_log::Builder::new()
-                .level(if cfg!(debug_assertions) {
-                    log::LevelFilter::Debug
-                } else {
-                    log::LevelFilter::Info
-                })
+                .level(log::LevelFilter::Trace)
+                .level_for("tao", log::LevelFilter::Info)
+                .level_for("wry", log::LevelFilter::Info)
+                .level_for("notify", log::LevelFilter::Info)
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(bar::hotkey_plugin())
         .register_asynchronous_uri_scheme_protocol(icons::SCHEME, icons::handle)
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, media::handle)
@@ -88,8 +91,12 @@ fn run(initial: Option<cli::Invocation>) {
 
             bar::create(app.handle())?;
             hud::create(app.handle())?;
-            tray::create(app.handle())?;
-            bar::register_default_hotkey(app.handle());
+            // Registers the bar's hotkey, shows the tray icon and applies the rest of the
+            // settings file; from then on every change to it.
+            settings::apply(app.handle());
+            app.state::<state::AppState>()
+                .settings_runtime()
+                .listen(app.handle());
 
             let endpoint = control::Endpoint::for_current_user();
             let handler = Arc::new(route::AppHandler::new(app.handle().clone()));

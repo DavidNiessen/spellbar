@@ -109,6 +109,13 @@ enum Command {
         )]
         query: Vec<String>,
     },
+    /// Open the settings window, at a page.
+    Settings {
+        /// general, commands, fallbacks, clipboard, files, window-management, snippets,
+        /// quicklinks, scripts, advanced or about.
+        #[arg(value_name = "PAGE")]
+        page: Option<String>,
+    },
     /// Show the lines of standard input in the bar and print the one chosen.
     ///
     /// Exits with 0 and the chosen line (one line per choice with --multi), 1 when the user
@@ -167,6 +174,17 @@ where
             ),
             Command::Run { target, arguments } => {
                 request(run_request(&target, arguments)?, Origin::CommandLine)
+            }
+            Command::Settings { page } => {
+                let page = page
+                    .map(|page| {
+                        links::settings_page(&page).map_err(|error| {
+                            Args::command()
+                                .error(ErrorKind::InvalidValue, format!("{error}; see --help"))
+                        })
+                    })
+                    .transpose()?;
+                request(Request::Settings { page }, Origin::CommandLine)
             }
             Command::Choose { prompt, multi } => {
                 Invocation::Choose(glinto_builtins::choose::ChooseOptions { prompt, multi })
@@ -276,6 +294,25 @@ mod tests {
         assert_eq!(invocation(&["--toggle"]), cli(Request::Toggle));
         assert_eq!(invocation(&["show"]), cli(Request::Show));
         assert_eq!(invocation(&["hide"]), cli(Request::Hide));
+    }
+
+    #[test]
+    fn settings_open_at_a_page() {
+        assert_eq!(
+            invocation(&["settings"]),
+            cli(Request::Settings { page: None })
+        );
+        assert_eq!(
+            invocation(&["settings", "Clipboard"]),
+            cli(Request::Settings {
+                page: Some("clipboard".into())
+            })
+        );
+        assert_eq!(error(&["settings", "colors"]), ErrorKind::InvalidValue);
+        assert_eq!(
+            error(&["settings", "general", "more"]),
+            ErrorKind::UnknownArgument
+        );
     }
 
     #[test]

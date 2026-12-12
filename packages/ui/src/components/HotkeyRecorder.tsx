@@ -1,11 +1,12 @@
-import { Kbd, type Platform } from "@glinto/ui";
 import { type KeyboardEvent, useState } from "react";
 import { chordFromEvent, heldModifiers, hotkeyShortcut, isModifierKey } from "../hotkey";
-import styles from "./FormPane.module.css";
+import type { Platform } from "../platform";
+import styles from "./HotkeyRecorder.module.css";
+import { Kbd } from "./Kbd";
 
 export interface HotkeyRecorderProps {
-  /** Attributes the form gives every field's control (ID, field marker, ARIA, focus). */
-  control: Record<string, unknown>;
+  /** Attributes for the control, such as an ID, ARIA attributes, focus handlers. */
+  control?: Record<string, unknown>;
   /** Accessible name: the field's title. */
   label: string;
   /** The recorded chord, such as `Ctrl+Alt+T`, or empty. */
@@ -19,7 +20,8 @@ export interface HotkeyRecorderProps {
 /**
  * Records a key chord: focus it and press the chord. Modifiers show while they are held,
  * Backspace or Delete clears the chord, and Tab, Escape (go back) and ↵ / ⌘↵ (save) keep
- * their meaning in the form, so they reach the form instead of being recorded.
+ * their meaning around it (a form, a table), so they reach it instead of being recorded.
+ * Shared by the bar's forms and the settings window.
  */
 export function HotkeyRecorder({
   control,
@@ -30,6 +32,7 @@ export function HotkeyRecorder({
   platform,
   onChange,
 }: HotkeyRecorderProps) {
+  const attributes = control ?? {};
   const [held, setHeld] = useState<string[]>([]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -74,15 +77,13 @@ export function HotkeyRecorder({
   } else if (value) {
     shown = <Kbd shortcut={hotkeyShortcut(value)} platform={platform} />;
   } else {
-    shown = (
-      <span className={styles.recorderPlaceholder}>{placeholder ?? "Press a key combination"}</span>
-    );
+    shown = <span className={styles.placeholder}>{placeholder ?? "Press a key combination"}</span>;
   }
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: no native element records key chords; this is a read-only text box that keys are typed into.
     <div
-      {...control}
+      {...attributes}
       className={styles.recorder}
       role="textbox"
       tabIndex={0}

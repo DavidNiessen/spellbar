@@ -1,0 +1,49 @@
+/* A box the chord is pressed into, drawn with key caps; it looks like a text field. */
+.recorder {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  padding: 0 var(--g-space-2);
+  border: 1px solid var(--g-separator);
+  border-radius: var(--g-radius-sm);
+  outline: none;
+  background: var(--g-surface);
+  color: var(--g-text-primary);
+  font: inherit;
+  font-size: var(--g-text-md);
+  cursor: default;
+  user-select: none;
+  transition:
+    border-color var(--g-duration-fast) var(--g-ease-standard),
+    box-shadow var(--g-duration-fast) var(--g-ease-standard);
+}
+
+.recorder:focus {
+  border-color: var(--g-accent);
+  box-shadow: 0 0 0 3px var(--g-accent-soft);
+}
+
+.recorder[data-recording] {
+  border-color: var(--g-accent);
+}
+
+.recorder[aria-invalid="true"] {
+  border-color: var(--g-danger);
+}
+
+.recording {
+  color: var(--g-accent);
+  font-size: var(--g-text-sm);
+  font-weight: var(--g-weight-medium);
+}
+
+.placeholder {
+  overflow: hidden;
+  padding-left: var(--g-space-1);
+  color: var(--g-text-placeholder);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

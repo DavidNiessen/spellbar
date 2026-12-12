@@ -2,15 +2,15 @@
 
 #![allow(clippy::single_range_in_vec_init)] // Highlight ranges are ranges, not ranges to expand.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use glinto_core::providers::{CalculatorProvider, Command, CommandsProvider, RUN_ACTION};
 use glinto_core::{
-    ActionContext, ActionError, ActionOutcome, ArgumentKind, ArgumentSpec, DropdownOption, Item,
-    ItemId, ItemKind, MatchedField, Provider, RankingSettings, SearchEngine, SearchResponse,
-    SectionKind, StaticProvider,
+    ActionContext, ActionError, ActionOutcome, ArgumentKind, ArgumentSpec, DropdownOption,
+    FallbackOrder, Item, ItemId, ItemKind, MatchedField, Provider, RankingSettings, SearchEngine,
+    SearchResponse, SectionKind, StaticProvider,
 };
 use glinto_store::{ManualClock, Store, StoreOptions};
 
@@ -475,6 +475,37 @@ fn frecency_decays() {
 }
 
 #[test]
+fn reset_all_ranking_forgets_every_item() {
+    let f = fixture();
+    for item in ["apps:text-editor", "apps:calculator"] {
+        f.engine.record_selection("", &id(item)).expect("record");
+    }
+    f.engine
+        .record_selection("te", &id("apps:text-editor"))
+        .expect("record");
+    assert_eq!(first(&f.engine, "te").as_deref(), Some("Text Editor"));
+    f.engine.reset_all_ranking().expect("reset");
+    assert_eq!(first(&f.engine, "te").as_deref(), Some("Telegram"));
+    assert!(
+        f.engine
+            .learned(&id("apps:calculator"))
+            .expect("learned")
+            .is_empty()
+    );
+}
+
+#[test]
+fn the_catalog_lists_every_snapshot_item_by_provider() {
+    let f = fixture();
+    let catalog = f.engine.catalog();
+    let providers: Vec<&str> = catalog.iter().map(|(id, _, _)| id.as_str()).collect();
+    // The calculator only answers queries; it has no items.
+    assert_eq!(providers, ["apps", "cmd"]);
+    assert_eq!(catalog[0].1, SectionKind::Applications);
+    assert_eq!(catalog[0].2.len(), apps().len());
+}
+
+#[test]
 fn reset_ranking() {
     let f = fixture();
     for _ in 0..2 {
@@ -789,19 +820,54 @@ fn fallbacks_follow_the_results_and_the_users_order() {
     assert_eq!(response.sections.len(), 1);
     assert_eq!(response.sections[0].kind, SectionKind::Fallback);
 
-    // The user's order and choice win; unknown IDs are skipped.
-    f.engine.set_fallback_order(Some(vec![
-        id("web:translate"),
-        id("web:gone"),
-        id("web:open"),
-    ]));
-    let ids: Vec<String> = f
+    // The user's order wins; fallbacks left unlisted follow, disabled ones and IDs that
+    // name nothing are skipped.
+    let ids = |engine: &SearchEngine| -> Vec<String> {
+        engine
+            .fallbacks()
+            .iter()
+            .map(|item| item.id.to_string())
+            .collect()
+    };
+    f.engine.set_fallback_order(FallbackOrder {
+        order: vec![id("web:translate"), id("web:gone")],
+        disabled: HashSet::new(),
+    });
+    assert_eq!(ids(&f.engine), ["web:translate", "web:search"]);
+    f.engine.set_fallback_order(FallbackOrder {
+        order: vec![id("web:translate")],
+        disabled: HashSet::from([id("web:search")]),
+    });
+    assert_eq!(ids(&f.engine), ["web:translate"]);
+
+    // Any command whose first argument takes text becomes a fallback by being listed;
+    // one without arguments does not.
+    f.engine.set_fallback_order(FallbackOrder {
+        order: vec![id("web:open"), id("apps:terminal"), id("web:search")],
+        disabled: HashSet::from([id("web:translate")]),
+    });
+    assert_eq!(ids(&f.engine), ["web:open", "web:search"]);
+    let response = f.engine.search("qqqqzz", 8);
+    let shown: Vec<&str> = response.sections[0]
+        .items
+        .iter()
+        .map(|r| r.item.title.as_str())
+        .collect();
+    assert_eq!(shown, ["Open Website", "Search the Web"]);
+    assert_eq!(
+        run(&f.engine, "web:open", &["qqqqzz"]).expect("runs"),
+        ActionOutcome::CopyText {
+            text: "qqqqzz".into()
+        }
+    );
+    // The providers' own list stays the same.
+    let defaults: Vec<String> = f
         .engine
-        .fallbacks()
+        .default_fallbacks()
         .iter()
         .map(|item| item.id.to_string())
         .collect();
-    assert_eq!(ids, ["web:translate"]);
+    assert_eq!(defaults, ["web:search", "web:translate"]);
 
     // The empty state has no fallbacks.
     assert!(

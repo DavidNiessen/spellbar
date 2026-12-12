@@ -1,10 +1,9 @@
-import type { Platform } from "@glinto/ui";
+import { HotkeyRecorder, type Platform } from "@glinto/ui";
 import { ChevronDown, CircleAlert } from "lucide-react";
 import { forwardRef, type KeyboardEvent, type ReactNode, useId } from "react";
 import type { FormValue, FormValues, FormView } from "../../ipc/types";
 import type { FormInput } from "../model";
 import styles from "./FormPane.module.css";
-import { HotkeyRecorder } from "./HotkeyRecorder";
 
 export interface FormPaneProps {
   view: FormView;

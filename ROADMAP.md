@@ -22,7 +22,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ List UI: sections, selection animation, footer, action panel (BAR-9)
 - ✅ Navigation stack and keyboard map: Esc pops, ⌘Esc / Shift+Esc pops to root, pop to root after a delay set in `settings.toml` (BAR-10)
 - ✅ Favorites, aliases, command hotkeys with a recorder and conflict detection, kept in `commands.toml` (BAR-5, BAR-8; the empty state's widget row comes with M4, item hotkeys share the bar hotkey's Wayland gap)
-- 🚧 Settings window, first version (SET-1), TOML configuration with hot reload (SET-3; done: snippets, quicklinks, scripts, `commands.toml`, `settings.toml`; to do: per-OS overrides, the settings window)
+- 🚧 Settings window, first version (SET-1), TOML configuration with hot reload (SET-3; done: the settings window with search, General, Commands, Fallback Commands, Clipboard, Files, Window Management, Snippets, Quicklinks, Scripts, Advanced and About pages, `settings.toml` for every general setting, snippets, quicklinks, scripts, `commands.toml`; to do: per-OS overrides, the extensions tree with per-command settings, a hotkey mode choice in the Commands table, the update check)
 - Onboarding (SET-2)
 - Performance harness and budgets in CI
 
@@ -32,7 +32,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Views for built-in commands: List, Grid, Detail and Form pushed onto the bar, using the same view protocol plugins will use (BAR-10)
 - ✅ Clipboard history with privacy rules and encryption (CLIP-1, CLIP-2)
 - ✅ Paste clips sequentially, with the keyboard hook text expansion uses (CLIP-1)
-- Clipboard exclusions and retention in settings, with the settings window (CLIP-2, SET-1)
+- ✅ Clipboard exclusions and retention in settings, with the settings window (CLIP-2, SET-1)
 - ✅ Snippets, text expansion and dynamic placeholders (SNIP-1, SNIP-2)
 - ✅ Quicklinks: URLs, app links and paths with arguments, open with a chosen app, presets for search engines and sites (LINK-1)
 - ✅ File index and file search: root search, Search Files with a kind filter, preview, copy, reveal, move to trash (FILE-1, FILE-2)
@@ -44,7 +44,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Recent files (FILE-8)
 - ✅ Script commands: header with arguments and four output modes, script folders followed live, create from templates (SCRIPT-1)
 - ✅ Fallback commands, web search and command arguments with remembered values (BAR-6, BAR-7)
-- Fallback order in settings (BAR-7)
+- ✅ Fallback order in settings (BAR-7)
 - ✅ Deep links (SET-6)
 - ✅ Command line: `glinto toggle`, `run`, `search` and `choose` for choices from stdin, through a per-user control socket (SET-7)
 

@@ -1,0 +1,116 @@
+import type { Platform } from "@glinto/ui";
+import { deferUnlisten, type Unlisten } from "../ipc/backend";
+import { commands, events } from "../ipc/bindings.gen";
+import type {
+  AppChoice,
+  AppInfo,
+  ClipboardStatus,
+  CommandGroup,
+  ConfigFile,
+  FallbackList,
+  FileIndexStatus,
+  HotkeyMode,
+  Icon,
+  LibrarySummary,
+  OpenMode,
+  SettingChange,
+  SettingsState,
+} from "./types";
+
+/**
+ * Everything the settings window asks of the main process. Changes go to the files in the
+ * config folder; the window learns about changes (its own and hand edits) from
+ * `onSettingsChanged` and `onCommandsChanged`. Methods that change something reject with a
+ * `CommandError` whose message is for the user.
+ */
+export interface SettingsBackend {
+  state(): Promise<SettingsState>;
+  update(change: SettingChange): Promise<SettingsState>;
+  commandList(): Promise<CommandGroup[]>;
+  setAlias(itemId: string, alias: string | null): Promise<void>;
+  setHotkey(itemId: string, hotkey: string | null, mode: HotkeyMode): Promise<void>;
+  setEnabled(itemId: string, enabled: boolean): Promise<void>;
+  fallbackList(): Promise<FallbackList>;
+  clipboardStatus(): Promise<ClipboardStatus>;
+  /** Deletes the clipboard history; returns how many clips went. */
+  clearClipboard(keepPinned: boolean): Promise<number>;
+  installedApps(): Promise<AppChoice[]>;
+  fileIndexStatus(): Promise<FileIndexStatus>;
+  rebuildFileIndex(): Promise<void>;
+  ignoreRules(): Promise<string>;
+  saveIgnoreRules(rules: string): Promise<void>;
+  /** Asks for a folder with the system's dialog; `null` when cancelled. */
+  pickFolder(title: string): Promise<string | null>;
+  librarySummary(): Promise<LibrarySummary>;
+  addScriptFolder(path: string): Promise<void>;
+  removeScriptFolder(path: string): Promise<void>;
+  openConfigFile(file: ConfigFile, mode: OpenMode): Promise<void>;
+  resetAllRanking(): Promise<void>;
+  appInfo(): Promise<AppInfo>;
+  openUrl(url: string): Promise<void>;
+  onSettingsChanged(listener: (state: SettingsState) => void): Unlisten;
+  onCommandsChanged(listener: () => void): Unlisten;
+  /** Calls `listener` when the app asks the open window to show a page. */
+  onShowPage(listener: (page: string) => void): Unlisten;
+  /** URL of an application icon, as the bar draws it; `null` for other icons. */
+  iconUrl(icon: Icon, size: number): string | null;
+}
+
+/** The real backend: typed commands and events from the main process. */
+export function createTauriSettingsBackend(platform: Platform): SettingsBackend {
+  const iconBase = platform === "windows" ? "http://icon.localhost" : "icon://localhost";
+  const density = Math.max(1, Math.round(window.devicePixelRatio || 1));
+  return {
+    state: () => commands.settingsState(),
+    update: (change) => commands.updateSetting(change),
+    commandList: () => commands.commandList(),
+    setAlias: async (itemId, alias) => {
+      await commands.setCommandAlias(itemId, alias);
+    },
+    setHotkey: async (itemId, hotkey, mode) => {
+      await commands.setCommandHotkey(itemId, hotkey, mode);
+    },
+    setEnabled: async (itemId, enabled) => {
+      await commands.setCommandEnabled(itemId, enabled);
+    },
+    fallbackList: () => commands.fallbackList(),
+    clipboardStatus: () => commands.clipboardStatus(),
+    clearClipboard: (keepPinned) => commands.clearClipboardHistory(keepPinned),
+    installedApps: () => commands.installedApps(),
+    fileIndexStatus: () => commands.fileIndexStatus(),
+    rebuildFileIndex: async () => {
+      await commands.rebuildFileIndex();
+    },
+    ignoreRules: () => commands.fileIgnoreRules(),
+    saveIgnoreRules: async (rules) => {
+      await commands.saveFileIgnoreRules(rules);
+    },
+    pickFolder: (title) => commands.pickFolder(title),
+    librarySummary: () => commands.librarySummary(),
+    addScriptFolder: async (path) => {
+      await commands.addScriptFolder(path);
+    },
+    removeScriptFolder: async (path) => {
+      await commands.removeScriptFolder(path);
+    },
+    openConfigFile: async (file, mode) => {
+      await commands.openConfigFile(file, mode);
+    },
+    resetAllRanking: async () => {
+      await commands.resetAllRanking();
+    },
+    appInfo: () => commands.appInfo(),
+    openUrl: async (url) => {
+      await commands.openUrl(url);
+    },
+    onSettingsChanged: (listener) =>
+      deferUnlisten(events.settingsChanged.listen((event) => listener(event.payload))),
+    onCommandsChanged: (listener) => deferUnlisten(events.commandsChanged.listen(() => listener())),
+    onShowPage: (listener) =>
+      deferUnlisten(events.showSettingsPage.listen((event) => listener(event.payload.page))),
+    iconUrl: (icon, size) =>
+      icon.type === "app"
+        ? `${iconBase}/app/${encodeURIComponent(icon.appId)}?size=${size * density}`
+        : null,
+  };
+}

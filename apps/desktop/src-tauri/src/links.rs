@@ -6,6 +6,7 @@
 //! glinto://show | glinto://hide | glinto://toggle
 //! glinto://search?q=<text>                      show the bar searching for <text>
 //! glinto://commands/<provider>/<key>[?…]        run the root item <provider>:<key>
+//! glinto://settings[/<page>]                    open the settings window
 //! glinto://extensions/<publisher>/<plugin>/<command>   reserved for plugins
 //! ```
 //!
@@ -72,6 +73,11 @@ pub enum Request {
         item: ItemId,
         /// Values for its arguments.
         arguments: Vec<ArgumentValue>,
+    },
+    /// Open the settings window, at a page.
+    Settings {
+        /// One of the window's pages, such as `clipboard`; `None` for the one it showed last.
+        page: Option<String>,
     },
     /// A link that could not be understood. The app reports why, so a link that a browser
     /// handed over never fails without a word.
@@ -194,6 +200,9 @@ pub enum LinkError {
         /// The value given.
         value: String,
     },
+    /// A settings link to a page the window does not have.
+    #[error("Settings have no page “{0}”")]
+    UnknownSettingsPage(String),
     /// Plugins are not available yet.
     #[error("Plugin commands are not available yet")]
     ExtensionsUnavailable,
@@ -275,6 +284,14 @@ pub fn parse(link: &str) -> Result<Request, LinkError> {
                 arguments,
             })
         }
+        "settings" => {
+            no_parameters(&parameters)?;
+            match tail {
+                [] => Ok(Request::Settings { page: None }),
+                [page] => settings_page(page).map(|page| Request::Settings { page: Some(page) }),
+                _ => Err(LinkError::ExtraPath),
+            }
+        }
         "extensions" => match tail {
             [publisher, plugin, command] => {
                 no_parameters(&parameters)?;
@@ -288,6 +305,16 @@ pub fn parse(link: &str) -> Result<Request, LinkError> {
             _ => Err(LinkError::MissingExtension),
         },
         other => Err(LinkError::UnknownRoute(other.to_owned())),
+    }
+}
+
+/// A settings page by name, ignoring case.
+pub fn settings_page(name: &str) -> Result<String, LinkError> {
+    let page = name.to_ascii_lowercase();
+    if crate::settings::PAGES.contains(&page.as_str()) {
+        Ok(page)
+    } else {
+        Err(LinkError::UnknownSettingsPage(name.to_owned()))
     }
 }
 
@@ -549,6 +576,38 @@ mod tests {
     }
 
     #[test]
+    fn settings_links() {
+        assert_eq!(
+            parse("glinto://settings"),
+            Ok(Request::Settings { page: None })
+        );
+        assert_eq!(
+            parse("glinto://settings/Clipboard/"),
+            Ok(Request::Settings {
+                page: Some("clipboard".into())
+            })
+        );
+        assert_eq!(
+            parse("glinto://settings/window-management"),
+            Ok(Request::Settings {
+                page: Some("window-management".into())
+            })
+        );
+        assert_eq!(
+            parse("glinto://settings/colors"),
+            Err(LinkError::UnknownSettingsPage("colors".into()))
+        );
+        assert_eq!(
+            parse("glinto://settings/general/more"),
+            Err(LinkError::ExtraPath)
+        );
+        assert_eq!(
+            parse("glinto://settings?page=general"),
+            Err(LinkError::UnknownParameter("page".into()))
+        );
+    }
+
+    #[test]
     fn search_links() {
         assert_eq!(
             parse("glinto://search?q=calc"),
@@ -645,8 +704,8 @@ mod tests {
         assert_eq!(parse("glintox://show"), Err(LinkError::NotALink));
         assert_eq!(parse("toggle"), Err(LinkError::NotALink));
         assert_eq!(
-            parse("glinto://settings"),
-            Err(LinkError::UnknownRoute("settings".into()))
+            parse("glinto://preferences"),
+            Err(LinkError::UnknownRoute("preferences".into()))
         );
         let long = format!("glinto://search?q={}", "a".repeat(MAX_LINK_LEN));
         assert_eq!(parse(&long), Err(LinkError::TooLong));
