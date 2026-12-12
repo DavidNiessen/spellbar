@@ -139,7 +139,10 @@ pub(super) fn windows() -> Result<Vec<WindowInfo>> {
             .cardinal(window, x.atoms._NET_WM_DESKTOP)
             .filter(|&desktop| desktop != ALL_DESKTOPS && Some(desktop) != current_desktop)
             .map(|desktop| desktop_name(&desktop_names, desktop));
+        // Window managers mark the windows of other desktops hidden too, so whether those
+        // are minimized cannot be told.
         windows.push(WindowInfo {
+            minimized: info.minimized && other_desktop.is_none(),
             other_desktop,
             ..info
         });
@@ -359,6 +362,13 @@ impl X11 {
     fn flush(&self) -> Result<()> {
         self.conn
             .flush()
+            .map_err(|err| x11("send the request", err))?;
+        // A round trip: the server has processed every request when it answers.
+        self.conn
+            .get_input_focus()
+            .map_err(|err| x11("send the request", err))?
+            .reply()
+            .map(drop)
             .map_err(|err| x11("send the request", err))
     }
 
