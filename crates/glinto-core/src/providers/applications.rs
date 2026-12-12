@@ -111,6 +111,17 @@ impl ApplicationsProvider {
         self.state().entries.get(app_id).cloned()
     }
 
+    /// The application with the smallest app ID among those `matches` accepts, for finding
+    /// the application of a window or a process.
+    pub fn find_entry(&self, matches: impl Fn(&AppEntry) -> bool) -> Option<AppEntry> {
+        self.state()
+            .entries
+            .values()
+            .filter(|entry| matches(entry))
+            .min_by(|a, b| a.id.cmp(&b.id))
+            .cloned()
+    }
+
     fn state(&self) -> Arc<State> {
         Arc::clone(&self.state.read().unwrap_or_else(PoisonError::into_inner))
     }
@@ -238,6 +249,18 @@ mod tests {
                 text: "Flatpak".into()
             }]
         );
+    }
+
+    #[test]
+    fn finds_the_first_matching_entry_by_id() {
+        let provider = ApplicationsProvider::with_entries(vec![
+            entry("b.desktop", "Terminal", AppKind::DesktopEntry),
+            entry("a.desktop", "Terminal", AppKind::DesktopEntry),
+            entry("c.desktop", "Chat", AppKind::DesktopEntry),
+        ]);
+        let found = provider.find_entry(|entry| entry.name == "Terminal");
+        assert_eq!(found.map(|entry| entry.id), Some(AppId::new("a.desktop")));
+        assert_eq!(provider.find_entry(|entry| entry.name == "Mail"), None);
     }
 
     #[test]

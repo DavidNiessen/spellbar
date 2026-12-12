@@ -1,6 +1,6 @@
 # Architecture
 
-Status: draft · Last updated: 2026-12-11
+Status: draft · Last updated: 2026-12-12
 
 This document describes how Glinto is built and why. Feature IDs refer to
 [product.md](product.md).
@@ -170,7 +170,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Translucency | Native vibrancy | Mica (11) / acrylic (10) | Compositor blur hint | Compositor blur via layer rules |
 | Clipboard watch | Change-count polling (250 ms) | Sequence-number polling (250 ms) | XFixes selection events | Through Xwayland for now; `ext-data-control-v1` / `wlr-data-control` next |
 | Text expansion | Listen-only event tap; synthetic key events, paste with Command-V | Low-level keyboard and mouse hooks; `SendInput`, paste with Control-V or the terminal's chord | XRecord with the server's XKB keymap and the locale's compose table; XTest, paste with Control-V or the terminal's chord | Not yet: opt-in evdev/uinput helper, or input-method engine |
-| Windows | Accessibility API | Win32 + virtual desktop manager | EWMH | Foreign toplevel protocols + compositor IPC backends |
+| Windows | Accessibility API (`AXPosition`, `AXSize`, `AXFullScreen`, `AXMinimized`); `CGWindowListCopyWindowInfo` for the switcher; `NSScreen` visible frames | Win32 (`EnumWindows` with the task switcher's filter, `SetWindowPos` corrected by the DWM frame bounds); `IVirtualDesktopManager` for other desktops | EWMH (`_NET_MOVERESIZE_WINDOW`, `_NET_CLIENT_LIST_STACKING`, `_NET_ACTIVE_WINDOW`); RandR monitors minus struts | Not yet: foreign toplevel protocols + compositor IPC backends |
 | Apps | Launch Services + `/Applications` scan | Start menu shortcuts + AppX packages | `.desktop` entries (XDG, Flatpak, Snap) | same |
 | Text insertion | Pasteboard saved item by item, text marked `TransientType`, Command-V, restored after 250 ms | Clipboard saved format by format, text excluded from history and monitors, the application's paste chord, restored after 250 ms | Clipboard saved target by target; a process-wide owner thread serves the text (on PRIMARY too for xterm and urxvt), sees the paste request and then serves the saved targets verbatim | Not yet |
 | Selected text | Accessibility API (`AXSelectedText`); Command-C fallback that restores the pasteboard | UI Automation text pattern; copy-chord fallback (Control-C, Control-Insert in consoles) that restores the clipboard | Primary selection, when its owner is the active application | Not yet: primary selection protocol / portal |
@@ -265,6 +265,31 @@ section only for queries of two or more characters that match a name well (provi
 set a minimum score), so they do not crowd out applications and commands. The bar draws the
 file manager's icon of each file through the `icon:` scheme: the shell's icon on macOS and
 Windows, the MIME type's icon from the icon theme on Linux.
+
+**Window management** (WIN-1) acts on the window that was in front when the bar opened: the
+bar notes it each time it appears, before it takes focus, and each command hides the bar,
+waits for focus to return and then moves that window. Layouts (halves, thirds and two
+thirds, quarters, sixths, maximize, almost maximize, maximize height, center, reasonable
+size) are computed in the platform layer from the work area of the display the window is
+on (its frame minus docks, task bars and panels), so thirds and sixths follow a portrait
+display. A gap between windows and the screen edges comes from `WindowPreferences`, which
+defaults to no gap until the settings window can change it. Each placement records the
+frame it replaced in an in-memory history of 128 windows; Restore puts that frame back while
+the window still has the frame Glinto gave it (within 32 pixels). Next and Previous Display
+move the window to the neighbouring display by position, scaled to keep its relative place
+and size. Toggle Full Screen uses the system's full screen on macOS and X11; Windows has no
+shared one, so the command is not listed there. macOS needs the Accessibility permission
+for every command; without it the HUD says so. Wayland gives applications no way to move
+other windows, so the commands report that they are not available there.
+
+The **window switcher** (WIN-2) lists every normal window, on all desktops, in stacking
+order: title, the icon and name of the installed application it belongs to (matched by
+bundle identifier, application user model ID or `WM_CLASS` and executable name; otherwise
+the executable's icon on macOS and Windows and a generic glyph on Linux), and tags for minimized windows and windows on another desktop
+or Space. Enter switches to the window's desktop and focuses it; actions minimize or close
+the window or quit its application. On macOS, windows on other Spaces are not in the
+Accessibility tree; the window server's list names them only with the Screen Recording
+permission, so without it the switcher shows just the windows of the current Space.
 
 ## 6. Plugin runtime
 
