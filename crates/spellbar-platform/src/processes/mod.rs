@@ -120,6 +120,57 @@ impl Sampler {
     }
 }
 
+/// How busy the computer is: CPU use over all cores and memory.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SystemLoad {
+    /// CPU use since the previous sample, in percent of all cores together (0 to 100).
+    pub cpu: f32,
+    /// Memory in use, in bytes.
+    pub memory_used: u64,
+    /// All memory, in bytes.
+    pub memory_total: u64,
+}
+
+/// Samples the computer's CPU and memory use.
+#[derive(Default)]
+pub struct LoadSampler {
+    /// `None` until the first sample, and when the system cannot be read.
+    system: Option<sysinfo::System>,
+}
+
+impl std::fmt::Debug for LoadSampler {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LoadSampler").finish_non_exhaustive()
+    }
+}
+
+impl LoadSampler {
+    /// Reads CPU and memory use. CPU use is measured since the previous call; the first call
+    /// reports 0.
+    ///
+    /// # Errors
+    ///
+    /// When the system cannot be read at all.
+    pub fn sample(&mut self) -> Result<SystemLoad> {
+        if self.system.is_none() {
+            self.system = Some(sysinfo::System::new().map_err(|error| Error::Os {
+                api: "system load",
+                message: error.to_string(),
+            })?);
+        }
+        let Some(system) = self.system.as_mut() else {
+            return Err(Error::unsupported("system load"));
+        };
+        system.refresh_cpu_usage();
+        system.refresh_memory();
+        Ok(SystemLoad {
+            cpu: system.global_cpu_usage().clamp(0.0, 100.0),
+            memory_used: system.used_memory(),
+            memory_total: system.total_memory(),
+        })
+    }
+}
+
 /// The longest name Linux keeps for a process; longer names are cut to it.
 const LINUX_NAME_LENGTH: usize = 15;
 

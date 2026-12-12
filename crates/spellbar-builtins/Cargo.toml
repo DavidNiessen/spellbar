@@ -38,7 +38,7 @@ md-5.workspace = true
 sha1.workspace = true
 sha2.workspace = true
 unicode-segmentation.workspace = true
-toml_edit.workspace = true
+toml_edit = { workspace = true, features = ["serde"] }
 zip.workspace = true
 specta = { workspace = true, optional = true }
 

@@ -23,6 +23,8 @@ pub(super) enum ViewKind {
     Bar,
     /// As the menu of a tray icon.
     Tray,
+    /// As a widget's card.
+    Widget,
 }
 
 /// The latest content of a view the app shows; the plugin replaces it when it renders again.

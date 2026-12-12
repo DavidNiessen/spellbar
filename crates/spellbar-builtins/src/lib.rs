@@ -68,6 +68,7 @@ mod testing;
 pub mod text;
 pub mod timers;
 pub mod web;
+pub mod widgets;
 pub mod window;
 
 pub use arguments::ArgumentsForm;

@@ -31,6 +31,7 @@ pub mod storage;
 pub mod tray;
 pub mod view;
 pub mod widget;
+pub mod widgets;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -279,7 +280,7 @@ pub struct ExtensionInfo {
     pub capabilities: Vec<CapabilitySetting>,
     /// The plugin's own preferences.
     pub preferences: FormView,
-    /// Its commands.
+    /// Its commands, then its widgets.
     pub commands: Vec<CommandInfo>,
 }
 
@@ -290,7 +291,8 @@ pub struct CommandInfo {
     pub name: String,
     /// Its title.
     pub title: String,
-    /// `view`, `no-view`, `background` or `tray`.
+    /// `view`, `no-view`, `background`, `tray`, or `widget` for a widget (whose name is
+    /// `widget:<name>`).
     pub mode: &'static str,
     /// How often it runs, in seconds, for background and tray commands.
     pub interval_secs: Option<u64>,
@@ -374,6 +376,10 @@ struct Inner {
     disabled: RwLock<BTreeSet<PluginId>>,
     /// The latest run of each background and tray command.
     runs: Mutex<HashMap<Job, RunRecord>>,
+    /// The mounted view of each placed template widget, by instance.
+    widgets: Mutex<HashMap<String, widgets::Mount>>,
+    /// The widget service, told when a placed widget must be drawn again.
+    widget_listener: RwLock<Option<widgets::WidgetListener>>,
 }
 
 /// The loaded plugins, their host and their root search items. Cheap to clone.
@@ -415,6 +421,7 @@ impl Plugins {
             subtitles: RwLock::default(),
             asking: Mutex::default(),
             listeners: Mutex::default(),
+            widget_rendered: RwLock::default(),
         });
         let host = PluginHost::new(config, Arc::clone(&api) as Arc<dyn ApiHandler>);
         let timetable = Arc::new(Timetable::default());
@@ -433,8 +440,21 @@ impl Plugins {
                 trays: Mutex::default(),
                 disabled: RwLock::default(),
                 runs: Mutex::default(),
+                widgets: Mutex::default(),
+                widget_listener: RwLock::default(),
             }),
         };
+        let weak = Arc::downgrade(&plugins.inner);
+        *plugins
+            .inner
+            .api
+            .widget_rendered
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = Some(Box::new(move |plugin, view| {
+            if let Some(inner) = weak.upgrade() {
+                Plugins { inner }.widget_rendered(plugin, view);
+            }
+        }));
         let weak = Arc::downgrade(&plugins.inner);
         if let Err(error) = std::thread::Builder::new()
             .name("plugin-scheduler".into())
@@ -564,6 +584,7 @@ impl Plugins {
         };
         lock(&self.inner.trays).retain(|(plugin, _), _| !restarted.contains(plugin));
         lock(&api.views).retain(|(plugin, _), _| !restarted.contains(plugin));
+        self.reset_widgets(&|plugin| restarted.contains(plugin));
         for id in &restarted {
             self.inner.host.unload(id);
             if only.is_some() {
@@ -1524,6 +1545,19 @@ impl Plugins {
                                 Some(&command.name),
                             ),
                         })
+                        .chain(manifest.widgets.iter().map(|widget| {
+                            // Widgets are listed like commands, under the name they run as.
+                            let name = format!("{}{}", widgets::RUN_PREFIX, widget.name);
+                            CommandInfo {
+                                preferences: settings_form(&api.preferences, package, Some(&name)),
+                                name,
+                                title: widget.title.clone(),
+                                mode: "widget",
+                                interval_secs: widget
+                                    .interval
+                                    .map(|interval| interval.duration().as_secs()),
+                            }
+                        }))
                         .collect(),
                 }
             })

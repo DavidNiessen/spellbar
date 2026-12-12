@@ -21,7 +21,8 @@ use spellbar_core::SectionKind;
 use spellbar_core::protocol::{ActionSpec as Action, Icon};
 use spellbar_core::providers::{Command, CommandsProvider};
 use spellbar_core::{ActionContext, Outcome, ViewNotifier};
-use spellbar_platform::processes::{Listener, ProcessInfo, Sampler};
+pub use spellbar_platform::processes::SystemLoad;
+use spellbar_platform::processes::{Listener, LoadSampler, ProcessInfo, Sampler};
 
 pub use group::{ProcessApp, is_app_process};
 pub use view::ProcessesView;
@@ -49,12 +50,17 @@ pub trait ProcessSource: Send + Sync {
     ///
     /// When the process cannot be ended, as a message for the user.
     fn end(&self, pid: u32, force: bool) -> Result<(), String>;
+    /// CPU use since the previous call and memory use of the whole computer, if known.
+    fn load(&self) -> Option<SystemLoad> {
+        None
+    }
 }
 
 /// The computer's processes.
 #[derive(Debug, Default)]
 pub struct SystemProcesses {
     sampler: Mutex<Sampler>,
+    load: Mutex<LoadSampler>,
 }
 
 impl ProcessSource for SystemProcesses {
@@ -81,6 +87,13 @@ impl ProcessSource for SystemProcesses {
             spellbar_platform::Error::Os { message, .. } => message,
             other => other.to_string(),
         })
+    }
+
+    fn load(&self) -> Option<SystemLoad> {
+        lock(&self.load)
+            .sample()
+            .inspect_err(|error| log::debug!("could not read the system load: {error}"))
+            .ok()
     }
 }
 

@@ -57,7 +57,12 @@ pub(super) struct Api {
     pub asking: Mutex<()>,
     /// Development sessions that receive what plugins log.
     pub listeners: Mutex<Vec<LogListener>>,
+    /// Told when a plugin renders a mounted widget again.
+    pub widget_rendered: RwLock<Option<WidgetRendered>>,
 }
+
+/// Called with the plugin and view of a widget the plugin rendered again.
+pub(super) type WidgetRendered = Box<dyn Fn(&PluginId, u64) + Send + Sync>;
 
 /// Receives what the plugin in one folder logs.
 pub(super) struct LogListener {
@@ -698,10 +703,14 @@ impl ApiHandler for Api {
             }
             "environment" => {
                 let (command, user) = self.current(plugin).unwrap_or_default();
-                let mode = package
-                    .manifest
-                    .command(&command)
-                    .map_or("", |command| command.mode.as_str());
+                let mode = if command.starts_with(super::widgets::RUN_PREFIX) {
+                    "widget"
+                } else {
+                    package
+                        .manifest
+                        .command(&command)
+                        .map_or("", |command| command.mode.as_str())
+                };
                 Ok(json!({
                     "pluginId": plugin.as_str(),
                     "pluginName": package.manifest.name,
@@ -752,8 +761,19 @@ impl ApiHandler for Api {
         match state {
             Some(state) => {
                 state.set(content);
-                if state.kind == ViewKind::Tray {
-                    self.ui.trays_changed();
+                match state.kind {
+                    ViewKind::Tray => self.ui.trays_changed(),
+                    ViewKind::Widget => {
+                        if let Some(rendered) = self
+                            .widget_rendered
+                            .read()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .as_ref()
+                        {
+                            rendered(plugin, view);
+                        }
+                    }
+                    ViewKind::Bar => {}
                 }
             }
             None => log::debug!("plugin {plugin} updated view {view}, which is closed"),
