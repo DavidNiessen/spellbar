@@ -1,4 +1,4 @@
-import { HotkeyRecorder } from "@glinto/ui";
+import { HotkeyRecorder } from "@spellbar/ui";
 import { useSettings } from "../context";
 import { Button, describedBy, Section, Segmented, Select, SettingRow, Switch } from "../controls";
 import type { Theme } from "../types";
@@ -46,10 +46,10 @@ export function GeneralPage() {
 
   return (
     <>
-      <Section title="Glinto">
+      <Section title="Spellbar">
         <SettingRow
           id="hotkey"
-          label="Glinto Hotkey"
+          label="Spellbar Hotkey"
           description="Opens and closes the bar from any app."
           controlId="general-hotkey"
           problem={hotkey.problem}
@@ -59,7 +59,7 @@ export function GeneralPage() {
               id: "general-hotkey",
               ...describedBy("general-hotkey", { description: true, problem: hotkey.problem }),
             }}
-            label="Glinto Hotkey"
+            label="Spellbar Hotkey"
             value={settings.bar.hotkey}
             placeholder="None"
             required={false}
@@ -69,7 +69,7 @@ export function GeneralPage() {
           {settings.bar.hotkey && (
             <Button
               variant="quiet"
-              aria-label="Remove Glinto Hotkey"
+              aria-label="Remove Spellbar Hotkey"
               onClick={() => void hotkey.save({ setting: "hotkey", value: "" })}
             >
               Remove
@@ -79,7 +79,7 @@ export function GeneralPage() {
         <SettingRow
           id="launch-at-login"
           label="Launch at Login"
-          description="Starts Glinto in the background when you log in."
+          description="Starts Spellbar in the background when you log in."
           controlId="general-login"
           problem={login.problem}
         >
@@ -97,7 +97,7 @@ export function GeneralPage() {
         <SettingRow
           id="show-in-tray"
           label={platform === "macos" ? "Show in Menu Bar" : "Show in Tray"}
-          description="An icon to open Glinto and its settings, and to quit."
+          description="An icon to open Spellbar and its settings, and to quit."
           controlId="general-tray"
           problem={tray.problem}
         >
@@ -151,7 +151,7 @@ export function GeneralPage() {
         <SettingRow
           id="reduce-motion"
           label="Reduce Motion"
-          description="Turns off animations in Glinto. Glinto also does this when your system asks for less motion."
+          description="Turns off animations in Spellbar. Spellbar also does this when your system asks for less motion."
           controlId="general-motion"
           problem={motion.problem}
         >
@@ -167,7 +167,7 @@ export function GeneralPage() {
         <SettingRow
           id="download-model"
           label="Download the On-Device Model"
-          description="When Glinto offers its on-device AI model, download it so AI works offline and nothing you ask leaves this computer. The model takes a few gigabytes."
+          description="When Spellbar offers its on-device AI model, download it so AI works offline and nothing you ask leaves this computer. The model takes a few gigabytes."
           controlId="general-model"
           problem={model.problem}
         >

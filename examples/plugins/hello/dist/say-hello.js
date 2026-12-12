@@ -1,7 +1,7 @@
-// Built from src/ by @glinto/cli; do not edit.
+// Built from src/ by @spellbar/cli; do not edit.
 
 // src/say-hello.ts
-import { clipboard, getPreferenceValues, showHud } from "@glinto/api";
+import { clipboard, getPreferenceValues, showHud } from "@spellbar/api";
 async function sayHello({ arguments: args }) {
   const { greeting } = getPreferenceValues();
   const name = args.name?.trim() || "world";

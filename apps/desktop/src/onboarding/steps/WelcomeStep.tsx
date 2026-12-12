@@ -1,4 +1,4 @@
-import { Glyph, type GlyphName } from "@glinto/ui";
+import { Glyph, type GlyphName } from "@spellbar/ui";
 import logo from "../../../../../assets/brand/logo.svg";
 import { PRODUCT_NAME } from "../../brand";
 import styles from "../Onboarding.module.css";

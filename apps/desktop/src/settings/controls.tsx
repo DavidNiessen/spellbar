@@ -1,4 +1,4 @@
-import { Glyph } from "@glinto/ui";
+import { Glyph } from "@spellbar/ui";
 import { ChevronDown, CircleAlert } from "lucide-react";
 import {
   type ComponentProps,

@@ -1,8 +1,8 @@
 {
-  "name": "@glinto/ui",
+  "name": "@spellbar/ui",
   "version": "0.0.0",
   "private": true,
-  "description": "Design tokens and shared components for the Glinto app, website and themes.",
+  "description": "Design tokens and shared components for the Spellbar app, website and themes.",
   "license": "MIT",
   "type": "module",
   "sideEffects": [

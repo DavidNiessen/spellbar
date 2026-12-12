@@ -1,5 +1,5 @@
 {
-  "name": "@glinto/desktop",
+  "name": "@spellbar/desktop",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -13,7 +13,7 @@
     "tauri:build": "node ../../scripts/build-sidecars.mjs && tauri build --config src-tauri/tauri.sidecars.conf.json"
   },
   "dependencies": {
-    "@glinto/ui": "workspace:*",
+    "@spellbar/ui": "workspace:*",
     "@tauri-apps/api": "2.13.0",
     "lucide-react": "1.90.0",
     "react": "19.3.1",

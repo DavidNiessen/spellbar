@@ -4,9 +4,11 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use glinto_builtins::scripts::{LibraryWatch, ScriptHost, ScriptLibrary, Scripts, ScriptsProvider};
-use glinto_config::UserFile;
-use glinto_core::SearchEngine;
+use spellbar_builtins::scripts::{
+    LibraryWatch, ScriptHost, ScriptLibrary, Scripts, ScriptsProvider,
+};
+use spellbar_config::UserFile;
+use spellbar_core::SearchEngine;
 use tauri::{AppHandle, Manager};
 
 use crate::dialogs::DesktopDialogs;
@@ -36,7 +38,7 @@ pub fn start(
     engine: &SearchEngine,
 ) -> Result<ScriptsRuntime, Box<dyn std::error::Error>> {
     // Scripts get the login shell's PATH; ask for it before the first one runs.
-    glinto_platform::script::prepare_environment();
+    spellbar_platform::script::prepare_environment();
     let dir = app.path().app_config_dir()?;
     std::fs::create_dir_all(&dir)?;
     let library = ScriptLibrary::open(
@@ -49,7 +51,7 @@ pub fn start(
         .ok();
     let scripts = Scripts::new(library, Arc::new(DesktopHost { app: app.clone() }));
     engine.register(Arc::new(ScriptsProvider::new(&scripts)));
-    engine.register(Arc::new(glinto_builtins::scripts::commands(
+    engine.register(Arc::new(spellbar_builtins::scripts::commands(
         &scripts,
         Arc::new(DesktopDialogs::new(app)),
     )));
@@ -78,6 +80,6 @@ impl ScriptHost for DesktopHost {
     }
 
     fn edit_file(&self, path: &Path) -> Result<(), String> {
-        glinto_platform::shell::edit_file(path).map_err(|error| error.to_string())
+        spellbar_platform::shell::edit_file(path).map_err(|error| error.to_string())
     }
 }

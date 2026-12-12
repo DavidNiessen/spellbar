@@ -5,4 +5,4 @@
 *.gguf binary
 
 # Generated data
-crates/glinto-emoji/data/emoji.tsv linguist-generated=true
+crates/spellbar-emoji/data/emoji.tsv linguist-generated=true

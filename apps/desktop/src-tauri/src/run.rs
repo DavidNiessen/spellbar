@@ -4,9 +4,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use glinto_builtins::run::{RunHost, RunService, commands};
-use glinto_core::SearchEngine;
-use glinto_platform::shell;
+use spellbar_builtins::run::{RunHost, RunService, commands};
+use spellbar_core::SearchEngine;
+use spellbar_platform::shell;
 
 use crate::developer::DeveloperRuntime;
 

@@ -6,8 +6,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use glinto_builtins::dictionary::{Dictionary, DictionaryHost, DictionaryProvider};
-use glinto_core::SearchEngine;
+use spellbar_builtins::dictionary::{Dictionary, DictionaryHost, DictionaryProvider};
+use spellbar_core::SearchEngine;
 
 /// The folder in the data folder that holds the downloaded dictionary.
 const FOLDER: &str = "dictionary";
@@ -28,7 +28,7 @@ struct DesktopHost;
 
 impl DictionaryHost for DesktopHost {
     fn system_definition(&self, word: &str) -> Option<String> {
-        glinto_platform::dictionary::define(word)
+        spellbar_platform::dictionary::define(word)
             .inspect_err(|error| log::debug!("the system dictionary failed: {error}"))
             .ok()
             .flatten()
@@ -86,7 +86,7 @@ fn agent() -> ureq::Agent {
         .tls_config(tls)
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_global(Some(Duration::from_mins(10)))
-        .user_agent(concat!("Glinto/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Spellbar/", env!("CARGO_PKG_VERSION")))
         .build()
         .new_agent()
 }

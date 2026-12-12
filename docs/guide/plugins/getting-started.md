@@ -1,26 +1,30 @@
 # Getting started with plugins
 
-A Glinto plugin is a folder with a manifest, `glinto.json`, and one JavaScript module per
-command in `dist/`. Commands are written in TypeScript with React and `@glinto/api`; the bar
+A Spellbar plugin is a folder with a manifest, `spellbar.json`, and one JavaScript module per
+command in `dist/`. Commands are written in TypeScript with React and `@spellbar/api`; the bar
 shows what they render with its own components, so a plugin looks and behaves like a
 built-in command. The contract is in [the extensions spec](../../spec/extensions.md).
 
-`@glinto/cli` (the `glinto-plugin` command) creates, runs, checks, tests and packs plugins.
-Until `@glinto/api` and `@glinto/cli` are on npm, create plugins inside this repository under
+`@spellbar/cli` (the `spellbar-plugin` command) creates, runs, checks, tests and packs plugins.
+Until `@spellbar/api` and `@spellbar/cli` are on npm, create plugins inside this repository under
 `examples/plugins/`: `create` notices the workspace and links both packages from it.
+
+Spellbar was called Glinto before. A plugin folder made then has a `glinto.json`: rename it to
+`spellbar.json`, and `@glinto/api` and `@glinto/cli` in `package.json` and imports to
+`@spellbar/api` and `@spellbar/cli`.
 
 ## 0. Create a plugin
 
 ```sh
-node packages/cli/bin/glinto-plugin.js create examples/plugins/todo   # or: npx @glinto/cli create
+node packages/cli/bin/spellbar-plugin.js create examples/plugins/todo  # or: npx @spellbar/cli create
 cd examples/plugins/todo
-pnpm install                                                          # npm install outside this repository
+pnpm install                                                           # npm install outside this repository
 ```
 
 `create` asks for a name, author, description, template and the first command's title; pass
 `--yes` with `--name`, `--author`, `--description`, `--template` and `--title` to ask nothing.
 The templates are `list`, `detail`, `form`, `no-view`, `background` and `tray`. Each writes
-`glinto.json`, `package.json`, `tsconfig.json`, `biome.json`, a README, a CHANGELOG, a 512 px
+`spellbar.json`, `package.json`, `tsconfig.json`, `biome.json`, a README, a CHANGELOG, a 512 px
 icon, the command in `src/` and a test next to it.
 
 The rest of this page writes a to-do plugin by hand to show what the files contain.
@@ -57,7 +61,7 @@ preferences without a default are asked for in a form before the first run.
 `src/todos.tsx`:
 
 ```tsx
-import { Action, ActionPanel, List, useLocalStorage } from "@glinto/api";
+import { Action, ActionPanel, List, useLocalStorage } from "@spellbar/api";
 
 export default function Todos() {
   // LocalStorage keeps strings, numbers and booleans; lists go in as JSON.
@@ -95,7 +99,7 @@ with `usePromise` or `useFetch` shows a loading list first and the rows when the
 `src/count.ts`:
 
 ```ts
-import { LocalStorage, updateCommandMetadata } from "@glinto/api";
+import { LocalStorage, updateCommandMetadata } from "@spellbar/api";
 
 export default async function count() {
   const todos = JSON.parse((await LocalStorage.getItem<string>("todos")) ?? "[]") as string[];
@@ -108,10 +112,10 @@ shows in root search.
 
 ## 4. Develop against the running app
 
-With Glinto running:
+With Spellbar running:
 
 ```sh
-pnpm dev        # glinto-plugin dev
+pnpm dev        # spellbar-plugin dev
 ```
 
 `dev` bundles every command into `dist/` on each save, loads the folder into the running app
@@ -119,7 +123,7 @@ over its control socket (nothing is written to `settings.toml`) and reloads only
 after each build. An open view of the plugin renders again in place; a view that cannot (one
 pushed by an action, or a plugin that no longer loads) closes and the bar goes back with a
 toast. `console.log` output and errors appear in the terminal, with stack traces mapped back
-to `src/`. Stopping `dev` unloads the plugin again. If Glinto is not running yet, `dev` waits
+to `src/`. Stopping `dev` unloads the plugin again. If Spellbar is not running yet, `dev` waits
 for it.
 
 Type “show to-dos” in the bar. Settings › Extensions lists the plugin with its permissions,
@@ -127,14 +131,14 @@ its preferences and each command's own preferences.
 
 ## 5. Test
 
-`@glinto/api/testing` renders a command without the app: a fake host records toasts, HUDs,
+`@spellbar/api/testing` renders a command without the app: a fake host records toasts, HUDs,
 clipboard writes, storage, opened URLs and requests. Options set preferences, storage, the
 clipboard and a `fetch` handler.
 
 `src/todos.test.tsx`:
 
 ```tsx
-import { cleanup, render } from "@glinto/api/testing";
+import { cleanup, render } from "@spellbar/api/testing";
 import { afterEach, expect, test } from "vitest";
 import Todos from "./todos";
 
@@ -151,7 +155,7 @@ test("marks a to-do done", async () => {
 });
 ```
 
-`pnpm test` (`glinto-plugin test`) runs `src/**/*.test.ts[x]` with Vitest; `run(command)`
+`pnpm test` (`spellbar-plugin test`) runs `src/**/*.test.ts[x]` with Vitest; `run(command)`
 does the same for commands without a view.
 
 ## 6. Check, build and pack
@@ -159,13 +163,13 @@ does the same for commands without a view.
 ```sh
 pnpm lint       # manifest, Biome, icon (512 x 512 PNG or SVG), README, undeclared hosts and
                 # capabilities, Node built-ins and eval
-pnpm build      # validates glinto.json and writes dist/<command>.js
-pnpm pack       # build, then <id>-<version>.glinto with its SHA-256
+pnpm build      # validates spellbar.json and writes dist/<command>.js
+pnpm pack       # build, then <id>-<version>.spellbar with its SHA-256
 ```
 
 Problems print as `path: reason`, for example `commands[1].interval: background commands run
-at most once a minute`, and make the command fail. `@glinto/api`, `react` and
-`react/jsx-runtime` stay imports in `dist/`: Glinto provides them.
+at most once a minute`, and make the command fail. `@spellbar/api`, `react` and
+`react/jsx-runtime` stay imports in `dist/`: Spellbar provides them.
 
 To load a built plugin without `dev`, add its folder (or the folder above it) to
 `settings.toml` and run **Reload Plugins** after each build:

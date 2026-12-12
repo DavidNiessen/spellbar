@@ -25,7 +25,7 @@ export type PageId =
 export interface Page {
   id: PageId;
   title: string;
-  /** Glyph name from `@glinto/ui`. */
+  /** Glyph name from `@spellbar/ui`. */
   glyph: string;
 }
 
@@ -76,7 +76,7 @@ const entry = (page: PageId, id: string, label: string, keywords: string[] = [])
 
 /** Every setting, in page order. */
 export const SETTINGS: readonly SettingEntry[] = [
-  entry("general", "hotkey", "Glinto Hotkey", ["shortcut", "open", "toggle", "keyboard", "key"]),
+  entry("general", "hotkey", "Spellbar Hotkey", ["shortcut", "open", "toggle", "keyboard", "key"]),
   entry("general", "launch-at-login", "Launch at Login", ["startup", "autostart", "boot"]),
   entry("general", "show-in-tray", "Show in Menu Bar or Tray", ["tray", "icon", "menu bar"]),
   entry("general", "pop-to-root", "Return to Root Search", [

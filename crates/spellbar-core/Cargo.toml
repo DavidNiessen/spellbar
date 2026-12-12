@@ -1,0 +1,39 @@
+[package]
+name = "spellbar-core"
+description = "Search core for Spellbar: command registry, providers, fuzzy matching and ranking"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[features]
+default = []
+## Derive `specta::Type` for the response types, for generated TypeScript bindings.
+specta = ["dep:specta", "spellbar-protocol/specta"]
+
+[dependencies]
+spellbar-calc.workspace = true
+spellbar-platform.workspace = true
+spellbar-protocol.workspace = true
+spellbar-store.workspace = true
+log.workspace = true
+nucleo-matcher.workspace = true
+serde.workspace = true
+specta = { workspace = true, optional = true }
+thiserror.workspace = true
+unicode-normalization.workspace = true
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+serde_json.workspace = true
+
+[[bench]]
+name = "search"
+harness = false
+
+[lints]
+workspace = true

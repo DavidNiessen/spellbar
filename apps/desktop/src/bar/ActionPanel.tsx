@@ -1,4 +1,4 @@
-import { Kbd, type Platform } from "@glinto/ui";
+import { Kbd, type Platform } from "@spellbar/ui";
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ActionSpec } from "../ipc/types";
 import styles from "./ActionPanel.module.css";

@@ -1,4 +1,4 @@
-import { HotkeyRecorder } from "@glinto/ui";
+import { HotkeyRecorder } from "@spellbar/ui";
 import { Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ItemIcon } from "../../bar/ItemIcon";

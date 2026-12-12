@@ -3,9 +3,9 @@
 
 use std::collections::HashSet;
 
-use glinto_builtins::general::Settings;
-use glinto_builtins::window::WindowPreferences;
-use glinto_core::{FallbackOrder, ItemId};
+use spellbar_builtins::general::Settings;
+use spellbar_builtins::window::WindowPreferences;
+use spellbar_core::{FallbackOrder, ItemId};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_specta::Event as _;
@@ -105,7 +105,7 @@ pub fn apply(app: &AppHandle) {
     }
 }
 
-/// Starts Glinto at login, or stops doing so, when that is not so already.
+/// Starts Spellbar at login, or stops doing so, when that is not so already.
 fn launch_at_login(app: &AppHandle, wanted: bool) {
     let autostart = app.autolaunch();
     match autostart.is_enabled() {
@@ -121,6 +121,6 @@ fn launch_at_login(app: &AppHandle, wanted: bool) {
                 hud::show_failure(app, "Could Not Change Launch at Login");
             }
         }
-        Err(error) => log::warn!("cannot tell whether Glinto launches at login: {error}"),
+        Err(error) => log::warn!("cannot tell whether Spellbar launches at login: {error}"),
     }
 }

@@ -24,7 +24,7 @@ describe("zip", () => {
 describe("pack", () => {
   it("packs the built plugin without sources or source maps", async () => {
     const root = plugin({
-      "glinto.json": {
+      "spellbar.json": {
         id: "acme.todo",
         name: "Todo",
         version: "1.2.0",
@@ -35,13 +35,13 @@ describe("pack", () => {
       },
       "README.md": "# Todo\n",
       "src/todos.ts":
-        'import { showHud } from "@glinto/api";\nexport default () => showHud("hi");\n',
+        'import { showHud } from "@spellbar/api";\nexport default () => showHud("hi");\n',
       "src/todos.test.ts": "",
       "dist/todos.js.map": "{}",
       "assets/icon.svg": "<svg/>",
       "node_modules/x/index.js": "",
     });
-    const out = join(tempFolder(), "out.glinto");
+    const out = join(tempFolder(), "out.spellbar");
     expect(await packCommand(root, { out, build: true })).toBe(0);
     const archive = readFileSync(out);
     const entries = readZip(archive);
@@ -49,12 +49,12 @@ describe("pack", () => {
       "README.md",
       "assets/icon.svg",
       "dist/todos.js",
-      "glinto.json",
+      "spellbar.json",
     ]);
     const module = entries.find((entry) => entry.name === "dist/todos.js")?.data.toString();
-    expect(module).toContain('from "@glinto/api"');
+    expect(module).toContain('from "@spellbar/api"');
     // The same sources give the same package.
-    const again = join(tempFolder(), "again.glinto");
+    const again = join(tempFolder(), "again.spellbar");
     await packCommand(root, { out: again, build: true });
     const hash = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
     expect(hash(again)).toBe(hash(out));

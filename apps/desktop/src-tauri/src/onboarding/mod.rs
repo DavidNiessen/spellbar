@@ -3,7 +3,7 @@
 //! the on-device AI model, then opens the bar.
 //!
 //! It is shown at the first start on a computer ([`first_run`]), and again from Run Setup
-//! Again in the settings, `glinto://onboarding` and `glinto onboarding`. Every choice it
+//! Again in the settings, `spellbar://onboarding` and `spellbar onboarding`. Every choice it
 //! offers is a setting in `settings.toml`, changed through the settings window's commands, so
 //! the two never disagree; the commands here only report what the system allows and finish
 //! the run.
@@ -23,7 +23,7 @@ pub const LABEL: &str = "onboarding";
 const WIDTH: f64 = 760.0;
 const HEIGHT: f64 = 560.0;
 /// Set to start without onboarding, for automated runs of the app.
-const SKIP_ENV: &str = "GLINTO_SKIP_ONBOARDING";
+const SKIP_ENV: &str = "SPELLBAR_SKIP_ONBOARDING";
 /// A file in the data folder that only an earlier run of the app has: the database.
 const EXISTING_INSTALL_MARKER: &str = crate::state::DATABASE_FILE;
 
@@ -38,7 +38,7 @@ pub struct BarHotkeyPressed {
 }
 
 /// Whether onboarding should open at this start. Must run before the app state opens the
-/// database, which marks a computer that used Glinto before.
+/// database, which marks a computer that used Spellbar before.
 pub fn due_at_start(app: &AppHandle) -> bool {
     if std::env::var_os(SKIP_ENV).is_some() {
         return false;
@@ -101,7 +101,7 @@ pub fn open(app: &AppHandle) {
 fn create(app: &AppHandle) -> tauri::Result<()> {
     let mut builder =
         WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("onboarding.html".into()))
-            .title("Welcome to Glinto")
+            .title("Welcome to Spellbar")
             .inner_size(WIDTH, HEIGHT)
             .resizable(false)
             .maximizable(false)
@@ -113,7 +113,7 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
     let dark = app
         .try_state::<crate::state::AppState>()
         .is_some_and(|state| {
-            state.settings().appearance.theme == glinto_builtins::general::Theme::Dark
+            state.settings().appearance.theme == spellbar_builtins::general::Theme::Dark
         });
     if dark {
         builder = builder.background_color(tauri::webview::Color(30, 30, 34, 255));

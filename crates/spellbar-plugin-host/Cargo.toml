@@ -1,0 +1,30 @@
+[package]
+name = "spellbar-plugin-host"
+description = "Spellbar's plugin host sidecar: runs plugin JavaScript in QuickJS with memory and CPU limits"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "spellbar-plugin-host"
+path = "src/main.rs"
+
+[dependencies]
+spellbar-plugin.workspace = true
+rquickjs.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# The app's side of hot reload, run against this binary.
+spellbar-broker.workspace = true
+spellbar-builtins.workspace = true
+spellbar-core.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

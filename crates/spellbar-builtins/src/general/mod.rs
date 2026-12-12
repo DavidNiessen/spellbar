@@ -1,0 +1,1297 @@
+//! The settings file, `settings.toml` (SET-1, SET-3): Spellbar's own settings, edited by hand or
+//! in the settings window, which edits this file and nothing else.
+//!
+//! ```toml
+//! [general]
+//! launch-at-login = true
+//! show-in-tray = true
+//!
+//! [appearance]
+//! theme = "system"            # "light" or "dark"
+//! reduce-motion = false       # on top of the system's setting
+//!
+//! [bar]
+//! hotkey = "Alt+Space"        # "" for none: bind `spellbar toggle` in your desktop instead
+//! pop-to-root-after = 90      # seconds hidden before the bar opens at root search again
+//!
+//! [fallbacks]
+//! order = ["web:search"]      # "Use … with" commands, first to last
+//! disabled = []
+//!
+//! [clipboard]
+//! history = true
+//! keep-days = 30              # 0 keeps clips until max-items pushes them out
+//! max-items = 1000
+//! exclude-apps = ["org.keepassxc.KeePassXC"]
+//! ignore-passwords = true     # skip concealed copies and password managers
+//!
+//! [files]
+//! roots = ["~"]               # folders file search indexes; the home folder by default
+//! include-hidden = false
+//! contents-in-root = false    # also look inside files in root search (the system's index)
+//!
+//! [browsers]
+//! bookmarks-in-root = true    # browser bookmarks in root search
+//! history-in-root = false     # visited pages in root search; off for privacy
+//!
+//! [automations]
+//! shortcuts-in-root = true    # macOS: every shortcut is a command in root search
+//!
+//! [developer]
+//! project-roots = ["~/code"]  # folders searched for git repositories; usual ones by default
+//! editor = "Zed"              # app name or ID projects open in; a known editor by default
+//! terminal = "kitty"          # app name or ID for projects and SSH hosts
+//!
+//! [contacts]
+//! enabled = true              # the address book in root search and Search Contacts
+//! folders = ["~/.contacts"]   # folders of vCard files; usual sync folders by default
+//!
+//! [calendar]
+//! enabled = true              # My Schedule and Join Next Meeting
+//! folders = ["~/.calendars"]  # folders of iCalendar files; usual sync folders by default
+//! hidden = []                 # IDs of calendars left out of the schedule
+//!
+//! [window-management]
+//! gap = 0                     # pixels between windows and around the screen
+//!
+//! [ai]
+//! download-model = false      # fetch the on-device model once Spellbar offers one
+//!
+//! [plugins]
+//! dev-folders = ["~/code/my-plugin"]  # plugins in development: a plugin folder, or a folder of them
+//!
+//! [advanced]
+//! log-level = "info"
+//! ```
+//!
+//! Reading never fails as a whole once the TOML parses: a setting with a problem keeps its
+//! default and the problem is reported with the setting's key, so the settings window can
+//! show it next to the control. Unknown keys are kept and reported. Edits change one value in
+//! place through `toml_edit`, so comments and formatting survive, and an edit is checked by
+//! reading the edited file again: a value the reader would refuse is never written.
+
+#[cfg(test)]
+mod tests;
+
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use spellbar_config::ConfigDocument;
+use spellbar_core::protocol::Hotkey;
+use toml_edit::{Array, DocumentMut, Item, Table, TableLike, Value};
+
+/// How long the bar may stay hidden before it opens at root search again, by default.
+pub const DEFAULT_POP_TO_ROOT_AFTER: Duration = Duration::from_secs(90);
+/// The bar's hotkey until the user picks another one.
+pub const DEFAULT_HOTKEY: &str = "Alt+Space";
+/// Longest pop-to-root delay, in seconds: a day.
+pub const MAX_POP_TO_ROOT_AFTER: f64 = 86_400.0;
+/// Days of clipboard history kept by default.
+pub const DEFAULT_KEEP_DAYS: u32 = 30;
+/// Longest clipboard retention, in days.
+pub const MAX_KEEP_DAYS: u32 = 3650;
+/// Clips kept by default.
+pub const DEFAULT_MAX_ITEMS: u32 = 1000;
+/// Most clips the history may keep.
+pub const MAX_MAX_ITEMS: u32 = 100_000;
+/// Widest gap between windows, in pixels.
+pub const MAX_GAP: u32 = 64;
+
+/// Header of a new settings file.
+const HEADER: &str = "\
+# Spellbar settings. Edit this file by hand or in the settings window (Open Settings in
+# the bar, or the tray menu); changes apply right away. Settings left out keep defaults.
+";
+
+/// The tables and keys of the file, each as `table.key`.
+mod keys {
+    pub const LAUNCH_AT_LOGIN: (&str, &str) = ("general", "launch-at-login");
+    pub const SHOW_IN_TRAY: (&str, &str) = ("general", "show-in-tray");
+    pub const THEME: (&str, &str) = ("appearance", "theme");
+    pub const REDUCE_MOTION: (&str, &str) = ("appearance", "reduce-motion");
+    pub const HOTKEY: (&str, &str) = ("bar", "hotkey");
+    pub const POP_TO_ROOT_AFTER: (&str, &str) = ("bar", "pop-to-root-after");
+    pub const FALLBACK_ORDER: (&str, &str) = ("fallbacks", "order");
+    pub const FALLBACKS_DISABLED: (&str, &str) = ("fallbacks", "disabled");
+    pub const CLIPBOARD_HISTORY: (&str, &str) = ("clipboard", "history");
+    pub const KEEP_DAYS: (&str, &str) = ("clipboard", "keep-days");
+    pub const MAX_ITEMS: (&str, &str) = ("clipboard", "max-items");
+    pub const EXCLUDE_APPS: (&str, &str) = ("clipboard", "exclude-apps");
+    pub const IGNORE_PASSWORDS: (&str, &str) = ("clipboard", "ignore-passwords");
+    pub const ROOTS: (&str, &str) = ("files", "roots");
+    pub const INCLUDE_HIDDEN: (&str, &str) = ("files", "include-hidden");
+    pub const CONTENTS_IN_ROOT: (&str, &str) = ("files", "contents-in-root");
+    pub const BOOKMARKS_IN_ROOT: (&str, &str) = ("browsers", "bookmarks-in-root");
+    pub const HISTORY_IN_ROOT: (&str, &str) = ("browsers", "history-in-root");
+    pub const SHORTCUTS_IN_ROOT: (&str, &str) = ("automations", "shortcuts-in-root");
+    pub const PROJECT_ROOTS: (&str, &str) = ("developer", "project-roots");
+    pub const EDITOR: (&str, &str) = ("developer", "editor");
+    pub const TERMINAL: (&str, &str) = ("developer", "terminal");
+    pub const CONTACTS_ENABLED: (&str, &str) = ("contacts", "enabled");
+    pub const CONTACT_FOLDERS: (&str, &str) = ("contacts", "folders");
+    pub const CALENDAR_ENABLED: (&str, &str) = ("calendar", "enabled");
+    pub const CALENDAR_FOLDERS: (&str, &str) = ("calendar", "folders");
+    pub const HIDDEN_CALENDARS: (&str, &str) = ("calendar", "hidden");
+    pub const GAP: (&str, &str) = ("window-management", "gap");
+    pub const DOWNLOAD_MODEL: (&str, &str) = ("ai", "download-model");
+    pub const DEV_FOLDERS: (&str, &str) = ("plugins", "dev-folders");
+    pub const DISABLED_PLUGINS: (&str, &str) = ("plugins", "disabled");
+    pub const LOG_LEVEL: (&str, &str) = ("advanced", "log-level");
+
+    /// Every key, to report the ones the file has but Spellbar does not know.
+    pub const ALL: &[(&str, &str)] = &[
+        LAUNCH_AT_LOGIN,
+        SHOW_IN_TRAY,
+        THEME,
+        REDUCE_MOTION,
+        HOTKEY,
+        POP_TO_ROOT_AFTER,
+        FALLBACK_ORDER,
+        FALLBACKS_DISABLED,
+        CLIPBOARD_HISTORY,
+        KEEP_DAYS,
+        MAX_ITEMS,
+        EXCLUDE_APPS,
+        IGNORE_PASSWORDS,
+        ROOTS,
+        INCLUDE_HIDDEN,
+        CONTENTS_IN_ROOT,
+        BOOKMARKS_IN_ROOT,
+        HISTORY_IN_ROOT,
+        SHORTCUTS_IN_ROOT,
+        PROJECT_ROOTS,
+        EDITOR,
+        TERMINAL,
+        CONTACTS_ENABLED,
+        CONTACT_FOLDERS,
+        CALENDAR_ENABLED,
+        CALENDAR_FOLDERS,
+        HIDDEN_CALENDARS,
+        GAP,
+        DOWNLOAD_MODEL,
+        DEV_FOLDERS,
+        DISABLED_PLUGINS,
+        LOG_LEVEL,
+    ];
+}
+
+/// The light or dark look of Spellbar's windows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum Theme {
+    /// Follow the system's appearance.
+    #[default]
+    System,
+    /// Always light.
+    Light,
+    /// Always dark.
+    Dark,
+}
+
+impl Theme {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        [Self::System, Self::Light, Self::Dark]
+            .into_iter()
+            .find(|theme| theme.as_str() == text)
+    }
+}
+
+/// How much the app logs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum LogLevel {
+    /// Only errors.
+    Error,
+    /// Errors and warnings.
+    Warn,
+    /// What the app does, at a glance.
+    #[default]
+    Info,
+    /// Details for finding problems.
+    Debug,
+    /// Everything.
+    Trace,
+}
+
+impl LogLevel {
+    const ALL: [Self; 5] = [
+        Self::Error,
+        Self::Warn,
+        Self::Info,
+        Self::Debug,
+        Self::Trace,
+    ];
+
+    /// The value in the file.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Error => "error",
+            Self::Warn => "warn",
+            Self::Info => "info",
+            Self::Debug => "debug",
+            Self::Trace => "trace",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|level| level.as_str() == text)
+    }
+
+    /// The `log` crate's level filter.
+    pub fn filter(self) -> log::LevelFilter {
+        match self {
+            Self::Error => log::LevelFilter::Error,
+            Self::Warn => log::LevelFilter::Warn,
+            Self::Info => log::LevelFilter::Info,
+            Self::Debug => log::LevelFilter::Debug,
+            Self::Trace => log::LevelFilter::Trace,
+        }
+    }
+}
+
+/// Settings of the app as a whole.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct General {
+    /// Start Spellbar when the user logs in.
+    pub launch_at_login: bool,
+    /// Show the tray (menu bar) icon.
+    pub show_in_tray: bool,
+}
+
+/// How Spellbar's windows look and move (SET-9).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Appearance {
+    /// Light, dark or the system's.
+    pub theme: Theme,
+    /// Turn animations off even when the system does not ask for it.
+    pub reduce_motion: bool,
+}
+
+/// The bar.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Bar {
+    /// The global hotkey that toggles the bar, as canonical text (`Alt+Space`); empty for
+    /// none (BAR-1).
+    pub hotkey: String,
+    /// Seconds the bar may stay hidden and still open where the user left it; 0 always
+    /// starts over (BAR-10).
+    pub pop_to_root_after: f64,
+}
+
+impl Bar {
+    /// The pop-to-root delay.
+    pub fn pop_to_root_after(&self) -> Duration {
+        Duration::try_from_secs_f64(self.pop_to_root_after).unwrap_or(DEFAULT_POP_TO_ROOT_AFTER)
+    }
+
+    /// The hotkey, `None` when the user wants none.
+    pub fn hotkey(&self) -> Option<Hotkey> {
+        self.hotkey.parse().ok()
+    }
+}
+
+/// Which fallback commands root search offers, and in what order (BAR-7).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Fallbacks {
+    /// Item IDs in the order the user chose. Fallbacks not listed follow in their default
+    /// order; commands that are not fallbacks of their own become one by being listed.
+    pub order: Vec<String>,
+    /// Item IDs of fallbacks the user turned off.
+    pub disabled: Vec<String>,
+}
+
+/// Clipboard history (CLIP-2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Clipboard {
+    /// Record what is copied.
+    pub history: bool,
+    /// Days an unpinned clip is kept after it was last copied; 0 keeps it until `max_items`
+    /// pushes it out.
+    pub keep_days: u32,
+    /// Most unpinned clips kept.
+    pub max_items: u32,
+    /// Applications whose copies are not recorded, by identifier or name, besides the
+    /// password managers `ignore_passwords` covers.
+    pub exclude_apps: Vec<String>,
+    /// Skip copies marked as concealed or transient, and copies from known password
+    /// managers.
+    pub ignore_passwords: bool,
+}
+
+impl Clipboard {
+    /// The retention period, `None` for no limit.
+    pub fn retention(&self) -> Option<Duration> {
+        (self.keep_days > 0).then(|| Duration::from_hours(u64::from(self.keep_days) * 24))
+    }
+}
+
+/// File search (FILE-1).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Files {
+    /// Folders to index, as written (`~` for the home folder); empty for the default roots.
+    pub roots: Vec<String>,
+    /// Index hidden files and folders.
+    pub include_hidden: bool,
+    /// Root search also looks inside files, through the system's index (FILE-6).
+    pub contents_in_root: bool,
+}
+
+/// Browser bookmarks and history (BROWSE-1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Browsers {
+    /// Bookmarks show up in root search.
+    pub bookmarks_in_root: bool,
+    /// Visited pages show up in root search.
+    pub history_in_root: bool,
+}
+
+impl Default for Browsers {
+    fn default() -> Self {
+        Self {
+            bookmarks_in_root: true,
+            history_in_root: false,
+        }
+    }
+}
+
+/// Automations (SYS-3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct AutomationsSettings {
+    /// Shortcuts from the macOS Shortcuts app show up in root search.
+    pub shortcuts_in_root: bool,
+}
+
+impl Default for AutomationsSettings {
+    fn default() -> Self {
+        Self {
+            shortcuts_in_root: true,
+        }
+    }
+}
+
+/// Developer projects and SSH hosts (DEV-1).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Developer {
+    /// Folders searched for git repositories, as written; empty for the usual ones.
+    pub project_roots: Vec<String>,
+    /// The application projects open in, by name or ID; empty for a known editor.
+    pub editor: String,
+    /// The terminal projects and SSH hosts open in, by name or ID; empty for a known one.
+    pub terminal: String,
+}
+
+/// Contacts (CONTACT-1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Contacts {
+    /// Contacts show up in root search, and Search Contacts is offered.
+    pub enabled: bool,
+    /// Folders of vCard files, as written; empty for the usual sync folders.
+    pub folders: Vec<String>,
+}
+
+impl Default for Contacts {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            folders: Vec::new(),
+        }
+    }
+}
+
+/// Calendars (CAL-1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct CalendarSettings {
+    /// My Schedule and Join Next Meeting are offered.
+    pub enabled: bool,
+    /// Folders of iCalendar files, as written; empty for the usual sync folders.
+    pub folders: Vec<String>,
+    /// IDs of calendars left out of the schedule.
+    pub hidden: Vec<String>,
+}
+
+impl Default for CalendarSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            folders: Vec::new(),
+            hidden: Vec::new(),
+        }
+    }
+}
+
+/// Window management (WIN-1).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct WindowManagement {
+    /// Pixels between windows and around the screen's edges.
+    pub gap: u32,
+}
+
+/// On-device AI (AI-1).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Ai {
+    /// Download the recommended on-device model once the app offers one (asked during
+    /// onboarding); the model manager acts on it when it arrives.
+    pub download_model: bool,
+}
+
+/// Settings for finding problems.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Advanced {
+    /// How much the app logs.
+    pub log_level: LogLevel,
+}
+
+/// Plugins (EXT-2).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct PluginSettings {
+    /// Folders of plugins in development, as written (`~` for the home folder): a folder
+    /// with `spellbar.json`, or a folder whose subfolders hold plugins.
+    pub dev_folders: Vec<String>,
+    /// IDs of plugins the user turned off: their commands neither show nor run.
+    pub disabled: Vec<String>,
+}
+
+/// Everything in the settings file, with defaults for what it leaves out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Settings {
+    /// The app as a whole.
+    pub general: General,
+    /// Light, dark and motion.
+    pub appearance: Appearance,
+    /// The bar.
+    pub bar: Bar,
+    /// Fallback commands.
+    pub fallbacks: Fallbacks,
+    /// Clipboard history.
+    pub clipboard: Clipboard,
+    /// File search.
+    pub files: Files,
+    /// Browser bookmarks and history.
+    pub browsers: Browsers,
+    /// Automations.
+    pub automations: AutomationsSettings,
+    /// Developer projects and SSH hosts.
+    pub developer: Developer,
+    /// Contacts.
+    pub contacts: Contacts,
+    /// Calendars.
+    pub calendar: CalendarSettings,
+    /// Window management.
+    pub window_management: WindowManagement,
+    /// On-device AI.
+    pub ai: Ai,
+    /// Plugins.
+    pub plugins: PluginSettings,
+    /// Finding problems.
+    pub advanced: Advanced,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            general: General {
+                launch_at_login: false,
+                show_in_tray: true,
+            },
+            appearance: Appearance {
+                theme: Theme::System,
+                reduce_motion: false,
+            },
+            bar: Bar {
+                hotkey: DEFAULT_HOTKEY.to_owned(),
+                pop_to_root_after: DEFAULT_POP_TO_ROOT_AFTER.as_secs_f64(),
+            },
+            fallbacks: Fallbacks::default(),
+            clipboard: Clipboard {
+                history: true,
+                keep_days: DEFAULT_KEEP_DAYS,
+                max_items: DEFAULT_MAX_ITEMS,
+                exclude_apps: Vec::new(),
+                ignore_passwords: true,
+            },
+            files: Files::default(),
+            browsers: Browsers::default(),
+            automations: AutomationsSettings::default(),
+            developer: Developer::default(),
+            contacts: Contacts::default(),
+            calendar: CalendarSettings::default(),
+            window_management: WindowManagement::default(),
+            ai: Ai::default(),
+            plugins: PluginSettings::default(),
+            advanced: Advanced::default(),
+        }
+    }
+}
+
+/// A setting the file has a problem with: it keeps its default until the user fixes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Problem {
+    /// The setting, as `table.key` (`clipboard.max-items`), or the table alone when the
+    /// table itself is wrong.
+    pub key: String,
+    /// What is wrong, for the user.
+    pub message: String,
+}
+
+/// One change the settings window makes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "setting", content = "value", rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum SettingChange {
+    /// Start at login.
+    LaunchAtLogin(bool),
+    /// Show the tray icon.
+    ShowInTray(bool),
+    /// Light, dark or the system's.
+    Theme(Theme),
+    /// Reduce motion.
+    ReduceMotion(bool),
+    /// The bar's hotkey; empty for none.
+    Hotkey(String),
+    /// Seconds before the bar starts over.
+    PopToRootAfter(f64),
+    /// Fallbacks, in order.
+    FallbackOrder(Vec<String>),
+    /// Fallbacks turned off.
+    DisabledFallbacks(Vec<String>),
+    /// Record clipboard history.
+    ClipboardHistory(bool),
+    /// Days clips are kept; 0 for no limit.
+    KeepDays(u32),
+    /// Most clips kept.
+    MaxItems(u32),
+    /// Applications whose copies are not recorded.
+    ExcludeApps(Vec<String>),
+    /// Skip passwords and concealed copies.
+    IgnorePasswords(bool),
+    /// Folders file search indexes; empty for the default.
+    FileRoots(Vec<String>),
+    /// Index hidden files.
+    IncludeHiddenFiles(bool),
+    /// File contents in root search.
+    ContentsInRoot(bool),
+    /// Bookmarks in root search.
+    BookmarksInRoot(bool),
+    /// Shortcuts in root search.
+    ShortcutsInRoot(bool),
+    /// Visited pages in root search.
+    HistoryInRoot(bool),
+    /// Folders searched for projects; empty for the usual ones.
+    ProjectRoots(Vec<String>),
+    /// The editor projects open in; empty for a known one.
+    Editor(String),
+    /// The terminal; empty for a known one.
+    Terminal(String),
+    /// Contacts in search.
+    ContactsEnabled(bool),
+    /// Folders of vCard files; empty for the usual ones.
+    ContactFolders(Vec<String>),
+    /// The schedule and meetings.
+    CalendarEnabled(bool),
+    /// Folders of iCalendar files; empty for the usual ones.
+    CalendarFolders(Vec<String>),
+    /// Calendars left out of the schedule.
+    HiddenCalendars(Vec<String>),
+    /// The gap around windows.
+    WindowGap(u32),
+    /// Download the on-device model when it is available.
+    DownloadModel(bool),
+    /// How much the app logs.
+    LogLevel(LogLevel),
+    /// IDs of plugins turned off.
+    DisabledPlugins(Vec<String>),
+}
+
+impl SettingChange {
+    /// The setting's key, as problems name it.
+    pub fn key(&self) -> String {
+        let (table, key) = self.location();
+        format!("{table}.{key}")
+    }
+
+    fn location(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::LaunchAtLogin(_) => keys::LAUNCH_AT_LOGIN,
+            Self::ShowInTray(_) => keys::SHOW_IN_TRAY,
+            Self::Theme(_) => keys::THEME,
+            Self::ReduceMotion(_) => keys::REDUCE_MOTION,
+            Self::Hotkey(_) => keys::HOTKEY,
+            Self::PopToRootAfter(_) => keys::POP_TO_ROOT_AFTER,
+            Self::FallbackOrder(_) => keys::FALLBACK_ORDER,
+            Self::DisabledFallbacks(_) => keys::FALLBACKS_DISABLED,
+            Self::ClipboardHistory(_) => keys::CLIPBOARD_HISTORY,
+            Self::KeepDays(_) => keys::KEEP_DAYS,
+            Self::MaxItems(_) => keys::MAX_ITEMS,
+            Self::ExcludeApps(_) => keys::EXCLUDE_APPS,
+            Self::IgnorePasswords(_) => keys::IGNORE_PASSWORDS,
+            Self::FileRoots(_) => keys::ROOTS,
+            Self::IncludeHiddenFiles(_) => keys::INCLUDE_HIDDEN,
+            Self::ContentsInRoot(_) => keys::CONTENTS_IN_ROOT,
+            Self::BookmarksInRoot(_) => keys::BOOKMARKS_IN_ROOT,
+            Self::HistoryInRoot(_) => keys::HISTORY_IN_ROOT,
+            Self::ShortcutsInRoot(_) => keys::SHORTCUTS_IN_ROOT,
+            Self::ProjectRoots(_) => keys::PROJECT_ROOTS,
+            Self::Editor(_) => keys::EDITOR,
+            Self::Terminal(_) => keys::TERMINAL,
+            Self::ContactsEnabled(_) => keys::CONTACTS_ENABLED,
+            Self::ContactFolders(_) => keys::CONTACT_FOLDERS,
+            Self::CalendarEnabled(_) => keys::CALENDAR_ENABLED,
+            Self::CalendarFolders(_) => keys::CALENDAR_FOLDERS,
+            Self::HiddenCalendars(_) => keys::HIDDEN_CALENDARS,
+            Self::WindowGap(_) => keys::GAP,
+            Self::DownloadModel(_) => keys::DOWNLOAD_MODEL,
+            Self::LogLevel(_) => keys::LOG_LEVEL,
+            Self::DisabledPlugins(_) => keys::DISABLED_PLUGINS,
+        }
+    }
+
+    /// The value written to the file; `None` removes the key.
+    fn value(&self) -> Option<Value> {
+        Some(match self {
+            Self::LaunchAtLogin(on)
+            | Self::ShowInTray(on)
+            | Self::ReduceMotion(on)
+            | Self::ClipboardHistory(on)
+            | Self::IgnorePasswords(on)
+            | Self::IncludeHiddenFiles(on)
+            | Self::ContentsInRoot(on)
+            | Self::BookmarksInRoot(on)
+            | Self::HistoryInRoot(on)
+            | Self::ShortcutsInRoot(on)
+            | Self::ContactsEnabled(on)
+            | Self::CalendarEnabled(on)
+            | Self::DownloadModel(on) => Value::from(*on),
+            Self::Theme(theme) => Value::from(theme.as_str()),
+            Self::LogLevel(level) => Value::from(level.as_str()),
+            Self::Hotkey(hotkey) => Value::from(match hotkey.trim() {
+                "" => String::new(),
+                // Canonical spelling when it parses; the reader reports it otherwise.
+                text => text
+                    .parse::<Hotkey>()
+                    .map_or_else(|_| text.to_owned(), |hotkey| hotkey.to_string()),
+            }),
+            Self::PopToRootAfter(seconds) => {
+                if seconds.fract() == 0.0 && seconds.is_finite() && seconds.abs() < 1e15 {
+                    #[expect(
+                        clippy::cast_possible_truncation,
+                        reason = "a whole number well inside i64"
+                    )]
+                    Value::from(*seconds as i64)
+                } else {
+                    Value::from(*seconds)
+                }
+            }
+            Self::KeepDays(number) | Self::MaxItems(number) | Self::WindowGap(number) => {
+                Value::from(i64::from(*number))
+            }
+            Self::FallbackOrder(list)
+            | Self::DisabledFallbacks(list)
+            | Self::ExcludeApps(list)
+            | Self::HiddenCalendars(list) => Value::Array(string_array(list)),
+            Self::DisabledPlugins(list) => {
+                if list.is_empty() {
+                    return None;
+                }
+                Value::Array(string_array(list))
+            }
+            Self::Editor(name) | Self::Terminal(name) => {
+                if name.trim().is_empty() {
+                    return None;
+                }
+                Value::from(name.trim())
+            }
+            Self::FileRoots(roots)
+            | Self::ProjectRoots(roots)
+            | Self::ContactFolders(roots)
+            | Self::CalendarFolders(roots) => {
+                if roots.is_empty() {
+                    return None;
+                }
+                Value::Array(string_array(roots))
+            }
+        })
+    }
+}
+
+/// Why a change was not written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditError {
+    /// The value is not allowed; the message says why.
+    Invalid(String),
+    /// Part of the file is not shaped as expected and has to be fixed by hand first.
+    Malformed(String),
+}
+
+impl std::fmt::Display for EditError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Invalid(message) | Self::Malformed(message) => f.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for EditError {}
+
+/// The parsed settings file.
+#[derive(Debug, Clone)]
+pub struct SettingsFile {
+    document: DocumentMut,
+    settings: Settings,
+    problems: Vec<Problem>,
+}
+
+impl Default for SettingsFile {
+    fn default() -> Self {
+        Self::from_document(HEADER.parse().expect("the header is valid TOML"))
+    }
+}
+
+impl ConfigDocument for SettingsFile {
+    /// The file holds one set of settings.
+    type Entry = Settings;
+
+    fn parse(text: &str) -> Result<Self, String> {
+        text.parse::<DocumentMut>()
+            .map(Self::from_document)
+            .map_err(|error| error.to_string())
+    }
+
+    fn to_text(&self) -> String {
+        self.document.to_string()
+    }
+
+    fn entries(&self) -> &[Settings] {
+        std::slice::from_ref(&self.settings)
+    }
+
+    fn warnings(&self) -> Vec<String> {
+        self.problems
+            .iter()
+            .map(|problem| format!("`{}`: {}", problem.key, problem.message))
+            .collect()
+    }
+}
+
+impl SettingsFile {
+    fn from_document(document: DocumentMut) -> Self {
+        let (settings, problems) = read(&document);
+        Self {
+            document,
+            settings,
+            problems,
+        }
+    }
+
+    /// The settings, with defaults where the file has none or a wrong value.
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    /// The settings the file has problems with.
+    pub fn problems(&self) -> &[Problem] {
+        &self.problems
+    }
+
+    /// Writes one setting, keeping comments and the rest of the file as they are.
+    ///
+    /// # Errors
+    ///
+    /// Fails for a value the reader would refuse (out of range, not a hotkey), and for a
+    /// file whose table for the setting is not a table.
+    pub fn apply(&mut self, change: &SettingChange) -> Result<(), EditError> {
+        let (table, key) = change.location();
+        let mut document = self.document.clone();
+        let section = table_mut(&mut document, table)?;
+        match change.value() {
+            Some(mut value) => {
+                match section.get_mut(key) {
+                    // In place, so the comments above the key and after the value stay.
+                    Some(Item::Value(old)) => {
+                        *value.decor_mut() = old.decor().clone();
+                        *old = value;
+                    }
+                    _ => {
+                        section.insert(key, Item::Value(value));
+                    }
+                }
+            }
+            None => {
+                section.remove(key);
+            }
+        }
+        let (settings, problems) = read(&document);
+        let full_key = change.key();
+        if let Some(problem) = problems.iter().find(|problem| problem.key == full_key) {
+            return Err(EditError::Invalid(problem.message.clone()));
+        }
+        self.document = document;
+        self.settings = settings;
+        self.problems = problems;
+        Ok(())
+    }
+}
+
+/// The table `name`, created at the end of the file when missing.
+fn table_mut<'a>(
+    document: &'a mut DocumentMut,
+    name: &str,
+) -> Result<&'a mut dyn TableLike, EditError> {
+    if document.get(name).is_none() {
+        let mut table = Table::new();
+        table.set_implicit(false);
+        // A file of only comments (the header) keeps them above the first table.
+        let trailing = document.trailing().as_str().unwrap_or("").to_owned();
+        if document.is_empty() && !trailing.trim().is_empty() {
+            table
+                .decor_mut()
+                .set_prefix(format!("{}\n\n", trailing.trim_end()));
+            document.set_trailing("");
+        }
+        document.insert(name, Item::Table(table));
+    }
+    document
+        .get_mut(name)
+        .and_then(Item::as_table_like_mut)
+        .ok_or_else(|| {
+            EditError::Malformed(format!(
+                "`{name}` in the settings file is not a table; fix it by hand first"
+            ))
+        })
+}
+
+/// A list of strings, one per line when there are several.
+fn string_array(items: &[String]) -> Array {
+    let mut array: Array = items.iter().map(String::as_str).collect();
+    if items.len() > 2 {
+        for value in array.iter_mut() {
+            value.decor_mut().set_prefix("\n  ");
+        }
+        array.set_trailing("\n");
+        array.set_trailing_comma(true);
+    }
+    array
+}
+
+/// Reads the settings from a document, collecting problems instead of failing.
+fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
+    let mut reader = Reader {
+        document,
+        problems: Vec::new(),
+    };
+    let defaults = Settings::default();
+    let settings = Settings {
+        general: General {
+            launch_at_login: reader
+                .boolean(keys::LAUNCH_AT_LOGIN)
+                .unwrap_or(defaults.general.launch_at_login),
+            show_in_tray: reader
+                .boolean(keys::SHOW_IN_TRAY)
+                .unwrap_or(defaults.general.show_in_tray),
+        },
+        appearance: Appearance {
+            theme: reader
+                .choice(
+                    keys::THEME,
+                    Theme::parse,
+                    "\"system\", \"light\" or \"dark\"",
+                )
+                .unwrap_or(defaults.appearance.theme),
+            reduce_motion: reader
+                .boolean(keys::REDUCE_MOTION)
+                .unwrap_or(defaults.appearance.reduce_motion),
+        },
+        bar: Bar {
+            hotkey: reader.hotkey().unwrap_or(defaults.bar.hotkey),
+            pop_to_root_after: reader
+                .seconds(keys::POP_TO_ROOT_AFTER)
+                .unwrap_or(defaults.bar.pop_to_root_after),
+        },
+        fallbacks: Fallbacks {
+            order: reader.item_ids(keys::FALLBACK_ORDER).unwrap_or_default(),
+            disabled: reader
+                .item_ids(keys::FALLBACKS_DISABLED)
+                .unwrap_or_default(),
+        },
+        clipboard: read_clipboard(&mut reader),
+        files: read_files(&mut reader),
+        browsers: Browsers {
+            bookmarks_in_root: reader
+                .boolean(keys::BOOKMARKS_IN_ROOT)
+                .unwrap_or(defaults.browsers.bookmarks_in_root),
+            history_in_root: reader
+                .boolean(keys::HISTORY_IN_ROOT)
+                .unwrap_or(defaults.browsers.history_in_root),
+        },
+        automations: AutomationsSettings {
+            shortcuts_in_root: reader.boolean(keys::SHORTCUTS_IN_ROOT).unwrap_or(true),
+        },
+        developer: Developer {
+            project_roots: reader.roots(keys::PROJECT_ROOTS).unwrap_or_default(),
+            editor: reader.text(keys::EDITOR).unwrap_or_default(),
+            terminal: reader.text(keys::TERMINAL).unwrap_or_default(),
+        },
+        contacts: read_contacts(&mut reader),
+        calendar: read_calendar(&mut reader),
+        window_management: WindowManagement {
+            gap: reader.whole(keys::GAP, 0, MAX_GAP).unwrap_or_default(),
+        },
+        ai: Ai {
+            download_model: reader
+                .boolean(keys::DOWNLOAD_MODEL)
+                .unwrap_or(defaults.ai.download_model),
+        },
+        plugins: PluginSettings {
+            dev_folders: reader.roots(keys::DEV_FOLDERS).unwrap_or_default(),
+            disabled: reader.strings(keys::DISABLED_PLUGINS).unwrap_or_default(),
+        },
+        advanced: Advanced {
+            log_level: reader
+                .choice(
+                    keys::LOG_LEVEL,
+                    LogLevel::parse,
+                    "\"error\", \"warn\", \"info\", \"debug\" or \"trace\"",
+                )
+                .unwrap_or_default(),
+        },
+    };
+    reader.unknown_keys();
+    (settings, reader.problems)
+}
+
+fn read_clipboard(reader: &mut Reader<'_>) -> Clipboard {
+    let defaults = Settings::default().clipboard;
+    Clipboard {
+        history: reader
+            .boolean(keys::CLIPBOARD_HISTORY)
+            .unwrap_or(defaults.history),
+        keep_days: reader
+            .whole(keys::KEEP_DAYS, 0, MAX_KEEP_DAYS)
+            .unwrap_or(defaults.keep_days),
+        max_items: reader
+            .whole(keys::MAX_ITEMS, 1, MAX_MAX_ITEMS)
+            .unwrap_or(defaults.max_items),
+        exclude_apps: reader.strings(keys::EXCLUDE_APPS).unwrap_or_default(),
+        ignore_passwords: reader
+            .boolean(keys::IGNORE_PASSWORDS)
+            .unwrap_or(defaults.ignore_passwords),
+    }
+}
+
+fn read_files(reader: &mut Reader<'_>) -> Files {
+    let defaults = Settings::default().files;
+    Files {
+        roots: reader.roots(keys::ROOTS).unwrap_or_default(),
+        include_hidden: reader
+            .boolean(keys::INCLUDE_HIDDEN)
+            .unwrap_or(defaults.include_hidden),
+        contents_in_root: reader
+            .boolean(keys::CONTENTS_IN_ROOT)
+            .unwrap_or(defaults.contents_in_root),
+    }
+}
+
+fn read_contacts(reader: &mut Reader<'_>) -> Contacts {
+    Contacts {
+        enabled: reader
+            .boolean(keys::CONTACTS_ENABLED)
+            .unwrap_or(Contacts::default().enabled),
+        folders: reader.roots(keys::CONTACT_FOLDERS).unwrap_or_default(),
+    }
+}
+
+fn read_calendar(reader: &mut Reader<'_>) -> CalendarSettings {
+    CalendarSettings {
+        enabled: reader
+            .boolean(keys::CALENDAR_ENABLED)
+            .unwrap_or(CalendarSettings::default().enabled),
+        folders: reader.roots(keys::CALENDAR_FOLDERS).unwrap_or_default(),
+        hidden: reader.strings(keys::HIDDEN_CALENDARS).unwrap_or_default(),
+    }
+}
+
+struct Reader<'a> {
+    document: &'a DocumentMut,
+    problems: Vec<Problem>,
+}
+
+impl Reader<'_> {
+    /// The value at `table.key`, reporting a table that is not one (once).
+    fn value(&mut self, (table, key): (&str, &str)) -> Option<&Value> {
+        let section = self.document.get(table)?;
+        let Some(section) = section.as_table_like() else {
+            if !self.problems.iter().any(|problem| problem.key == table) {
+                self.problems.push(Problem {
+                    key: table.to_owned(),
+                    message: format!("must be a table: [{table}]"),
+                });
+            }
+            return None;
+        };
+        section.get(key).and_then(Item::as_value)
+    }
+
+    fn report(&mut self, (table, key): (&str, &str), message: String) {
+        self.problems.push(Problem {
+            key: format!("{table}.{key}"),
+            message,
+        });
+    }
+
+    fn shown(value: &Value) -> String {
+        value.to_string().trim().to_owned()
+    }
+
+    fn boolean(&mut self, at: (&str, &str)) -> Option<bool> {
+        let value = self.value(at)?;
+        if let Some(on) = value.as_bool() {
+            return Some(on);
+        }
+        let shown = Self::shown(value);
+        self.report(at, format!("must be true or false, not {shown}"));
+        None
+    }
+
+    fn choice<T>(
+        &mut self,
+        at: (&str, &str),
+        parse: impl Fn(&str) -> Option<T>,
+        expected: &str,
+    ) -> Option<T> {
+        let value = self.value(at)?;
+        if let Some(choice) = value.as_str().and_then(&parse) {
+            return Some(choice);
+        }
+        let shown = Self::shown(value);
+        self.report(at, format!("must be {expected}, not {shown}"));
+        None
+    }
+
+    fn whole(&mut self, at: (&str, &str), min: u32, max: u32) -> Option<u32> {
+        let value = self.value(at)?;
+        if let Some(number) = value
+            .as_integer()
+            .and_then(|number| u32::try_from(number).ok())
+            .filter(|number| (min..=max).contains(number))
+        {
+            return Some(number);
+        }
+        let shown = Self::shown(value);
+        self.report(
+            at,
+            format!("must be a whole number from {min} to {max}, not {shown}"),
+        );
+        None
+    }
+
+    fn seconds(&mut self, at: (&str, &str)) -> Option<f64> {
+        let value = self.value(at)?;
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "only checked against a small limit"
+        )]
+        let seconds = value
+            .as_integer()
+            .map(|whole| whole as f64)
+            .or_else(|| value.as_float());
+        if let Some(seconds) =
+            seconds.filter(|seconds| (0.0..=MAX_POP_TO_ROOT_AFTER).contains(seconds))
+        {
+            return Some(seconds);
+        }
+        let shown = Self::shown(value);
+        self.report(
+            at,
+            format!("must be a number of seconds from 0 to {MAX_POP_TO_ROOT_AFTER}, not {shown}"),
+        );
+        None
+    }
+
+    fn strings(&mut self, at: (&str, &str)) -> Option<Vec<String>> {
+        let value = self.value(at)?;
+        let strings = value.as_array().and_then(|array| {
+            array
+                .iter()
+                .map(|value| value.as_str().map(str::trim).map(ToOwned::to_owned))
+                .collect::<Option<Vec<String>>>()
+        });
+        if let Some(strings) = strings {
+            return Some(
+                strings
+                    .into_iter()
+                    .filter(|text| !text.is_empty())
+                    .collect(),
+            );
+        }
+        let shown = Self::shown(value);
+        self.report(at, format!("must be a list of texts, not {shown}"));
+        None
+    }
+
+    fn item_ids(&mut self, at: (&str, &str)) -> Option<Vec<String>> {
+        let ids = self.strings(at)?;
+        if let Some(bad) = ids.iter().find(|id| {
+            id.split_once(':')
+                .is_none_or(|(provider, key)| provider.is_empty() || key.is_empty())
+        }) {
+            self.report(
+                at,
+                format!("“{bad}” is not an item ID (provider:key, such as web:search)"),
+            );
+            return None;
+        }
+        let mut unique = Vec::with_capacity(ids.len());
+        for id in ids {
+            if !unique.contains(&id) {
+                unique.push(id);
+            }
+        }
+        Some(unique)
+    }
+
+    fn text(&mut self, at: (&str, &str)) -> Option<String> {
+        let value = self.value(at)?;
+        if let Some(text) = value.as_str() {
+            return Some(text.trim().to_owned());
+        }
+        let shown = Self::shown(value);
+        self.report(at, format!("must be a text, not {shown}"));
+        None
+    }
+
+    fn roots(&mut self, at: (&str, &str)) -> Option<Vec<String>> {
+        let roots = self.strings(at)?;
+        if let Some(bad) = roots.iter().find(|root| !is_root_path(root)) {
+            self.report(
+                at,
+                format!("“{bad}” is not a full path; start it with / or ~ (or a drive on Windows)"),
+            );
+            return None;
+        }
+        Some(roots)
+    }
+
+    fn hotkey(&mut self) -> Option<String> {
+        let value = self.value(keys::HOTKEY)?;
+        let Some(text) = value.as_str() else {
+            let shown = Self::shown(value);
+            self.report(
+                keys::HOTKEY,
+                format!("must be a key combination such as \"Alt+Space\", not {shown}"),
+            );
+            return None;
+        };
+        if text.trim().is_empty() {
+            return Some(String::new());
+        }
+        match text.parse::<Hotkey>() {
+            Ok(hotkey) => Some(hotkey.to_string()),
+            Err(error) => {
+                self.report(keys::HOTKEY, error.to_string());
+                None
+            }
+        }
+    }
+
+    /// Reports keys Spellbar does not know, in known tables and at the top.
+    fn unknown_keys(&mut self) {
+        for (name, item) in self.document.iter() {
+            let Some(table) = item.as_table_like() else {
+                if !keys::ALL.iter().any(|(table, _)| *table == name) {
+                    self.problems.push(Problem {
+                        key: name.to_owned(),
+                        message: "is not a setting Spellbar knows; it is kept as it is".into(),
+                    });
+                }
+                continue;
+            };
+            let known_table = keys::ALL.iter().any(|(table, _)| *table == name);
+            for (key, _) in table.iter() {
+                if !keys::ALL.contains(&(name, key)) {
+                    self.problems.push(Problem {
+                        key: format!("{name}.{key}"),
+                        message: if known_table {
+                            "is not a setting Spellbar knows; it is kept as it is".into()
+                        } else {
+                            format!(
+                                "is in [{name}], which Spellbar does not know; it is kept as it is"
+                            )
+                        },
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// Whether `path` names a folder without depending on the current folder: absolute (Unix
+/// or Windows style) or starting with `~`.
+fn is_root_path(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    path == "~"
+        || path.starts_with("~/")
+        || path.starts_with("~\\")
+        || path.starts_with('/')
+        || path.starts_with("\\\\")
+        || (bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && (bytes[2] == b'\\' || bytes[2] == b'/'))
+}
+
+/// A root as written, with `~` replaced by `home`.
+pub fn expand_root(root: &str, home: Option<&std::path::Path>) -> std::path::PathBuf {
+    match (root.strip_prefix('~'), home) {
+        (Some(rest), Some(home)) => {
+            let rest = rest.trim_start_matches(['/', '\\']);
+            if rest.is_empty() {
+                home.to_path_buf()
+            } else {
+                home.join(rest)
+            }
+        }
+        _ => std::path::PathBuf::from(root),
+    }
+}

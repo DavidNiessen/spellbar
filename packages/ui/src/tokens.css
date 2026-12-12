@@ -1,5 +1,5 @@
 /*
- * Glinto design tokens.
+ * Spellbar design tokens.
  *
  * Components use only these custom properties. A theme overrides color roles (never
  * individual components) by redefining them on :root or [data-theme]. Values follow
@@ -156,7 +156,7 @@
   }
 }
 
-/* Reduced motion: from the system, or from Glinto's own setting (`applyReducedMotion`). */
+/* Reduced motion: from the system, or from Spellbar's own setting (`applyReducedMotion`). */
 [data-reduce-motion] {
   --g-duration-instant: 0ms;
   --g-duration-fast: 0ms;

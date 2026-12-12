@@ -1,7 +1,7 @@
-// Built from src/ by @glinto/cli; do not edit.
+// Built from src/ by @spellbar/cli; do not edit.
 
 // src/greetings.tsx
-import { Action, ActionPanel, Detail, List, showToast, useCachedState } from "@glinto/api";
+import { Action, ActionPanel, Detail, List, showToast, useCachedState } from "@spellbar/api";
 import { jsx, jsxs } from "react/jsx-runtime";
 var greetings = [
   { id: "en", text: "Hello", language: "English", flag: "🇬🇧", region: "europe" },

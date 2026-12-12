@@ -1,6 +1,6 @@
 /**
  * Bundling with esbuild: every command's source becomes `dist/<command>.js`, one ES module
- * whose default export the plugin host calls. `@glinto/api`, `react` and
+ * whose default export the plugin host calls. `@spellbar/api`, `react` and
  * `react/jsx-runtime` stay imports, because the host provides them; npm packages written in
  * plain JavaScript are bundled; Node's built-in modules do not exist in plugins and fail the
  * build with a hint.

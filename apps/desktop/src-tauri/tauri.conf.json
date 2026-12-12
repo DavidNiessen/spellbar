@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Glinto",
+  "productName": "Spellbar",
   "version": "0.0.0",
-  "identifier": "io.github.davidniessen.glinto",
+  "identifier": "io.github.davidniessen.spellbar",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -22,8 +22,8 @@
     "targets": "all",
     "category": "Productivity",
     "shortDescription": "A fast, local-first keyboard launcher",
-    "longDescription": "Glinto finds apps, files and answers, runs commands and hosts plugins and widgets. Everything runs on your machine.",
-    "copyright": "Copyright \u00a9 Glinto contributors",
+    "longDescription": "Spellbar finds apps, files and answers, runs commands and hosts plugins and widgets. Everything runs on your machine.",
+    "copyright": "Copyright \u00a9 Spellbar contributors",
     "license": "MIT",
     "icon": [
       "icons/32x32.png",
@@ -36,7 +36,7 @@
   "plugins": {
     "deep-link": {
       "desktop": {
-        "schemes": ["glinto"]
+        "schemes": ["spellbar", "glinto"]
       }
     }
   }

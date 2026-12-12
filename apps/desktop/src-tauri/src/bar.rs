@@ -21,7 +21,7 @@ const HEIGHT: f64 = 480.0;
 /// The bar's top edge sits at this share of the screen height.
 const TOP_OFFSET: f64 = 0.22;
 /// Set to keep the bar open when it loses focus, which helps when inspecting the UI.
-const KEEP_OPEN_ENV: &str = "GLINTO_KEEP_OPEN";
+const KEEP_OPEN_ENV: &str = "SPELLBAR_KEEP_OPEN";
 
 /// How many reasons there are to keep the bar open when it loses focus, such as a file
 /// dialog it opened.
@@ -36,7 +36,7 @@ static HIDDEN_AT: Mutex<Option<Instant>> = Mutex::new(None);
 /// The bar's registered hotkey: its text and the shortcut, `None` without one.
 static HOTKEY: Mutex<Option<(String, Shortcut)>> = Mutex::new(None);
 
-/// Facts the UI needs before its first paint, injected as `window.__GLINTO__`.
+/// Facts the UI needs before its first paint, injected as `window.__SPELLBAR__`.
 pub fn initialization_script(app: &AppHandle, view: &str) -> String {
     initialization_script_with(app, view, &serde_json::Value::Null)
 }
@@ -56,7 +56,7 @@ pub fn initialization_script_with(
         "linux"
     };
     let appearance = app.try_state::<crate::state::AppState>().map_or_else(
-        || glinto_builtins::general::Settings::default().appearance,
+        || spellbar_builtins::general::Settings::default().appearance,
         |state| state.settings().appearance,
     );
     let config = serde_json::json!({
@@ -67,14 +67,14 @@ pub fn initialization_script_with(
         "appearance": appearance,
         "extra": extra,
     });
-    format!("Object.defineProperty(window, '__GLINTO__', {{ value: Object.freeze({config}) }});")
+    format!("Object.defineProperty(window, '__SPELLBAR__', {{ value: Object.freeze({config}) }});")
 }
 
 /// Creates the bar window, hidden. It stays alive for the whole session so showing it is
 /// instant: the webview is already loaded and painted.
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
-        .title("Glinto")
+        .title("Spellbar")
         .inner_size(WIDTH, HEIGHT)
         .resizable(false)
         .maximizable(false)
@@ -231,7 +231,7 @@ fn show_with(app: &AppHandle, mut shown: BarShown) {
     // starts over after the delay.
     if !presented && !window.is_visible().unwrap_or(false) {
         let delay = app.try_state::<crate::state::AppState>().map_or(
-            glinto_builtins::general::DEFAULT_POP_TO_ROOT_AFTER,
+            spellbar_builtins::general::DEFAULT_POP_TO_ROOT_AFTER,
             |state| state.pop_to_root_after(),
         );
         let hidden_at = *HIDDEN_AT.lock().unwrap_or_else(PoisonError::into_inner);
@@ -362,7 +362,7 @@ pub fn hotkey() -> Option<String> {
 /// # Errors
 ///
 /// When the new hotkey cannot be registered. The bar is then left without a hotkey, and
-/// `glinto toggle` still works; where global shortcuts are not available (Wayland), the user
+/// `spellbar toggle` still works; where global shortcuts are not available (Wayland), the user
 /// binds it in their desktop instead.
 pub fn set_hotkey(app: &AppHandle, hotkey: Option<&str>) -> Result<(), String> {
     // One change at a time. `HOTKEY` itself is never held while the OS is asked: the
@@ -406,7 +406,7 @@ pub fn set_hotkey(app: &AppHandle, hotkey: Option<&str>) -> Result<(), String> {
         }
         Err(error) => {
             log::warn!(
-                "could not register {text} ({error}); bind `glinto toggle` to a key instead"
+                "could not register {text} ({error}); bind `spellbar toggle` to a key instead"
             );
             Err(format!("Could not register {text}: {error}"))
         }
@@ -424,7 +424,7 @@ pub fn check_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
     }
     let manager = app.global_shortcut();
     if manager.is_registered(shortcut) {
-        // Registered by Glinto for an item; the caller names the item.
+        // Registered by Spellbar for an item; the caller names the item.
         return Ok(());
     }
     match manager.register(shortcut) {

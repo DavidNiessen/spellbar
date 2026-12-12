@@ -2,19 +2,19 @@
 
 use std::sync::{Arc, Mutex};
 
-use glinto_builtins::clipboard::ClipboardService;
-use glinto_builtins::files::FileServices;
-use glinto_builtins::keyboard::{KeyListener, KeyboardWatch};
-use glinto_builtins::placeholders::PlaceholderSources;
-use glinto_builtins::recent::RecentFiles;
-use glinto_builtins::window::WindowManager;
-use glinto_core::providers::{ApplicationsProvider, CalculatorProvider};
-use glinto_core::{RankingSettings, SearchEngine};
-use glinto_platform::apps::AppWatcher;
-use glinto_platform::clipboard::Watcher as ClipboardWatcher;
-use glinto_platform::files::recent::RecentWatcher;
-use glinto_platform::secrets::Secrets;
-use glinto_store::Store;
+use spellbar_builtins::clipboard::ClipboardService;
+use spellbar_builtins::files::FileServices;
+use spellbar_builtins::keyboard::{KeyListener, KeyboardWatch};
+use spellbar_builtins::placeholders::PlaceholderSources;
+use spellbar_builtins::recent::RecentFiles;
+use spellbar_builtins::window::WindowManager;
+use spellbar_core::providers::{ApplicationsProvider, CalculatorProvider};
+use spellbar_core::{RankingSettings, SearchEngine};
+use spellbar_platform::apps::AppWatcher;
+use spellbar_platform::clipboard::Watcher as ClipboardWatcher;
+use spellbar_platform::files::recent::RecentWatcher;
+use spellbar_platform::secrets::Secrets;
+use spellbar_store::Store;
 use tauri::{AppHandle, Manager};
 use tauri_specta::Event as _;
 
@@ -30,7 +30,7 @@ use crate::snippets::{self, SnippetsRuntime};
 use crate::window_management;
 
 /// File name of the local database inside the app data folder.
-pub const DATABASE_FILE: &str = "glinto.db";
+pub const DATABASE_FILE: &str = "spellbar.db";
 
 /// State managed by Tauri and available to every command.
 pub struct AppState {
@@ -55,21 +55,21 @@ pub struct AppState {
     /// commands could not start.
     pub scripts: Option<ScriptsRuntime>,
     /// Shortcuts from the macOS Shortcuts app and the Automations page.
-    pub automations: Arc<glinto_builtins::automations::Automations>,
+    pub automations: Arc<spellbar_builtins::automations::Automations>,
     /// Browser bookmarks, history and tabs.
-    pub browsers: Arc<glinto_builtins::browsers::Browsers>,
+    pub browsers: Arc<spellbar_builtins::browsers::Browsers>,
     /// Projects and SSH hosts, with the editor and terminal of the settings.
     pub developer: Arc<crate::developer::DeveloperRuntime>,
     /// Contacts and calendars.
     pub pim: crate::pim::PimRuntime,
     /// Plugins and their host; `None` when the broker's files could not be opened.
-    pub plugins: Option<glinto_builtins::plugins::Plugins>,
+    pub plugins: Option<spellbar_builtins::plugins::Plugins>,
     /// Timers and stopwatches, ticking; `None` when they could not start.
     #[expect(
         dead_code,
         reason = "only held, so the timers tick as long as the app runs"
     )]
-    timers: Option<Arc<glinto_builtins::timers::Timers>>,
+    timers: Option<Arc<spellbar_builtins::timers::Timers>>,
     /// The settings file (SET-3).
     settings: SettingsRuntime,
     /// Feeds typing to text expansion and paste sequences; `None` when the platform cannot
@@ -120,7 +120,7 @@ impl AppState {
                 )
             });
         if let Some(service) = &clipboard {
-            engine.register(Arc::new(glinto_builtins::clipboard::commands(service)));
+            engine.register(Arc::new(spellbar_builtins::clipboard::commands(service)));
             clipboard::prune_periodically(service);
         }
 
@@ -154,7 +154,7 @@ impl AppState {
             file_services.clone(),
         );
         engine.register(recent.clone());
-        engine.register(Arc::new(glinto_builtins::recent::commands(&recent)));
+        engine.register(Arc::new(spellbar_builtins::recent::commands(&recent)));
         let files = crate::files::start(
             app,
             crate::files::index_preferences(&initial.files),
@@ -212,7 +212,7 @@ impl AppState {
     }
 
     /// Favorites, aliases and hotkeys of items, once they could be set up.
-    pub fn items(&self) -> Option<&Arc<glinto_builtins::customize::ItemSettings>> {
+    pub fn items(&self) -> Option<&Arc<spellbar_builtins::customize::ItemSettings>> {
         self.customize.as_ref().map(|runtime| &runtime.items)
     }
 
@@ -228,7 +228,7 @@ impl AppState {
     }
 
     /// The settings, with defaults where the file has none or a wrong value.
-    pub fn settings(&self) -> glinto_builtins::general::Settings {
+    pub fn settings(&self) -> spellbar_builtins::general::Settings {
         self.settings.settings()
     }
 
@@ -238,7 +238,7 @@ impl AppState {
     }
 
     /// Applies the clipboard settings: privacy, limits, and whether copies are recorded.
-    pub fn apply_clipboard(&self, settings: &glinto_builtins::general::Clipboard) {
+    pub fn apply_clipboard(&self, settings: &spellbar_builtins::general::Clipboard) {
         let Some(service) = &self.clipboard else {
             return;
         };
@@ -268,7 +268,7 @@ impl AppState {
     }
 
     /// Applies the file search settings: the roots, hidden files and contents in root search.
-    pub fn apply_files(&self, settings: &glinto_builtins::general::Files) {
+    pub fn apply_files(&self, settings: &spellbar_builtins::general::Files) {
         if let Some(files) = &self.files {
             files.set_preferences(crate::files::index_preferences(settings));
             files.contents.set_in_root(settings.contents_in_root);
@@ -309,7 +309,7 @@ impl AppState {
 }
 
 /// Reads the operating system's recent files off the main thread, then follows changes to
-/// them. Until then, recent files list only what was opened through Glinto.
+/// them. Until then, recent files list only what was opened through Spellbar.
 fn load_recent_files_in_background(app: AppHandle, recent: Arc<RecentFiles>) {
     let spawned = std::thread::Builder::new()
         .name("recent-files".into())
@@ -330,7 +330,7 @@ fn load_recent_files_in_background(app: AppHandle, recent: Arc<RecentFiles>) {
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(watcher);
                 }
-                Err(glinto_platform::Error::Unsupported(_)) => {}
+                Err(spellbar_platform::Error::Unsupported(_)) => {}
                 Err(error) => log::warn!("not watching recent files: {error}"),
             }
         });
@@ -376,7 +376,7 @@ fn start_tools(
     app: &AppHandle,
     engine: &SearchEngine,
     output: &Arc<Output>,
-) -> Option<Arc<glinto_builtins::timers::Timers>> {
+) -> Option<Arc<spellbar_builtins::timers::Timers>> {
     crate::text::start(app, engine, Arc::clone(output));
     if let Err(error) = crate::color_picker::start(app, engine, Arc::clone(output)) {
         log::error!("the color picker is unavailable: {error}");
@@ -386,17 +386,17 @@ fn start_tools(
         .ok()
 }
 
-/// Registers the providers that need nothing but the engine: the calculator, Glinto's own
+/// Registers the providers that need nothing but the engine: the calculator, Spellbar's own
 /// commands, system commands, the system's settings pages and web search.
 /// Script commands, then the shortcuts and the Automations page that lists both.
 fn start_automations(
     app: &AppHandle,
     engine: &SearchEngine,
     output: &Arc<Output>,
-    initial: &glinto_builtins::general::Settings,
+    initial: &spellbar_builtins::general::Settings,
 ) -> (
     Option<ScriptsRuntime>,
-    Arc<glinto_builtins::automations::Automations>,
+    Arc<spellbar_builtins::automations::Automations>,
 ) {
     let scripts = scripts::start(app, engine)
         .inspect_err(|error| log::error!("script commands are unavailable: {error}"))
@@ -413,16 +413,16 @@ fn start_automations(
 
 fn register_basics(app: &AppHandle, engine: &SearchEngine) {
     engine.register(Arc::new(CalculatorProvider::new(
-        glinto_calc::Settings::default(),
+        spellbar_calc::Settings::default(),
     )));
-    engine.register(Arc::new(glinto_builtins::glinto_commands_with([
+    engine.register(Arc::new(spellbar_builtins::spellbar_commands_with([
         crate::settings::ipc::open_settings_command(app),
         crate::privacy::dashboard_command(app),
     ])));
-    engine.register(Arc::new(glinto_builtins::system::commands()));
-    engine.register(Arc::new(glinto_builtins::settings::commands()));
-    engine.register(Arc::new(glinto_builtins::web::commands(
-        glinto_builtins::web::WebSearchEngine::default_engine(),
+    engine.register(Arc::new(spellbar_builtins::system::commands()));
+    engine.register(Arc::new(spellbar_builtins::settings::commands()));
+    engine.register(Arc::new(spellbar_builtins::web::commands(
+        spellbar_builtins::web::WebSearchEngine::default_engine(),
     )));
 }
 
@@ -432,11 +432,11 @@ fn register_basics(app: &AppHandle, engine: &SearchEngine) {
 fn start_lookups(
     engine: &SearchEngine,
     apps: &Arc<ApplicationsProvider>,
-    settings: &glinto_builtins::general::Settings,
+    settings: &spellbar_builtins::general::Settings,
     data_dir: &std::path::Path,
 ) -> (
     Arc<crate::developer::DeveloperRuntime>,
-    Arc<glinto_builtins::browsers::Browsers>,
+    Arc<spellbar_builtins::browsers::Browsers>,
 ) {
     crate::processes::start(engine, Arc::clone(apps));
     let developer = Arc::new(crate::developer::start(

@@ -1,6 +1,6 @@
 // The "greetings" command: a list with a detail pane, a dropdown in the search bar, a pushed
 // detail view and actions.
-import { Action, ActionPanel, Detail, List, showToast, useCachedState } from "@glinto/api";
+import { Action, ActionPanel, Detail, List, showToast, useCachedState } from "@spellbar/api";
 
 interface Greeting {
   id: string;

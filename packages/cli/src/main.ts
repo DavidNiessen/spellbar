@@ -1,12 +1,12 @@
 /**
- * `glinto-plugin`: the plugin developer tool.
+ * `spellbar-plugin`: the plugin developer tool.
  *
  *   create [folder]   a new plugin from a template
  *   dev               build on save and hot reload the plugin in the running app
  *   build             the production build in dist/
  *   lint              manifest, Biome and the marketplace's checks
  *   test              the plugin's tests with Vitest
- *   pack              the .glinto package for release assets and direct installs
+ *   pack              the .spellbar package for release assets and direct installs
  */
 
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
@@ -38,7 +38,7 @@ Commands:
       --fix               let Biome fix what it can   --no-biome   skip Biome
   test [folder]     Run the plugin's tests (src/**/*.test.ts[x]) with Vitest
       --watch             run again on changes        --update     update snapshots
-  pack [folder]     Build and write <id>-<version>.glinto with its SHA-256
+  pack [folder]     Build and write <id>-<version>.spellbar with its SHA-256
       --out <file>        where to write it           --no-build   pack dist/ as it is
 
 Options: --help, --version
@@ -53,7 +53,7 @@ function parse(args: string[], options: ParseArgsOptionsConfig) {
 /** Runs the command line; returns the exit code. */
 export async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
-  // `glinto-plugin <command> --help` shows the same overview as `--help`.
+  // `spellbar-plugin <command> --help` shows the same overview as `--help`.
   if (rest.includes("--help") || rest.includes("-h")) {
     say(HELP);
     return 0;

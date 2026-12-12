@@ -61,11 +61,11 @@ function initialGroups(): CommandGroup[] {
       ],
     },
     {
-      id: "glinto",
-      title: "Glinto",
+      id: "spellbar",
+      title: "Spellbar",
       commands: [
-        row("glinto:settings", "Open Settings", glyph("settings"), { subtitle: "Glinto" }),
-        row("glinto:emoji", "Search Emoji & Symbols", glyph("smile")),
+        row("spellbar:settings", "Open Settings", glyph("settings"), { subtitle: "Spellbar" }),
+        row("spellbar:emoji", "Search Emoji & Symbols", glyph("smile")),
         row("web:search", "Search the Web", glyph("globe")),
       ],
     },
@@ -406,11 +406,11 @@ const saveAction = [
 function mockExtensions(): ExtensionSettings[] {
   return [
     {
-      id: "glinto.issues",
+      id: "spellbar.issues",
       name: "Issues",
       description: "Search, create and count issues of a tracker.",
       version: "0.1.0",
-      folder: "/home/ada/code/glinto/examples/plugins/issues",
+      folder: "/home/ada/code/spellbar/examples/plugins/issues",
       icon: { type: "glyph", name: "blocks" },
       disabled: null,
       capabilities: [
@@ -505,7 +505,7 @@ export function createMockSettingsBackend({
     settings: { ...structuredClone(DEFAULT_SETTINGS), ...overrides },
     problems: [],
     error: null,
-    path: "/home/ada/.config/glinto/settings.toml",
+    path: "/home/ada/.config/spellbar/settings.toml",
   };
   const groups = initialGroups();
   const extensions = mockExtensions();
@@ -520,7 +520,7 @@ export function createMockSettingsBackend({
   let pinned = 3;
   let ignoreRules = "# Files and folders that file search leaves out.\n*.log\n/Downloads/\n";
   const scriptFolders = [
-    { path: "/home/ada/.config/glinto/scripts", isDefault: true, problem: null },
+    { path: "/home/ada/.config/spellbar/scripts", isDefault: true, problem: null },
   ];
   const settingsListeners = new Set<(state: SettingsState) => void>();
   const commandListeners = new Set<() => void>();
@@ -604,7 +604,7 @@ export function createMockSettingsBackend({
       } else {
         const problem = checkHotkey(hotkey);
         if (problem) invalid(problem);
-        if (hotkey === state.settings.bar.hotkey) invalid(`${hotkey} opens Glinto`);
+        if (hotkey === state.settings.bar.hotkey) invalid(`${hotkey} opens Spellbar`);
         const owner = allRows().find(
           (candidate) => candidate.id !== itemId && candidate.hotkey === hotkey,
         );
@@ -661,7 +661,7 @@ export function createMockSettingsBackend({
         watching: true,
         limitReached: false,
         defaultRoots: ["/home/ada"],
-        ignorePath: "/home/ada/.config/glinto/file-index.ignore",
+        ignorePath: "/home/ada/.config/spellbar/file-index.ignore",
         contentIndex: { name: "LocalSearch", available: true, problem: null },
       };
     },
@@ -809,8 +809,8 @@ export function createMockSettingsBackend({
       await wait();
       return {
         version: "0.1.0",
-        configDir: "/home/ada/.config/glinto",
-        dataDir: "/home/ada/.local/share/glinto",
+        configDir: "/home/ada/.config/spellbar",
+        dataDir: "/home/ada/.local/share/spellbar",
       };
     },
     async openUrl() {},

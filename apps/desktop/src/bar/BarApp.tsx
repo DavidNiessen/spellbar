@@ -1,4 +1,4 @@
-import { matchesShortcut, type Platform, parseShortcut } from "@glinto/ui";
+import { matchesShortcut, type Platform, parseShortcut } from "@spellbar/ui";
 import {
   type KeyboardEvent,
   useCallback,
@@ -555,7 +555,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
 
   return (
     <div className={styles.window} data-vibrancy={vibrancy || undefined} data-platform={platform}>
-      <main className={styles.panel} data-phase={bar.phase} aria-label="Glinto">
+      <main className={styles.panel} data-phase={bar.phase} aria-label="Spellbar">
         <SearchField
           ref={inputRef}
           value={bar.query}

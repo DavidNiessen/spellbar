@@ -14,7 +14,7 @@ function setup() {
 }
 
 function field(): HTMLInputElement {
-  const main = screen.getByRole("main", { name: "Glinto" });
+  const main = screen.getByRole("main", { name: "Spellbar" });
   return within(main).getAllByRole("combobox")[0] as HTMLInputElement;
 }
 

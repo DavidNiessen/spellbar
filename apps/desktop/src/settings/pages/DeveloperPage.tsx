@@ -25,7 +25,7 @@ export function DeveloperPage() {
       .then(setTools)
       .catch(() => setTools(null));
   }, [backend]);
-  // The tools in use follow the settings, which name them or leave them to Glinto.
+  // The tools in use follow the settings, which name them or leave them to Spellbar.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reload when the settings change.
   useEffect(load, [load, settings.developer]);
 
@@ -138,7 +138,7 @@ function ToolRow({
   label: string;
   description: string;
   problem: string | null;
-  /** What the settings name; empty when Glinto picks. */
+  /** What the settings name; empty when Spellbar picks. */
   configured: string;
   current: AppChoice | null;
   onChoose(): void;

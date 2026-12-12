@@ -241,8 +241,8 @@ const CLIPS: MockClip[] = [
   {
     id: 3,
     kind: "link",
-    title: "https://github.com/DavidNiessen/project-spotlight",
-    text: "https://github.com/DavidNiessen/project-spotlight",
+    title: "https://github.com/DavidNiessen/spellbar",
+    text: "https://github.com/DavidNiessen/spellbar",
     app: "Browser",
     ago: "5m",
   },
@@ -251,8 +251,8 @@ const CLIPS: MockClip[] = [
   {
     id: 5,
     kind: "text",
-    title: "cargo test -p glinto-builtins",
-    text: "cargo test -p glinto-builtins",
+    title: "cargo test -p spellbar-builtins",
+    text: "cargo test -p spellbar-builtins",
     app: "Terminal",
     ago: "3d",
     pinned: true,
@@ -553,7 +553,7 @@ export function mockCommands(scripts?: MockScripts): MockCommand[] {
   return [
     ...scriptCommands,
     {
-      item: commandItem("glinto:emoji", "Search Emoji & Symbols", {
+      item: commandItem("spellbar:emoji", "Search Emoji & Symbols", {
         glyph: "smile",
         keywords: ["emoji", "symbols", "emoticons"],
         actions: [{ id: "run", title: "Open Command", shortcut: "Enter", style: "regular" }],

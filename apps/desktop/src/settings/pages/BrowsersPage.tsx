@@ -55,7 +55,7 @@ export function BrowsersPage() {
         <SettingRow
           id="browser-sources"
           label="Profiles Found"
-          description="Glinto reads Chrome, Edge, Brave, Vivaldi, Arc, Chromium, Firefox and Safari on this computer."
+          description="Spellbar reads Chrome, Edge, Brave, Vivaldi, Arc, Chromium, Firefox and Safari on this computer."
           stacked
         >
           {sources === null && <p className={styles.hint}>Looking for browsers…</p>}

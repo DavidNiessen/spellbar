@@ -1,4 +1,4 @@
-import { Glyph } from "@glinto/ui";
+import { Glyph } from "@spellbar/ui";
 import { SearchX, Sparkles } from "lucide-react";
 import type { EmptyView } from "../ipc/types";
 import styles from "./EmptyResults.module.css";
@@ -53,7 +53,7 @@ export function EmptyResults({ query, scope }: { query: string; scope?: string |
     return (
       <div className={styles.empty} role="status">
         <Sparkles size={28} strokeWidth={1.5} aria-hidden="true" />
-        <p className={styles.title}>Welcome to Glinto</p>
+        <p className={styles.title}>Welcome to Spellbar</p>
         <p className={styles.hint}>
           Search for an app, or type a calculation like 12 * 7. What you open shows up here.
         </p>

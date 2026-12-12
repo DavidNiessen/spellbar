@@ -3,12 +3,12 @@
 
 use std::sync::Arc;
 
-use glinto_builtins::window::{
+use spellbar_builtins::window::{
     AppLook, SystemWindows, WindowHost, WindowManager, is_installed_app,
 };
-use glinto_core::providers::ApplicationsProvider;
-use glinto_core::{Icon, SearchEngine};
-use glinto_platform::window::WindowApp;
+use spellbar_core::providers::ApplicationsProvider;
+use spellbar_core::{Icon, SearchEngine};
+use spellbar_platform::window::WindowApp;
 use tauri::AppHandle;
 
 use crate::{bar, hud};
@@ -26,7 +26,7 @@ pub fn start(
     });
     // Preferences keep their defaults until the settings window can change them.
     let manager = WindowManager::new(Arc::new(SystemWindows), host);
-    engine.register(Arc::new(glinto_builtins::window::commands(&manager)));
+    engine.register(Arc::new(spellbar_builtins::window::commands(&manager)));
     manager
 }
 

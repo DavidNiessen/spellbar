@@ -1,4 +1,4 @@
-import { Tag } from "@glinto/ui";
+import { Tag } from "@spellbar/ui";
 import type { Metadata } from "../../ipc/types";
 import styles from "./MetadataList.module.css";
 

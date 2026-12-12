@@ -1,5 +1,5 @@
 /**
- * The running app's control socket, which the app's own `glinto` command line uses too: a
+ * The running app's control socket, which the app's own `spellbar` command line uses too: a
  * Unix domain socket of the current user (a named pipe on Windows) carrying newline-delimited
  * JSON. `dev` opens a `develop` session on it: the app loads the plugin folder until the
  * connection closes, reloads it on request and sends what the plugin logs.

@@ -1,7 +1,7 @@
-//! The control socket: how `glinto <command>` reaches the running app (SET-7).
+//! The control socket: how `spellbar <command>` reaches the running app (SET-7).
 //!
 //! The app listens on a local socket of the current user: a Unix domain socket in a private
-//! folder (`$XDG_RUNTIME_DIR/glinto/`, or a `0700` folder in the temporary folder) on Linux and
+//! folder (`$XDG_RUNTIME_DIR/spellbar/`, or a `0700` folder in the temporary folder) on Linux and
 //! macOS, and a named pipe whose name carries the user name on Windows. Other users cannot
 //! reach it: the folder is private, the app checks the peer's user ID on Unix, and a named
 //! pipe's default access lets only its owner, administrators and the system write to it.
@@ -9,7 +9,7 @@
 //! Each connection carries one exchange of [`protocol`] messages. Fire-and-forget requests
 //! (toggle, run, search, links) are answered as soon as they are under way; `choose` keeps the
 //! connection open until the user chooses, and the client closing it cancels the choice.
-//! `develop` (`glinto dev` of the plugin CLI) is a session: the connection stays open while
+//! `develop` (`spellbar dev` of the plugin CLI) is a session: the connection stays open while
 //! the developer works, carrying reload requests one way and status and logs the other.
 //! The single-instance plugin still forwards the arguments of a second launch; the socket adds
 //! the answer channel that `choose` needs and spares the command line starting a webview
@@ -23,16 +23,16 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
-use glinto_builtins::choose::{Choice, ChoiceReceiver, ChooseOptions};
-use glinto_builtins::plugins::{DevStatus, PluginLog};
 use interprocess::local_socket::prelude::*;
 use interprocess::local_socket::{ListenerOptions, Name, Stream};
+use spellbar_builtins::choose::{Choice, ChoiceReceiver, ChooseOptions};
+use spellbar_builtins::plugins::{DevStatus, PluginLog};
 
 use self::protocol::{ClientMessage, DevelopMessage, Envelope, ServerMessage, VERSION};
 use crate::links::{Origin, Request};
 
 /// The lowercase product name, which names the socket folder and pipe.
-const SLUG: &str = "glinto";
+const SLUG: &str = "spellbar";
 /// File name of the socket inside its folder.
 #[cfg(unix)]
 const SOCKET_FILE: &str = "control.sock";
@@ -399,8 +399,8 @@ mod unix {
 mod tests {
     use std::sync::Mutex;
 
-    use glinto_builtins::choose::{ChoiceHandle, ChooseView};
-    use glinto_core::ViewController as _;
+    use spellbar_builtins::choose::{ChoiceHandle, ChooseView};
+    use spellbar_core::ViewController as _;
 
     use super::*;
 
@@ -463,7 +463,7 @@ mod tests {
         ) -> Result<ChoiceReceiver, String> {
             let (mut view, receiver) = ChooseView::new(choices, options);
             if let Some(row) = self.pick {
-                view.perform(row, "choose", &glinto_core::ActionContext::default())
+                view.perform(row, "choose", &spellbar_core::ActionContext::default())
                     .map_err(|error| error.to_string())?;
             } else {
                 let handle = receiver.handle();

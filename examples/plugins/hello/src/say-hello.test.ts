@@ -1,4 +1,4 @@
-import { cleanup, run } from "@glinto/api/testing";
+import { cleanup, run } from "@spellbar/api/testing";
 import { afterEach, expect, test } from "vitest";
 import sayHello from "./say-hello";
 

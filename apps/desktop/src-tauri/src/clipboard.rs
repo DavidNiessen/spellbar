@@ -14,10 +14,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use glinto_builtins::clipboard::{ClipboardOutput, ClipboardService};
-use glinto_platform::clipboard::Contents;
-use glinto_platform::secrets::Secrets;
-use glinto_store::{ClipboardHistory, ClipboardKey, ClipboardOptions, Store};
+use spellbar_builtins::clipboard::{ClipboardOutput, ClipboardService};
+use spellbar_platform::clipboard::Contents;
+use spellbar_platform::secrets::Secrets;
+use spellbar_store::{ClipboardHistory, ClipboardKey, ClipboardOptions, Store};
 use tauri::AppHandle;
 use zeroize::Zeroizing;
 
@@ -60,7 +60,7 @@ pub fn open_history(store: &Store, secrets: &Secrets, data_dir: &Path) -> Option
     let backup = Zeroizing::new(*key.as_bytes());
     match store.clipboard(key, ClipboardOptions::default()) {
         Ok(history) => Some(history),
-        Err(glinto_store::Error::ClipboardKeyMismatch) => match origin {
+        Err(spellbar_store::Error::ClipboardKeyMismatch) => match origin {
             KeyOrigin::NewInCredentialStore => {
                 log::warn!(
                     "the clipboard history's key is gone from the credential store; starting a \
@@ -128,7 +128,7 @@ fn load_key(secrets: &Secrets, key_file: &Path) -> Result<(ClipboardKey, KeyOrig
             log::info!("made a new clipboard history key in the credential store");
             Ok((key, KeyOrigin::NewInCredentialStore))
         }
-        Err(glinto_platform::Error::Unsupported(reason)) => {
+        Err(spellbar_platform::Error::Unsupported(reason)) => {
             log::warn!("no credential store ({reason}); keeping the clipboard key in a file");
             let key = generate()?;
             write_key_file(key_file, key.as_bytes())?;
@@ -245,7 +245,7 @@ mod tests {
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "glinto-clipboard-key-{name}-{}",
+            "spellbar-clipboard-key-{name}-{}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -289,7 +289,7 @@ mod tests {
         let store = Store::open_in_memory().expect("store");
         write_key_file(&key_file(&dir), &[9; 32]).expect("written");
         // The key file wins, so the credential store is never asked.
-        let secrets = Secrets::new("glinto-test-unused");
+        let secrets = Secrets::new("spellbar-test-unused");
         assert!(open_history(&store, &secrets, &dir).is_some());
         assert!(open_history(&store, &secrets, &dir).is_some());
 

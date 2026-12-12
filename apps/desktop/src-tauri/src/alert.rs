@@ -191,7 +191,7 @@ fn show_window(app: &AppHandle, count: usize) -> tauri::Result<()> {
     let window = match app.get_webview_window(LABEL) {
         Some(window) => window,
         None => WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
-            .title("Glinto")
+            .title("Spellbar")
             .inner_size(WIDTH, height(count))
             .resizable(false)
             .maximizable(false)

@@ -1,6 +1,6 @@
 /**
  * `test`: runs the plugin's tests (`src/**\/*.test.ts(x)`) with Vitest in Node. Tests render
- * commands with `@glinto/api/testing`, which mounts them like the plugin host does, with a
+ * commands with `@spellbar/api/testing`, which mounts them like the plugin host does, with a
  * mock of the app's host APIs.
  */
 

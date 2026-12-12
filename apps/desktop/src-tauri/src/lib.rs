@@ -1,4 +1,4 @@
-//! Glinto desktop application.
+//! Spellbar desktop application.
 //!
 //! The main process owns every privileged operation: windows, the global hotkey, the search
 //! engine and platform services. The webviews only render and ask for things through the
@@ -33,6 +33,7 @@ mod plugins;
 mod privacy;
 mod processes;
 mod quicklinks;
+mod rebrand;
 mod route;
 mod run;
 mod scripts;
@@ -62,6 +63,8 @@ pub fn main() -> i32 {
 /// Panics if the Tauri runtime fails to start, which is unrecoverable.
 fn run(initial: Option<cli::Invocation>) {
     route::started();
+    // Before anything opens the app's folders; logged once the logger runs.
+    let carried_over = carry_over_earlier_name();
     let ipc = ipc::builder();
 
     tauri::Builder::default()
@@ -96,6 +99,7 @@ fn run(initial: Option<cli::Invocation>) {
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, media::handle)
         .invoke_handler(ipc.invoke_handler())
         .setup(move |app| {
+            carried_over.log();
             ipc.mount_events(app)?;
 
             // No Dock icon and no app switcher entry: the bar is summoned with the hotkey.
@@ -103,7 +107,7 @@ fn run(initial: Option<cli::Invocation>) {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             // Decided before the app state creates the database, which marks a computer
-            // that used Glinto before onboarding existed.
+            // that used Spellbar before onboarding existed.
             let onboard = onboarding::due_at_start(app.handle());
             // Before the timers, which may report one that ended while the app was closed.
             notifications::init(app.handle());
@@ -140,10 +144,26 @@ fn run(initial: Option<cli::Invocation>) {
         .expect("failed to start the Tauri application");
 }
 
-/// Receives `glinto://` links (SET-6). Linux and Windows start the program with the link as
+/// Carries over the folders, keys and login item an earlier name of the app left (see
+/// [`rebrand`]).
+fn carry_over_earlier_name() -> rebrand::Report {
+    let Some(dirs) = rebrand::BaseDirs::of_user() else {
+        return rebrand::Report::default();
+    };
+    rebrand::carry_over(&rebrand::Environment {
+        dirs,
+        keychain: &rebrand::OsKeychain,
+        login_items: &rebrand::OsLoginItems,
+        database_file: state::DATABASE_FILE,
+    })
+}
+
+/// Receives `spellbar://` links (SET-6). Linux and Windows start the program with the link as
 /// its argument, which reaches the running app like any command line; macOS sends it to the
-/// running app, through the deep link plugin. Installers register the scheme; development
-/// builds and `AppImage` bundles, which nothing installs, register it when they start.
+/// running app, through the deep link plugin. Installers register the scheme, and those of
+/// earlier names that links may still use ([`spellbar_core::brand::LINK_ALIASES`]);
+/// development builds and `AppImage` bundles, which nothing installs, register them when
+/// they start.
 fn deep_links(app: &tauri::AppHandle) {
     use tauri_plugin_deep_link::DeepLinkExt;
 
@@ -153,7 +173,8 @@ fn deep_links(app: &tauri::AppHandle) {
         let unregistered = cfg!(debug_assertions) || app.env().appimage.is_some();
         #[cfg(windows)]
         let unregistered = cfg!(debug_assertions);
-        if unregistered && let Err(error) = app.deep_link().register(links::SCHEME) {
+        // Every scheme of `tauri.conf.json`: the app's and the aliases of earlier names.
+        if unregistered && let Err(error) = app.deep_link().register_all() {
             log::warn!("could not register {}:// links: {error}", links::SCHEME);
         }
     }

@@ -1,4 +1,4 @@
-import type { Platform } from "@glinto/ui";
+import type { Platform } from "@spellbar/ui";
 import { deferUnlisten, type Unlisten } from "../ipc/backend";
 import { commands, events } from "../ipc/bindings.gen";
 import type {

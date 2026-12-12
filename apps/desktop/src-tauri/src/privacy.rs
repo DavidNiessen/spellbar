@@ -1,19 +1,19 @@
 //! The privacy dashboard (EXT-11): what each plugin declares, was granted and used, the
 //! audit log of its requests, the data it keeps and when it runs on its own; and the data
-//! Glinto keeps itself (clipboard history, file index, ranking, search history), each with
+//! Spellbar keeps itself (clipboard history, file index, ranking, search history), each with
 //! a way to clear it. The page lives in the settings window; "Privacy Dashboard" in root
 //! search opens it.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use glinto_broker::{AuditEntry, AuditFilter};
-use glinto_builtins::general::SettingChange;
-use glinto_builtins::plugins::{CapabilityState, CapabilityUse, PluginPrivacy, Plugins};
-use glinto_core::providers::Command;
-use glinto_core::{ActionContext, ActionError, ActionOutcome, Icon, Outcome};
-use glinto_plugin::PluginId;
 use serde::{Deserialize, Serialize};
+use spellbar_broker::{AuditEntry, AuditFilter};
+use spellbar_builtins::general::SettingChange;
+use spellbar_builtins::plugins::{CapabilityState, CapabilityUse, PluginPrivacy, Plugins};
+use spellbar_core::providers::Command;
+use spellbar_core::{ActionContext, ActionError, ActionOutcome, Icon, Outcome};
+use spellbar_plugin::PluginId;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -38,7 +38,7 @@ pub fn dashboard_command(app: &AppHandle) -> Command {
             Ok(ActionOutcome::Close.into())
         },
     )
-    .with_subtitle("Glinto")
+    .with_subtitle("Spellbar")
     .with_icon(Icon::Glyph {
         name: "shield".into(),
     })
@@ -64,7 +64,7 @@ pub struct PrivacyOverview {
     pub plugins: Vec<PluginPrivacyRow>,
     /// The audit log's size on disk, rotated files included, in bytes.
     pub audit_bytes: f64,
-    /// The data Glinto keeps itself.
+    /// The data Spellbar keeps itself.
     pub stores: Vec<DataStore>,
 }
 
@@ -148,7 +148,7 @@ pub struct RunRow {
     pub error: Option<String>,
 }
 
-/// Data Glinto keeps itself.
+/// Data Spellbar keeps itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum DataStoreKind {
@@ -348,7 +348,7 @@ fn failed(message: impl ToString) -> CommandError {
     CommandError::Failed(message.to_string())
 }
 
-/// The data Glinto keeps itself, by kind.
+/// The data Spellbar keeps itself, by kind.
 fn data_stores(state: &AppState, data_dir: Option<&Path>) -> Vec<DataStore> {
     let usage = state
         .engine
@@ -356,7 +356,7 @@ fn data_stores(state: &AppState, data_dir: Option<&Path>) -> Vec<DataStore> {
         .data_usage()
         .inspect_err(|error| log::warn!("cannot measure the database: {error}"))
         .ok();
-    let from_usage = |kind, pick: fn(&glinto_store::DataUsage) -> glinto_store::Usage| {
+    let from_usage = |kind, pick: fn(&spellbar_store::DataUsage) -> spellbar_store::Usage| {
         let found = usage.as_ref().map(pick);
         DataStore {
             kind,
@@ -388,7 +388,7 @@ fn data_stores(state: &AppState, data_dir: Option<&Path>) -> Vec<DataStore> {
     ]
 }
 
-/// Plugins, their capabilities, data and schedules, and Glinto's own data.
+/// Plugins, their capabilities, data and schedules, and Spellbar's own data.
 #[tauri::command]
 pub async fn privacy_overview(
     app: AppHandle,
@@ -446,7 +446,7 @@ pub async fn export_privacy_audit(
         .file()
         .set_title("Export Audit Log")
         .set_parent(&window)
-        .set_file_name("glinto-audit-log.json")
+        .set_file_name("spellbar-audit-log.json")
         .add_filter("JSON", &["json"]);
     if let Ok(dir) = app.path().download_dir() {
         dialog = dialog.set_directory(dir);
@@ -516,7 +516,7 @@ pub async fn set_plugin_enabled(
     Ok(())
 }
 
-/// Clears one kind of Glinto's own data. The file index is read again from scratch.
+/// Clears one kind of Spellbar's own data. The file index is read again from scratch.
 #[tauri::command]
 pub async fn clear_data_store(
     state: State<'_, AppState>,

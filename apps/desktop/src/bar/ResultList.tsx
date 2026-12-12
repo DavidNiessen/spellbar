@@ -1,4 +1,4 @@
-import type { Platform } from "@glinto/ui";
+import type { Platform } from "@spellbar/ui";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { Icon } from "../ipc/types";
 import { AnswerCard } from "./AnswerCard";

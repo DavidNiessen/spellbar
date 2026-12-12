@@ -2049,260 +2049,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "glinto-broker"
-version = "0.0.0"
-dependencies = [
- "glinto-plugin",
- "globset",
- "log",
- "regex",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "glinto-builtins"
-version = "0.0.0"
-dependencies = [
- "base64 0.23.1",
- "getrandom 0.4.4",
- "glinto-broker",
- "glinto-calc",
- "glinto-config",
- "glinto-core",
- "glinto-emoji",
- "glinto-index",
- "glinto-placeholders",
- "glinto-platform",
- "glinto-plugin",
- "glinto-store",
- "image",
- "jiff 1.1.1",
- "log",
- "md-5",
- "notify",
- "plist",
- "rusqlite",
- "serde",
- "serde_json",
- "sha1",
- "sha2",
- "specta",
- "tempfile",
- "toml_edit",
- "unicode-segmentation",
- "zip",
-]
-
-[[package]]
-name = "glinto-calc"
-version = "0.0.0"
-dependencies = [
- "criterion",
- "jiff 1.1.1",
- "proptest",
-]
-
-[[package]]
-name = "glinto-config"
-version = "0.0.0"
-dependencies = [
- "log",
- "notify",
- "toml_edit",
-]
-
-[[package]]
-name = "glinto-core"
-version = "0.0.0"
-dependencies = [
- "criterion",
- "glinto-calc",
- "glinto-platform",
- "glinto-protocol",
- "glinto-store",
- "log",
- "nucleo-matcher",
- "serde",
- "serde_json",
- "specta",
- "thiserror 2.0.21",
- "unicode-normalization",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "glinto-desktop"
-version = "0.0.0"
-dependencies = [
- "clap",
- "glinto-broker",
- "glinto-builtins",
- "glinto-calc",
- "glinto-config",
- "glinto-core",
- "glinto-emoji",
- "glinto-index",
- "glinto-platform",
- "glinto-plugin",
- "glinto-store",
- "interprocess",
- "jiff 1.1.1",
- "libc",
- "log",
- "lru",
- "percent-encoding",
- "rustls",
- "serde",
- "serde_json",
- "specta",
- "specta-typescript",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-deep-link",
- "tauri-plugin-dialog",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-log",
- "tauri-plugin-notification",
- "tauri-plugin-single-instance",
- "tauri-specta",
- "tempfile",
- "thiserror 2.0.21",
- "ureq",
- "window-vibrancy",
- "zeroize",
-]
-
-[[package]]
-name = "glinto-emoji"
-version = "0.0.0"
-dependencies = [
- "criterion",
- "nucleo-matcher",
- "proptest",
- "serde",
- "serde_json",
- "specta",
- "unicode-normalization",
-]
-
-[[package]]
-name = "glinto-index"
-version = "0.0.0"
-dependencies = [
- "blake3",
- "glinto-platform",
- "ignore",
- "jiff 1.1.1",
- "log",
- "memchr",
- "notify",
- "tempfile",
- "unicode-normalization",
-]
-
-[[package]]
-name = "glinto-placeholders"
-version = "0.0.0"
-dependencies = [
- "jiff 1.1.1",
-]
-
-[[package]]
-name = "glinto-platform"
-version = "0.0.0"
-dependencies = [
- "arboard",
- "block2",
- "calcard",
- "chrono",
- "flate2",
- "image",
- "jiff 1.1.1",
- "keyring",
- "libc",
- "log",
- "notify",
- "objc2",
- "objc2-app-kit",
- "objc2-application-services",
- "objc2-contacts",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-core-services",
- "objc2-event-kit",
- "objc2-foundation",
- "objc2-user-notifications",
- "plist",
- "quick-xml 0.42.0",
- "resvg",
- "sysinfo",
- "tempfile",
- "thiserror 2.0.21",
- "unicode-normalization",
- "unicode-segmentation",
- "windows",
- "x11rb",
- "xkbcommon",
- "xkeysym",
- "zbus 5.19.0",
-]
-
-[[package]]
-name = "glinto-plugin"
-version = "0.0.0"
-dependencies = [
- "glinto-protocol",
- "jsonschema",
- "log",
- "regex",
- "semver",
- "serde",
- "serde_json",
- "serde_path_to_error",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "glinto-plugin-host"
-version = "0.0.0"
-dependencies = [
- "glinto-broker",
- "glinto-builtins",
- "glinto-core",
- "glinto-plugin",
- "rquickjs",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "glinto-protocol"
-version = "0.0.0"
-dependencies = [
- "serde",
- "serde_json",
- "specta",
-]
-
-[[package]]
-name = "glinto-store"
-version = "0.0.0"
-dependencies = [
- "blake3",
- "chacha20poly1305",
- "getrandom 0.4.4",
- "log",
- "rusqlite",
- "tempfile",
- "thiserror 2.0.21",
- "zeroize",
-]
-
-[[package]]
 name = "glob"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5455,6 +5201,262 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35714ece1d98b1d2adbda5ff3ed62c42a51e6ff187d27af6a4367c4c00d197cb"
 dependencies = [
  "specta",
+]
+
+[[package]]
+name = "spellbar-broker"
+version = "0.0.0"
+dependencies = [
+ "globset",
+ "log",
+ "regex",
+ "serde",
+ "serde_json",
+ "spellbar-plugin",
+ "tempfile",
+]
+
+[[package]]
+name = "spellbar-builtins"
+version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "getrandom 0.4.4",
+ "image",
+ "jiff 1.1.1",
+ "log",
+ "md-5",
+ "notify",
+ "plist",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "specta",
+ "spellbar-broker",
+ "spellbar-calc",
+ "spellbar-config",
+ "spellbar-core",
+ "spellbar-emoji",
+ "spellbar-index",
+ "spellbar-placeholders",
+ "spellbar-platform",
+ "spellbar-plugin",
+ "spellbar-store",
+ "tempfile",
+ "toml_edit",
+ "unicode-segmentation",
+ "zip",
+]
+
+[[package]]
+name = "spellbar-calc"
+version = "0.0.0"
+dependencies = [
+ "criterion",
+ "jiff 1.1.1",
+ "proptest",
+]
+
+[[package]]
+name = "spellbar-config"
+version = "0.0.0"
+dependencies = [
+ "log",
+ "notify",
+ "toml_edit",
+]
+
+[[package]]
+name = "spellbar-core"
+version = "0.0.0"
+dependencies = [
+ "criterion",
+ "log",
+ "nucleo-matcher",
+ "serde",
+ "serde_json",
+ "specta",
+ "spellbar-calc",
+ "spellbar-platform",
+ "spellbar-protocol",
+ "spellbar-store",
+ "thiserror 2.0.21",
+ "unicode-normalization",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "spellbar-desktop"
+version = "0.0.0"
+dependencies = [
+ "auto-launch",
+ "clap",
+ "dirs 7.0.0",
+ "interprocess",
+ "jiff 1.1.1",
+ "libc",
+ "log",
+ "lru",
+ "percent-encoding",
+ "rustls",
+ "serde",
+ "serde_json",
+ "specta",
+ "specta-typescript",
+ "spellbar-broker",
+ "spellbar-builtins",
+ "spellbar-calc",
+ "spellbar-config",
+ "spellbar-core",
+ "spellbar-emoji",
+ "spellbar-index",
+ "spellbar-platform",
+ "spellbar-plugin",
+ "spellbar-store",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-deep-link",
+ "tauri-plugin-dialog",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-log",
+ "tauri-plugin-notification",
+ "tauri-plugin-single-instance",
+ "tauri-specta",
+ "tempfile",
+ "thiserror 2.0.21",
+ "ureq",
+ "window-vibrancy",
+ "zeroize",
+]
+
+[[package]]
+name = "spellbar-emoji"
+version = "0.0.0"
+dependencies = [
+ "criterion",
+ "nucleo-matcher",
+ "proptest",
+ "serde",
+ "serde_json",
+ "specta",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "spellbar-index"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "ignore",
+ "jiff 1.1.1",
+ "log",
+ "memchr",
+ "notify",
+ "spellbar-platform",
+ "tempfile",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "spellbar-placeholders"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+]
+
+[[package]]
+name = "spellbar-platform"
+version = "0.0.0"
+dependencies = [
+ "arboard",
+ "block2",
+ "calcard",
+ "chrono",
+ "flate2",
+ "image",
+ "jiff 1.1.1",
+ "keyring",
+ "libc",
+ "log",
+ "notify",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-application-services",
+ "objc2-contacts",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-services",
+ "objc2-event-kit",
+ "objc2-foundation",
+ "objc2-user-notifications",
+ "plist",
+ "quick-xml 0.42.0",
+ "resvg",
+ "sysinfo",
+ "tempfile",
+ "thiserror 2.0.21",
+ "unicode-normalization",
+ "unicode-segmentation",
+ "windows",
+ "x11rb",
+ "xkbcommon",
+ "xkeysym",
+ "zbus 5.19.0",
+]
+
+[[package]]
+name = "spellbar-plugin"
+version = "0.0.0"
+dependencies = [
+ "jsonschema",
+ "log",
+ "regex",
+ "semver",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
+ "spellbar-protocol",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "spellbar-plugin-host"
+version = "0.0.0"
+dependencies = [
+ "rquickjs",
+ "serde_json",
+ "spellbar-broker",
+ "spellbar-builtins",
+ "spellbar-core",
+ "spellbar-plugin",
+ "tempfile",
+]
+
+[[package]]
+name = "spellbar-protocol"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "specta",
+]
+
+[[package]]
+name = "spellbar-store"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "chacha20poly1305",
+ "getrandom 0.4.4",
+ "log",
+ "rusqlite",
+ "tempfile",
+ "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]

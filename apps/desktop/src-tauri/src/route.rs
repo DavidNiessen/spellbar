@@ -5,8 +5,8 @@
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use glinto_builtins::choose::{ChoiceHandle, ChoiceReceiver, ChooseOptions, ChooseView};
-use glinto_core::{
+use spellbar_builtins::choose::{ChoiceHandle, ChoiceReceiver, ChooseOptions, ChooseView};
+use spellbar_core::{
     ActionContext, ActionOutcome, Icon, Item, ItemId, ScoreBreakdown, ScoredItem, SearchEngine,
     SearchResponse, Section, SectionKind, ToastStyle,
 };
@@ -308,19 +308,19 @@ impl Handler for AppHandler {
     }
 }
 
-/// A plugin folder `glinto dev` loaded.
-struct DevelopmentSession(glinto_builtins::plugins::DevSession);
+/// A plugin folder `spellbar dev` loaded.
+struct DevelopmentSession(spellbar_builtins::plugins::DevSession);
 
 impl Development for DevelopmentSession {
-    fn status(&self) -> glinto_builtins::plugins::DevStatus {
+    fn status(&self) -> spellbar_builtins::plugins::DevStatus {
         self.0.status()
     }
 
-    fn reload(&self) -> glinto_builtins::plugins::DevStatus {
+    fn reload(&self) -> spellbar_builtins::plugins::DevStatus {
         self.0.reload()
     }
 
-    fn next_log(&self, timeout: Duration) -> Option<glinto_builtins::plugins::PluginLog> {
+    fn next_log(&self, timeout: Duration) -> Option<spellbar_builtins::plugins::PluginLog> {
         if timeout.is_zero() {
             self.0.logs().try_recv().ok()
         } else {

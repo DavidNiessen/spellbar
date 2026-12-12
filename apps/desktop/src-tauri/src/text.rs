@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use glinto_builtins::text::{TextHost, TextTools};
-use glinto_core::{Icon, SearchEngine, ViewController};
-use glinto_platform::clipboard::Clipboard;
-use glinto_platform::selection::{Fallback, selected_text};
+use spellbar_builtins::text::{TextHost, TextTools};
+use spellbar_core::{Icon, SearchEngine, ViewController};
+use spellbar_platform::clipboard::Clipboard;
+use spellbar_platform::selection::{Fallback, selected_text};
 use tauri::{AppHandle, Manager};
 
 use crate::ipc::PresentedView;
@@ -17,7 +17,7 @@ use crate::{bar, hud};
 /// Registers the text commands.
 pub fn start(app: &AppHandle, engine: &SearchEngine, output: Arc<Output>) {
     let tools = TextTools::new(host(app, output));
-    engine.register(Arc::new(glinto_builtins::text::commands(&tools)));
+    engine.register(Arc::new(spellbar_builtins::text::commands(&tools)));
 }
 
 /// What commands that read and give text use of the app; automations share it.

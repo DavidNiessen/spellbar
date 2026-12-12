@@ -2,12 +2,14 @@
 
 use std::sync::Arc;
 
-use glinto_builtins::placeholders::PlaceholderSources;
-use glinto_builtins::quicklinks::{QuicklinkHost, QuicklinkStore, Quicklinks, QuicklinksProvider};
-use glinto_config::{FileWatch, UserFile};
-use glinto_core::SearchEngine;
-use glinto_core::providers::ApplicationsProvider;
-use glinto_platform::selection::{Fallback, selected_text};
+use spellbar_builtins::placeholders::PlaceholderSources;
+use spellbar_builtins::quicklinks::{
+    QuicklinkHost, QuicklinkStore, Quicklinks, QuicklinksProvider,
+};
+use spellbar_config::{FileWatch, UserFile};
+use spellbar_core::SearchEngine;
+use spellbar_core::providers::ApplicationsProvider;
+use spellbar_platform::selection::{Fallback, selected_text};
 use tauri::{AppHandle, Manager};
 
 use crate::{bar, hud};
@@ -41,7 +43,9 @@ pub fn start(
     let host = Arc::new(DesktopHost { app: app.clone() });
     let quicklinks = Quicklinks::new(store, host, sources, apps);
     engine.register(Arc::new(QuicklinksProvider::new(&quicklinks)));
-    engine.register(Arc::new(glinto_builtins::quicklinks::commands(&quicklinks)));
+    engine.register(Arc::new(spellbar_builtins::quicklinks::commands(
+        &quicklinks,
+    )));
     Ok(QuicklinksRuntime {
         quicklinks,
         _file_watch: file_watch,

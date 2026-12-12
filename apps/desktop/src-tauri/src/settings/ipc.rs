@@ -4,15 +4,15 @@
 
 use std::path::{Path, PathBuf};
 
-use glinto_builtins::customize::{HotkeyMode, Refusal};
-use glinto_builtins::general::{EditError, SettingChange};
-use glinto_config::SaveError;
-use glinto_core::protocol::Hotkey;
-use glinto_core::providers::Command;
-use glinto_core::{
+use serde::{Deserialize, Serialize};
+use spellbar_builtins::customize::{HotkeyMode, Refusal};
+use spellbar_builtins::general::{EditError, SettingChange};
+use spellbar_config::SaveError;
+use spellbar_core::protocol::Hotkey;
+use spellbar_core::providers::Command;
+use spellbar_core::{
     ActionContext, ActionError, ActionOutcome, Icon, Item, ItemId, ItemKind, Outcome, SectionKind,
 };
-use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_specta::Event as _;
@@ -33,7 +33,7 @@ pub fn open_settings_command(app: &AppHandle) -> Command {
             Ok(ActionOutcome::Close.into())
         },
     )
-    .with_subtitle("Glinto")
+    .with_subtitle("Spellbar")
     .with_icon(Icon::Glyph {
         name: "settings".into(),
     })
@@ -147,7 +147,7 @@ pub struct CommandGroup {
 fn group_of(provider: &str, section: SectionKind) -> (&'static str, &'static str, u8) {
     match provider {
         "apps" => ("apps", "Applications", 0),
-        "glinto" | "web" => ("glinto", "Glinto", 1),
+        "spellbar" | "web" => ("spellbar", "Spellbar", 1),
         "system" => ("system", "System", 2),
         "settings" => ("settings", "System Settings", 3),
         "window" => ("window", "Window Management", 4),
@@ -217,7 +217,7 @@ pub async fn command_list(state: State<'_, AppState>) -> Result<Vec<CommandGroup
 
 fn item_settings(
     state: &AppState,
-) -> Result<&std::sync::Arc<glinto_builtins::customize::ItemSettings>, CommandError> {
+) -> Result<&std::sync::Arc<spellbar_builtins::customize::ItemSettings>, CommandError> {
     state
         .items()
         .ok_or_else(|| failed("The commands file is not available"))
@@ -326,7 +326,7 @@ pub async fn fallback_list(state: State<'_, AppState>) -> Result<FallbackList, C
     let takes_text = |item: &Item| {
         item.arguments
             .first()
-            .is_some_and(|argument| argument.kind == glinto_core::ArgumentKind::Text)
+            .is_some_and(|argument| argument.kind == spellbar_core::ArgumentKind::Text)
     };
     let enabled = |id: &str| !choice.disabled.iter().any(|disabled| disabled == id);
     let mut fallbacks: Vec<FallbackRow> = Vec::new();
@@ -448,7 +448,7 @@ pub async fn installed_apps(state: State<'_, AppState>) -> Result<Vec<AppChoice>
     Ok(apps)
 }
 
-/// A browser profile Glinto reads bookmarks from.
+/// A browser profile Spellbar reads bookmarks from.
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserSource {
@@ -480,7 +480,7 @@ pub async fn browser_sources(
         .collect())
 }
 
-/// Whether Glinto may read a source of contacts or calendars.
+/// Whether Spellbar may read a source of contacts or calendars.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum PimAccess {
@@ -500,7 +500,7 @@ pub enum PimAccess {
 pub struct PimSource {
     /// Its name: "Contacts", "vCard Files", "Evolution Data Server".
     pub name: String,
-    /// Whether Glinto may read it.
+    /// Whether Spellbar may read it.
     pub access: PimAccess,
     /// Contacts, or calendars, read from it.
     pub count: u32,
@@ -550,8 +550,8 @@ pub enum PimKind {
     Calendars,
 }
 
-fn pim_access(access: &glinto_platform::pim::Access) -> (PimAccess, Option<String>) {
-    use glinto_platform::pim::Access;
+fn pim_access(access: &spellbar_platform::pim::Access) -> (PimAccess, Option<String>) {
+    use spellbar_platform::pim::Access;
     match access {
         Access::Granted => (PimAccess::Granted, None),
         Access::NotDetermined => (PimAccess::NotDetermined, None),
@@ -562,7 +562,7 @@ fn pim_access(access: &glinto_platform::pim::Access) -> (PimAccess, Option<Strin
 
 fn pim_status_of(state: &AppState) -> PimStatus {
     let source = |name: String,
-                  access: glinto_platform::pim::Access,
+                  access: spellbar_platform::pim::Access,
                   count: usize,
                   problem: Option<String>| {
         let (access, why) = pim_access(&access);
@@ -624,13 +624,13 @@ pub async fn request_pim_access(
         PimKind::Contacts => state.pim.contacts.request_access(),
         PimKind::Calendars => state.pim.calendars.request_access(),
     };
-    if access == Some(glinto_platform::pim::Access::Denied) {
+    if access == Some(spellbar_platform::pim::Access::Denied) {
         let permission = match kind {
-            PimKind::Contacts => glinto_platform::Permission::Contacts,
-            PimKind::Calendars => glinto_platform::Permission::Calendars,
+            PimKind::Contacts => spellbar_platform::Permission::Contacts,
+            PimKind::Calendars => spellbar_platform::Permission::Calendars,
         };
-        if let Some(url) = glinto_platform::permissions::settings_url(permission) {
-            glinto_platform::shell::open_url(url)
+        if let Some(url) = spellbar_platform::permissions::settings_url(permission) {
+            spellbar_platform::shell::open_url(url)
                 .map_err(|error| CommandError::Failed(error.to_string()))?;
         }
     }
@@ -652,7 +652,7 @@ pub struct DeveloperTools {
 /// The editor and terminal in use, and the default project folders.
 #[tauri::command]
 pub async fn developer_tools(state: State<'_, AppState>) -> Result<DeveloperTools, CommandError> {
-    let choice = |entry: glinto_platform::apps::AppEntry| AppChoice {
+    let choice = |entry: spellbar_platform::apps::AppEntry| AppChoice {
         value: if cfg!(target_os = "macos") {
             entry.id.as_str().to_owned()
         } else {
@@ -724,7 +724,7 @@ pub struct ContentIndexStatus {
 pub async fn file_index_status(
     state: State<'_, AppState>,
 ) -> Result<FileIndexStatus, CommandError> {
-    let default_roots = glinto_index::IndexPreferences::default()
+    let default_roots = spellbar_index::IndexPreferences::default()
         .roots
         .iter()
         .map(|root| root.display().to_string())
@@ -741,16 +741,18 @@ pub async fn file_index_status(
         });
     };
     let (available, problem) = match files.contents.availability() {
-        glinto_platform::content_search::Availability::Available => (true, None),
-        glinto_platform::content_search::Availability::Unavailable(reason) => (false, Some(reason)),
+        spellbar_platform::content_search::Availability::Available => (true, None),
+        spellbar_platform::content_search::Availability::Unavailable(reason) => {
+            (false, Some(reason))
+        }
     };
     let status = files.index.status();
     Ok(FileIndexStatus {
         phase: match status.phase {
-            glinto_index::IndexPhase::Loading => IndexPhase::Loading,
-            glinto_index::IndexPhase::Crawling => IndexPhase::Crawling,
-            glinto_index::IndexPhase::Verifying => IndexPhase::Verifying,
-            glinto_index::IndexPhase::Ready => IndexPhase::Ready,
+            spellbar_index::IndexPhase::Loading => IndexPhase::Loading,
+            spellbar_index::IndexPhase::Crawling => IndexPhase::Crawling,
+            spellbar_index::IndexPhase::Verifying => IndexPhase::Verifying,
+            spellbar_index::IndexPhase::Ready => IndexPhase::Ready,
         },
         entries: u32::try_from(status.entries).unwrap_or(u32::MAX),
         watching: status.watching,
@@ -890,7 +892,7 @@ pub async fn library_summary(state: State<'_, AppState>) -> Result<LibrarySummar
 
 fn script_library(
     state: &AppState,
-) -> Result<&std::sync::Arc<glinto_builtins::scripts::ScriptLibrary>, CommandError> {
+) -> Result<&std::sync::Arc<spellbar_builtins::scripts::ScriptLibrary>, CommandError> {
     state
         .scripts
         .as_ref()
@@ -1000,14 +1002,14 @@ pub async fn open_config_file(
         std::fs::write(&path, "").map_err(failed)?;
     }
     let result = match (mode, folder) {
-        (OpenMode::Reveal, _) => glinto_platform::shell::reveal(&path),
-        (OpenMode::Edit, true) => glinto_platform::shell::open_path(&path),
-        (OpenMode::Edit, false) => glinto_platform::shell::edit_file(&path),
+        (OpenMode::Reveal, _) => spellbar_platform::shell::reveal(&path),
+        (OpenMode::Edit, true) => spellbar_platform::shell::open_path(&path),
+        (OpenMode::Edit, false) => spellbar_platform::shell::edit_file(&path),
     };
     result.map_err(failed)
 }
 
-/// Forgets everything Glinto learned about which results the user picks (BAR-3).
+/// Forgets everything Spellbar learned about which results the user picks (BAR-3).
 #[tauri::command]
 pub async fn reset_all_ranking(state: State<'_, AppState>) -> Result<(), CommandError> {
     state.engine.reset_all_ranking().map_err(failed)

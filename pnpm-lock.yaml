@@ -17,7 +17,7 @@ importers:
 
   apps/desktop:
     dependencies:
-      '@glinto/ui':
+      '@spellbar/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       '@tauri-apps/api':
@@ -75,10 +75,10 @@ importers:
 
   examples/plugins/hello:
     devDependencies:
-      '@glinto/api':
+      '@spellbar/api':
         specifier: workspace:*
         version: link:../../../packages/api
-      '@glinto/cli':
+      '@spellbar/cli':
         specifier: workspace:*
         version: link:../../../packages/cli
       '@types/react':
@@ -96,10 +96,10 @@ importers:
 
   examples/plugins/issues:
     devDependencies:
-      '@glinto/api':
+      '@spellbar/api':
         specifier: workspace:*
         version: link:../../../packages/api
-      '@glinto/cli':
+      '@spellbar/cli':
         specifier: workspace:*
         version: link:../../../packages/cli
       '@types/react':

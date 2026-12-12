@@ -78,11 +78,11 @@ pub fn handle(
                     responder.respond(status(StatusCode::NOT_FOUND));
                     return;
                 };
-                glinto_platform::apps::load_icon(&entry.icon, key.1)
+                spellbar_platform::apps::load_icon(&entry.icon, key.1)
             }
-            Target::File(path) => glinto_platform::files::load_icon(path, None, key.1),
-            Target::Image(path) => glinto_platform::apps::load_icon(
-                &glinto_platform::apps::IconRef::File(path.clone()),
+            Target::File(path) => spellbar_platform::files::load_icon(path, None, key.1),
+            Target::Image(path) => spellbar_platform::apps::load_icon(
+                &spellbar_platform::apps::IconRef::File(path.clone()),
                 key.1,
             ),
         };

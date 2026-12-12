@@ -85,7 +85,7 @@ export const commands = {
 	hideBar: (options?: InvokeOptions) => __TAURI_INVOKE<void>("hide_bar", undefined, options),
 	/**
 	 * How the bar is showing: `None` while it is hidden. The UI asks once it listens for
-	 * [`crate::ipc::BarShown`], because the bar can be shown (by `glinto toggle`, a link, an
+	 * [`crate::ipc::BarShown`], because the bar can be shown (by `spellbar toggle`, a link, an
 	 * early hotkey press or a typed snippet keyword) before its page has loaded, and that event
 	 * would be lost.
 	 */
@@ -170,7 +170,7 @@ export const commands = {
 	 * file that does not exist yet is created empty first, so there is something to show.
 	 */
 	openConfigFile: (file: ConfigFile, mode: OpenMode, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_config_file", { file, mode }, options),
-	/** Forgets everything Glinto learned about which results the user picks (BAR-3). */
+	/** Forgets everything Spellbar learned about which results the user picks (BAR-3). */
 	resetAllRanking: (options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_all_ranking", undefined, options),
 	/** The app's version and folders. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
@@ -209,7 +209,7 @@ export const commands = {
 	saveExtensionPreferences: (plugin: string, command: string | null, values: FormValues, options?: InvokeOptions) => __TAURI_INVOKE<FormErrors_Serialize | null>("save_extension_preferences", { plugin, command, values }, options),
 	/** Changes what a plugin may do with a capability its manifest declares. */
 	setExtensionCapability: (plugin: string, key: string, decision: CapabilityDecision, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_extension_capability", { plugin, key, decision }, options),
-	/** Plugins, their capabilities, data and schedules, and Glinto's own data. */
+	/** Plugins, their capabilities, data and schedules, and Spellbar's own data. */
 	privacyOverview: (options?: InvokeOptions) => __TAURI_INVOKE<PrivacyOverview_Serialize>("privacy_overview", undefined, options),
 	/**
 	 * A page of the audit log, newest first: at most `limit` entries (500 at most) that
@@ -227,7 +227,7 @@ export const commands = {
 	forgetPluginApprovals: (plugin: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("forget_plugin_approvals", { plugin }, options),
 	/** Turns a plugin off or back on, in `[plugins] disabled` of the settings file. */
 	setPluginEnabled: (plugin: string, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_plugin_enabled", { plugin, enabled }, options),
-	/** Clears one kind of Glinto's own data. The file index is read again from scratch. */
+	/** Clears one kind of Spellbar's own data. The file index is read again from scratch. */
 	clearDataStore: (kind: DataStoreKind, options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_data_store", { kind }, options),
 };
 
@@ -436,7 +436,7 @@ export type ActionSpec_Deserialize = {
 	/**  Label: `"Open"`. */
 	title: string,
 	/**
-	 *  Default shortcut in Glinto's notation (`"mod+Enter"`, `"mod+shift+c"`), if any.
+	 *  Default shortcut in Spellbar's notation (`"mod+Enter"`, `"mod+shift+c"`), if any.
 	 *  `mod` is ⌘ on macOS and Ctrl elsewhere.
 	 */
 	shortcut?: string | null,
@@ -454,7 +454,7 @@ export type ActionSpec_Serialize = {
 	/**  Label: `"Open"`. */
 	title: string,
 	/**
-	 *  Default shortcut in Glinto's notation (`"mod+Enter"`, `"mod+shift+c"`), if any.
+	 *  Default shortcut in Spellbar's notation (`"mod+Enter"`, `"mod+shift+c"`), if any.
 	 *  `mod` is ⌘ on macOS and Ctrl elsewhere.
 	 */
 	shortcut: string | null,
@@ -553,7 +553,7 @@ export type AppInfo = {
 	dataDir: string,
 };
 
-/**  How Glinto's windows look and move (SET-9). */
+/**  How Spellbar's windows look and move (SET-9). */
 export type Appearance = {
 	/**  Light, dark or the system's. */
 	theme: Theme,
@@ -746,10 +746,10 @@ export type BarShown_Serialize = {
 	reset: boolean,
 };
 
-/**  A browser profile Glinto reads bookmarks from. */
+/**  A browser profile Spellbar reads bookmarks from. */
 export type BrowserSource = BrowserSource_Serialize | BrowserSource_Deserialize;
 
-/**  A browser profile Glinto reads bookmarks from. */
+/**  A browser profile Spellbar reads bookmarks from. */
 export type BrowserSource_Deserialize = {
 	/**  The browser's name. */
 	browser: string,
@@ -761,7 +761,7 @@ export type BrowserSource_Deserialize = {
 	problem?: string | null,
 };
 
-/**  A browser profile Glinto reads bookmarks from. */
+/**  A browser profile Spellbar reads bookmarks from. */
 export type BrowserSource_Serialize = {
 	/**  The browser's name. */
 	browser: string,
@@ -1125,7 +1125,7 @@ export type DataStore = {
 	bytes: number | null,
 };
 
-/**  Data Glinto keeps itself. */
+/**  Data Spellbar keeps itself. */
 export type DataStoreKind = 
 /**  Copied text, images and files. */
 "clipboard" | 
@@ -1616,7 +1616,7 @@ export type FinishWith =
 "close" | 
 /**  Open the bar. */
 "openBar" | 
-/**  Start Glinto again, for a permission that applies only at start. */
+/**  Start Spellbar again, for a permission that applies only at start. */
 "restart";
 
 /**
@@ -1817,7 +1817,7 @@ export type FormView_Serialize = {
 
 /**  Settings of the app as a whole. */
 export type General = {
-	/**  Start Glinto when the user logs in. */
+	/**  Start Spellbar when the user logs in. */
 	launchAtLogin: boolean,
 	/**  Show the tray (menu bar) icon. */
 	showInTray: boolean,
@@ -2014,9 +2014,9 @@ export type Icon =
 { type: "none" } | 
 /**  An application icon, loaded on demand through the applications provider by app ID. */
 { type: "app"; 
-/**  The platform app ID (`glinto_platform::apps::AppId`). */
+/**  The platform app ID (`spellbar_platform::apps::AppId`). */
 appId: string } | 
-/**  A named glyph from Glinto's icon set, such as `"calculator"`. */
+/**  A named glyph from Spellbar's icon set, such as `"calculator"`. */
 { type: "glyph"; 
 /**  Glyph name. */
 name: string } | 
@@ -2108,7 +2108,7 @@ export type ItemKind =
 "contact" | 
 /**  A text snippet. */
 "snippet" | 
-/**  A settings page, Glinto's or the operating system's. */
+/**  A settings page, Spellbar's or the operating system's. */
 "setting" | 
 /**  Lock, sleep, empty trash and similar. */
 "systemCommand" | 
@@ -2449,7 +2449,7 @@ export type PermissionStatus = {
 	/**  The user granted it. */
 	granted: boolean,
 	/**
-	 *  Granted, but Glinto has to start again before it can use it: the keyboard monitor
+	 *  Granted, but Spellbar has to start again before it can use it: the keyboard monitor
 	 *  started without it.
 	 */
 	restartNeeded: boolean,
@@ -2479,7 +2479,7 @@ export type PickerStarted = {
 	frame: PickerFrame,
 };
 
-/**  Whether Glinto may read a source of contacts or calendars. */
+/**  Whether Spellbar may read a source of contacts or calendars. */
 export type PimAccess = 
 /**  It can be read. */
 "granted" | 
@@ -2504,7 +2504,7 @@ export type PimSource = PimSource_Serialize | PimSource_Deserialize;
 export type PimSource_Deserialize = {
 	/**  Its name: "Contacts", "vCard Files", "Evolution Data Server". */
 	name: string,
-	/**  Whether Glinto may read it. */
+	/**  Whether Spellbar may read it. */
 	access: PimAccess,
 	/**  Contacts, or calendars, read from it. */
 	count: number,
@@ -2516,7 +2516,7 @@ export type PimSource_Deserialize = {
 export type PimSource_Serialize = {
 	/**  Its name: "Contacts", "vCard Files", "Evolution Data Server". */
 	name: string,
-	/**  Whether Glinto may read it. */
+	/**  Whether Spellbar may read it. */
 	access: PimAccess,
 	/**  Contacts, or calendars, read from it. */
 	count: number,
@@ -2664,7 +2664,7 @@ export type PluginQuestion_Serialize = {
 export type PluginSettings = {
 	/**
 	 *  Folders of plugins in development, as written (`~` for the home folder): a folder
-	 *  with `glinto.json`, or a folder whose subfolders hold plugins.
+	 *  with `spellbar.json`, or a folder whose subfolders hold plugins.
 	 */
 	devFolders: string[],
 	/**  IDs of plugins the user turned off: their commands neither show nor run. */
@@ -2753,7 +2753,7 @@ export type PrivacyOverview_Deserialize = {
 	plugins: PluginPrivacyRow_Deserialize[],
 	/**  The audit log's size on disk, rotated files included, in bytes. */
 	auditBytes: number | null,
-	/**  The data Glinto keeps itself. */
+	/**  The data Spellbar keeps itself. */
 	stores: DataStore[],
 };
 
@@ -2765,7 +2765,7 @@ export type PrivacyOverview_Serialize = {
 	plugins: PluginPrivacyRow_Serialize[],
 	/**  The audit log's size on disk, rotated files included, in bytes. */
 	auditBytes: number | null,
-	/**  The data Glinto keeps itself. */
+	/**  The data Spellbar keeps itself. */
 	stores: DataStore[],
 };
 
@@ -3320,7 +3320,7 @@ export type ShowSettingsPage = {
 	page: string,
 };
 
-/**  What the system lets Glinto do, for the permissions step. */
+/**  What the system lets Spellbar do, for the permissions step. */
 export type SystemAccess = {
 	/**  The session. */
 	session: SessionKind,
@@ -3461,7 +3461,7 @@ export type TextRange = {
 	end: number,
 };
 
-/**  The light or dark look of Glinto's windows. */
+/**  The light or dark look of Spellbar's windows. */
 export type Theme = 
 /**  Follow the system's appearance. */
 "system" | 

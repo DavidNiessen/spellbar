@@ -1,7 +1,7 @@
 /**
- * `pack`: the plugin package the marketplace and direct installs consume, a `.glinto` zip of
- * the built plugin: `glinto.json`, `dist/<command>.js`, `assets/`, and the README, changelog,
- * licence and `metadata/` screenshots for the listing. Its name is `<id>-<version>.glinto`;
+ * `pack`: the plugin package the marketplace and direct installs consume, a `.spellbar` zip of
+ * the built plugin: `spellbar.json`, `dist/<command>.js`, `assets/`, and the README, changelog,
+ * licence and `metadata/` screenshots for the listing. Its name is `<id>-<version>.spellbar`;
  * its SHA-256 is printed for catalogue entries. Publishing is not part of it.
  */
 

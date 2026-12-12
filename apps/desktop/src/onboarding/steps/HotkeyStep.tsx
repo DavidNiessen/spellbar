@@ -1,4 +1,4 @@
-import { HotkeyRecorder, hotkeyShortcut, Kbd } from "@glinto/ui";
+import { HotkeyRecorder, hotkeyShortcut, Kbd } from "@spellbar/ui";
 import { CircleCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PRODUCT_NAME } from "../../brand";
@@ -105,8 +105,8 @@ export function HotkeyStep({ backend, access }: StepProps) {
       <div className={styles.tryIt} data-tried={tried || undefined} aria-live="polite">
         {!current ? (
           <p>
-            Without a hotkey, open {PRODUCT_NAME} with <Path>glinto toggle</Path> or a shortcut you
-            bind to it in your system's keyboard settings.
+            Without a hotkey, open {PRODUCT_NAME} with <Path>spellbar toggle</Path> or a shortcut
+            you bind to it in your system's keyboard settings.
           </p>
         ) : tried ? (
           <p className={styles.tryItDone}>
@@ -124,7 +124,7 @@ export function HotkeyStep({ backend, access }: StepProps) {
         {wayland && current && !tried && (
           <p className={styles.fieldHint}>
             On Wayland, if nothing happens, add a shortcut in your desktop's keyboard settings that
-            runs <Path>glinto toggle</Path>.
+            runs <Path>spellbar toggle</Path>.
           </p>
         )}
       </div>

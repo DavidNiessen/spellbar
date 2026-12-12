@@ -46,7 +46,7 @@ const SCOPES: ScopeInfo[] = [
     title: "Emoji & Symbols",
     keywords: ["e"],
     icon: { type: "glyph", name: "smile" },
-    command: "glinto:emoji",
+    command: "spellbar:emoji",
   },
   {
     id: "commands",
@@ -451,7 +451,7 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
   toast(viewId: ViewId, toast: ToastMessage | null): void;
   /** The selections the bar reported, in order. */
   selections(): { viewId: ViewId; itemId: string | null }[];
-  /** Simulates a plugin reload that closes open views, as `glinto-plugin dev` causes. */
+  /** Simulates a plugin reload that closes open views, as `spellbar-plugin dev` causes. */
   closeViews(closed: ViewsClosed): void;
 } {
   const shown = new Set<(shown: BarShown) => void>();
@@ -732,7 +732,7 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
         const query = values.size ? `?${values}` : "";
         return carryOut({
           type: "copyText",
-          text: `glinto://commands/${encodeURIComponent(provider ?? "")}/${encodeURIComponent(key.join(":"))}${query}`,
+          text: `spellbar://commands/${encodeURIComponent(provider ?? "")}/${encodeURIComponent(key.join(":"))}${query}`,
         });
       }
       return runActionMock(request);

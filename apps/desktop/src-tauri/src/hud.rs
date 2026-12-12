@@ -25,7 +25,7 @@ static GENERATION: AtomicU64 = AtomicU64::new(0);
 /// Creates the hidden HUD window.
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
-        .title("Glinto")
+        .title("Spellbar")
         .inner_size(WIDTH, HEIGHT)
         .resizable(false)
         .decorations(false)

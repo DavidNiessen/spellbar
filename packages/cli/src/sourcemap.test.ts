@@ -20,7 +20,7 @@ describe("source maps", () => {
     writeFileSync(
       join(root, "src", "todos.tsx"),
       [
-        'import { List } from "@glinto/api";',
+        'import { List } from "@spellbar/api";',
         "",
         "function broken(): never {",
         '  throw new Error("boom");',

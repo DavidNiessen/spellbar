@@ -21,9 +21,9 @@ pub enum CommandError {
     Failed(String),
 }
 
-impl From<glinto_core::ActionError> for CommandError {
-    fn from(error: glinto_core::ActionError) -> Self {
-        use glinto_core::ActionError;
+impl From<spellbar_core::ActionError> for CommandError {
+    fn from(error: spellbar_core::ActionError) -> Self {
+        use spellbar_core::ActionError;
         match error {
             ActionError::ItemNotFound(_) | ActionError::ViewNotFound(_) => {
                 Self::NotFound(error.to_string())

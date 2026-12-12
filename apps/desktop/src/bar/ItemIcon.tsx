@@ -1,4 +1,4 @@
-import { Glyph } from "@glinto/ui";
+import { Glyph } from "@spellbar/ui";
 import { useState } from "react";
 import { isHexColor } from "../ipc/media";
 import type { Icon, ItemKind } from "../ipc/types";

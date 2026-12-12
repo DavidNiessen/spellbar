@@ -1,4 +1,4 @@
-import { cleanup, render } from "@glinto/api/testing";
+import { cleanup, render } from "@spellbar/api/testing";
 import { afterEach, expect, test } from "vitest";
 import Greetings from "./greetings";
 

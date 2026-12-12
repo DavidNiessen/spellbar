@@ -1,11 +1,11 @@
 {
-  "name": "@glinto/cli",
+  "name": "@spellbar/cli",
   "version": "0.1.0",
-  "description": "The Glinto plugin developer tool: create, develop with hot reload, build, lint, test and package plugins.",
+  "description": "The Spellbar plugin developer tool: create, develop with hot reload, build, lint, test and package plugins.",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "glinto-plugin": "./bin/glinto-plugin.js"
+    "spellbar-plugin": "./bin/spellbar-plugin.js"
   },
   "files": [
     "bin",

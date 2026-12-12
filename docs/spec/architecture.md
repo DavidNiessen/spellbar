@@ -2,7 +2,7 @@
 
 Status: draft · Last updated: 2026-12-12
 
-This document describes how Glinto is built and why. Feature IDs refer to
+This document describes how Spellbar is built and why. Feature IDs refer to
 [product.md](product.md).
 
 ## 1. Stack
@@ -31,24 +31,24 @@ apps/
     src/                   React UI (bar, settings, chat, notes, widgets)
     src-tauri/             Rust entry point, windows, commands, wiring
 crates/
-  glinto-core/             command registry, search providers, ranking, frecency, view host
-  glinto-builtins/         built-in commands (emoji picker, system commands, settings pages, web search…)
-  glinto-calc/             calculator: parser, evaluator, units, dates, currencies
-  glinto-emoji/            emoji and symbol data (Unicode, CLDR), search, skin tones
-  glinto-placeholders/     template placeholders shared by snippets, quicklinks, AI commands
-  glinto-index/            file crawler, watcher and name index (full-text index later)
-  glinto-platform/         OS integration behind traits (one module per OS)
-  glinto-store/            SQLite schema, migrations, encryption at rest
-  glinto-config/           user-editable files: atomic writes, hot reload (settings schema later)
-  glinto-plugin/           plugin manifest and validation, plugin folders, host protocol, host supervisor
-  glinto-broker/           capability model, permission checks, approvals, audit log
-  glinto-plugin-host/      sidecar: QuickJS runtimes, module loader, host API
-  glinto-ai/               sidecar: inference, embeddings, model manager
-  glinto-protocol/         items, arguments and views shared by the app, built-ins and plugins
+  spellbar-core/           command registry, search providers, ranking, frecency, view host
+  spellbar-builtins/       built-in commands (emoji picker, system commands, settings pages, web search…)
+  spellbar-calc/           calculator: parser, evaluator, units, dates, currencies
+  spellbar-emoji/          emoji and symbol data (Unicode, CLDR), search, skin tones
+  spellbar-placeholders/   template placeholders shared by snippets, quicklinks, AI commands
+  spellbar-index/          file crawler, watcher and name index (full-text index later)
+  spellbar-platform/       OS integration behind traits (one module per OS)
+  spellbar-store/          SQLite schema, migrations, encryption at rest
+  spellbar-config/         user-editable files: atomic writes, hot reload (settings schema later)
+  spellbar-plugin/         plugin manifest and validation, plugin folders, host protocol, host supervisor
+  spellbar-broker/         capability model, permission checks, approvals, audit log
+  spellbar-plugin-host/    sidecar: QuickJS runtimes, module loader, host API
+  spellbar-ai/             sidecar: inference, embeddings, model manager
+  spellbar-protocol/       items, arguments and views shared by the app, built-ins and plugins
 packages/
-  api/                     @glinto/api — plugin SDK (components, hooks, host APIs)
-  cli/                     @glinto/cli — glinto-plugin: create, dev, build, lint, test, pack
-  ui/                      @glinto/ui — design tokens and shared components
+  api/                     @spellbar/api — plugin SDK (components, hooks, host APIs)
+  cli/                     @spellbar/cli — spellbar-plugin: create, dev, build, lint, test, pack
+  ui/                      @spellbar/ui — design tokens and shared components
 extensions/                official marketplace: catalogue and in-repo plugins
 themes/                    official marketplace themes
 models/                    model manifest published with model releases
@@ -89,26 +89,26 @@ examples/plugins/          example plugins, loadable as development folders
 
 ### 3.1 Deep links and the command line
 
-Other apps and scripts reach the running app in two ways (SET-6, SET-7): `glinto://` links and
-the `glinto` command line. Both become one `Request` (show, hide, toggle, search, run an item,
+Other apps and scripts reach the running app in two ways (SET-6, SET-7): `spellbar://` links and
+the `spellbar` command line. Both become one `Request` (show, hide, toggle, search, run an item,
 a reserved plugin command) with an **origin**, link or command line, which decides what it may
 do without asking. The URL grammar, the CLI parser and the planning are pure Rust in the
 desktop crate (`links`, `cli`), tested without a window; `route` carries requests out.
 
-**Link grammar.** The scheme is the brand slug (`glinto`, renamed with the brand), registered
+**Link grammar.** The scheme is the brand slug (`spellbar`, renamed with the brand), registered
 from `plugins.deep-link` in `tauri.conf.json`: the bundler writes `CFBundleURLTypes` on macOS,
 the `.desktop` `MimeType` on Linux and the registry keys in the Windows installers;
 development builds and AppImages register it at start (`tauri-plugin-deep-link`).
 
 | Link | Does |
 | --- | --- |
-| `glinto://` or `glinto://show` | Shows the bar. |
-| `glinto://hide`, `glinto://toggle` | Hides or toggles it. |
-| `glinto://search?q=<text>` | Shows the bar searching for the text (`query=` also works). |
-| `glinto://commands/<provider>/<key>?<arguments>` | Runs the root item `<provider>:<key>` (app, command, quicklink, snippet, script command…). |
-| `glinto://settings` or `glinto://settings/<page>` | Opens the settings window, at a page (section 8.1). |
-| `glinto://onboarding` | Opens the onboarding window at its first step (section 8.1). |
-| `glinto://extensions/<publisher>/<plugin>/<command>` | Reserved for plugins (M3); fails with “Plugin commands are not available yet”. |
+| `spellbar://` or `spellbar://show` | Shows the bar. |
+| `spellbar://hide`, `spellbar://toggle` | Hides or toggles it. |
+| `spellbar://search?q=<text>` | Shows the bar searching for the text (`query=` also works). |
+| `spellbar://commands/<provider>/<key>?<arguments>` | Runs the root item `<provider>:<key>` (app, command, quicklink, snippet, script command…). |
+| `spellbar://settings` or `spellbar://settings/<page>` | Opens the settings window, at a page (section 8.1). |
+| `spellbar://onboarding` | Opens the onboarding window at its first step (section 8.1). |
+| `spellbar://extensions/<publisher>/<plugin>/<command>` | Reserved for plugins (M3); fails with “Plugin commands are not available yet”. |
 
 Path parts and values are percent-encoded, `+` is a space in values, and the key is the rest
 of the path, so keys containing `/` (script paths) work encoded or not. Arguments are filled
@@ -137,14 +137,14 @@ exit code 1. Root items offer **Copy Deep Link** (`mod+shift+.`), which copies t
 the values typed into the item's fields, leaving out passwords; answers, files and folders have
 none, since they do not stay the same.
 
-**Command line.** `glinto` without arguments starts the app or shows the bar of the running
-one; `glinto <link>` is how the OS hands links over; `glinto toggle|show|hide`, `glinto run
-<item-id|link> [values…]` (values fill arguments in order), `glinto search <query…>` and
-`glinto choose` (alias `dmenu`), `glinto settings [page]` and `glinto onboarding` are commands. `--toggle` keeps working.
+**Command line.** `spellbar` without arguments starts the app or shows the bar of the running
+one; `spellbar <link>` is how the OS hands links over; `spellbar toggle|show|hide`, `spellbar run
+<item-id|link> [values…]` (values fill arguments in order), `spellbar search <query…>` and
+`spellbar choose` (alias `dmenu`), `spellbar settings [page]` and `spellbar onboarding` are commands. `--toggle` keeps working.
 
 **Control socket.** The running app listens on a local socket of the current user: a Unix
-domain socket in `$XDG_RUNTIME_DIR/glinto/` (else a `0700` folder in the temporary folder) on
-Linux and macOS, checked for the peer's user ID, and the named pipe `glinto-control-<user>` on
+domain socket in `$XDG_RUNTIME_DIR/spellbar/` (else a `0700` folder in the temporary folder) on
+Linux and macOS, checked for the peer's user ID, and the named pipe `spellbar-control-<user>` on
 Windows (default pipe access: only its owner can write; remote clients are rejected). Each
 connection carries one exchange of newline-delimited JSON with a protocol version. The command
 line sends its request and exits with the answer; when nothing listens it starts the app in the
@@ -154,7 +154,7 @@ second launch. A socket rather than single-instance forwarding because `choose` 
 answer, and because connecting takes milliseconds while a second process would start the
 webview runtime just to hand over its arguments.
 
-**Choose.** `glinto choose [--prompt TEXT] [--multi]` reads lines from stdin (blank lines
+**Choose.** `spellbar choose [--prompt TEXT] [--multi]` reads lines from stdin (blank lines
 dropped, at most 100,000), starts the app if needed and waits until it listens, then sends
 them. The bar opens with a filtered list; ↵ picks a line (with `--multi`, ↵ marks lines and
 ⌘↵/Ctrl+↵ finishes, taking the selected line when none is marked). The connection stays
@@ -163,14 +163,14 @@ list, hiding the bar or closing the view answers “cancelled” (exit code 1); 
 If the program goes away first (Ctrl+C), the app sees the connection close and drops the
 choice, and the list says it no longer waits.
 
-**Develop.** `glinto-plugin dev` (section 6.3) opens a long-lived exchange:
+**Develop.** `spellbar-plugin dev` (section 6.3) opens a long-lived exchange:
 `{"version":1,"message":{"type":"develop","folder":"/abs/path"}}`. The app loads the folder
 next to the development folders of `settings.toml`, without writing that file, and answers
 `{"type":"status","status":{"plugin":{"id","name","version","commands"},"problems":[…],"rendered":n,"closed":n}}`
 (`plugin` is null and `problems` lists why when the folder cannot load). The client then
 sends `{"type":"reload"}` after each build and gets a status back for each; meanwhile the app
 streams `{"type":"log","log":{"plugin","level","message"}}` for the plugin's `console` calls
-and failures. Closing the connection unloads the folder. A folder without `glinto.json` is
+and failures. Closing the connection unloads the folder. A folder without `spellbar.json` is
 refused with an `error` message.
 
 ## 4. Search pipeline
@@ -257,7 +257,7 @@ The bar shows them as fields in the search bar, prefilled with the values the co
 ran with; the core checks required values and dropdown choices before the action runs and
 remembers the values afterwards (never passwords).
 
-A **view** is a serialisable screen (`glinto-protocol`): a List (rows in sections, optional
+A **view** is a serialisable screen (`spellbar-protocol`): a List (rows in sections, optional
 detail pane), a Grid (tiles: text, icon or color), a Detail (Markdown and metadata) or a Form
 (input fields, see below). Built-in
 commands produce views in Rust; plugins will produce the same types from the plugin host, so
@@ -320,12 +320,12 @@ form open and moves focus to the first invalid field.
 
 ## 5. Platform layer
 
-`glinto-platform` exposes traits; each OS module implements them. Features that need
+`spellbar-platform` exposes traits; each OS module implements them. Features that need
 optional OS permissions request them lazily with a deep link to the right settings page.
 
 | Service | macOS | Windows | Linux X11 | Linux Wayland |
 | --- | --- | --- | --- | --- |
-| Global hotkey | Carbon hot keys; event tap for double-tap and Hyper | `RegisterHotKey`; low-level hook for Win-key combos and Hyper | `XGrabKey` | GlobalShortcuts desktop portal; fallback `glinto toggle` bound in the compositor |
+| Global hotkey | Carbon hot keys; event tap for double-tap and Hyper | `RegisterHotKey`; low-level hook for Win-key combos and Hyper | `XGrabKey` | GlobalShortcuts desktop portal; fallback `spellbar toggle` bound in the compositor |
 | Overlay window | Non-activating panel at status level, all Spaces | Tool window, topmost | Override-redirect | `wlr-layer-shell` where available; GNOME companion extension otherwise |
 | Translucency | Native vibrancy | Mica (11) / acrylic (10) | Compositor blur hint | Compositor blur via layer rules |
 | Clipboard watch | Change-count polling (250 ms) | Sequence-number polling (250 ms) | XFixes selection events | Through Xwayland for now; `ext-data-control-v1` / `wlr-data-control` next |
@@ -344,23 +344,23 @@ optional OS permissions request them lazily with a deep link to the right settin
 | OS automations (SYS-3) | The Shortcuts app's `shortcuts` tool: `list --folders`, `list --show-identifiers`, `run` with input and output files, `view` | Script commands | Script commands | same |
 | Script commands (SCRIPT-1) | The file runs itself (shebang) with the executable bit, own process group, login shell `PATH` | By extension (`powershell`, `cmd`, `py`, `node`, Git Bash), `CREATE_NO_WINDOW`, job object | as macOS | same |
 | Settings pages (SYS-2) | System Settings panes through `x-apple.systempreferences:` URLs (System Preferences panes before macOS 13) | `ms-settings:` pages; Control Panel items and `.msc` tools through the shell | The desktop's settings app: `gnome-control-center`, `systemsettings`, `cinnamon-settings`, the Xfce dialogs | same |
-| Color picker (COLOR-1) | `NSColorSampler` (the system loupe) | The display under the pointer captured with GDI (`BitBlt`); Glinto's own fullscreen loupe window | The monitor under the pointer captured with `GetImage`; Glinto's own fullscreen loupe window | Screenshot portal `PickColor`; not available without the portal |
-| Notifications (TIMER-1) | `UNUserNotificationCenter` authorization (asked for when a countdown starts); unbundled development builds count as allowed; sent through the notification plugin | Always available (toasts); sent through the notification plugin | An owner of `org.freedesktop.Notifications` on the session bus, or an activatable one; sent by `glinto-platform` over a kept connection, so failures are reported | same |
+| Color picker (COLOR-1) | `NSColorSampler` (the system loupe) | The display under the pointer captured with GDI (`BitBlt`); Spellbar's own fullscreen loupe window | The monitor under the pointer captured with `GetImage`; Spellbar's own fullscreen loupe window | Screenshot portal `PickColor`; not available without the portal |
+| Notifications (TIMER-1) | `UNUserNotificationCenter` authorization (asked for when a countdown starts); unbundled development builds count as allowed; sent through the notification plugin | Always available (toasts); sent through the notification plugin | An owner of `org.freedesktop.Notifications` on the session bus, or an activatable one; sent by `spellbar-platform` over a kept connection, so failures are reported | same |
 | Contacts (CONTACT-1) | Contacts framework (`CNContactStore`), permission asked on first use; needs `NSContactsUsageDescription` in `Info.plist`, without which the store reports itself unavailable instead of asking | `Windows.ApplicationModel.Contacts` (`ContactManager`); Windows gives the People store only to packaged apps, so unpackaged builds report it unavailable and point to vCard folders | Evolution Data Server over D-Bus (`org.gnome.evolution.dataserver.Sources5` and `AddressBook10`, highest version found), which also holds GNOME online accounts | same |
 | Calendars (CAL-1) | EventKit (`EKEventStore`), full access asked on first use (`requestFullAccessToEvents` on macOS 14, the older request before); `NSCalendarsFullAccessUsageDescription` / `NSCalendarsUsageDescription` in `Info.plist` | `Windows.ApplicationModel.Appointments` (`AppointmentManager`), the same packaging limit as contacts | Evolution Data Server (`Calendar8`), occurrences asked for with an `occur-in-time-range?` query, time zones from `GetTimezone` | same |
 
-**Permissions** (`glinto_platform::permissions`) are one place for the privacy permissions
+**Permissions** (`spellbar_platform::permissions`) are one place for the privacy permissions
 macOS asks the user for: Accessibility (moving windows, sending keys and pasting, reading the
 selection; checked with `CGPreflightPostEventAccess`), Input Monitoring (the keyboard monitor;
 `CGPreflightListenEventAccess`), the optional Full Disk Access (file search in protected
 folders), and the optional Contacts and Calendars (asked through `CNContactStore` and
-`EKEventStore`, whose authorization status they report). macOS has no call that reports Full Disk Access, so Glinto tries to open the user's
+`EKEventStore`, whose authorization status they report). macOS has no call that reports Full Disk Access, so Spellbar tries to open the user's
 privacy database, which only apps with it can read. `request` shows the system's prompt where
 there is one; each permission has its `x-apple.systempreferences:` page. Elsewhere every
 permission counts as granted. The module also tells a Wayland session (a non-empty
 `WAYLAND_DISPLAY`) from X11, for what onboarding explains.
 
-Settings pages are a maintained table per platform and desktop in `glinto-platform`
+Settings pages are a maintained table per platform and desktop in `spellbar-platform`
 (`settings::table`): title, keywords, a glyph and how to open the page. Page IDs are shared
 across platforms (`settings:bluetooth`), so aliases and ranking carry over. Only pages from the
 table can be opened, never an arbitrary URL or command line. On Linux the desktop comes from
@@ -384,7 +384,7 @@ on the selection: the clipboard is saved in every format the platform can copy, 
 read, and the saved contents are put back. The copy chord is the one of the application in
 front (see below), so a terminal never gets a Control-C that would interrupt its program;
 terminals without a copy chord are sent nothing. The clipboard watcher treats both changes as
-Glinto's own and does not record them. On X11 the primary selection holds the selection
+Spellbar's own and does not record them. On X11 the primary selection holds the selection
 without any copying; since it outlives focus changes, it is only trusted when its owner is the
 client of the active window.
 
@@ -393,12 +393,12 @@ with each platform's marker for content that histories should skip, the paste sh
 sent, the saved contents are put back and the caret is moved back with the left arrow, one
 press per grapheme cluster, for `{cursor}`. When the clipboard cannot be saved nothing is
 inserted. macOS and Windows cannot tell when the application has read the clipboard and wait
-a fixed delay. On X11 Glinto owns the clipboard itself: an owner thread answers the target
+a fixed delay. On X11 Spellbar owns the clipboard itself: an owner thread answers the target
 application's request for the text, so the clipboard is put back as soon as it has pasted,
 and afterwards serves the saved targets byte for byte (password-manager markers included)
 until another application takes the clipboard; an empty clipboard is given up again. The
 clipboard watcher ignores all of these changes: during the insertion, and on X11 by the
-timestamps Glinto took the clipboard with.
+timestamps Spellbar took the clipboard with.
 
 The paste and copy chords depend on the application in front. Terminals on Linux and Windows
 take Control-V and Control-C as control characters for the program running in them, and
@@ -417,7 +417,7 @@ Text expansion watches typing system-wide and reports it as text after the keybo
 dead keys and compose sequences, plus resets whenever the caret may have moved (navigation
 keys, shortcuts, clicks, another window in front). The paste shortcut (Command-V; Control-V,
 Control-Shift-V and Shift-Insert elsewhere, which covers the terminals' chords) is reported as
-a reset of its own, so paste sequentially can put the next clip on the clipboard. Keystrokes Glinto sends itself never come
+a reset of its own, so paste sequentially can put the next clip on the clipboard. Keystrokes Spellbar sends itself never come
 back as typing: macOS and Windows label them (event source user data, `dwExtraInfo`) and the
 monitor skips the label; on X11, where XRecord cannot tell XTest input from real input, the
 injector announces each key press it sends and the monitor swallows the matching press within
@@ -426,7 +426,7 @@ tell: secure event input on macOS, `ES_PASSWORD` edit controls on Windows; X11 c
 so per-app exclusions matter there. On macOS the monitor needs Input Monitoring and sending
 keys needs Accessibility; both are requested lazily with a deep link to System Settings.
 
-One monitor serves every feature that watches typing (`KeyboardWatch` in `glinto-builtins`):
+One monitor serves every feature that watches typing (`KeyboardWatch` in `spellbar-builtins`):
 the snippet expander and paste sequences. A **paste sequence** starts from a clip in the
 history and holds it and every clip copied after it, oldest first. The first goes on the
 clipboard at once; each paste shortcut the monitor reports in another application puts the
@@ -434,12 +434,12 @@ next one there 300 ms later, after the application has read the clipboard, witho
 clips in the history. Copying anything else, or the Stop Paste Sequence command, ends it; the
 history shows its progress in a row at the top. Pastes made with the mouse cannot be seen.
 
-**Recent files** (FILE-8) merge the operating system's list with Glinto's own history. The
+**Recent files** (FILE-8) merge the operating system's list with Spellbar's own history. The
 platform layer reads the list (see the table), drops files that are gone and duplicates, and
 sorts by last use. macOS has no public system-wide list: the per-application shared file
-lists are undocumented archives that change between releases, so Glinto asks the metadata
+lists are undocumented archives that change between releases, so Spellbar asks the metadata
 index for files with a recent `kMDItemLastUsedDate`, which Launch Services sets whenever a
-file is opened. Glinto's own history needs no table of its own: every recent file is an item
+file is opened. Spellbar's own history needs no table of its own: every recent file is an item
 `recent:<path>`, so opening one from root search is learned like any result, and opening one
 from the Recent Files view records the same usage in the store; the view lists those files
 even when the operating system did not. In root search recent files appear in the Files
@@ -457,7 +457,7 @@ on (its frame minus docks, task bars and panels), so thirds and sixths follow a 
 display. A gap between windows and the screen edges comes from `WindowPreferences`, which
 defaults to no gap until the settings window can change it. Each placement records the
 frame it replaced in an in-memory history of 128 windows; Restore puts that frame back while
-the window still has the frame Glinto gave it (within 32 pixels). Next and Previous Display
+the window still has the frame Spellbar gave it (within 32 pixels). Next and Previous Display
 move the window to the neighbouring display by position, scaled to keep its relative place
 and size. Toggle Full Screen uses the system's full screen on macOS and X11; Windows has no
 shared one, so the command is not listed there. macOS needs the Accessibility permission
@@ -473,7 +473,7 @@ the window or quit its application. On macOS, windows on other Spaces are not in
 Accessibility tree; the window server's list names them only with the Screen Recording
 permission, so without it the switcher shows just the windows of the current Space.
 
-**Built-in tools** (M2.5) keep their logic in pure `glinto-builtins` modules behind a small
+**Built-in tools** (M2.5) keep their logic in pure `spellbar-builtins` modules behind a small
 host trait, so the desktop app only supplies the selection, clipboard, bar and notifications:
 
 - **Text tools** (TEXT-1): case, line, encoding, hash and time transforms run on the selected
@@ -495,7 +495,7 @@ host trait, so the desktop app only supplies the selection, clipboard, bar and n
   Picked colors go to `colors.json` (the last 200) and show in the Color History grid.
   Colors copy as HEX, RGB, HSL, OKLCH, SwiftUI or a CSS variable, and typed colors (`#ff8800`,
   `rgb(…)`, `hsl(…)`, `oklch(…)`, `color teal`) are answered inline in the bar with a swatch.
-- **Processes** (APP-5): `glinto-platform::processes` samples processes through `sysinfo`
+- **Processes** (APP-5): `spellbar-platform::processes` samples processes through `sysinfo`
   (CPU use between two samples, resident memory, executable, command line) and reads
   listening TCP ports from `/proc/net/tcp{,6}` and `/proc/<pid>/fd` on Linux, `lsof` on macOS
   and `netstat -ano` on Windows. The list samples every two seconds on a thread that ends
@@ -505,7 +505,7 @@ host trait, so the desktop app only supplies the selection, clipboard, bar and n
   keywords); a helper process joins its parent's application when both run executables from
   the same folder. Quit sends `SIGTERM` (Windows: `WM_CLOSE` to the process's windows),
   Force Quit `SIGKILL` or `TerminateProcess`, and Force Quit with Child Processes ends the
-  descendants deepest first; each asks for confirmation. Glinto refuses to end itself.
+  descendants deepest first; each asks for confirmation. Spellbar refuses to end itself.
 - **Projects and SSH hosts** (DEV-1): Search Projects walks the project folders
   (`[developer] project-roots`, else `~/code`, `~/Projects`, `~/Developer` and other usual
   names, else the home folder) up to five levels deep for folders with a `.git` folder or
@@ -577,7 +577,7 @@ host trait, so the desktop app only supplies the selection, clipboard, bar and n
   three words); an answer appears for a known word, or offers the download while there is
   no dictionary. On macOS the system dictionary
   answers first (`DCSCopyTextDefinition` in CoreServices). Elsewhere, and for words the
-  system does not know, Glinto uses Open English WordNet (CC BY 4.0, derived from Princeton
+  system does not know, Spellbar uses Open English WordNet (CC BY 4.0, derived from Princeton
   WordNet 3.0): nothing is bundled; the first lookup without a dictionary offers a one-time
   download of the WNDB release (about 11 MB) from the project's GitHub release over HTTPS
   (`ureq` with rustls and the system's certificate checks, honouring proxy variables). The
@@ -590,7 +590,7 @@ host trait, so the desktop app only supplies the selection, clipboard, bar and n
 
 **Notifications** go through one service in the desktop app (`notifications.rs`). The
 notification plugin reports success as soon as it queues a notification, even when nothing
-will show it, so the service first asks `glinto_platform::notifications::availability`
+will show it, so the service first asks `spellbar_platform::notifications::availability`
 (table above). A positive answer is remembered until a send fails; then the platform is
 asked again and the send retried once. A negative answer is asked again next time, since a
 notification server may start or the user may allow notifications meanwhile. When no
@@ -604,7 +604,7 @@ system beep on Windows).
 
 ### 5.1 File index
 
-File search (FILE-1, FILE-2) runs on `glinto-index`, an index of the names and paths below
+File search (FILE-1, FILE-2) runs on `spellbar-index`, an index of the names and paths below
 the user's roots that lives in memory and is searched on every keystroke.
 
 **Why not a full-text engine for names.** Searching file names needs substring matches
@@ -612,10 +612,10 @@ anywhere in a name ("port" finds "Report.pdf"), updates many times a second whil
 writes files, and has to stay small with a million entries. An inverted index such as
 `tantivy` answers word and prefix queries well, but substrings need n-gram fields that grow
 several times larger than the names, and every change goes through segment commits and
-merges. The names themselves are small enough to scan: Glinto keeps them folded (lower case,
+merges. The names themselves are small enough to scan: Spellbar keeps them folded (lower case,
 accents removed) in one buffer and searches it with SIMD substring search (`memchr`), which
 takes a few milliseconds for 200,000 names and needs no index beside the names. `tantivy`
-stays the plan for Glinto's own content search (FILE-3), fed by the same crawler and watcher,
+stays the plan for Spellbar's own content search (FILE-3), fed by the same crawler and watcher,
 where documents are large and queries are made of words; until then the system's index
 answers (FILE-6, below).
 
@@ -634,7 +634,7 @@ prefix, start of a word, anywhere, in a folder), with shorter and shallower path
 only the best few are kept in a bounded heap. A kind filter (folders, documents, images,
 audio, video, archives, code) uses the kind stored in each node.
 
-**Operators** (FILE-7). `glinto_index::operators` parses a query into words and filters, as
+**Operators** (FILE-7). `spellbar_index::operators` parses a query into words and filters, as
 a pure function: `kind:` (a kind, or any other value as an extension: `kind:pdf|image`),
 `ext:md,txt`, `in:` (a folder name anywhere above the file, or a path, `~` for home),
 `modified:` (`today`, `yesterday`, `this-week`, `last-month`, `this-year`, `<7d`, `>2w`,
@@ -718,13 +718,13 @@ quicklinks file works on other computers; braces are escaped so they are not rea
 placeholders.
 
 **Measured** on a synthetic tree of 212,089 entries in 8,093 folders (Linux, release
-build, warm cache; `cargo bench -p glinto-index`): crawl 0.73 s, 10.7 MB in memory,
+build, warm cache; `cargo bench -p spellbar-index`): crawl 0.73 s, 10.7 MB in memory,
 9.0 MB snapshot; after a restart searchable from the snapshot in 17 ms and checked in
 0.46 s. Query latency (p50): one letter 13 ms (153,000 matches), two letters 6 ms, three or
 more letters about 1.5 ms, two or three words 1.9–3.8 ms, no match 0.2 ms.
 
-**File contents** (FILE-6). Glinto does not index what is inside files itself: every desktop
-system already keeps a full-text index, and reading it costs nothing. `glinto_platform::
+**File contents** (FILE-6). Spellbar does not index what is inside files itself: every desktop
+system already keeps a full-text index, and reading it costs nothing. `spellbar_platform::
 content_search` has one `ContentIndex` per system (the table above), each reporting at run
 time whether it can answer (the metadata index is off for a volume, the Windows Search
 service is stopped, no LocalSearch or Tracker 3 miner is on the session bus). A
@@ -734,7 +734,7 @@ string, SQL, or SPARQL with parameters, never with the user's text spliced in), 
 building and result parsing are tested on every system. Searches run on a worker thread and
 are cancelled when the next keystroke arrives. Matches carry the path, the modification
 time and a snippet with highlighted ranges; where the index gives none (macOS, Windows),
-`glinto-builtins` reads the first matching line of small text files.
+`spellbar-builtins` reads the first matching line of small text files.
 
 In the bar, `content:` (or `contents:`) is an operator: `budget content:marmalade ext:txt`
 looks for files containing "marmalade" whose names contain "budget", and the Files provider
@@ -745,7 +745,7 @@ content matches below the file name matches, through `ResultsChanged`.
 
 ### 5.2 Run dialog
 
-Run Command (RUN-1, `glinto_builtins::run`) is a List whose first row is the typed line, then
+Run Command (RUN-1, `spellbar_builtins::run`) is a List whose first row is the typed line, then
 its completions, then the commands that ran before (newest first, searched by substring, 200
 kept in `run-history.txt` in the data folder). `>` in root search opens it with the rest of
 the query (a scope, section 4). A line that is a link (`scheme://…`, `mailto:`, `tel:`,
@@ -766,11 +766,11 @@ only one; on a completion or history row it takes that line.
 Script commands (SCRIPT-1) turn the user's scripts into commands; the header format and the
 modes are described for users in [the script commands guide](../guide/script-commands.md).
 
-**Library.** `ScriptLibrary` (`glinto-builtins::scripts`) reads the `scripts` folder in the
+**Library.** `ScriptLibrary` (`spellbar-builtins::scripts`) reads the `scripts` folder in the
 config folder, created on first start with an example script, and the folders listed in
 `scripts.toml` (section 8.1). Only the files directly in a folder are read, hidden files
 skipped, at most 2,000 per folder, and of each file the first 16 KB: a file with a NUL byte
-or without an `@glinto.` key in a comment among its first 64 lines is not a script. Each
+or without an `@spellbar.` key in a comment among its first 64 lines is not a script. Each
 script keeps its parsed header, its problems (errors keep it from running, warnings drop a
 setting) and whether it is executable. One `notify` watcher follows the folders
 (non-recursively) and `scripts.toml` through `UserFile`; changes settle for 250 ms before the
@@ -779,10 +779,10 @@ with its arguments as inline arguments, so ranking, aliases and remembered value
 for built-in commands. Scripts with errors stay in search with an *Error* tag and open their
 problems.
 
-**Running.** `glinto-platform::script` starts a script: on macOS and Linux the file itself
+**Running.** `spellbar-platform::script` starts a script: on macOS and Linux the file itself
 (the kernel reads the shebang), only with the executable bit, in a process group of its own,
 with the login shell's `PATH` (resolved once in the background with `$SHELL -l -i -c`,
-falling back to `-l -c` and to common folders, at most 5 s) merged before Glinto's own; on
+falling back to `-l -c` and to common folders, at most 5 s) merged before Spellbar's own; on
 Windows the program its extension calls for, without a console window (`CREATE_NO_WINDOW`)
 and inside a job object. Stopping sends `SIGTERM` to the group, then `SIGKILL` after 2 s, or
 ends the job. A `ScriptRun` reads both pipes on threads of their own, decodes UTF-8 across
@@ -810,8 +810,8 @@ its default application, which would run it.
 
 ### 5.4 Automations
 
-OS automations (SYS-3) are what the user already automated outside Glinto. On macOS these are
-the Shortcuts app's shortcuts: `glinto_platform::shortcuts` lists them with their folders and
+OS automations (SYS-3) are what the user already automated outside Spellbar. On macOS these are
+the Shortcuts app's shortcuts: `spellbar_platform::shortcuts` lists them with their folders and
 identifiers and runs one with text input through the `shortcuts` tool, and each one is a
 command in root search (`shortcuts:<identifier>`, `[automations] shortcuts-in-root`) with an
 optional **Input** argument. Its actions run it with the typed input, the clipboard's text or
@@ -827,16 +827,16 @@ settings page for scripts is called Scripts & Automations.
 
 Summarised here; the contract is in [extensions.md](extensions.md).
 
-- A plugin is a folder with `glinto.json` and one ES module per command in `dist/`, built by
-  `@glinto/cli` (`glinto-plugin build`, esbuild). The `glinto-plugin` crate reads and checks
+- A plugin is a folder with `spellbar.json` and one ES module per command in `dist/`, built by
+  `@spellbar/cli` (`spellbar-plugin build`, esbuild). The `spellbar-plugin` crate reads and checks
   the manifest (`Manifest::parse`): first its shape, stopping at the first problem, then every
   rule the shape cannot express, each problem with the path of the value
   (`commands[1].mode: unknown variant …`). `schemas/plugin-manifest.v1.json` describes the
   same shape for editors and is tested against the same cases.
-- `@glinto/api` (`packages/api`) ships a React reconciler. Plugin components render into a
+- `@spellbar/api` (`packages/api`) ships a React reconciler. Plugin components render into a
   serialisable tree (List, Grid, Detail, Form, ActionPanel...) that the host sends to the app
   whole after every commit; the app checks it and turns it into the same view protocol
-  built-in commands use, which the bar renders with Glinto's own components. Plugins
+  built-in commands use, which the bar renders with Spellbar's own components. Plugins
   therefore look native, inherit themes and accessibility, and can't inject arbitrary HTML
   into the bar (section 6.4).
 - Custom-drawn widgets render in a sandboxed iframe on a separate origin with a strict CSP and
@@ -846,15 +846,15 @@ Summarised here; the contract is in [extensions.md](extensions.md).
 
 ### 6.1 The plugin host
 
-`glinto-plugin-host` is a separate executable, shipped next to the app's own (a Tauri
-sidecar; `GLINTO_PLUGIN_HOST` points elsewhere for development). It embeds QuickJS-ng through
+`spellbar-plugin-host` is a separate executable, shipped next to the app's own (a Tauri
+sidecar; `SPELLBAR_PLUGIN_HOST` points elsewhere for development). It embeds QuickJS-ng through
 `rquickjs` and has no I/O of its own: it reads its standard input and writes its standard
 output, and plugin code reaches nothing else.
 
 - **The SDK is preloaded, not bundled.** Each plugin context evaluates a small prelude
-  (console, timers, `queueMicrotask`, the call bridge) and then one bundle of `@glinto/api`
+  (console, timers, `queueMicrotask`, the call bridge) and then one bundle of `@spellbar/api`
   with React and the reconciler (`js/sdk.gen.js`, built by `packages/api/scripts/
-  build-runtime.mjs` and checked to be current by its tests). The modules `@glinto/api`,
+  build-runtime.mjs` and checked to be current by its tests). The modules `@spellbar/api`,
   `react` and `react/jsx-runtime` are tiny shims over that bundle, so plugins mark the three
   as external when they bundle: one React per plugin runtime, a few KB per command, and an
   SDK fix reaches every plugin with the app. The bundle also provides `fetch`, `Headers`,
@@ -869,7 +869,7 @@ output, and plugin code reaches nothing else.
 - **Isolation.** Every plugin gets its own thread with its own QuickJS runtime and context,
   created on its first command, so plugins share no JavaScript state and one plugin's limits
   never touch another's. Modules load only through a resolver that knows one module,
-  `@glinto/api`; any other import fails. A command's module is evaluated once per source
+  `@spellbar/api`; any other import fails. A command's module is evaluated once per source
   text (a changed file is evaluated again under a new name), and its default export is
   called with `{ command, arguments }` for each run.
 - **Limits** (per runtime, sent by the app with each run): heap 64 MB, JavaScript stack
@@ -896,7 +896,7 @@ output, and plugin code reaches nothing else.
 
 Both directions carry frames: a 4-byte big-endian length, then that many bytes of UTF-8
 JSON, one message each, at most 16 MiB. Messages are objects tagged by `type`
-(`glinto_plugin::ipc`). The first frame each way is `hello` with the protocol version (2); a
+(`spellbar_plugin::ipc`). The first frame each way is `hello` with the protocol version (2); a
 host that answers with another version is stopped.
 
 | App → host | Fields | Answer |
@@ -923,7 +923,7 @@ answered in any order; nothing the host sends is trusted.
 
 ### 6.3 Supervision
 
-`PluginHost` (`glinto_plugin::supervisor`) is the app's side. It starts the host on the first
+`PluginHost` (`spellbar_plugin::supervisor`) is the app's side. It starts the host on the first
 command, so plugins cost nothing until used, and answers each `api` message on a thread of
 its own.
 
@@ -940,7 +940,7 @@ its own.
 - Every failure ends in the bar as a failure toast naming the plugin; the bar never waits
   longer than the call's timeout.
 
-In the app, `glinto_builtins::plugins` loads the plugins of the development folders in
+In the app, `spellbar_builtins::plugins` loads the plugins of the development folders in
 `settings.toml` (section 8.1), lists their `view`, `no-view` and `background` commands in
 root search (Commands section, IDs `plugins:<plugin ID>/<command>`) with their arguments,
 and lists a folder that cannot load as an item whose action shows every problem. A
@@ -958,13 +958,13 @@ makes the bar render it in place.
 Views that cannot be rebuilt (pushed by an action, or of a plugin that no longer loads) are
 closed through the `views-closed` event: the bar pops back below the first of them and shows
 a toast, “Reloaded <plugin>” or the first problem. The session's log listener receives the
-plugin's `console` output and every failure message, which `glinto-plugin dev` maps back to
+plugin's `console` output and every failure message, which `spellbar-plugin dev` maps back to
 `src/` through the bundle's source maps.
 
 A command whose required preferences have no value opens a form for them first
 (`OnboardingForm`); saving it runs the command, whose view takes the form's place. Values are
 kept per plugin and command in `plugin-preferences.json` in the data folder; `password`
-values go to the OS credential store (`glinto_platform::secrets`), or where there is none
+values go to the OS credential store (`spellbar_platform::secrets`), or where there is none
 (a Linux session without a secret service) to `plugin-secrets.json`, readable only by the
 user. `LocalStorage` (5 MB per plugin, refused beyond) and `Cache` (10 MB, oldest entries
 evicted) are JSON files per plugin in the data and cache folders.
@@ -973,7 +973,7 @@ evicted) are JSON files per plugin in the data and cache folders.
 
 A tree node is `{ type, props, children }`; element-valued props of a component
 (`actions`, `detail`, `metadata`, `searchBarAccessory`) arrive as `slot` children named after
-the prop. `glinto_builtins::plugins::view` turns `list`, `grid`, `detail` and `form` trees
+the prop. `spellbar_builtins::plugins::view` turns `list`, `grid`, `detail` and `form` trees
 into the view protocol's List (sections, rows with accessories and detail pane, empty view,
 search bar dropdown), Grid, Detail (Markdown and metadata) and Form (every field kind), with
 the same limits as before: at most 2000 rows, 30 actions per row, 100 sections, 200 form
@@ -997,7 +997,7 @@ Pickers are `date-picker` (`type` `date` or `dateTime`, `defaultValue` as local 
 `tag-picker` (`dropdown-item` children, `defaultValue` a list of values) and `file-picker`
 (`allowMultipleSelection`, `canChooseDirectories`, `defaultValue` a list of paths). Their
 values are `FormValue::Text` for dates and `FormValue::List` for tags and paths;
-`glinto_core::form` checks that dates exist, that tags are options and appear once, and that
+`spellbar_core::form` checks that dates exist, that tags are options and appear once, and that
 paths are absolute without `..`. The bar draws a date input, chips with a menu, and a button
 that calls `pick_files`, which opens tauri-plugin-dialog's file dialog while the bar is held
 open.
@@ -1036,7 +1036,7 @@ icons need an indicator host (a desktop with StatusNotifier and D-Bus).
 
 ## 7. Capability broker
 
-Every privileged request from a plugin or the AI runtime goes through `glinto-broker`:
+Every privileged request from a plugin or the AI runtime goes through `spellbar-broker`:
 
 1. Look up what the caller's manifest declares and what the user approved for it.
 2. Match the request: a `network` host against host patterns (`*.example.org` matches
@@ -1101,7 +1101,7 @@ search history and remembered arguments).
 
 ### 8.1 Files the user edits
 
-`glinto-config` reads and writes files the user may also edit by hand. Writes go to a
+`spellbar-config` reads and writes files the user may also edit by hand. Writes go to a
 temporary file that is synced and renamed over the original, so an editor or sync tool never
 sees half a file, and the file's permissions are kept. A watcher on the folder reports
 changes made by others after a short debounce and skips the app's own writes by their
@@ -1129,7 +1129,7 @@ skips exact duplicates and drops keywords already in use; export writes the JSON
 Keywords expand as soon as they are typed (`trigger = "immediately"`) or when a space,
 punctuation, Enter or Tab follows (`"after-delimiter"`, which keeps the delimiter). The longest
 matching keyword wins, and a keyword that starts with a letter or digit only matches at the
-start of a word, so `addr` does not fire inside `mailaddr`. Nothing expands in Glinto's own
+start of a word, so `addr` does not fire inside `mailaddr`. Nothing expands in Spellbar's own
 windows (the user may be typing a keyword into the snippet form), in password managers, or
 in the apps the user excludes. The typed keyword is removed with backspaces, then the
 rendered snippet is inserted as described in section 5; a snippet with arguments that have no
@@ -1151,7 +1151,7 @@ Browse Quicklink Presets adds ready-made search engines and sites as ordinary en
 `[commands."<item ID>"]` table with `alias`, `hotkey` (such as `"Ctrl+Alt+T"`; modifiers
 Ctrl, Alt, Shift and Super, which is Cmd on macOS), `hotkey-mode` (`"toggle"` hides an app
 that is in front, `"open"` by default) and `enabled = false` (left out of root search and the
-empty state; its hotkey still works). Glinto adds actions for them to every root result and
+empty state; its hotkey still works). Spellbar adds actions for them to every root result and
 empty-state item: Add to / Remove from Favorites (⌘⇧A), Move Up / Down in Favorites (⌘⌥↑ /
 ⌘⌥↓), Set / Edit Alias… and Remove Alias, Set / Change Hotkey… and Remove Hotkey. Answers,
 fallbacks and per-query items (file search) get none, since they have no stable place in a
@@ -1163,7 +1163,7 @@ that setting out; unknown keys are kept. A `[scopes]` table sets the keywords of
 scopes (section 4) by scope ID: a keyword, a list of keywords, or `false` to turn the scope
 off. The alias form refuses an alias that any other item
 has, its own or the user's, and names that item; the hotkey form refuses a chord another
-item has, Glinto's own hotkey, and one the OS will not register (Glinto registers and
+item has, Spellbar's own hotkey, and one the OS will not register (Spellbar registers and
 releases it to find out).
 
 Item hotkeys are registered through the same global shortcut layer as the bar's hotkey, and
@@ -1175,16 +1175,16 @@ with that question; an
 application in toggle mode whose window is in front has its windows minimized instead. Hotkeys
 the OS refuses after a hand edit are named in the HUD.
 
-**General settings** live in `settings.toml` (`glinto_builtins::general`), edited through
+**General settings** live in `settings.toml` (`spellbar_builtins::general`), edited through
 `toml_edit` like the other files: a change rewrites one value in place, so comments, order and
 unknown keys survive, and the file is created with a commented header. Keys, all optional:
 
 | Key | Value |
 | --- | --- |
 | `[general] launch-at-login` | `false`; kept in sync with the OS login items (autostart plugin) |
-| `[general] show-in-tray` | `true`; the tray or menu bar icon (Open Glinto, Settings…, Quit) |
+| `[general] show-in-tray` | `true`; the tray or menu bar icon (Open Spellbar, Settings…, Quit) |
 | `[appearance] theme`, `reduce-motion` | `"system"`, `"light"` or `"dark"`; `false` |
-| `[bar] hotkey` | `"Alt+Space"`; `""` for none (then `glinto toggle` or a link) |
+| `[bar] hotkey` | `"Alt+Space"`; `""` for none (then `spellbar toggle` or a link) |
 | `[bar] pop-to-root-after` | seconds the bar may stay hidden and still open where the user left it (90; 0 always starts over; at most 86400) |
 | `[fallbacks] order`, `disabled` | item IDs (section 4) |
 | `[clipboard] history`, `keep-days`, `max-items` | `true`; 30 (0: no age limit); 1000 |
@@ -1193,9 +1193,9 @@ unknown keys survive, and the file is created with a commented header. Keys, all
 | `[files] roots`, `include-hidden` | folders file search indexes (absolute or `~`; empty: the home folder); `false` |
 | `[files] contents-in-root` | `false`; root search also lists files whose contents match, through the system's index (FILE-6) |
 | `[automations] shortcuts-in-root` | `true`; on macOS every shortcut is a command in root search (SYS-3) |
-| `[window-management] gap` | pixels around windows Glinto moves (0–64) |
-| `[ai] download-model` | `false`; download the on-device model once Glinto offers one (asked during onboarding; the model manager comes with M6) |
-| `[plugins] dev-folders` | plugins in development: a folder with `glinto.json`, or a folder whose subfolders hold plugins (absolute or `~`); loaded again when the list changes or with Reload Plugins |
+| `[window-management] gap` | pixels around windows Spellbar moves (0–64) |
+| `[ai] download-model` | `false`; download the on-device model once Spellbar offers one (asked during onboarding; the model manager comes with M6) |
+| `[plugins] dev-folders` | plugins in development: a folder with `spellbar.json`, or a folder whose subfolders hold plugins (absolute or `~`); loaded again when the list changes or with Reload Plugins |
 | `[plugins] disabled` | IDs of plugins the user turned off (Settings › Privacy): their commands leave root search, background and tray commands stop and they refuse to start |
 | `[advanced] log-level` | `"error"`, `"warn"`, `"info"` (default), `"debug"`, `"trace"` |
 
@@ -1215,7 +1215,7 @@ folder (`settings-window.json`, not the config folder, which users sync between 
 when it closes or the app quits, and restored when that place is still on a display. While it
 is open on macOS the app becomes a regular app with a Dock icon, so it can be switched to.
 It opens from the tray menu (Settings…), the root command Open Settings (`mod+,` in the bar,
-which hides the bar first), `glinto://settings/<page>` and `glinto settings [page]`; pages are
+which hides the bar first), `spellbar://settings/<page>` and `spellbar settings [page]`; pages are
 `general`, `commands`, `fallbacks`, `clipboard`, `files`, `window-management`, `snippets`,
 `quicklinks`, `scripts`, `advanced` and `about`. The window talks to the main process only
 through typed commands (`settings_state`, `update_setting` with one `SettingChange`,
@@ -1233,14 +1233,14 @@ when the OS or `reduce-motion` asks for it.
 **Onboarding** (SET-2) is a third webview window, label `onboarding`, from its own page
 (`onboarding.html`): 760×560 logical pixels, not resizable, in the settings window's style. It
 opens at the first start on a computer, and again from Run Setup Again on the Advanced
-settings page, `glinto://onboarding` and `glinto onboarding`. Its steps are Welcome, the bar's
+settings page, `spellbar://onboarding` and `spellbar onboarding`. Its steps are Welcome, the bar's
 hotkey, permissions, file search folders, clipboard history, the on-device model and a last
 page of tips that opens the bar. The permissions step is left out where there is nothing to
 grant or explain (Windows, X11); on macOS it lists Accessibility, Input Monitoring and the
 optional Full Disk Access, Contacts and Calendars with their status, checked again every 1.5 seconds so a grant in
 System Settings shows without a click, and a button that shows the system's prompt or opens
 the permission's page. A permission the keyboard monitor only picks up at start turns the
-last button into Restart Glinto. On Wayland the step explains binding `glinto toggle`, the
+last button into Restart Spellbar. On Wayland the step explains binding `spellbar toggle`, the
 clipboard read through Xwayland, and the features not available there. Every choice is a
 `settings.toml` change through `update_setting`, saved as it is made, so the settings window
 and onboarding never disagree and leaving early (Skip Setup, or closing the window) keeps
@@ -1259,7 +1259,7 @@ run (an install from before onboarding existed), which is then recorded instead.
 window counts as done, so it never nags; quitting before deciding shows it again at the next
 start. A record from an older onboarding version shows it once more (the version is raised
 only for a step everyone must see), and a damaged record counts as done.
-`GLINTO_SKIP_ONBOARDING` starts without it, for automated runs.
+`SPELLBAR_SKIP_ONBOARDING` starts without it, for automated runs.
 
 **Script commands** read `scripts.toml` from the config folder: a `directories` list of
 folders, absolute, relative to the config folder or starting with `~`. A commented template
@@ -1272,9 +1272,44 @@ applied to every indexed root on top of the built-in rules, with `!` lines bring
 those leave out (section 5.1). A commented template is written when it is missing, and saving
 it re-applies the rules to the index.
 
-Folders follow each OS's conventions and can be overridden with `GLINTO_CONFIG_DIR` and
-`GLINTO_DATA_DIR`. Pointing the config folder at a synced folder or a git repository is the
+Folders follow each OS's conventions and can be overridden with `SPELLBAR_CONFIG_DIR` and
+`SPELLBAR_DATA_DIR`. Pointing the config folder at a synced folder or a git repository is the
 supported way to sync (SET-4).
+
+### 8.2 The product's name
+
+`brand.json` is the one place the name is defined: display name, slug, app identifier and
+repository, and under `previous` the names the product had before, newest first (it was
+called Glinto until 2026-12). `pnpm rename-brand --name <Name>` rewrites every tracked file
+and path from the current values to new ones: every casing (`Name`, `slug`, `SLUG_`,
+`slug_` in identifiers), crates, npm packages and their scope, binaries and the command line,
+the plugin CLI, the manifest and package file names, the link scheme, environment variables,
+the identifier and repository links. It moves renamed folders as a whole, records the old
+name under `previous`, regenerates `crates/<slug>-core/src/brand.rs` and the link schemes in
+`tauri.conf.json`, and lists files that still mention the old name in another spelling.
+Running it again changes nothing; `pnpm test` fails when the generated files are stale.
+
+Folders, credential store entries and the login item are named after the identifier and
+name, so the app carries over what an earlier name left (`rebrand` in the desktop crate),
+before anything opens its folders:
+
+- The newest earlier name with a config or data folder that has no `MIGRATED` note is
+  carried over. Each folder is copied to a staging folder beside the new one, files named
+  after the old name (`<slug>.db` and its journal) are renamed, and the copy is moved into
+  place with one rename, so the new folder is complete or absent; a staging folder left by
+  an interrupted start is removed first. A new folder with anything in it is never touched.
+  The old folder stays, with a `MIGRATED` note saying where it went. Caches and logs are not
+  carried over.
+- Built-in commands' provider is the slug, so their IDs move to the new one: in the database
+  (`Store::rename_provider`: frecency, usage, arguments), and in `commands.toml` and
+  `settings.toml` (quoted IDs only; snippets and other user text are left as written).
+- The clipboard key is copied to the new credential store service unless that has one; plugin
+  passwords are copied the first time they are read, and deleting one deletes the old entry
+  too. The old name's login item is removed; the settings create the new one.
+- Links with the scheme of an earlier name marked `linkAlias` still work, and IDs of the old
+  built-in provider in links and `run` name the new one. Script command keys with an earlier
+  name's prefix (`@<old slug>.title`) still count, with a warning.
+- What happened is logged at start (target `rebrand`).
 
 ## 9. Windows and animation
 

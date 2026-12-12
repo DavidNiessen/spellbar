@@ -12,11 +12,11 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use glinto_builtins::color::{Color, ColorHost, Colors, ColorsProvider};
-use glinto_config::UserFile;
-use glinto_core::SearchEngine;
-use glinto_platform::color::{self, Capture, Rgb};
 use serde::{Deserialize, Serialize};
+use spellbar_builtins::color::{Color, ColorHost, Colors, ColorsProvider};
+use spellbar_config::UserFile;
+use spellbar_core::SearchEngine;
+use spellbar_platform::color::{self, Capture, Rgb};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 use tauri_specta::Event;
 
@@ -99,7 +99,7 @@ impl ColorHost for DesktopHost {
     fn pick(&self) -> Result<Option<Color>, String> {
         let picked = match color::pick() {
             Ok(picked) => picked,
-            Err(glinto_platform::Error::Unsupported(_)) => pick_with_window(&self.app)?,
+            Err(spellbar_platform::Error::Unsupported(_)) => pick_with_window(&self.app)?,
             Err(error) => return Err(format!("Could not pick a color: {error}")),
         };
         Ok(picked.map(|rgb| Color::rgb(rgb.r, rgb.g, rgb.b)))
@@ -127,7 +127,7 @@ fn pick_with_window(app: &AppHandle) -> Result<Option<Rgb>, String> {
     let capture =
         color::capture(origin.x, origin.y, size.width, size.height).map_err(
             |error| match error {
-                glinto_platform::Error::Unsupported(_) => {
+                spellbar_platform::Error::Unsupported(_) => {
                     "Picking colors here needs the desktop portal's color picker".to_owned()
                 }
                 other => format!("Could not read the screen: {other}"),

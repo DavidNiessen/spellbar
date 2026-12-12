@@ -1,4 +1,4 @@
-import { Glyph } from "@glinto/ui";
+import { Glyph } from "@spellbar/ui";
 import { type CSSProperties, memo, useLayoutEffect, useRef } from "react";
 import type { GridContent, GridItem, GridView, Icon } from "../../ipc/types";
 import { ItemIcon } from "../ItemIcon";

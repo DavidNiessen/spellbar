@@ -11,17 +11,17 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use glinto_broker::Broker;
-use glinto_builtins::general::{PluginSettings, expand_root};
-use glinto_builtins::plugins::{
+use serde::{Deserialize, Serialize};
+use spellbar_broker::Broker;
+use spellbar_builtins::general::{PluginSettings, expand_root};
+use spellbar_builtins::plugins::{
     CapabilityState, HttpRequest, HttpResponse, PluginUi, Plugins, Question, SecretStore, Stores,
     TrayEntry, TrayMenu,
 };
-use glinto_core::protocol::{FormErrors, FormValues, FormView};
-use glinto_core::{Icon, SearchEngine, ToastStyle};
-use glinto_platform::secrets::Secrets;
-use glinto_plugin::{HostConfig, PluginId};
-use serde::{Deserialize, Serialize};
+use spellbar_core::protocol::{FormErrors, FormValues, FormView};
+use spellbar_core::{Icon, SearchEngine, ToastStyle};
+use spellbar_platform::secrets::Secrets;
+use spellbar_plugin::{HostConfig, PluginId};
 use tauri::image::Image;
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
@@ -31,11 +31,12 @@ use tauri_specta::Event;
 use crate::error::CommandError;
 use crate::ipc::ViewsClosed;
 use crate::output::Output;
+use crate::rebrand::{LegacySecrets, OsKeychain};
 use crate::state::AppState;
 use crate::{bar, hud};
 
 /// Overrides where the plugin host executable is, for development and tests.
-const HOST_ENV: &str = "GLINTO_PLUGIN_HOST";
+const HOST_ENV: &str = "SPELLBAR_PLUGIN_HOST";
 /// How long a question waits for an answer before it counts as dismissed.
 const QUESTION_TIMEOUT: Duration = Duration::from_mins(5);
 /// The largest response body a plugin's web request reads.
@@ -55,7 +56,7 @@ fn host_program() -> PathBuf {
     if let Some(path) = std::env::var_os(HOST_ENV) {
         return PathBuf::from(path);
     }
-    let name = format!("glinto-plugin-host{}", std::env::consts::EXE_SUFFIX);
+    let name = format!("spellbar-plugin-host{}", std::env::consts::EXE_SUFFIX);
     std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join(&name)))
@@ -80,6 +81,7 @@ pub fn start(
         keychain: Secrets::new(app.config().identifier.clone()),
         file: data_dir.join("plugin-secrets.json"),
         lock: Mutex::new(()),
+        legacy: Some(LegacySecrets::new(Arc::new(OsKeychain))),
     });
     let plugins = Plugins::new(
         HostConfig::new(program),
@@ -139,7 +141,7 @@ fn agent() -> ureq::Agent {
         .http_status_as_error(false)
         .max_redirects(0)
         .max_redirects_will_error(false)
-        .user_agent(concat!("Glinto/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Spellbar/", env!("CARGO_PKG_VERSION")))
         .build()
         .new_agent()
 }
@@ -169,21 +171,21 @@ impl PluginUi for DesktopUi {
     }
 
     fn open_url(&self, url: &str) -> Result<(), String> {
-        glinto_platform::shell::open_url(url).map_err(|error| error.to_string())
+        spellbar_platform::shell::open_url(url).map_err(|error| error.to_string())
     }
 
     fn open_path(&self, path: &Path) -> Result<(), String> {
-        glinto_platform::shell::open_path(path).map_err(|error| error.to_string())
+        spellbar_platform::shell::open_path(path).map_err(|error| error.to_string())
     }
 
     fn reveal_path(&self, path: &Path) -> Result<(), String> {
-        glinto_platform::shell::reveal(path).map_err(|error| error.to_string())
+        spellbar_platform::shell::reveal(path).map_err(|error| error.to_string())
     }
 
     fn selected_text(&self) -> Result<Option<String>, String> {
         // The bar is in front while a command runs: only the accessibility layer can read
         // the selection of the application behind it.
-        glinto_platform::selection::selected_text(glinto_platform::selection::Fallback::Never)
+        spellbar_platform::selection::selected_text(spellbar_platform::selection::Fallback::Never)
             .map_err(|error| error.to_string())
     }
 
@@ -241,7 +243,7 @@ impl PluginUi for DesktopUi {
         bar::results_changed(&self.app);
     }
 
-    fn close_views(&self, views: &[glinto_core::ViewId], style: ToastStyle, message: &str) {
+    fn close_views(&self, views: &[spellbar_core::ViewId], style: ToastStyle, message: &str) {
         let event = ViewsClosed {
             views: views.to_vec(),
             style,
@@ -267,6 +269,8 @@ struct DesktopSecrets {
     keychain: Secrets,
     file: PathBuf,
     lock: Mutex<()>,
+    /// Entries of earlier names of the app, copied over when first read.
+    legacy: Option<LegacySecrets>,
 }
 
 impl DesktopSecrets {
@@ -309,8 +313,22 @@ impl SecretStore for DesktopSecrets {
             Ok(None) => {}
             Err(error) => log::debug!("credential store: {error}"),
         }
-        let _guard = lock(&self.lock);
-        Ok(self.read_file().get(name).cloned())
+        let stored = {
+            let _guard = lock(&self.lock);
+            self.read_file().get(name).cloned()
+        };
+        if stored.is_some() {
+            return Ok(stored);
+        }
+        let Some(secret) = self.legacy.as_ref().and_then(|legacy| legacy.find(name)) else {
+            return Ok(None);
+        };
+        let secret = String::from_utf8_lossy(&secret).into_owned();
+        match self.set(name, &secret) {
+            Ok(()) => log::info!("carried a plugin secret over from an earlier name of the app"),
+            Err(error) => log::warn!("could not carry a plugin secret over: {error}"),
+        }
+        Ok(Some(secret))
     }
 
     fn set(&self, name: &str, value: &str) -> Result<(), String> {
@@ -330,6 +348,10 @@ impl SecretStore for DesktopSecrets {
     fn delete(&self, name: &str) -> Result<(), String> {
         if let Err(error) = self.keychain.delete(name) {
             log::debug!("credential store: {error}");
+        }
+        // Or it would come back from there.
+        if let Some(legacy) = &self.legacy {
+            legacy.delete(name);
         }
         self.edit_file(|values| {
             values.remove(name);
@@ -751,9 +773,10 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let secrets = DesktopSecrets {
             // No credential store in tests: a service name nothing uses.
-            keychain: Secrets::new("glinto-test-unused"),
+            keychain: Secrets::new("spellbar-test-unused"),
             file: dir.path().join("plugin-secrets.json"),
             lock: Mutex::new(()),
+            legacy: None,
         };
         secrets.set("plugin/a.b//token", "s3cret").expect("set");
         assert_eq!(
@@ -761,6 +784,35 @@ mod tests {
             Some("s3cret")
         );
         secrets.delete("plugin/a.b//token").expect("delete");
+        assert_eq!(secrets.get("plugin/a.b//token").expect("get"), None);
+    }
+
+    #[test]
+    fn secrets_of_an_earlier_name_are_carried_over_when_read() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let old = crate::rebrand::tests::FakeKeychain::with(&[(
+            "io.example.old",
+            "plugin/a.b//token",
+            b"s3cret",
+        )]);
+        let old = Arc::new(old);
+        let secrets = DesktopSecrets {
+            keychain: Secrets::new("spellbar-test-unused"),
+            file: dir.path().join("plugin-secrets.json"),
+            lock: Mutex::new(()),
+            legacy: Some(LegacySecrets::with_services(
+                old.clone(),
+                vec!["io.example.old"],
+            )),
+        };
+        assert_eq!(
+            secrets.get("plugin/a.b//token").expect("get").as_deref(),
+            Some("s3cret")
+        );
+        assert_eq!(secrets.get("plugin/a.b//other").expect("get"), None);
+        // Now the current name has it, and deleting it deletes the old one too.
+        secrets.delete("plugin/a.b//token").expect("delete");
+        assert_eq!(old.entry("io.example.old", "plugin/a.b//token"), None);
         assert_eq!(secrets.get("plugin/a.b//token").expect("get"), None);
     }
 

@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use glinto_builtins::calendar::{self, CalendarHost, Calendars};
-use glinto_builtins::contacts::{self, Contacts, ContactsHost, ContactsProvider};
-use glinto_builtins::general;
-use glinto_core::SearchEngine;
+use spellbar_builtins::calendar::{self, CalendarHost, Calendars};
+use spellbar_builtins::contacts::{self, Contacts, ContactsHost, ContactsProvider};
+use spellbar_builtins::general;
+use spellbar_core::SearchEngine;
 
 /// Contacts and calendars, kept to apply changed settings and for the settings window.
 pub struct PimRuntime {
@@ -21,13 +21,13 @@ struct DesktopHost;
 
 impl ContactsHost for DesktopHost {
     fn open_url(&self, url: &str) -> Result<(), String> {
-        glinto_platform::shell::open_url(url).map_err(|error| error.to_string())
+        spellbar_platform::shell::open_url(url).map_err(|error| error.to_string())
     }
 }
 
 impl CalendarHost for DesktopHost {
     fn open_url(&self, url: &str) -> Result<(), String> {
-        glinto_platform::shell::open_url(url).map_err(|error| error.to_string())
+        spellbar_platform::shell::open_url(url).map_err(|error| error.to_string())
     }
 }
 
@@ -41,11 +41,16 @@ pub fn start(
     let host = Arc::new(DesktopHost);
     let contacts = Contacts::new(
         host.clone(),
-        Some(glinto_platform::contacts::system()),
+        Some(spellbar_platform::contacts::system()),
         home.clone(),
     );
     let zone = jiff::tz::TimeZone::system();
-    let calendars = Calendars::new(host, Some(glinto_platform::calendar::system()), home, zone);
+    let calendars = Calendars::new(
+        host,
+        Some(spellbar_platform::calendar::system()),
+        home,
+        zone,
+    );
     let runtime = PimRuntime {
         contacts,
         calendars,
