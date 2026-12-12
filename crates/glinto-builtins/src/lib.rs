@@ -25,6 +25,7 @@ pub mod emoji;
 pub mod files;
 mod format;
 pub mod keyboard;
+pub mod placeholders;
 pub mod recent;
 pub mod scripts;
 pub mod settings;

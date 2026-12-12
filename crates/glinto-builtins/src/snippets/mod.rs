@@ -29,12 +29,12 @@ use glinto_core::{
     ActionContext, ActionError, ActionOutcome, Confirmation, Item, ItemKind, Outcome, Provider,
     SectionKind, ToastStyle,
 };
-use glinto_placeholders::jiff::ZonedDateTime;
-use glinto_placeholders::{Arguments, Context, Rendered, Template};
+use glinto_placeholders::{Arguments, Rendered, Template};
 
 use crate::arguments::{ArgumentsForm, answers, inline_arguments, needs_form};
 use crate::clipboard::ClipboardService;
 pub use crate::dialogs::FileDialogs;
+use crate::placeholders::PlaceholderSources;
 
 pub use expander::{Expander, KeywordMatcher, Match};
 pub use file::{ExpansionSettings, Problem, Snippet, SnippetFields, Trigger};
@@ -80,8 +80,7 @@ pub trait SnippetHost: Send + Sync {
 pub struct Snippets {
     store: Arc<SnippetStore>,
     host: Arc<dyn SnippetHost>,
-    clipboard: Option<Arc<ClipboardService>>,
-    calculator: glinto_calc::Calculator,
+    sources: PlaceholderSources,
     items: RwLock<(usize, Arc<[Item]>)>,
 }
 
@@ -101,10 +100,9 @@ impl Snippets {
         clipboard: Option<Arc<ClipboardService>>,
     ) -> Arc<Self> {
         Arc::new(Self {
+            sources: PlaceholderSources::new(clipboard, Some(Arc::clone(&store))),
             store,
             host,
-            clipboard,
-            calculator: glinto_calc::Calculator::default(),
             items: RwLock::new((0, Arc::from([]))),
         })
     }
@@ -134,7 +132,7 @@ impl Snippets {
         arguments: &Arguments,
     ) -> Result<Rendered, String> {
         template
-            .render(&RenderContext { snippets: self }, arguments)
+            .render(&self.sources.context(&|| self.host.selection()), arguments)
             .map_err(|error| error.to_string())
     }
 
@@ -411,63 +409,6 @@ fn spawn(name: &str, job: impl FnOnce() + Send + 'static) {
     if let Err(error) = std::thread::Builder::new().name(name.into()).spawn(job) {
         log::warn!("could not start {name}: {error}");
     }
-}
-
-/// What placeholders read while rendering.
-struct RenderContext<'a> {
-    snippets: &'a Snippets,
-}
-
-impl Context for RenderContext<'_> {
-    fn now(&self) -> ZonedDateTime {
-        jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system())
-    }
-
-    fn clipboard(&self, offset: usize) -> Option<String> {
-        if let Some(history) = &self.snippets.clipboard
-            && history.is_watching()
-        {
-            return history.recent_text(offset);
-        }
-        if offset > 0 {
-            return None;
-        }
-        glinto_platform::clipboard::Clipboard::new()
-            .ok()?
-            .read_text()
-    }
-
-    fn selection(&self) -> Option<String> {
-        self.snippets.host.selection()
-    }
-
-    fn snippet(&self, name: &str) -> Option<String> {
-        self.snippets.store.find(name).map(|snippet| snippet.text)
-    }
-
-    fn calculate(&self, expression: &str) -> Option<String> {
-        self.snippets
-            .calculator
-            .evaluate(expression)
-            .map(|answer| answer.raw)
-    }
-
-    fn random_u64(&self) -> u64 {
-        let mut bytes = [0; 8];
-        if getrandom_fill(&mut bytes).is_err() {
-            // The OS random source failing is next to impossible; fall back to the clock.
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_nanos());
-            #[allow(clippy::cast_possible_truncation, reason = "only the low bits matter")]
-            return nanos as u64;
-        }
-        u64::from_le_bytes(bytes)
-    }
-}
-
-fn getrandom_fill(bytes: &mut [u8]) -> Result<(), ()> {
-    getrandom::fill(bytes).map_err(|_| ())
 }
 
 /// Snippets as root search items.
