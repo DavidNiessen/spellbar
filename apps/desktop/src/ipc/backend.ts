@@ -1,3 +1,4 @@
+import type { Appearance } from "../env";
 import type {
   ActionOutcome,
   BarShown,
@@ -41,6 +42,8 @@ export interface Backend {
   /** Opens a link from a view (Markdown or metadata) in the default browser. */
   openUrl(url: string): Promise<void>;
   resetRanking(itemId: string): Promise<void>;
+  /** Opens the settings window at a page (its last page when `null`); the bar hides. */
+  openSettings(page: string | null): Promise<void>;
   hideBar(): Promise<void>;
   hudDone(): Promise<void>;
   /**
@@ -58,6 +61,8 @@ export interface Backend {
   onViewChanged(listener: (viewId: ViewId) => void): Unlisten;
   /** Calls `listener` when root search results changed on their own (inline scripts). */
   onResultsChanged(listener: () => void): Unlisten;
+  /** Calls `listener` with the appearance whenever the settings file changes. */
+  onAppearanceChanged(listener: (appearance: Appearance) => void): Unlisten;
   /**
    * URL of an application or file icon at `size` CSS pixels (the backend picks the pixel
    * density); `null` for other icons and icons the backend cannot serve.

@@ -1,5 +1,5 @@
-//! The user's settings for items (favorites, aliases, hotkeys) and the general settings file,
-//! and the global hotkeys that run items (BAR-8, APP-2).
+//! The user's settings for items (favorites, aliases, hotkeys) and the global hotkeys that
+//! run items (BAR-8, APP-2).
 //!
 //! Hotkeys are registered through the same global shortcut plugin as the bar's own hotkey:
 //! every press arrives in [`crate::bar::hotkey_plugin`]'s handler, which toggles the bar for
@@ -11,7 +11,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use glinto_builtins::customize::{
     CommandsFile, CommandsStore, HotkeyHost, HotkeyMode, ItemSettings,
 };
-use glinto_builtins::general::{GeneralSettings, SettingsFile};
 use glinto_config::{ConfigStore, FileWatch, UserFile};
 use glinto_core::protocol::Hotkey;
 use glinto_core::{ActionContext, ActionOutcome, Item, ItemId, ItemKind, SearchEngine};
@@ -26,51 +25,30 @@ use crate::{bar, commands, hud, route};
 
 /// Name of the commands file in the app's config folder.
 const COMMANDS_FILE: &str = "commands.toml";
-/// Name of the general settings file in the app's config folder.
-const SETTINGS_FILE: &str = "settings.toml";
-
-/// The settings files as the app runs them. Dropping it stops following the files.
+/// The commands file as the app runs it. Dropping it stops following the file.
 pub struct CustomizeRuntime {
-    /// Favorites, aliases and hotkeys; held so the file's listeners keep working.
-    _items: Arc<ItemSettings>,
-    /// The general settings.
-    pub general: Arc<ConfigStore<SettingsFile>>,
+    /// Favorites, aliases and hotkeys, applied to the engine.
+    pub items: Arc<ItemSettings>,
     /// The hotkeys that run items.
     pub hotkeys: Arc<Hotkeys>,
-    _watches: Vec<FileWatch>,
+    _watch: Option<FileWatch>,
 }
 
-impl CustomizeRuntime {
-    /// The general settings, with defaults for what the file does not set.
-    pub fn general(&self) -> GeneralSettings {
-        self.general.read(SettingsFile::settings)
-    }
-}
-
-/// Opens the commands and settings files, applies them and registers the item hotkeys.
+/// Opens the commands file, applies it and registers the item hotkeys.
 pub fn start(
     app: &AppHandle,
     engine: &Arc<SearchEngine>,
 ) -> Result<CustomizeRuntime, Box<dyn std::error::Error>> {
     let dir = app.path().app_config_dir()?;
     std::fs::create_dir_all(&dir)?;
-    let mut watches = Vec::new();
-
-    let general = Arc::new(ConfigStore::<SettingsFile>::open(UserFile::new(
-        dir.join(SETTINGS_FILE),
-    )));
-    match general.watch() {
-        Ok(watch) => watches.push(watch),
-        Err(error) => log::warn!("not watching the settings file: {error}"),
-    }
 
     let store: Arc<CommandsStore> = Arc::new(ConfigStore::<CommandsFile>::open(UserFile::new(
         dir.join(COMMANDS_FILE),
     )));
-    match store.watch() {
-        Ok(watch) => watches.push(watch),
-        Err(error) => log::warn!("not watching the commands file: {error}"),
-    }
+    let watch = store
+        .watch()
+        .inspect_err(|error| log::warn!("not watching the commands file: {error}"))
+        .ok();
     let hotkeys = Arc::new(Hotkeys::new(app.clone()));
     let items = ItemSettings::install(&store, engine, Arc::clone(&hotkeys) as _);
     hotkeys.sync(&items.hotkeys(), false);
@@ -89,13 +67,13 @@ pub fn start(
         if let Err(error) = ResultsChanged.emit_to(&handle, bar::LABEL) {
             log::warn!("could not notify the bar: {error}");
         }
+        crate::settings::ipc::commands_changed(&handle);
     });
 
     Ok(CustomizeRuntime {
-        _items: items,
-        general,
+        items,
         hotkeys,
-        _watches: watches,
+        _watch: watch,
     })
 }
 

@@ -213,10 +213,21 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
     return false;
   };
 
+  /** Opens the settings window on mod+, (the bar hides). */
+  const openSettings = (event: KeyboardEvent<HTMLElement>, mod: boolean): boolean => {
+    if (mod && !event.altKey && !event.shiftKey && event.key === ",") {
+      event.preventDefault();
+      void backend.openSettings(null);
+      return true;
+    }
+    return false;
+  };
+
   /** Keys shared by the search field and the argument fields. */
   const handleCommonKeys = (event: KeyboardEvent<HTMLElement>, mod: boolean): boolean => {
     // Item-specific shortcuts first (other than the primary action on Enter).
     if (runShortcut(event)) return true;
+    if (openSettings(event, mod)) return true;
     if (event.key === "Enter") {
       event.preventDefault();
       // In a form, ⌘↵ submits like ↵; elsewhere it runs the second action.
@@ -243,7 +254,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
   /** Keys in a form's fields. */
   const onFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     const mod = platform === "macos" ? event.metaKey : event.ctrlKey;
-    if (runShortcut(event) || togglePanel(event, mod)) return;
+    if (runShortcut(event) || togglePanel(event, mod) || openSettings(event, mod)) return;
     switch (event.key) {
       case "Enter": {
         if (event.altKey || event.shiftKey || event.nativeEvent.isComposing) return;

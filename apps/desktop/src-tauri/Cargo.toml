@@ -20,7 +20,7 @@ tauri-build.workspace = true
 clap.workspace = true
 glinto-calc.workspace = true
 glinto-core = { workspace = true, features = ["specta"] }
-glinto-builtins.workspace = true
+glinto-builtins = { workspace = true, features = ["specta"] }
 glinto-config.workspace = true
 glinto-emoji.workspace = true
 glinto-index.workspace = true
@@ -35,6 +35,7 @@ serde_json.workspace = true
 specta-typescript.workspace = true
 specta.workspace = true
 tauri = { workspace = true, features = ["tray-icon", "image-png", "macos-private-api"] }
+tauri-plugin-autostart.workspace = true
 tauri-plugin-deep-link.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-global-shortcut.workspace = true

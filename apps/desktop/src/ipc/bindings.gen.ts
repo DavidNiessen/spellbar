@@ -61,14 +61,71 @@ export const commands = {
 	barState: (options?: InvokeOptions) => __TAURI_INVOKE<BarShown_Serialize | null>("bar_state", undefined, options),
 	/** The HUD finished its fade-out and can be hidden. */
 	hudDone: (options?: InvokeOptions) => __TAURI_INVOKE<void>("hud_done", undefined, options),
+	/** Opens the settings window at `page`, or the page it showed last. */
+	openSettings: (page: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_settings", { page }, options),
+	/** The settings file: its values, problems and path. */
+	settingsState: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsState_Serialize>("settings_state", undefined, options),
+	/**
+	 * Changes one setting in `settings.toml` and returns the file as it is now. A value the
+	 * file would not accept, and a bar hotkey another item or application has, are refused
+	 * with [`CommandError::InvalidArgument`] and the reason.
+	 */
+	updateSetting: (change: SettingChange, options?: InvokeOptions) => __TAURI_INVOKE<SettingsState_Serialize>("update_setting", { change }, options),
+	/** Every root item, grouped, with the user's alias, hotkey and whether it is shown. */
+	commandList: (options?: InvokeOptions) => __TAURI_INVOKE<CommandGroup_Serialize[]>("command_list", undefined, options),
+	/** Sets or removes an item's alias, with the checks of the bar's alias form. */
+	setCommandAlias: (itemId: string, alias: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_command_alias", { itemId, alias }, options),
+	/** Sets or removes an item's global hotkey, with the checks of the bar's hotkey form. */
+	setCommandHotkey: (itemId: string, hotkey: string | null, mode: HotkeyMode, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_command_hotkey", { itemId, hotkey, mode }, options),
+	/** Shows or hides an item in root search. */
+	setCommandEnabled: (itemId: string, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_command_enabled", { itemId, enabled }, options),
+	/** The fallback list (BAR-7) as the settings file orders it. */
+	fallbackList: (options?: InvokeOptions) => __TAURI_INVOKE<FallbackList_Serialize>("fallback_list", undefined, options),
+	/** How many clips the history holds and whether it records copies. */
+	clipboardStatus: (options?: InvokeOptions) => __TAURI_INVOKE<ClipboardStatus>("clipboard_status", undefined, options),
+	/** Deletes the clipboard history, or every unpinned clip. Returns how many were deleted. */
+	clearClipboardHistory: (keepPinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<number>("clear_clipboard_history", { keepPinned }, options),
+	/** The installed applications, by name. */
+	installedApps: (options?: InvokeOptions) => __TAURI_INVOKE<AppChoice[]>("installed_apps", undefined, options),
+	/** What the file index is doing. */
+	fileIndexStatus: (options?: InvokeOptions) => __TAURI_INVOKE<FileIndexStatus_Serialize>("file_index_status", undefined, options),
+	/** Reads every indexed folder again from scratch. */
+	rebuildFileIndex: (options?: InvokeOptions) => __TAURI_INVOKE<null>("rebuild_file_index", undefined, options),
+	/** The text of `file-index.ignore`. */
+	fileIgnoreRules: (options?: InvokeOptions) => __TAURI_INVOKE<string>("file_ignore_rules", undefined, options),
+	/** Saves `file-index.ignore`; the index follows its new rules. */
+	saveFileIgnoreRules: (rules: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_file_ignore_rules", { rules }, options),
+	/**
+	 * Asks for a folder with the system's dialog, attached to the settings window. `None` when
+	 * the user cancelled.
+	 */
+	pickFolder: (title: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("pick_folder", { title }, options),
+	/** Counts of snippets, quicklinks and scripts, and the script folders. */
+	librarySummary: (options?: InvokeOptions) => __TAURI_INVOKE<LibrarySummary_Serialize>("library_summary", undefined, options),
+	/** Adds a folder of script commands to `scripts.toml`. */
+	addScriptFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_script_folder", { path }, options),
+	/** Removes a folder of script commands from `scripts.toml`; its files stay. */
+	removeScriptFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_script_folder", { path }, options),
+	/**
+	 * Shows one of the config files: selected in the file manager, or open in the editor. A
+	 * file that does not exist yet is created empty first, so there is something to show.
+	 */
+	openConfigFile: (file: ConfigFile, mode: OpenMode, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_config_file", { file, mode }, options),
+	/** Forgets everything Glinto learned about which results the user picks (BAR-3). */
+	resetAllRanking: (options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_all_ranking", undefined, options),
+	/** The app's version and folders. */
+	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
 };
 
 /** Events */
 export const events = {
 	barHidden: makeEvent<BarHidden, BarHidden>("bar-hidden"),
 	barShown: makeEvent<BarShown_Serialize, BarShown_Deserialize>("bar-shown"),
+	commandsChanged: makeEvent<CommandsChanged, CommandsChanged>("commands-changed"),
 	hudMessage: makeEvent<HudMessage, HudMessage>("hud-message"),
 	resultsChanged: makeEvent<ResultsChanged, ResultsChanged>("results-changed"),
+	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
+	showSettingsPage: makeEvent<ShowSettingsPage, ShowSettingsPage>("show-settings-page"),
 	viewChanged: makeEvent<ViewChanged, ViewChanged>("view-changed"),
 };
 
@@ -278,6 +335,43 @@ export type ActionStyle =
 /**  Deletes or otherwise destroys something; shown in red and may ask for confirmation. */
 "destructive";
 
+/**  Settings for finding problems. */
+export type Advanced = {
+	/**  How much the app logs. */
+	logLevel: LogLevel,
+};
+
+/**  An installed application, to pick for a list. */
+export type AppChoice = {
+	/**
+	 *  What goes into the list: the bundle identifier on macOS, the name elsewhere, which
+	 *  is how windows and copies name their application there.
+	 */
+	value: string,
+	/**  The app's name. */
+	name: string,
+	/**  Its icon. */
+	icon: Icon,
+};
+
+/**  About the app. */
+export type AppInfo = {
+	/**  The version, such as `0.4.0`. */
+	version: string,
+	/**  The config folder. */
+	configDir: string,
+	/**  The data folder (history, index, clipboard). */
+	dataDir: string,
+};
+
+/**  How Glinto's windows look and move (SET-9). */
+export type Appearance = {
+	/**  Light, dark or the system's. */
+	theme: Theme,
+	/**  Turn animations off even when the system does not ask for it. */
+	reduceMotion: boolean,
+};
+
 /**  What kind of value a command argument takes. */
 export type ArgumentKind = 
 /**  Free text. */
@@ -302,6 +396,20 @@ export type ArgumentSpec = {
 	kind: ArgumentKind,
 	/**  Whether the command can only run once it has a value. */
 	required: boolean,
+};
+
+/**  The bar. */
+export type Bar = {
+	/**
+	 *  The global hotkey that toggles the bar, as canonical text (`Alt+Space`); empty for
+	 *  none (BAR-1).
+	 */
+	hotkey: string,
+	/**
+	 *  Seconds the bar may stay hidden and still open where the user left it; 0 always
+	 *  starts over (BAR-10).
+	 */
+	popToRootAfter: number | null,
 };
 
 /**  The bar was hidden, by the user or because it lost focus. */
@@ -381,6 +489,41 @@ export type Checkbox_Serialize = {
 	defaultValue: boolean,
 };
 
+/**  Clipboard history (CLIP-2). */
+export type Clipboard = {
+	/**  Record what is copied. */
+	history: boolean,
+	/**
+	 *  Days an unpinned clip is kept after it was last copied; 0 keeps it until `max_items`
+	 *  pushes it out.
+	 */
+	keepDays: number,
+	/**  Most unpinned clips kept. */
+	maxItems: number,
+	/**
+	 *  Applications whose copies are not recorded, by identifier or name, besides the
+	 *  password managers `ignore_passwords` covers.
+	 */
+	excludeApps: string[],
+	/**
+	 *  Skip copies marked as concealed or transient, and copies from known password
+	 *  managers.
+	 */
+	ignorePasswords: boolean,
+};
+
+/**  The clipboard history at a glance. */
+export type ClipboardStatus = {
+	/**  The history could be opened (it needs its encryption key). */
+	available: boolean,
+	/**  Copies are being recorded. */
+	watching: boolean,
+	/**  Clips in the history. */
+	clips: number,
+	/**  Pinned clips among them. */
+	pinned: number,
+};
+
 /**
  *  An error a command returns to the UI. Serialised as `{ kind, message }` so the UI can
  *  choose how to present it and always has a human-readable message.
@@ -394,6 +537,111 @@ export type CommandError =
 { kind: "invalidArgument"; message: string } | 
 /**  Anything else. */
 { kind: "failed"; message: string };
+
+/**
+ *  The rows of one provider, or of several that belong together (a feature's items and its
+ *  commands).
+ */
+export type CommandGroup = CommandGroup_Serialize | CommandGroup_Deserialize;
+
+/**
+ *  The rows of one provider, or of several that belong together (a feature's items and its
+ *  commands).
+ */
+export type CommandGroup_Deserialize = {
+	/**  Stable ID, such as `apps`. */
+	id: string,
+	/**  Heading, such as "Applications". */
+	title: string,
+	/**  Rows, sorted by title. */
+	commands: CommandRow_Deserialize[],
+};
+
+/**
+ *  The rows of one provider, or of several that belong together (a feature's items and its
+ *  commands).
+ */
+export type CommandGroup_Serialize = {
+	/**  Stable ID, such as `apps`. */
+	id: string,
+	/**  Heading, such as "Applications". */
+	title: string,
+	/**  Rows, sorted by title. */
+	commands: CommandRow_Serialize[],
+};
+
+/**  One row of the commands table. */
+export type CommandRow = CommandRow_Serialize | CommandRow_Deserialize;
+
+/**  One row of the commands table. */
+export type CommandRow_Deserialize = {
+	/**  Item ID. */
+	id: string,
+	/**  Title. */
+	title: string,
+	/**  The line under the title in the bar. */
+	subtitle?: string | null,
+	/**  Icon. */
+	icon: Icon,
+	/**  The alias the item comes with, which the user's replaces. */
+	ownAlias?: string | null,
+	/**  The user's alias. */
+	alias?: string | null,
+	/**  The user's global hotkey, as canonical text. */
+	hotkey?: string | null,
+	/**  What the hotkey does to an app that is in front. */
+	hotkeyMode: HotkeyMode,
+	/**  Whether it shows in root search. */
+	enabled: boolean,
+	/**  An application, whose hotkey can also hide it. */
+	application: boolean,
+};
+
+/**  One row of the commands table. */
+export type CommandRow_Serialize = {
+	/**  Item ID. */
+	id: string,
+	/**  Title. */
+	title: string,
+	/**  The line under the title in the bar. */
+	subtitle: string | null,
+	/**  Icon. */
+	icon: Icon,
+	/**  The alias the item comes with, which the user's replaces. */
+	ownAlias: string | null,
+	/**  The user's alias. */
+	alias: string | null,
+	/**  The user's global hotkey, as canonical text. */
+	hotkey: string | null,
+	/**  What the hotkey does to an app that is in front. */
+	hotkeyMode: HotkeyMode,
+	/**  Whether it shows in root search. */
+	enabled: boolean,
+	/**  An application, whose hotkey can also hide it. */
+	application: boolean,
+};
+
+/**  `commands.toml` or the list of items changed: the settings window lists them again. */
+export type CommandsChanged = null;
+
+/**  A file or folder in the config folder the window can show. */
+export type ConfigFile = 
+/**  The config folder itself. */
+"folder" | 
+/**  `settings.toml`. */
+"settings" | 
+/**  `commands.toml`. */
+"commands" | 
+/**  `snippets.toml`. */
+"snippets" | 
+/**  `quicklinks.toml`. */
+"quicklinks" | 
+/**  `scripts.toml`. */
+"scripts" | 
+/**  `file-index.ignore`. */
+"fileIgnore" | 
+/**  The folder with the app's log files. */
+"logs";
 
 /**  A question to confirm before an action with consequences, such as restarting. */
 export type Confirmation = Confirmation_Serialize | Confirmation_Deserialize;
@@ -564,12 +812,120 @@ export type EmptyView_Serialize = {
 	icon: Icon,
 };
 
+/**  The fallback commands in the user's order, and the commands that could become one. */
+export type FallbackList = FallbackList_Serialize | FallbackList_Deserialize;
+
+/**  The fallback commands in the user's order, and the commands that could become one. */
+export type FallbackList_Deserialize = {
+	/**  The fallbacks, first to last, enabled or not. */
+	fallbacks: FallbackRow_Deserialize[],
+	/**  Commands whose first argument takes text and are not in the list yet. */
+	candidates: FallbackRow_Deserialize[],
+};
+
+/**  The fallback commands in the user's order, and the commands that could become one. */
+export type FallbackList_Serialize = {
+	/**  The fallbacks, first to last, enabled or not. */
+	fallbacks: FallbackRow_Serialize[],
+	/**  Commands whose first argument takes text and are not in the list yet. */
+	candidates: FallbackRow_Serialize[],
+};
+
+/**  A command as the fallback list shows it. */
+export type FallbackRow = FallbackRow_Serialize | FallbackRow_Deserialize;
+
+/**  A command as the fallback list shows it. */
+export type FallbackRow_Deserialize = {
+	/**  Item ID. */
+	id: string,
+	/**  Title. */
+	title: string,
+	/**  What it belongs to, such as "Quicklinks". */
+	subtitle?: string | null,
+	/**  Icon. */
+	icon: Icon,
+	/**  Offered for queries. */
+	enabled: boolean,
+	/**  A fallback of its own, rather than a command the user added. */
+	builtIn: boolean,
+};
+
+/**  A command as the fallback list shows it. */
+export type FallbackRow_Serialize = {
+	/**  Item ID. */
+	id: string,
+	/**  Title. */
+	title: string,
+	/**  What it belongs to, such as "Quicklinks". */
+	subtitle: string | null,
+	/**  Icon. */
+	icon: Icon,
+	/**  Offered for queries. */
+	enabled: boolean,
+	/**  A fallback of its own, rather than a command the user added. */
+	builtIn: boolean,
+};
+
+/**  Which fallback commands root search offers, and in what order (BAR-7). */
+export type Fallbacks = {
+	/**
+	 *  Item IDs in the order the user chose. Fallbacks not listed follow in their default
+	 *  order; commands that are not fallbacks of their own become one by being listed.
+	 */
+	order: string[],
+	/**  Item IDs of fallbacks the user turned off. */
+	disabled: string[],
+};
+
 /**  What is wrong with one field. */
 export type FieldError = {
 	/**  The field's ID. */
 	field: string,
 	/**  What is wrong, for the user, such as "Keywords can't contain spaces". */
 	message: string,
+};
+
+/**  The file index at a glance. */
+export type FileIndexStatus = FileIndexStatus_Serialize | FileIndexStatus_Deserialize;
+
+/**  The file index at a glance. */
+export type FileIndexStatus_Deserialize = {
+	/**  What it is doing. */
+	phase: IndexPhase,
+	/**  Files and folders indexed. */
+	entries: number,
+	/**  Every indexed folder is watched for changes. */
+	watching: boolean,
+	/**  The index is full and stopped growing. */
+	limitReached: boolean,
+	/**  The folders indexed when the settings name none. */
+	defaultRoots: string[],
+	/**  The ignore file's path. */
+	ignorePath?: string | null,
+};
+
+/**  The file index at a glance. */
+export type FileIndexStatus_Serialize = {
+	/**  What it is doing. */
+	phase: IndexPhase,
+	/**  Files and folders indexed. */
+	entries: number,
+	/**  Every indexed folder is watched for changes. */
+	watching: boolean,
+	/**  The index is full and stopped growing. */
+	limitReached: boolean,
+	/**  The folders indexed when the settings name none. */
+	defaultRoots: string[],
+	/**  The ignore file's path. */
+	ignorePath: string | null,
+};
+
+/**  File search (FILE-1). */
+export type Files = {
+	/**  Folders to index, as written (`~` for the home folder); empty for the default roots. */
+	roots: string[],
+	/**  Index hidden files and folders. */
+	includeHidden: boolean,
 };
 
 /**
@@ -727,6 +1083,14 @@ export type FormView_Serialize = {
 	actions: ActionSpec_Serialize[],
 	/**  Whether more content is on its way; shows the progress indicator. */
 	loading: boolean,
+};
+
+/**  Settings of the app as a whole. */
+export type General = {
+	/**  Start Glinto when the user logs in. */
+	launchAtLogin: boolean,
+	/**  Show the tray (menu bar) icon. */
+	showInTray: boolean,
 };
 
 /**  What a grid tile shows. */
@@ -889,6 +1253,13 @@ export type HotkeyField_Serialize = {
 	required: boolean,
 };
 
+/**  What a hotkey does to an application that is already in front (APP-2). */
+export type HotkeyMode = 
+/**  Open or bring it to the front, always. */
+"open" | 
+/**  Bring it to the front, or hide it when it is in front already. */
+"toggle";
+
 /**  Show a short confirmation in the HUD window. */
 export type HudMessage = {
 	/**  Text to show, such as "Copied to Clipboard". */
@@ -935,6 +1306,19 @@ path: string } |
 { type: "color"; 
 /**  The color as `#rrggbb` or `#rrggbbaa`. */
 color: string };
+
+/**  What the file index is doing. */
+export type IndexPhase = 
+/**  File search could not start. */
+"unavailable" | 
+/**  Reading the saved index. */
+"loading" | 
+/**  Reading the folders for the first time, or again after a change of settings. */
+"crawling" | 
+/**  Checking the saved index against the folders. */
+"verifying" | 
+/**  Complete and following changes. */
+"ready";
 
 /**  One searchable thing: an app, a command, a file, an answer... */
 export type Item = Item_Serialize | Item_Deserialize;
@@ -1053,6 +1437,37 @@ export type Item_Serialize = {
 	arguments: ArgumentSpec[],
 };
 
+/**  Snippets, quicklinks and script commands at a glance. */
+export type LibrarySummary = LibrarySummary_Serialize | LibrarySummary_Deserialize;
+
+/**  Snippets, quicklinks and script commands at a glance. */
+export type LibrarySummary_Deserialize = {
+	/**  Snippets in `snippets.toml`. */
+	snippets: number,
+	/**  Quicklinks in `quicklinks.toml`. */
+	quicklinks: number,
+	/**  Script commands in all folders. */
+	scripts: number,
+	/**  The script folders, the default one first. */
+	scriptFolders: ScriptFolder_Deserialize[],
+	/**  Problems of the three files, such as a file that does not parse. */
+	problems: string[],
+};
+
+/**  Snippets, quicklinks and script commands at a glance. */
+export type LibrarySummary_Serialize = {
+	/**  Snippets in `snippets.toml`. */
+	snippets: number,
+	/**  Quicklinks in `quicklinks.toml`. */
+	quicklinks: number,
+	/**  Script commands in all folders. */
+	scripts: number,
+	/**  The script folders, the default one first. */
+	scriptFolders: ScriptFolder_Serialize[],
+	/**  Problems of the three files, such as a file that does not parse. */
+	problems: string[],
+};
+
 /**  A row of a list. */
 export type ListItem = ListItem_Serialize | ListItem_Deserialize;
 
@@ -1166,6 +1581,19 @@ export type ListView_Serialize = {
 	selected: string | null,
 };
 
+/**  How much the app logs. */
+export type LogLevel = 
+/**  Only errors. */
+"error" | 
+/**  Errors and warnings. */
+"warn" | 
+/**  What the app does, at a glance. */
+"info" | 
+/**  Details for finding problems. */
+"debug" | 
+/**  Everything. */
+"trace";
+
 /**  Which text of the item matched the query. */
 export type MatchedField = 
 /**  Nothing (empty-state items, answers). */
@@ -1203,6 +1631,13 @@ title: string;
 tags: string[] } | 
 /**  A thin line between groups of entries. */
 { type: "separator" };
+
+/**  How to show a [`ConfigFile`]. */
+export type OpenMode = 
+/**  Select it in the file manager. */
+"reveal" | 
+/**  Open it in the default editor (folders in the file manager). */
+"edit";
 
 /**  A question asked before running an item that a link or the command line opened. */
 export type PendingConfirmation = PendingConfirmation_Serialize | PendingConfirmation_Deserialize;
@@ -1300,6 +1735,17 @@ export type PresentedView_Serialize = {
 	view: ViewHandle_Serialize,
 	/**  Icon shown next to its title. */
 	icon: Icon,
+};
+
+/**  A setting the file has a problem with: it keeps its default until the user fixes it. */
+export type Problem = {
+	/**
+	 *  The setting, as `table.key` (`clipboard.max-items`), or the table alone when the
+	 *  table itself is wrong.
+	 */
+	key: string,
+	/**  What is wrong, for the user. */
+	message: string,
 };
 
 export type Range<T> = {
@@ -1403,6 +1849,29 @@ export type ScoredItem_Serialize = {
 	 *  whole grapheme clusters.
 	 */
 	matchRanges: Range<number>[],
+};
+
+/**  A folder of script commands. */
+export type ScriptFolder = ScriptFolder_Serialize | ScriptFolder_Deserialize;
+
+/**  A folder of script commands. */
+export type ScriptFolder_Deserialize = {
+	/**  Where it is. */
+	path: string,
+	/**  The `scripts` folder in the config folder, which is always read. */
+	isDefault: boolean,
+	/**  Why it could not be read, if it could not. */
+	problem?: string | null,
+};
+
+/**  A folder of script commands. */
+export type ScriptFolder_Serialize = {
+	/**  Where it is. */
+	path: string,
+	/**  The `scripts` folder in the config folder, which is always read. */
+	isDefault: boolean,
+	/**  Why it could not be read, if it could not. */
+	problem: string | null,
 };
 
 /**  How a view's search bar behaves. */
@@ -1522,6 +1991,120 @@ export type Section_Serialize = {
 	items: ScoredItem_Serialize[],
 };
 
+/**  One change the settings window makes. */
+export type SettingChange = 
+/**  Start at login. */
+{ setting: "launchAtLogin"; value: boolean } | 
+/**  Show the tray icon. */
+{ setting: "showInTray"; value: boolean } | 
+/**  Light, dark or the system's. */
+{ setting: "theme"; value: Theme } | 
+/**  Reduce motion. */
+{ setting: "reduceMotion"; value: boolean } | 
+/**  The bar's hotkey; empty for none. */
+{ setting: "hotkey"; value: string } | 
+/**  Seconds before the bar starts over. */
+{ setting: "popToRootAfter"; value: number | null } | 
+/**  Fallbacks, in order. */
+{ setting: "fallbackOrder"; value: string[] } | 
+/**  Fallbacks turned off. */
+{ setting: "disabledFallbacks"; value: string[] } | 
+/**  Record clipboard history. */
+{ setting: "clipboardHistory"; value: boolean } | 
+/**  Days clips are kept; 0 for no limit. */
+{ setting: "keepDays"; value: number } | 
+/**  Most clips kept. */
+{ setting: "maxItems"; value: number } | 
+/**  Applications whose copies are not recorded. */
+{ setting: "excludeApps"; value: string[] } | 
+/**  Skip passwords and concealed copies. */
+{ setting: "ignorePasswords"; value: boolean } | 
+/**  Folders file search indexes; empty for the default. */
+{ setting: "fileRoots"; value: string[] } | 
+/**  Index hidden files. */
+{ setting: "includeHiddenFiles"; value: boolean } | 
+/**  The gap around windows. */
+{ setting: "windowGap"; value: number } | 
+/**  How much the app logs. */
+{ setting: "logLevel"; value: LogLevel };
+
+/**  Everything in the settings file, with defaults for what it leaves out. */
+export type Settings = {
+	/**  The app as a whole. */
+	general: General,
+	/**  Light, dark and motion. */
+	appearance: Appearance,
+	/**  The bar. */
+	bar: Bar,
+	/**  Fallback commands. */
+	fallbacks: Fallbacks,
+	/**  Clipboard history. */
+	clipboard: Clipboard,
+	/**  File search. */
+	files: Files,
+	/**  Window management. */
+	windowManagement: WindowManagement,
+	/**  Finding problems. */
+	advanced: Advanced,
+};
+
+/**
+ *  `settings.toml` changed, from the window or by hand. Sent to every window: the bar and
+ *  the HUD follow the appearance, the settings window shows the new values.
+ */
+export type SettingsChanged = SettingsChanged_Serialize | SettingsChanged_Deserialize;
+
+/**
+ *  `settings.toml` changed, from the window or by hand. Sent to every window: the bar and
+ *  the HUD follow the appearance, the settings window shows the new values.
+ */
+export type SettingsChanged_Deserialize = SettingsState_Deserialize;
+
+/**
+ *  `settings.toml` changed, from the window or by hand. Sent to every window: the bar and
+ *  the HUD follow the appearance, the settings window shows the new values.
+ */
+export type SettingsChanged_Serialize = SettingsState_Serialize;
+
+/**  The settings file as the window shows it. */
+export type SettingsState = SettingsState_Serialize | SettingsState_Deserialize;
+
+/**  The settings file as the window shows it. */
+export type SettingsState_Deserialize = {
+	/**  The settings, with defaults where the file has none or a wrong value. */
+	settings: Settings,
+	/**  Settings the file has problems with, by key. */
+	problems: Problem[],
+	/**
+	 *  Why the file cannot be read at all, such as a TOML syntax error. The settings read
+	 *  last stay in use and changes are refused until it is fixed.
+	 */
+	error?: string | null,
+	/**  The file's path. */
+	path: string,
+};
+
+/**  The settings file as the window shows it. */
+export type SettingsState_Serialize = {
+	/**  The settings, with defaults where the file has none or a wrong value. */
+	settings: Settings,
+	/**  Settings the file has problems with, by key. */
+	problems: Problem[],
+	/**
+	 *  Why the file cannot be read at all, such as a TOML syntax error. The settings read
+	 *  last stay in use and changes are refused until it is fixed.
+	 */
+	error: string | null,
+	/**  The file's path. */
+	path: string,
+};
+
+/**  Ask the open settings window to show a page. */
+export type ShowSettingsPage = {
+	/**  The page, one of [`PAGES`]. */
+	page: string,
+};
+
 /**  A multi-line text field. */
 export type TextArea = TextArea_Serialize | TextArea_Deserialize;
 
@@ -1615,6 +2198,15 @@ export type TextRange = {
 	/**  One past the last character. */
 	end: number,
 };
+
+/**  The light or dark look of Glinto's windows. */
+export type Theme = 
+/**  Follow the system's appearance. */
+"system" | 
+/**  Always light. */
+"light" | 
+/**  Always dark. */
+"dark";
 
 /**  The look of a toast. */
 export type ToastStyle = 
@@ -1733,6 +2325,12 @@ export type View_Serialize =
 {
 	type: "form",
 } & FormView_Serialize;
+
+/**  Window management (WIN-1). */
+export type WindowManagement = {
+	/**  Pixels between windows and around the screen's edges. */
+	gap: number,
+};
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

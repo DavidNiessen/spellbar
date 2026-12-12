@@ -9,6 +9,10 @@ repository.workspace = true
 authors.workspace = true
 publish = false
 
+[features]
+## Derive `specta::Type` for the settings types, for generated TypeScript bindings.
+specta = ["dep:specta", "glinto-core/specta"]
+
 [dependencies]
 glinto-calc.workspace = true
 glinto-config.workspace = true
@@ -26,6 +30,7 @@ serde.workspace = true
 serde_json.workspace = true
 getrandom.workspace = true
 toml_edit.workspace = true
+specta = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -1,7 +1,7 @@
 //! File search in the desktop app: the file index, its ignore file and the providers.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use glinto_builtins::files::{FileClipboard, FileSearch, FileServices};
 use glinto_builtins::recent::RecentFiles;
@@ -33,7 +33,64 @@ const IGNORE_TEMPLATE: &str = "\
 pub struct FilesRuntime {
     /// The index, shared with the providers.
     pub index: Arc<FileIndex>,
+    /// The ignore file.
+    ignore: UserFile,
+    /// What the index is configured with: the preferences from the settings file and the
+    /// ignore file's rules.
+    config: Arc<Mutex<(IndexPreferences, String)>>,
     _ignore_watch: Option<FileWatch>,
+}
+
+impl FilesRuntime {
+    /// Indexes other roots, or with hidden files or without.
+    pub fn set_preferences(&self, prefs: IndexPreferences) {
+        let mut config = self.config.lock().unwrap_or_else(PoisonError::into_inner);
+        config.0 = prefs;
+        self.index.reconfigure(&config.0, &config.1);
+    }
+
+    /// The ignore file's path.
+    pub fn ignore_path(&self) -> &std::path::Path {
+        self.ignore.path()
+    }
+
+    /// The ignore file's text.
+    pub fn ignore_rules(&self) -> String {
+        self.config
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .1
+            .clone()
+    }
+
+    /// Saves the ignore file and indexes by its new rules.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be written.
+    pub fn save_ignore_rules(&self, rules: &str) -> std::io::Result<()> {
+        self.ignore.write(rules)?;
+        let mut config = self.config.lock().unwrap_or_else(PoisonError::into_inner);
+        rules.clone_into(&mut config.1);
+        self.index.reconfigure(&config.0, &config.1);
+        Ok(())
+    }
+}
+
+/// The index preferences for the settings: the default roots and exclusions, or the user's
+/// roots.
+pub fn index_preferences(settings: &glinto_builtins::general::Files) -> IndexPreferences {
+    let mut prefs = IndexPreferences::default();
+    if !settings.roots.is_empty() {
+        let home = std::env::home_dir();
+        prefs.roots = settings
+            .roots
+            .iter()
+            .map(|root| glinto_builtins::general::expand_root(root, home.as_deref()))
+            .collect();
+    }
+    prefs.include_hidden = settings.include_hidden;
+    prefs
 }
 
 impl std::fmt::Debug for FilesRuntime {
@@ -44,10 +101,11 @@ impl std::fmt::Debug for FilesRuntime {
     }
 }
 
-/// Opens the file index, starts its background worker and registers file search, whose
-/// actions offer `services`.
+/// Opens the file index with `prefs`, starts its background worker and registers file
+/// search, whose actions offer `services`.
 pub fn start(
     app: &AppHandle,
+    prefs: IndexPreferences,
     engine: &SearchEngine,
     recent: &Arc<RecentFiles>,
     clipboard: Arc<dyn FileClipboard>,
@@ -68,20 +126,23 @@ pub fn start(
             String::new()
         }
     };
-    let prefs = IndexPreferences::default();
     let index = Arc::new(FileIndex::new(
         &prefs,
         &rules,
         Some(data_dir.join(INDEX_FILE)),
     ));
     index.start()?;
+    let config = Arc::new(Mutex::new((prefs, rules)));
 
     let ignore_watch = {
         let index = Arc::clone(&index);
+        let config = Arc::clone(&config);
         ignore
             .watch(move |text| {
                 log::info!("the file index's ignore file changed");
-                index.reconfigure(&prefs, text.as_deref().unwrap_or_default());
+                let mut config = config.lock().unwrap_or_else(PoisonError::into_inner);
+                config.1 = text.unwrap_or_default();
+                index.reconfigure(&config.0, &config.1);
             })
             .inspect_err(|error| log::warn!("not watching the ignore file: {error}"))
             .ok()
@@ -92,6 +153,8 @@ pub fn start(
     engine.register(Arc::new(glinto_builtins::files::commands(&search)));
     Ok(FilesRuntime {
         index,
+        ignore,
+        config,
         _ignore_watch: ignore_watch,
     })
 }

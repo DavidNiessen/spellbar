@@ -30,6 +30,9 @@ export function createTauriBackend(platform: Platform): Backend {
     resetRanking: async (itemId) => {
       await commands.resetRanking(itemId);
     },
+    openSettings: async (page) => {
+      await commands.openSettings(page);
+    },
     hideBar: () => commands.hideBar(),
     hudDone: () => commands.hudDone(),
     onBarShown: (listener) => {
@@ -56,6 +59,10 @@ export function createTauriBackend(platform: Platform): Backend {
     onViewChanged: (listener) =>
       deferUnlisten(events.viewChanged.listen((event) => listener(event.payload.viewId))),
     onResultsChanged: (listener) => deferUnlisten(events.resultsChanged.listen(() => listener())),
+    onAppearanceChanged: (listener) =>
+      deferUnlisten(
+        events.settingsChanged.listen((event) => listener(event.payload.settings.appearance)),
+      ),
     iconUrl: (icon, size) => {
       const query = `?size=${size * density}`;
       if (icon.type === "app") return `${iconBase}/app/${encodeURIComponent(icon.appId)}${query}`;

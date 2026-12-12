@@ -36,7 +36,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .focused(false)
         .focusable(false)
         .visible(false)
-        .initialization_script(crate::bar::initialization_script("hud"))
+        .initialization_script(crate::bar::initialization_script(app, "hud"))
         .build()?;
     Ok(())
 }

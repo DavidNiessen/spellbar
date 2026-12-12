@@ -20,8 +20,6 @@ const WIDTH: f64 = 760.0;
 const HEIGHT: f64 = 480.0;
 /// The bar's top edge sits at this share of the screen height.
 const TOP_OFFSET: f64 = 0.22;
-/// Hotkey used until the user picks another one.
-const DEFAULT_HOTKEY: &str = "Alt+Space";
 /// Set to keep the bar open when it loses focus, which helps when inspecting the UI.
 const KEEP_OPEN_ENV: &str = "GLINTO_KEEP_OPEN";
 
@@ -35,8 +33,21 @@ static PRESENTED: Mutex<Option<BarShown>> = Mutex::new(None);
 /// When the bar was last hidden, to start over at root search after a while (BAR-10).
 static HIDDEN_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
+/// The bar's registered hotkey: its text and the shortcut, `None` without one.
+static HOTKEY: Mutex<Option<(String, Shortcut)>> = Mutex::new(None);
+
 /// Facts the UI needs before its first paint, injected as `window.__GLINTO__`.
-pub fn initialization_script(view: &str) -> String {
+pub fn initialization_script(app: &AppHandle, view: &str) -> String {
+    initialization_script_with(app, view, &serde_json::Value::Null)
+}
+
+/// Like [`initialization_script`], with `extra` facts for one window (the settings page to
+/// open first).
+pub fn initialization_script_with(
+    app: &AppHandle,
+    view: &str,
+    extra: &serde_json::Value,
+) -> String {
     let platform = if cfg!(target_os = "macos") {
         "macos"
     } else if cfg!(target_os = "windows") {
@@ -44,10 +55,16 @@ pub fn initialization_script(view: &str) -> String {
     } else {
         "linux"
     };
+    let appearance = app.try_state::<crate::state::AppState>().map_or_else(
+        || glinto_builtins::general::Settings::default().appearance,
+        |state| state.settings().appearance,
+    );
     let config = serde_json::json!({
         "view": view,
         "platform": platform,
-        "vibrancy": cfg!(any(target_os = "macos", target_os = "windows")),
+        "vibrancy": cfg!(any(target_os = "macos", target_os = "windows")) && view != "settings",
+        "appearance": appearance,
+        "extra": extra,
     });
     format!("Object.defineProperty(window, '__GLINTO__', {{ value: Object.freeze({config}) }});")
 }
@@ -68,7 +85,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .visible_on_all_workspaces(true)
         .skip_taskbar(true)
         .visible(false)
-        .initialization_script(initialization_script("bar"))
+        .initialization_script(initialization_script(app, "bar"))
         .build()?;
 
     apply_material(&window);
@@ -308,25 +325,107 @@ pub fn hotkey_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
 /// Whether `shortcut` is the bar's own hotkey.
 pub fn is_bar_shortcut(shortcut: &Shortcut) -> bool {
-    DEFAULT_HOTKEY
-        .parse::<Shortcut>()
-        .is_ok_and(|bar| bar.id() == shortcut.id())
+    HOTKEY
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .is_some_and(|(_, bar)| bar.id() == shortcut.id())
 }
 
-/// Registers the default hotkey. Where global shortcuts aren't available (Wayland), the
-/// user binds `glinto toggle` in their compositor instead.
-pub fn register_default_hotkey(app: &AppHandle) {
-    let shortcut: Shortcut = match DEFAULT_HOTKEY.parse() {
-        Ok(shortcut) => shortcut,
-        Err(error) => {
-            log::error!("invalid default hotkey {DEFAULT_HOTKEY}: {error}");
-            return;
-        }
+/// The bar's hotkey as text, such as `Alt+Space`; `None` without one.
+pub fn hotkey() -> Option<String> {
+    HOTKEY
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .map(|(text, _)| text.clone())
+}
+
+/// Makes `hotkey` the bar's hotkey (`None`: no hotkey), releasing the one before.
+///
+/// # Errors
+///
+/// When the new hotkey cannot be registered. The bar is then left without a hotkey, and
+/// `glinto toggle` still works; where global shortcuts are not available (Wayland), the user
+/// binds it in their desktop instead.
+pub fn set_hotkey(app: &AppHandle, hotkey: Option<&str>) -> Result<(), String> {
+    // One change at a time. `HOTKEY` itself is never held while the OS is asked: the
+    // shortcut handler reads it on the main thread, which registering may wait for.
+    static CHANGING: Mutex<()> = Mutex::new(());
+    let _changing = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
+    let wanted = match hotkey {
+        Some(text) => Some((
+            text.to_owned(),
+            text.parse::<Shortcut>()
+                .map_err(|error| format!("{text} is not a hotkey: {error}"))?,
+        )),
+        None => None,
     };
-    if let Err(error) = app.global_shortcut().register(shortcut) {
-        log::warn!(
-            "could not register {DEFAULT_HOTKEY} ({error}); bind `glinto toggle` to a key instead"
-        );
+    let current = HOTKEY
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    if current.as_ref().map(|(_, shortcut)| shortcut.id())
+        == wanted.as_ref().map(|(_, shortcut)| shortcut.id())
+    {
+        *HOTKEY.lock().unwrap_or_else(PoisonError::into_inner) = wanted;
+        return Ok(());
+    }
+    let manager = app.global_shortcut();
+    *HOTKEY.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    if let Some((text, shortcut)) = current
+        && let Err(error) = manager.unregister(shortcut)
+    {
+        log::warn!("could not release the bar hotkey {text}: {error}");
+    }
+    let Some((text, shortcut)) = wanted else {
+        log::info!("the bar has no hotkey");
+        return Ok(());
+    };
+    match manager.register(shortcut) {
+        Ok(()) => {
+            log::info!("the bar hotkey is {text}");
+            *HOTKEY.lock().unwrap_or_else(PoisonError::into_inner) = Some((text, shortcut));
+            Ok(())
+        }
+        Err(error) => {
+            log::warn!(
+                "could not register {text} ({error}); bind `glinto toggle` to a key instead"
+            );
+            Err(format!("Could not register {text}: {error}"))
+        }
+    }
+}
+
+/// Why `hotkey` cannot become the bar's hotkey, if it cannot: the operating system or
+/// another application holds it. The bar's own hotkey is always fine.
+pub fn check_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
+    let shortcut: Shortcut = hotkey
+        .parse()
+        .map_err(|error| format!("{hotkey} cannot be registered: {error}"))?;
+    if is_bar_shortcut(&shortcut) {
+        return Ok(());
+    }
+    let manager = app.global_shortcut();
+    if manager.is_registered(shortcut) {
+        // Registered by Glinto for an item; the caller names the item.
+        return Ok(());
+    }
+    match manager.register(shortcut) {
+        Ok(()) => {
+            if let Err(error) = manager.unregister(shortcut) {
+                log::warn!("could not release {hotkey} after checking it: {error}");
+            }
+            Ok(())
+        }
+        Err(error) => {
+            let message = error.to_string();
+            Err(if message.contains("already registered") {
+                format!("{hotkey} is taken by another application")
+            } else {
+                format!("{hotkey} cannot be registered here: {message}")
+            })
+        }
     }
 }
 
@@ -348,13 +447,5 @@ mod tests {
         ));
         assert!(pops_to_root(Some(hidden), hidden + delay, delay));
         assert!(pops_to_root(Some(hidden), hidden, Duration::ZERO));
-    }
-
-    #[test]
-    fn the_bar_hotkey_is_recognised() {
-        let bar: Shortcut = "alt+space".parse().expect("valid");
-        assert!(is_bar_shortcut(&bar));
-        let other: Shortcut = "ctrl+alt+t".parse().expect("valid");
-        assert!(!is_bar_shortcut(&other));
     }
 }

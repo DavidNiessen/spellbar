@@ -1,0 +1,103 @@
+//! Applies `settings.toml` to the running app: at start, and after every change from the
+//! settings window or by hand. Only what changed is touched.
+
+use std::collections::HashSet;
+
+use glinto_builtins::general::Settings;
+use glinto_builtins::window::WindowPreferences;
+use glinto_core::{FallbackOrder, ItemId};
+use tauri::{AppHandle, Manager};
+use tauri_plugin_autostart::ManagerExt as _;
+use tauri_specta::Event as _;
+
+use super::SettingsChanged;
+use crate::state::AppState;
+use crate::{bar, hud, tray};
+
+/// Applies the settings file as it is now. Does nothing before the app state exists.
+pub fn apply(app: &AppHandle) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let runtime = state.settings_runtime();
+    let settings = runtime.settings();
+    let before = runtime.swap_applied(settings.clone());
+    let starting = before.is_none();
+    let changed = |same: fn(&Settings, &Settings) -> bool| {
+        before
+            .as_ref()
+            .is_none_or(|before| !same(before, &settings))
+    };
+
+    if changed(|a, b| a.bar.hotkey == b.bar.hotkey) {
+        let hotkey = settings.bar.hotkey().map(|hotkey| hotkey.to_string());
+        if let Err(message) = bar::set_hotkey(app, hotkey.as_deref())
+            && !starting
+        {
+            hud::show_failure(app, &message);
+        }
+    }
+    // The tray menu shows the hotkey.
+    if changed(|a, b| {
+        a.general.show_in_tray == b.general.show_in_tray && a.bar.hotkey == b.bar.hotkey
+    }) {
+        tray::update(app, settings.general.show_in_tray);
+    }
+    if changed(|a, b| a.general.launch_at_login == b.general.launch_at_login) {
+        launch_at_login(app, settings.general.launch_at_login);
+    }
+    if changed(|a, b| a.advanced == b.advanced) {
+        log::set_max_level(settings.advanced.log_level.filter());
+    }
+    if changed(|a, b| a.fallbacks == b.fallbacks) {
+        state.engine.set_fallback_order(FallbackOrder {
+            order: settings
+                .fallbacks
+                .order
+                .iter()
+                .map(|id| ItemId::from(id.as_str()))
+                .collect(),
+            disabled: settings
+                .fallbacks
+                .disabled
+                .iter()
+                .map(|id| ItemId::from(id.as_str()))
+                .collect::<HashSet<_>>(),
+        });
+    }
+    if changed(|a, b| a.window_management == b.window_management) {
+        state.windows.set_preferences(WindowPreferences {
+            gap: settings.window_management.gap,
+        });
+    }
+    if changed(|a, b| a.clipboard == b.clipboard) {
+        state.apply_clipboard(&settings.clipboard);
+    }
+    if changed(|a, b| a.files == b.files) {
+        state.apply_files(&settings.files);
+    }
+
+    if !starting && let Err(error) = SettingsChanged(runtime.state()).emit(app) {
+        log::warn!("could not announce the new settings: {error}");
+    }
+}
+
+/// Starts Glinto at login, or stops doing so, when that is not so already.
+fn launch_at_login(app: &AppHandle, wanted: bool) {
+    let autostart = app.autolaunch();
+    match autostart.is_enabled() {
+        Ok(enabled) if enabled == wanted => {}
+        Ok(_) => {
+            let result = if wanted {
+                autostart.enable()
+            } else {
+                autostart.disable()
+            };
+            if let Err(error) = result {
+                log::warn!("could not change launching at login: {error}");
+                hud::show_failure(app, "Could Not Change Launch at Login");
+            }
+        }
+        Err(error) => log::warn!("cannot tell whether Glinto launches at login: {error}"),
+    }
+}

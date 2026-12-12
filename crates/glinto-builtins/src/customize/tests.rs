@@ -99,6 +99,21 @@ fn edits_keep_comments_and_formatting() {
 }
 
 #[test]
+fn a_new_file_keeps_its_header_above_a_first_command_table() {
+    let mut file = CommandsFile::default();
+    file.set_enabled(&id("system:sleep"), false)
+        .expect("hidden");
+    let text = file.to_text();
+    assert!(text.starts_with("# Glinto commands"), "{text}");
+    assert!(
+        text.ends_with("\n\n[commands.\"system:sleep\"]\nenabled = false\n"),
+        "{text}"
+    );
+    let again = CommandsFile::parse(&text).expect("parses");
+    assert!(again.problems().is_empty());
+}
+
+#[test]
 fn a_new_file_keeps_its_header_on_top() {
     let mut file = CommandsFile::default();
     file.set_favorite(&id("apps:terminal"), true)

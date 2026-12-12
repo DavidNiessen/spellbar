@@ -52,5 +52,14 @@ use glinto_core::providers::CommandsProvider;
 
 /// Glinto's own commands that are not tied to a platform service.
 pub fn glinto_commands() -> CommandsProvider {
-    CommandsProvider::new("glinto", SectionKind::Commands, vec![emoji::command()])
+    glinto_commands_with([])
+}
+
+/// Glinto's own commands with `extra` ones the app adds, such as opening its settings.
+pub fn glinto_commands_with(
+    extra: impl IntoIterator<Item = glinto_core::providers::Command>,
+) -> CommandsProvider {
+    let mut commands = vec![emoji::command()];
+    commands.extend(extra);
+    CommandsProvider::new("glinto", SectionKind::Commands, commands)
 }

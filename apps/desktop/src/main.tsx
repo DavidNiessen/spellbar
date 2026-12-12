@@ -1,4 +1,4 @@
-import { applyAppearance } from "@glinto/ui";
+import { applyAppearance, applyReducedMotion } from "@glinto/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BarApp } from "./bar/BarApp";
@@ -11,12 +11,20 @@ import { createTauriBackend } from "./ipc/tauri";
 import "./styles/global.css";
 
 const env = readEnv();
-applyAppearance("system");
 
 const backend: Backend =
   env.host === "tauri"
     ? createTauriBackend(env.platform)
     : createMockBackend({ latencyMs: 20, favorites: ["apps:terminal", "apps:web-browser"] });
+
+// The look the settings file asks for, then every change of it.
+let stopFollowing = applyAppearance(env.appearance.theme);
+applyReducedMotion(env.appearance.reduceMotion);
+backend.onAppearanceChanged((appearance) => {
+  stopFollowing();
+  stopFollowing = applyAppearance(appearance.theme);
+  applyReducedMotion(appearance.reduceMotion);
+});
 
 if (env.view !== "hud") {
   // After the first paint, so measuring fonts never delays the bar. Not every webview has

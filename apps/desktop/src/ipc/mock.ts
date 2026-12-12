@@ -329,6 +329,8 @@ export interface MockOptions {
 export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions = {}): Backend & {
   /** Number of views the UI has open, to check that it closes them. */
   openViews(): number;
+  /** The pages the settings window was opened at, in order (`null`: its last page). */
+  settingsOpened(): (string | null)[];
   /**
    * Simulates the main process showing the bar (as the hotkey would); with `reset`, after
    * it was hidden longer than the pop-to-root delay.
@@ -362,6 +364,7 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
   const hudListeners = new Set<(message: string, failed: boolean) => void>();
   const viewListeners = new Set<(viewId: number) => void>();
   const resultListeners = new Set<() => void>();
+  const settingsOpened: (string | null)[] = [];
   const recent: string[] = [];
   const scripts: MockScripts = { output: [], running: false, inline: "Sunny, 21°" };
   const commands: MockCommand[] = mockCommands(scripts);
@@ -591,6 +594,10 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
       hideWindow();
     },
     async resetRanking() {},
+    async openSettings(page) {
+      settingsOpened.push(page);
+      hideWindow();
+    },
     async hideBar() {
       hideWindow();
     },
@@ -604,9 +611,11 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
     onHudMessage: (listener) => listen(hudListeners, listener),
     onViewChanged: (listener) => listen(viewListeners, listener),
     onResultsChanged: (listener) => listen(resultListeners, listener),
+    onAppearanceChanged: () => () => {},
     iconUrl: iconDataUrl,
     mediaUrl: mediaDataUrl,
     openViews: () => views.size,
+    settingsOpened: () => [...settingsOpened],
     show({ reset = false } = {}) {
       visible = true;
       presented = { view: null, search: null, reset };

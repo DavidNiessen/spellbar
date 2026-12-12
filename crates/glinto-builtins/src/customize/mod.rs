@@ -28,7 +28,7 @@ use glinto_core::{
     SearchEngine, ToastStyle, UserAction,
 };
 
-pub use file::{CommandSettings, CommandsFile, EditError, HotkeyMode};
+pub use file::{CommandSettings, CommandsFile, EditError, HotkeyMode, check_alias};
 pub use form::{AliasForm, HotkeyForm};
 
 /// The commands file, kept in step with the disk.
@@ -43,6 +43,23 @@ pub trait HotkeyHost: Send + Sync {
     ///
     /// The reason, as a sentence.
     fn check(&self, item: &ItemId, hotkey: &Hotkey) -> Result<(), String>;
+}
+
+/// Why an alias or hotkey was not saved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refusal {
+    /// The value is not allowed: empty, malformed, or another item's.
+    Value(String),
+    /// The commands file could not be changed, such as a file that does not parse.
+    File(String),
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Value(message) | Self::File(message) => f.write_str(message),
+        }
+    }
 }
 
 /// Applies the commands file to the engine and carries out the actions that change it.
@@ -109,6 +126,105 @@ impl ItemSettings {
                 })
                 .collect()
         })
+    }
+
+    /// Saves an item's alias after the checks the alias form makes: not empty, no spaces, and
+    /// no other item's alias (the user's or its own). Shared by the alias form and the
+    /// settings window.
+    ///
+    /// # Errors
+    ///
+    /// Why the alias was refused.
+    pub fn save_alias(&self, id: &ItemId, alias: &str) -> Result<(), Refusal> {
+        let alias = check_alias(alias).map_err(|error| Refusal::Value(error.to_string()))?;
+        if let Some(owner) = self
+            .engine()
+            .and_then(|engine| engine.alias_owner(alias, id))
+        {
+            return Err(Refusal::Value(format!(
+                "“{alias}” is already the alias of {}",
+                owner.title
+            )));
+        }
+        self.edit(|file| file.set_alias(id, Some(alias)))
+            .map_err(|error| self.refusal(&error))
+    }
+
+    /// Saves an item's hotkey after the checks the hotkey form makes: it parses, no other
+    /// item has it, and the app can register it ([`HotkeyHost`]). Shared by the hotkey form
+    /// and the settings window.
+    ///
+    /// # Errors
+    ///
+    /// Why the hotkey was refused.
+    pub fn save_hotkey(&self, id: &ItemId, hotkey: &str, mode: HotkeyMode) -> Result<(), Refusal> {
+        let hotkey: Hotkey =
+            hotkey
+                .parse()
+                .map_err(|error: glinto_core::protocol::HotkeyError| {
+                    Refusal::Value(error.to_string())
+                })?;
+        let owner = self
+            .store
+            .read(|file| file.hotkey_owner(&hotkey).cloned())
+            .filter(|owner| owner != id);
+        if let Some(owner) = owner {
+            return Err(Refusal::Value(format!(
+                "{hotkey} already runs {}",
+                self.title_of(&owner)
+            )));
+        }
+        self.hotkeys.check(id, &hotkey).map_err(Refusal::Value)?;
+        self.edit(|file| file.set_hotkey(id, Some((&hotkey, mode))))
+            .map_err(|error| self.refusal(&error))
+    }
+
+    /// Removes an item's alias.
+    ///
+    /// # Errors
+    ///
+    /// Why the file could not be changed.
+    pub fn remove_alias(&self, id: &ItemId) -> Result<(), String> {
+        self.edit(|file| file.set_alias(id, None))
+            .map_err(|error| self.message(&error))
+    }
+
+    /// Removes an item's hotkey.
+    ///
+    /// # Errors
+    ///
+    /// Why the file could not be changed.
+    pub fn remove_hotkey(&self, id: &ItemId) -> Result<(), String> {
+        self.edit(|file| file.set_hotkey(id, None))
+            .map_err(|error| self.message(&error))
+    }
+
+    /// Shows or hides an item in root search.
+    ///
+    /// # Errors
+    ///
+    /// Why the file could not be changed.
+    pub fn set_enabled(&self, id: &ItemId, enabled: bool) -> Result<(), String> {
+        self.edit(|file| file.set_enabled(id, enabled))
+            .map_err(|error| self.message(&error))
+    }
+
+    /// The item that has `hotkey`, if one has.
+    pub fn hotkey_owner(&self, hotkey: &Hotkey) -> Option<(ItemId, String)> {
+        let owner = self.store.read(|file| file.hotkey_owner(hotkey).cloned())?;
+        let title = self.title_of(&owner);
+        Some((owner, title))
+    }
+
+    /// A refusal for a failed edit: a value another item has is the value's fault,
+    /// anything else the file's.
+    fn refusal(&self, error: &SaveError<EditError>) -> Refusal {
+        match error {
+            SaveError::Edit(
+                EditError::AliasTaken(_) | EditError::InvalidAlias(_) | EditError::HotkeyTaken(_),
+            ) => Refusal::Value(self.message(error)),
+            other => Refusal::File(self.message(other)),
+        }
     }
 
     /// An item's title, for messages that name it; its ID when no provider knows it.
