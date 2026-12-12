@@ -3,11 +3,13 @@
 export type {
   AppChoice,
   AppInfo,
+  BrowserSource_Serialize as BrowserSource,
   ClipboardStatus,
   CommandError,
   CommandGroup_Serialize as CommandGroup,
   CommandRow_Serialize as CommandRow,
   ConfigFile,
+  DeveloperTools_Serialize as DeveloperTools,
   FallbackList_Serialize as FallbackList,
   FallbackRow_Serialize as FallbackRow,
   FileIndexStatus_Serialize as FileIndexStatus,

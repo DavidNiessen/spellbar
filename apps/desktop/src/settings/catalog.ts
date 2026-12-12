@@ -10,6 +10,8 @@ export type PageId =
   | "fallbacks"
   | "clipboard"
   | "files"
+  | "browsers"
+  | "developer"
   | "window-management"
   | "snippets"
   | "quicklinks"
@@ -31,6 +33,8 @@ export const PAGES: readonly Page[] = [
   { id: "fallbacks", title: "Fallback Commands", glyph: "list-checks" },
   { id: "clipboard", title: "Clipboard", glyph: "clipboard" },
   { id: "files", title: "Files", glyph: "folder" },
+  { id: "browsers", title: "Browsers", glyph: "bookmark" },
+  { id: "developer", title: "Developer", glyph: "git-branch" },
   { id: "window-management", title: "Window Management", glyph: "layout-grid" },
   { id: "snippets", title: "Snippets", glyph: "text" },
   { id: "quicklinks", title: "Quicklinks", glyph: "globe" },
@@ -124,6 +128,17 @@ export const SETTINGS: readonly SettingEntry[] = [
     "patterns",
   ]),
   entry("files", "reindex", "Rebuild Index", ["reindex", "crawl", "refresh", "status"]),
+  entry("browsers", "bookmarks-in-root", "Bookmarks", ["browser", "favorites", "root search"]),
+  entry("browsers", "history-in-root", "Browser History", ["visited", "privacy", "root search"]),
+  entry("browsers", "browser-sources", "Profiles Found", ["chrome", "firefox", "safari", "edge"]),
+  entry("developer", "project-roots", "Project Folders", [
+    "git",
+    "repositories",
+    "code",
+    "projects",
+  ]),
+  entry("developer", "editor", "Editor", ["ide", "code", "open projects"]),
+  entry("developer", "terminal", "Terminal", ["ssh", "shell", "console"]),
   entry("window-management", "gap", "Gap Between Windows", ["margin", "padding", "spacing"]),
   entry("snippets", "snippets-file", "Snippets File", ["text expansion", "keywords"]),
   entry("quicklinks", "quicklinks-file", "Quicklinks File", ["links", "urls", "bookmarks"]),

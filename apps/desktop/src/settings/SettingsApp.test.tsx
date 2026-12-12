@@ -339,3 +339,31 @@ describe("clipboard page", () => {
     expect(await screen.findByText("Deleted 39 clips.")).toBeInTheDocument();
   });
 });
+
+describe("developer page", () => {
+  it("shows the editor Glinto picks and saves the one chosen", async () => {
+    const { user, backend } = setup("developer");
+    expect(await screen.findByText("Automatic (Visual Studio Code)")).toBeInTheDocument();
+    expect(screen.getByText("/home/ada/code")).toBeInTheDocument();
+    const editorRow = screen.getByText("Editor").closest("[id^=setting-]") as HTMLElement;
+    await user.click(within(editorRow).getByRole("button", { name: "Choose…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Choose an Editor" });
+    await user.type(within(dialog).getByRole("combobox"), "zed");
+    await within(dialog).findByRole("option", { name: "Zed" });
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(backend.current().developer.editor).toBe("Zed"));
+    await user.click(within(editorRow).getByRole("button", { name: "Automatic" }));
+    await waitFor(() => expect(backend.current().developer.editor).toBe(""));
+  });
+});
+
+describe("browsers page", () => {
+  it("keeps history out of root search until it is turned on", async () => {
+    const { user, backend } = setup("browsers");
+    expect(await screen.findByText("Google Chrome · Work")).toBeInTheDocument();
+    const history = screen.getByRole("switch", { name: "Browser History" });
+    expect(backend.current().browsers.historyInRoot).toBe(false);
+    await user.click(history);
+    await waitFor(() => expect(backend.current().browsers.historyInRoot).toBe(true));
+  });
+});

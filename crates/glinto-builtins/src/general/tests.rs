@@ -353,3 +353,42 @@ fn roots_expand_the_home_folder() {
     assert!(is_root_path("C:\\Users") && is_root_path("\\\\server\\share"));
     assert!(!is_root_path("code") && !is_root_path("~code"));
 }
+
+#[test]
+fn reads_and_edits_the_developer_settings() {
+    let mut file = parse(
+        "[developer]\nproject-roots = [\"~/code\", \"/srv/git\"]\neditor = \" Zed \"\nterminal = 3\n",
+    );
+    let developer = &file.settings().developer;
+    assert_eq!(developer.project_roots, vec!["~/code", "/srv/git"]);
+    assert_eq!(developer.editor, "Zed");
+    assert_eq!(developer.terminal, "");
+    assert_eq!(keys_of(&file), vec!["developer.terminal"]);
+    assert!(matches!(
+        file.apply(&SettingChange::ProjectRoots(vec!["code".into()])),
+        Err(EditError::Invalid(_))
+    ));
+    file.apply(&SettingChange::Terminal("kitty".into()))
+        .expect("valid");
+    file.apply(&SettingChange::Editor(String::new()))
+        .expect("valid");
+    assert_eq!(file.settings().developer.terminal, "kitty");
+    assert!(!file.to_text().contains("editor"));
+    file.apply(&SettingChange::ProjectRoots(Vec::new()))
+        .expect("valid");
+    assert!(file.settings().developer.project_roots.is_empty());
+}
+
+#[test]
+fn browser_history_stays_out_of_root_search_by_default() {
+    let mut file = parse("");
+    assert!(file.settings().browsers.bookmarks_in_root);
+    assert!(!file.settings().browsers.history_in_root);
+    file.apply(&SettingChange::HistoryInRoot(true))
+        .expect("valid");
+    assert!(
+        file.to_text()
+            .contains("[browsers]\nhistory-in-root = true")
+    );
+    assert!(file.settings().browsers.history_in_root);
+}

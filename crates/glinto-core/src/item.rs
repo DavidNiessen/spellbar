@@ -83,6 +83,8 @@ pub enum ItemKind {
     Folder,
     /// A saved link or templated URL.
     Quicklink,
+    /// A browser bookmark.
+    Bookmark,
     /// A text snippet.
     Snippet,
     /// A settings page, Glinto's or the operating system's.

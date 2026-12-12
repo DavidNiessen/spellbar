@@ -1,5 +1,6 @@
 import {
   Accessibility,
+  Activity,
   AppWindow,
   Archive,
   ArrowRightLeft,
@@ -9,6 +10,8 @@ import {
   Binary,
   Blocks,
   Bluetooth,
+  Bookmark,
+  BookOpen,
   BrickWallShield,
   Calculator,
   Calendar,
@@ -37,6 +40,7 @@ import {
   FolderPlus,
   Fullscreen,
   Gamepad2,
+  GitBranch,
   Globe,
   Grid2x2,
   Hand,
@@ -124,6 +128,7 @@ import {
  */
 const GLYPHS = {
   accessibility: Accessibility,
+  activity: Activity,
   app: AppWindow,
   archive: Archive,
   banknote: Banknote,
@@ -131,6 +136,8 @@ const GLYPHS = {
   bell: Bell,
   binary: Binary,
   blocks: Blocks,
+  book: BookOpen,
+  bookmark: Bookmark,
   bluetooth: Bluetooth,
   calculator: Calculator,
   calendar: Calendar,
@@ -160,6 +167,7 @@ const GLYPHS = {
   "folder-plus": FolderPlus,
   fullscreen: Fullscreen,
   gamepad: Gamepad2,
+  "git-branch": GitBranch,
   globe: Globe,
   grid: Grid2x2,
   hand: Hand,

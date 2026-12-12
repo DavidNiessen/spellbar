@@ -9,6 +9,8 @@
 //! - [`clipboard`]: reading, writing and watching the clipboard (CLIP-1, CLIP-2).
 //! - [`color`]: picking a color from the screen, with the system's picker or a capture of
 //!   the screen (COLOR-1).
+//! - [`dictionary`]: definitions from the operating system's dictionary, where it has one
+//!   (DICT-1).
 //! - [`files`]: file types and icons, and the files the user recently opened (FILE-8).
 //! - [`insert`]: inserting text into the application in front through the clipboard, which
 //!   is put back afterwards, for snippets (SNIP-1).
@@ -18,6 +20,8 @@
 //!   Linux, and the alert sound to play when none can (TIMER-1).
 //! - [`permissions`]: the privacy permissions macOS asks the user for, and whether the
 //!   session is Wayland (SET-2).
+//! - [`processes`]: running processes with their CPU and memory use and listening ports;
+//!   quitting and force quitting them (APP-5).
 //! - [`script`]: running script commands with their interpreter, output pipes and the login
 //!   shell's `PATH`, and stopping them with everything they started (SCRIPT-1).
 //! - [`secrets`]: secrets in the OS credential store.
@@ -34,6 +38,7 @@
 pub mod apps;
 pub mod clipboard;
 pub mod color;
+pub mod dictionary;
 mod error;
 pub mod files;
 pub mod insert;
@@ -44,6 +49,7 @@ pub mod notifications;
 pub mod permissions;
 #[cfg(target_os = "linux")]
 mod process;
+pub mod processes;
 pub mod script;
 pub mod secrets;
 pub mod selection;

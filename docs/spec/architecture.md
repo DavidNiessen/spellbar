@@ -438,6 +438,62 @@ host trait, so the desktop app only supplies the selection, clipboard, bar and n
   Picked colors go to `colors.json` (the last 200) and show in the Color History grid.
   Colors copy as HEX, RGB, HSL, OKLCH, SwiftUI or a CSS variable, and typed colors (`#ff8800`,
   `rgb(…)`, `hsl(…)`, `oklch(…)`, `color teal`) are answered inline in the bar with a swatch.
+- **Processes** (APP-5): `glinto-platform::processes` samples processes through `sysinfo`
+  (CPU use between two samples, resident memory, executable, command line) and reads
+  listening TCP ports from `/proc/net/tcp{,6}` and `/proc/<pid>/fd` on Linux, `lsof` on macOS
+  and `netstat -ano` on Windows. The list samples every two seconds on a thread that ends
+  when the view closes, and ports every third sample. Processes of installed applications
+  are grouped under the application with its icon (macOS: the executable is inside the
+  bundle; elsewhere the process or executable name matches the entry's ID, name or
+  keywords); a helper process joins its parent's application when both run executables from
+  the same folder. Quit sends `SIGTERM` (Windows: `WM_CLOSE` to the process's windows),
+  Force Quit `SIGKILL` or `TerminateProcess`, and Force Quit with Child Processes ends the
+  descendants deepest first; each asks for confirmation. Glinto refuses to end itself.
+- **Projects and SSH hosts** (DEV-1): Search Projects walks the project folders
+  (`[developer] project-roots`, else `~/code`, `~/Projects`, `~/Developer` and other usual
+  names, else the home folder) up to five levels deep for folders with a `.git` folder or
+  file, skipping hidden folders, dependency and build folders and anything inside a
+  repository. Branch and remote come from the repository's files (worktrees through
+  `commondir`); `git status --porcelain=v2 --branch` then runs for each repository on the
+  same background thread and the list updates as answers arrive. Projects open in the
+  editor of the settings, else the first known editor installed, and in the terminal of the
+  settings or a known one, with that terminal's own working-directory flag. Search SSH Hosts
+  reads `~/.ssh/config` with its `Include` files (globs, `~`, relative to `~/.ssh`), merges
+  blocks that name the same host (first value wins, as in `ssh`) and leaves out patterns;
+  Connect runs `ssh <alias>` in the terminal (`ssh://` links for Terminal, iTerm and Warp on
+  macOS; a console window on Windows without a terminal app).
+- **Browsers** (BROWSE-1): profiles are found in each browser's own folders per system
+  (Chromium "User Data" folders with `Local State` for Chrome, Edge, Brave, Vivaldi, Arc
+  and Chromium, including Flatpak and Snap installs; Firefox's `profiles.ini`; Safari's
+  `~/Library/Safari`). Bookmarks come from `Bookmarks` JSON, `places.sqlite` and
+  `Bookmarks.plist`; history from `History`, `places.sqlite` and `History.db`. Browsers
+  lock their databases, so each read copies the database and its write-ahead log to a
+  temporary folder, queries the copy and deletes it. Bookmarks are read at start, after the
+  application scan (for the browsers' icons), every five minutes and when Search Bookmarks
+  opens; they appear in root search in their own section, each URL once, credited to the
+  first browser that has it, and open in the browser they came from. History is read when
+  Search Browser History opens; it reaches root search only with
+  `[browsers] history-in-root = true` (off by default). Open tabs are listed on macOS only,
+  with AppleScript sent to Safari and the Chromium browsers that run (Automation permission,
+  asked by macOS; browsers that do not run are never started). Windows and Linux browsers
+  offer no local way for other apps to read tabs, so Search Browser Tabs is not offered
+  there; a companion browser extension would be needed. Safari needs Full Disk Access; the
+  Browsers settings page lists each profile found and why one could not be read.
+- **Dictionary** (DICT-1, BAR-4): Define Word, and answers in root search for “define
+  <word>”, “def”, “definition of”, “meaning of” and “<word> meaning” or “definition” (one to
+  three words); an answer appears for a known word, or offers the download while there is
+  no dictionary. On macOS the system dictionary
+  answers first (`DCSCopyTextDefinition` in CoreServices). Elsewhere, and for words the
+  system does not know, Glinto uses Open English WordNet (CC BY 4.0, derived from Princeton
+  WordNet 3.0): nothing is bundled; the first lookup without a dictionary offers a one-time
+  download of the WNDB release (about 11 MB) from the project's GitHub release over HTTPS
+  (`ureq` with rustls and the system's certificate checks, honouring proxy variables). The
+  archive must match a SHA-256 fixed in the source; only the index, data and exception
+  files are unpacked, into `<data>/dictionary/oewn2024` via a `.partial` folder renamed at
+  the end. Lookups binary-search the sorted index files on disk, so memory stays small;
+  inflected forms are reduced with WordNet's exception lists and suffix rules, and unknown
+  words get spelling suggestions (edit distance two, the word list read once when first
+  needed). Every WordNet definition shows its source and licence.
 
 **Notifications** go through one service in the desktop app (`notifications.rs`). The
 notification plugin reports success as soon as it queues a notification, even when nothing

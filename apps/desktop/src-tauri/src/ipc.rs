@@ -141,6 +141,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             settings::clear_clipboard_history,
             settings::installed_apps,
             settings::file_index_status,
+            settings::developer_tools,
+            settings::browser_sources,
             settings::rebuild_file_index,
             settings::file_ignore_rules,
             settings::save_file_ignore_rules,

@@ -116,6 +116,8 @@ const DEFAULT_SETTINGS: Settings = {
     ignorePasswords: true,
   },
   files: { roots: [], includeHidden: false },
+  browsers: { bookmarksInRoot: true, historyInRoot: false },
+  developer: { projectRoots: [], editor: "", terminal: "" },
   windowManagement: { gap: 0 },
   ai: { downloadModel: false },
   advanced: { logLevel: "info" },
@@ -137,6 +139,11 @@ const KEYS: Record<SettingChange["setting"], string> = {
   ignorePasswords: "clipboard.ignore-passwords",
   fileRoots: "files.roots",
   includeHiddenFiles: "files.include-hidden",
+  bookmarksInRoot: "browsers.bookmarks-in-root",
+  historyInRoot: "browsers.history-in-root",
+  projectRoots: "developer.project-roots",
+  editor: "developer.editor",
+  terminal: "developer.terminal",
   windowGap: "window-management.gap",
   downloadModel: "ai.download-model",
   logLevel: "advanced.log-level",
@@ -163,7 +170,8 @@ function check(change: SettingChange): string | null {
     }
     case "hotkey":
       return change.value === "" ? null : checkHotkey(change.value);
-    case "fileRoots": {
+    case "fileRoots":
+    case "projectRoots": {
       const bad = change.value.find((root) => !/^(~$|~[/\\]|\/|[A-Za-z]:[/\\])/.test(root));
       return bad
         ? `“${bad}” is not a full path; start it with / or ~ (or a drive on Windows)`
@@ -234,6 +242,21 @@ function apply(settings: Settings, change: SettingChange): Settings {
     case "includeHiddenFiles":
       next.files.includeHidden = change.value;
       break;
+    case "bookmarksInRoot":
+      next.browsers.bookmarksInRoot = change.value;
+      break;
+    case "historyInRoot":
+      next.browsers.historyInRoot = change.value;
+      break;
+    case "projectRoots":
+      next.developer.projectRoots = change.value;
+      break;
+    case "editor":
+      next.developer.editor = change.value;
+      break;
+    case "terminal":
+      next.developer.terminal = change.value;
+      break;
     case "windowGap":
       next.windowManagement.gap = change.value;
       break;
@@ -292,6 +315,8 @@ const INSTALLED_APPS: AppChoice[] = [
   ["KeePassXC", "org.keepassxc.KeePassXC.desktop"],
   ["Signal", "signal-desktop.desktop"],
   ["Terminal", "org.gnome.Terminal.desktop"],
+  ["Visual Studio Code", "code.desktop"],
+  ["Zed", "dev.zed.Zed.desktop"],
 ].map(([name, id]) => ({ value: name ?? "", name: name ?? "", icon: app(id ?? "") }));
 
 export interface MockSettingsOptions {
@@ -466,6 +491,24 @@ export function createMockSettingsBackend({
         limitReached: false,
         defaultRoots: ["/home/ada"],
         ignorePath: "/home/ada/.config/glinto/file-index.ignore",
+      };
+    },
+    async browserSources() {
+      await wait();
+      return [
+        { browser: "Firefox", profile: "", bookmarks: 214, problem: null },
+        { browser: "Google Chrome", profile: "Personal", bookmarks: 87, problem: null },
+        { browser: "Google Chrome", profile: "Work", bookmarks: 12, problem: null },
+      ];
+    },
+    async developerTools() {
+      await wait();
+      const pick = (configured: string, fallback: string) =>
+        INSTALLED_APPS.find((app) => app.value === (configured || fallback)) ?? null;
+      return {
+        editor: pick(state.settings.developer.editor, "Visual Studio Code"),
+        terminal: pick(state.settings.developer.terminal, "Terminal"),
+        defaultRoots: ["/home/ada/code", "/home/ada/Projects"],
       };
     },
     async rebuildFileIndex() {

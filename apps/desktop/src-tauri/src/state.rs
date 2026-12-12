@@ -54,6 +54,10 @@ pub struct AppState {
     /// The script folders, followed, and inline scripts refreshing; `None` when script
     /// commands could not start.
     pub scripts: Option<ScriptsRuntime>,
+    /// Browser bookmarks, history and tabs.
+    pub browsers: Arc<glinto_builtins::browsers::Browsers>,
+    /// Projects and SSH hosts, with the editor and terminal of the settings.
+    pub developer: crate::developer::DeveloperRuntime,
     /// Timers and stopwatches, ticking; `None` when they could not start.
     #[expect(
         dead_code,
@@ -98,17 +102,7 @@ impl AppState {
         let engine = Arc::new(SearchEngine::new(store, RankingSettings::default()));
         let apps = Arc::new(ApplicationsProvider::new());
         engine.register(apps.clone());
-        engine.register(Arc::new(CalculatorProvider::new(
-            glinto_calc::Settings::default(),
-        )));
-        engine.register(Arc::new(glinto_builtins::glinto_commands_with([
-            crate::settings::ipc::open_settings_command(app),
-        ])));
-        engine.register(Arc::new(glinto_builtins::system::commands()));
-        engine.register(Arc::new(glinto_builtins::settings::commands()));
-        engine.register(Arc::new(glinto_builtins::web::commands(
-            glinto_builtins::web::WebSearchEngine::default_engine(),
-        )));
+        register_basics(app, &engine);
 
         let output = Arc::new(Output::default());
         let secrets = Secrets::new(app.config().identifier.clone());
@@ -125,6 +119,7 @@ impl AppState {
         }
 
         let windows = window_management::start(app, &engine, Arc::clone(&apps));
+        let (developer, browsers) = start_lookups(&engine, &apps, &initial, &data_dir);
         let timers = start_tools(app, &engine, &output);
 
         let snippets = snippets::start(app, &engine, Arc::clone(&output), clipboard.clone())
@@ -184,6 +179,8 @@ impl AppState {
             snippets,
             quicklinks,
             scripts,
+            developer,
+            browsers,
             timers,
             keyboard,
             customize,
@@ -269,6 +266,7 @@ impl AppState {
     /// uninstalls. Search works immediately and gains apps when the scan finishes.
     fn load_applications_in_background(&self, app: AppHandle) {
         let apps = self.apps.clone();
+        let browsers = Arc::clone(&self.browsers);
         std::thread::Builder::new()
             .name("apps-scan".into())
             .spawn(move || {
@@ -277,6 +275,8 @@ impl AppState {
                     Ok(count) => {
                         log::info!("found {count} applications in {:?}", started.elapsed());
                         crate::settings::ipc::commands_changed(&app);
+                        // Bookmarks show their browser's icon, known now.
+                        browsers.reload();
                     }
                     Err(error) => log::error!("application scan failed: {error}"),
                 }
@@ -349,6 +349,41 @@ fn start_tools(
     crate::timers::start(app, engine)
         .inspect_err(|error| log::error!("timers are unavailable: {error}"))
         .ok()
+}
+
+/// Registers the providers that need nothing but the engine: the calculator, Glinto's own
+/// commands, system commands, the system's settings pages and web search.
+fn register_basics(app: &AppHandle, engine: &SearchEngine) {
+    engine.register(Arc::new(CalculatorProvider::new(
+        glinto_calc::Settings::default(),
+    )));
+    engine.register(Arc::new(glinto_builtins::glinto_commands_with([
+        crate::settings::ipc::open_settings_command(app),
+    ])));
+    engine.register(Arc::new(glinto_builtins::system::commands()));
+    engine.register(Arc::new(glinto_builtins::settings::commands()));
+    engine.register(Arc::new(glinto_builtins::web::commands(
+        glinto_builtins::web::WebSearchEngine::default_engine(),
+    )));
+}
+
+/// Registers the commands that look things up on this computer: processes, projects and
+/// SSH hosts, browser bookmarks and history, definitions. Returns what applies changed
+/// settings to them.
+fn start_lookups(
+    engine: &SearchEngine,
+    apps: &Arc<ApplicationsProvider>,
+    settings: &glinto_builtins::general::Settings,
+    data_dir: &std::path::Path,
+) -> (
+    crate::developer::DeveloperRuntime,
+    Arc<glinto_builtins::browsers::Browsers>,
+) {
+    crate::processes::start(engine, Arc::clone(apps));
+    let developer = crate::developer::start(engine, Arc::clone(apps), &settings.developer);
+    let browsers = crate::browsers::start(engine, Arc::clone(apps), &settings.browsers);
+    crate::dictionary::start(engine, data_dir);
+    (developer, browsers)
 }
 
 /// Starts the one keyboard monitor that text expansion and paste sequences share.

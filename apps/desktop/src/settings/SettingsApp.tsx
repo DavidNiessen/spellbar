@@ -21,8 +21,10 @@ import {
 } from "./catalog";
 import { SettingsProvider } from "./context";
 import { Banner, Button, rowAnchor } from "./controls";
+import { BrowsersPage } from "./pages/BrowsersPage";
 import { ClipboardPage } from "./pages/ClipboardPage";
 import { CommandsPage } from "./pages/CommandsPage";
+import { DeveloperPage } from "./pages/DeveloperPage";
 import { FallbacksPage } from "./pages/FallbacksPage";
 import { FilesPage } from "./pages/FilesPage";
 import { GeneralPage } from "./pages/GeneralPage";
@@ -43,6 +45,8 @@ const PAGE_COMPONENTS: Record<PageId, () => ReactNode> = {
   fallbacks: FallbacksPage,
   clipboard: ClipboardPage,
   files: FilesPage,
+  browsers: BrowsersPage,
+  developer: DeveloperPage,
   "window-management": WindowManagementPage,
   snippets: SnippetsPage,
   quicklinks: QuicklinksPage,

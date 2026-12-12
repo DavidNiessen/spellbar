@@ -53,10 +53,10 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Text tools and generators (TEXT-1)
 - ✅ Timers, stopwatches and Pomodoro (TIMER-1)
 - ✅ Color picker, color history and conversions (COLOR-1)
-- Dictionary and inline definitions (DICT-1, BAR-4)
+- ✅ Dictionary and inline definitions: the system dictionary on macOS, an open dictionary downloaded on request elsewhere (DICT-1, BAR-4)
+- ✅ Processes with CPU, memory and ports (APP-5), developer projects and SSH hosts (DEV-1)
+- ✅ Browser bookmarks and history; open tabs on macOS (BROWSE-1)
 - Contacts (CONTACT-1) and calendar with "join next meeting" (CAL-1)
-- Processes (APP-5), developer projects and SSH hosts (DEV-1)
-- Browser bookmarks, history and tabs (BROWSE-1)
 - OS automations (SYS-3), run dialog (RUN-1)
 - Scoped search (BAR-17), search operators and OS index integration (FILE-7, FILE-6)
 

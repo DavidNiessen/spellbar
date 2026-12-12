@@ -6,6 +6,7 @@
 
 mod alert;
 mod bar;
+mod browsers;
 mod cli;
 mod client;
 mod clipboard;
@@ -13,7 +14,9 @@ mod color_picker;
 mod commands;
 mod control;
 mod customize;
+mod developer;
 mod dialogs;
+mod dictionary;
 mod error;
 mod files;
 mod hud;
@@ -24,6 +27,7 @@ mod media;
 mod notifications;
 mod onboarding;
 mod output;
+mod processes;
 mod quicklinks;
 mod route;
 mod scripts;

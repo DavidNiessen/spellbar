@@ -342,6 +342,39 @@ describe("clipboard history", () => {
 });
 
 describe("views and results that change on their own", () => {
+  it("fetches a view again that changed before it arrived", async () => {
+    const backend = createMockBackend();
+    let changed: ((viewId: number) => void) | null = null;
+    const listen = backend.onViewChanged.bind(backend);
+    vi.spyOn(backend, "onViewChanged").mockImplementation((listener) => {
+      changed = listener;
+      return listen(listener);
+    });
+    const detail = (markdown: string, loading: boolean): View => ({
+      type: "detail",
+      markdown,
+      metadata: [],
+      actions: [],
+      loading,
+    });
+    // The view finishes its work and reports it before the action that opened it answers.
+    vi.spyOn(backend, "runAction").mockImplementation(async () => {
+      changed?.(41);
+      return {
+        type: "push",
+        view: { id: 41, title: "History", view: detail("Reading…", true) },
+      };
+    });
+    const viewSearch = vi
+      .spyOn(backend, "viewSearch")
+      .mockResolvedValue(detail("Everything read", false));
+    const { user } = setup(backend);
+    await search(user, "notes", /^Notes/);
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("Everything read")).toBeTruthy();
+    expect(viewSearch).toHaveBeenCalledWith(41, "");
+  });
+
   it("shows a running script's output as it arrives", async () => {
     const { user, backend } = setup();
     await search(user, "build project", /^Build Project/);

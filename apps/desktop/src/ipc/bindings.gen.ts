@@ -106,6 +106,10 @@ export const commands = {
 	installedApps: (options?: InvokeOptions) => __TAURI_INVOKE<AppChoice[]>("installed_apps", undefined, options),
 	/** What the file index is doing. */
 	fileIndexStatus: (options?: InvokeOptions) => __TAURI_INVOKE<FileIndexStatus_Serialize>("file_index_status", undefined, options),
+	/** The editor and terminal in use, and the default project folders. */
+	developerTools: (options?: InvokeOptions) => __TAURI_INVOKE<DeveloperTools_Serialize>("developer_tools", undefined, options),
+	/** The browser profiles bookmarks were read from at the last reading. */
+	browserSources: (options?: InvokeOptions) => __TAURI_INVOKE<BrowserSource_Serialize[]>("browser_sources", undefined, options),
 	/** Reads every indexed folder again from scratch. */
 	rebuildFileIndex: (options?: InvokeOptions) => __TAURI_INVOKE<null>("rebuild_file_index", undefined, options),
 	/** The text of `file-index.ignore`. */
@@ -563,6 +567,41 @@ export type BarShown_Serialize = {
 	reset: boolean,
 };
 
+/**  A browser profile Glinto reads bookmarks from. */
+export type BrowserSource = BrowserSource_Serialize | BrowserSource_Deserialize;
+
+/**  A browser profile Glinto reads bookmarks from. */
+export type BrowserSource_Deserialize = {
+	/**  The browser's name. */
+	browser: string,
+	/**  The profile, empty when the browser has only one. */
+	profile: string,
+	/**  Bookmarks read from it. */
+	bookmarks: number,
+	/**  Why it could not be read, if it could not. */
+	problem?: string | null,
+};
+
+/**  A browser profile Glinto reads bookmarks from. */
+export type BrowserSource_Serialize = {
+	/**  The browser's name. */
+	browser: string,
+	/**  The profile, empty when the browser has only one. */
+	profile: string,
+	/**  Bookmarks read from it. */
+	bookmarks: number,
+	/**  Why it could not be read, if it could not. */
+	problem: string | null,
+};
+
+/**  Browser bookmarks and history (BROWSE-1). */
+export type Browsers = {
+	/**  Bookmarks show up in root search. */
+	bookmarksInRoot: boolean,
+	/**  Visited pages show up in root search. */
+	historyInRoot: boolean,
+};
+
 /**  An on/off choice with a label of its own. */
 export type Checkbox = Checkbox_Serialize | Checkbox_Deserialize;
 
@@ -800,6 +839,39 @@ export type DetailView_Serialize = {
 	actions: ActionSpec_Serialize[],
 	/**  Whether more content is on its way; shows the progress indicator. */
 	loading: boolean,
+};
+
+/**  Developer projects and SSH hosts (DEV-1). */
+export type Developer = {
+	/**  Folders searched for git repositories, as written; empty for the usual ones. */
+	projectRoots: string[],
+	/**  The application projects open in, by name or ID; empty for a known editor. */
+	editor: string,
+	/**  The terminal projects and SSH hosts open in, by name or ID; empty for a known one. */
+	terminal: string,
+};
+
+/**  The editor and terminal developer commands use, and the usual project folders. */
+export type DeveloperTools = DeveloperTools_Serialize | DeveloperTools_Deserialize;
+
+/**  The editor and terminal developer commands use, and the usual project folders. */
+export type DeveloperTools_Deserialize = {
+	/**  The editor projects open in: the one the settings name, else a known one. */
+	editor?: AppChoice | null,
+	/**  The terminal: the one the settings name, else a known one. */
+	terminal?: AppChoice | null,
+	/**  The folders searched for projects when the settings name none. */
+	defaultRoots: string[],
+};
+
+/**  The editor and terminal developer commands use, and the usual project folders. */
+export type DeveloperTools_Serialize = {
+	/**  The editor projects open in: the one the settings name, else a known one. */
+	editor: AppChoice | null,
+	/**  The terminal: the one the settings name, else a known one. */
+	terminal: AppChoice | null,
+	/**  The folders searched for projects when the settings name none. */
+	defaultRoots: string[],
 };
 
 /**  A choice of one option, optionally in titled sections. */
@@ -1476,6 +1548,8 @@ export type ItemKind =
 "folder" | 
 /**  A saved link or templated URL. */
 "quicklink" | 
+/**  A browser bookmark. */
+"bookmark" | 
 /**  A text snippet. */
 "snippet" | 
 /**  A settings page, Glinto's or the operating system's. */
@@ -2120,6 +2194,8 @@ export type SectionKind =
 "systemCommands" | 
 /**  Quicklinks. */
 "quicklinks" | 
+/**  Browser bookmarks and, when the user wants it, browser history. */
+"bookmarks" | 
 /**  Snippets. */
 "snippets" | 
 /**  Settings pages. */
@@ -2194,6 +2270,16 @@ export type SettingChange =
 { setting: "fileRoots"; value: string[] } | 
 /**  Index hidden files. */
 { setting: "includeHiddenFiles"; value: boolean } | 
+/**  Bookmarks in root search. */
+{ setting: "bookmarksInRoot"; value: boolean } | 
+/**  Visited pages in root search. */
+{ setting: "historyInRoot"; value: boolean } | 
+/**  Folders searched for projects; empty for the usual ones. */
+{ setting: "projectRoots"; value: string[] } | 
+/**  The editor projects open in; empty for a known one. */
+{ setting: "editor"; value: string } | 
+/**  The terminal; empty for a known one. */
+{ setting: "terminal"; value: string } | 
 /**  The gap around windows. */
 { setting: "windowGap"; value: number } | 
 /**  Download the on-device model when it is available. */
@@ -2215,6 +2301,10 @@ export type Settings = {
 	clipboard: Clipboard,
 	/**  File search. */
 	files: Files,
+	/**  Browser bookmarks and history. */
+	browsers: Browsers,
+	/**  Developer projects and SSH hosts. */
+	developer: Developer,
 	/**  Window management. */
 	windowManagement: WindowManagement,
 	/**  On-device AI. */

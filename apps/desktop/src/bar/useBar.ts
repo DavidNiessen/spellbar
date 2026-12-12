@@ -399,10 +399,25 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
   /** Latest refresh per view, so an older answer never replaces a newer one. */
   const viewRefreshes = useRef(new Map<ViewId, number>());
 
+  /**
+   * Views that reported a change before the bar received them: a view that finishes its work
+   * right after opening can report it before the action that opened it has answered.
+   */
+  const earlyChanges = useRef(new Set<ViewId>());
+
   /** A view changed on its own (a running script printed): fetch it again, wherever it is. */
   const onViewChanged = useEffectEvent((id: ViewId) => {
     const entry = stack.find((candidate) => candidate.id === id);
-    if (!entry) return;
+    if (!entry) {
+      const early = earlyChanges.current;
+      early.add(id);
+      // Views that closed before they arrived never arrive; keep only the latest few.
+      for (const old of early) {
+        if (early.size <= MAX_EARLY_CHANGES) break;
+        early.delete(old);
+      }
+      return;
+    }
     const { query: entryQuery } = entry;
     const refresh = (viewRefreshes.current.get(id) ?? 0) + 1;
     viewRefreshes.current.set(id, refresh);
@@ -431,6 +446,15 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     if (phase !== "shown" || stack.length) return;
     refreshRoot();
   });
+
+  // Fetch again the views that changed before they arrived.
+  useEffect(() => {
+    const early = earlyChanges.current;
+    if (early.size === 0) return;
+    for (const entry of stack) {
+      if (early.delete(entry.id)) onViewChanged(entry.id);
+    }
+  }, [stack]);
 
   // Subscribe once per backend: re-subscribing while typing could miss an event.
   useEffect(() => {
@@ -904,6 +928,9 @@ function selectedId(view: View): string | null {
 }
 
 /** A view the bar just opened, with nothing typed and its first row selected. */
+/** Most views remembered as changed before they arrived. */
+const MAX_EARLY_CHANGES = 8;
+
 function openedEntry(handle: ViewHandle, icon: Icon): ViewEntry {
   return {
     id: handle.id,

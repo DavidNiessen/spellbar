@@ -26,6 +26,8 @@ image.workspace = true
 jiff.workspace = true
 log.workspace = true
 notify.workspace = true
+plist.workspace = true
+rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 getrandom.workspace = true
@@ -35,6 +37,7 @@ sha1.workspace = true
 sha2.workspace = true
 unicode-segmentation.workspace = true
 toml_edit.workspace = true
+zip.workspace = true
 specta = { workspace = true, optional = true }
 
 [dev-dependencies]
