@@ -3,6 +3,7 @@ import { type CSSProperties, memo, useLayoutEffect, useRef } from "react";
 import type { GridContent, GridItem, GridView, Icon } from "../../ipc/types";
 import { ItemIcon } from "../ItemIcon";
 import { optionId } from "../ResultList";
+import { useEndReached } from "../useEndReached";
 import styles from "./TileGrid.module.css";
 
 export interface TileGridProps {
@@ -12,11 +13,22 @@ export interface TileGridProps {
   iconUrl(icon: Icon, size: number): string | null;
   onSelect(index: number): void;
   onRun(index: number): void;
+  /** Scrolled near the end of a grid that has more pages. */
+  onEndReached?: (() => void) | undefined;
 }
 
 /** A grid view: tiles in sections, `columns` per line. */
-export function TileGrid({ id, view, selected, iconUrl, onSelect, onRun }: TileGridProps) {
+export function TileGrid({
+  id,
+  view,
+  selected,
+  iconUrl,
+  onSelect,
+  onRun,
+  onEndReached,
+}: TileGridProps) {
   const listRef = useRef<HTMLDivElement>(null);
+  useEndReached(listRef, onEndReached, view);
   const pointerArmed = useRef(false);
   const columns = Math.max(2, Math.min(12, view.columns));
 

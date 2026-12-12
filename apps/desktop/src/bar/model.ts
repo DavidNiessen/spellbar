@@ -323,6 +323,10 @@ function dropdownOptions(field: Extract<FormField, { type: "dropdown" }>) {
  * its options, otherwise empty when it has a placeholder, otherwise its first option.
  */
 export function defaultFormValue(field: FormInput): FormValue {
+  if (field.type === "tagPicker")
+    return field.defaultValue.filter((value) =>
+      field.options.some((option) => option.value === value),
+    );
   if (field.type !== "dropdown") return field.defaultValue;
   const options = dropdownOptions(field);
   if (field.defaultValue != null && options.some((option) => option.value === field.defaultValue))
@@ -359,7 +363,10 @@ export function missingRequired(view: FormView, values: FormValues): Record<stri
   for (const field of formInputs(view)) {
     if (field.type === "checkbox" || !field.required) continue;
     const value = values[field.id];
-    if (typeof value !== "string" || !value.trim()) errors[field.id] = requiredMessage(field.title);
+    const empty = Array.isArray(value)
+      ? value.length === 0
+      : typeof value !== "string" || !value.trim();
+    if (empty) errors[field.id] = requiredMessage(field.title);
   }
   return errors;
 }

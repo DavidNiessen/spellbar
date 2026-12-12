@@ -4,11 +4,14 @@ import { commands, events } from "../ipc/bindings.gen";
 import type {
   AppChoice,
   AppInfo,
+  AuditQuery,
+  AuditRow,
   BrowserSource,
   CapabilityDecision,
   ClipboardStatus,
   CommandGroup,
   ConfigFile,
+  DataStoreKind,
   DeveloperTools,
   ExtensionSettings,
   FallbackList,
@@ -21,6 +24,7 @@ import type {
   OpenMode,
   PimKind,
   PimStatus,
+  PrivacyOverview,
   SettingChange,
   SettingsState,
 } from "./types";
@@ -76,6 +80,22 @@ export interface SettingsBackend {
   ): Promise<FormErrors | null>;
   /** Allows, refuses or asks again about a capability a plugin declares. */
   setExtensionCapability(plugin: string, key: string, decision: CapabilityDecision): Promise<void>;
+  /** Asks for files or folders with the system's dialog, for a file picker field. */
+  pickFiles(title: string, multiple: boolean, directories: boolean): Promise<string[]>;
+  /** The privacy dashboard: plugins, their capabilities, data and schedules, and the app's data. */
+  privacyOverview(): Promise<PrivacyOverview>;
+  /** A page of the audit log, newest first. */
+  privacyAudit(query: AuditQuery, limit: number): Promise<AuditRow[]>;
+  /** Saves the audit entries `query` accepts as JSON; how many, `null` when cancelled. */
+  exportPrivacyAudit(query: AuditQuery): Promise<number | null>;
+  /** Deletes a plugin's stored data and cache; its preferences and approvals stay. */
+  clearPluginData(plugin: string): Promise<void>;
+  /** Forgets the approvals of a plugin that is no longer loaded. */
+  forgetPluginApprovals(plugin: string): Promise<void>;
+  /** Turns a plugin off or back on. */
+  setPluginEnabled(plugin: string, enabled: boolean): Promise<void>;
+  /** Clears one kind of the app's own data; the file index is read again. */
+  clearDataStore(kind: DataStoreKind): Promise<void>;
   openUrl(url: string): Promise<void>;
   /** Opens the first-run setup again. */
   openOnboarding(): Promise<void>;
@@ -140,6 +160,22 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
       commands.saveExtensionPreferences(plugin, command, values),
     setExtensionCapability: async (plugin, key, decision) => {
       await commands.setExtensionCapability(plugin, key, decision);
+    },
+    pickFiles: (title, multiple, directories) => commands.pickFiles(title, multiple, directories),
+    privacyOverview: () => commands.privacyOverview(),
+    privacyAudit: (query, limit) => commands.privacyAudit(query, limit),
+    exportPrivacyAudit: (query) => commands.exportPrivacyAudit(query),
+    clearPluginData: async (plugin) => {
+      await commands.clearPluginData(plugin);
+    },
+    forgetPluginApprovals: async (plugin) => {
+      await commands.forgetPluginApprovals(plugin);
+    },
+    setPluginEnabled: async (plugin, enabled) => {
+      await commands.setPluginEnabled(plugin, enabled);
+    },
+    clearDataStore: async (kind) => {
+      await commands.clearDataStore(kind);
     },
     openUrl: async (url) => {
       await commands.openUrl(url);

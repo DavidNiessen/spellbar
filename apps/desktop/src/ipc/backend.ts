@@ -11,6 +11,7 @@ import type {
   RunAction,
   ScopeInfo,
   SearchResponse,
+  ToastMessage,
   View,
   ViewAction,
   ViewId,
@@ -46,6 +47,18 @@ export interface Backend {
   viewAction(request: ViewAction): Promise<ActionOutcome>;
   /** Picks a value in a view's search bar dropdown. */
   viewDropdown(viewId: ViewId, value: string): Promise<View>;
+  /**
+   * Tells a view which row is selected (`null` when none), for a plugin's
+   * `onSelectionChange`. The bar throttles these.
+   */
+  viewSelect(viewId: ViewId, itemId: string | null): Promise<void>;
+  /** Loads the next page of a paginated list or grid and renders it again. */
+  viewLoadMore(viewId: ViewId): Promise<View>;
+  /**
+   * Asks for files (or folders) with the system's dialog, for a form's file picker. Empty when
+   * the user cancelled.
+   */
+  pickFiles(title: string, multiple: boolean, directories: boolean): Promise<string[]>;
   /** Closes a view the user navigated away from. */
   closeView(viewId: ViewId): Promise<void>;
   /** Closes every view, when the bar returns to root search. */
@@ -94,6 +107,11 @@ export interface Backend {
   onHudMessage(listener: (message: string, failed: boolean) => void): Unlisten;
   /** Calls `listener` when an open view changed on its own, such as a running script's output. */
   onViewChanged(listener: (viewId: ViewId) => void): Unlisten;
+  /**
+   * Calls `listener` when an open view shows a toast, or hides it (`null`), after the action
+   * that started it returned, such as a plugin's toast at the end of a slow request.
+   */
+  onViewToast(listener: (viewId: ViewId, toast: ToastMessage | null) => void): Unlisten;
   /** Calls `listener` when a plugin asks the user something, such as whether it may use a capability. */
   onPluginQuestion(listener: (question: PluginQuestion) => void): Unlisten;
   /** Answers a plugin's question with the ID of the picked choice; `null` dismisses it. */

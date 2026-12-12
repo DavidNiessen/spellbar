@@ -229,6 +229,7 @@ describe("views", () => {
       showDetail: true,
       loading: false,
       selected: "b",
+      pagination: null,
     };
     vi.spyOn(backend, "runAction").mockResolvedValue({
       type: "push",

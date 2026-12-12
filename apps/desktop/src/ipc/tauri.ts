@@ -21,6 +21,11 @@ export function createTauriBackend(platform: Platform): Backend {
     viewSearch: (viewId, query) => commands.viewSearch(viewId, query),
     viewAction: (request) => commands.viewAction(request),
     viewDropdown: (viewId, value) => commands.viewDropdown(viewId, value),
+    viewSelect: async (viewId, itemId) => {
+      await commands.viewSelect(viewId, itemId);
+    },
+    viewLoadMore: (viewId) => commands.viewLoadMore(viewId),
+    pickFiles: (title, multiple, directories) => commands.pickFiles(title, multiple, directories),
     closeView: (viewId) => commands.closeView(viewId),
     closeAllViews: () => commands.closeAllViews(),
     emojiProbes: () => commands.emojiProbes(),
@@ -101,6 +106,10 @@ export function createTauriBackend(platform: Platform): Backend {
       ),
     onViewChanged: (listener) =>
       deferUnlisten(events.viewChanged.listen((event) => listener(event.payload.viewId))),
+    onViewToast: (listener) =>
+      deferUnlisten(
+        events.viewToast.listen((event) => listener(event.payload.viewId, event.payload.toast)),
+      ),
     onResultsChanged: (listener) => deferUnlisten(events.resultsChanged.listen(() => listener())),
     onPluginQuestion: (listener) =>
       deferUnlisten(events.pluginQuestion.listen((event) => listener(event.payload))),

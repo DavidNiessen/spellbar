@@ -46,6 +46,10 @@ export interface MockView {
   /** Runs an action; `form` holds a form view's values, `null` for other views. */
   perform(itemId: string, actionId: string, form: FormValues | null): ActionOutcome;
   setDropdown?(value: string): void;
+  /** The bar selected a row (`null`: none). */
+  select?(itemId: string | null): void;
+  /** The bar scrolled to the end of a paginated list or grid. */
+  loadMore?(): void;
 }
 
 export interface MockCommand {
@@ -202,6 +206,7 @@ export function emojiView(): MockView {
         },
         loading: false,
         selected: null,
+        pagination: null,
       };
     },
     perform(itemId, actionId) {
@@ -352,6 +357,7 @@ export function clipboardView(): MockView {
         showDetail: true,
         loading: false,
         selected: null,
+        pagination: null,
       };
     },
     perform(itemId, actionId) {

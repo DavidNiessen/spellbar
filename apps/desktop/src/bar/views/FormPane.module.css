@@ -129,6 +129,109 @@
   pointer-events: none;
 }
 
+.tags,
+.files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-2);
+}
+
+.chips,
+.fileList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fileList {
+  flex-direction: column;
+}
+
+.chip,
+.file {
+  display: inline-flex;
+  gap: var(--g-space-1);
+  align-items: center;
+  min-width: 0;
+  padding: 2px 4px 2px var(--g-space-2);
+  border-radius: var(--g-radius-sm);
+  background: var(--g-accent-soft);
+  color: var(--g-text-primary);
+  font-size: var(--g-text-sm);
+  line-height: 20px;
+}
+
+.file {
+  background: var(--g-surface);
+  border: 1px solid var(--g-separator);
+}
+
+.fileName {
+  flex: none;
+  font-weight: var(--g-weight-medium);
+}
+
+.filePath {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chipRemove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--g-text-secondary);
+  cursor: default;
+}
+
+.chipRemove:hover {
+  background: var(--g-separator);
+  color: var(--g-text-primary);
+}
+
+.pickButton {
+  display: inline-flex;
+  gap: var(--g-space-2);
+  align-items: center;
+  align-self: flex-start;
+  height: 32px;
+  margin: 0;
+  padding: 0 var(--g-space-3);
+  border: 1px solid var(--g-separator);
+  border-radius: var(--g-radius-sm);
+  outline: none;
+  background: var(--g-surface);
+  color: var(--g-text-primary);
+  font: inherit;
+  font-size: var(--g-text-md);
+  cursor: default;
+}
+
+.pickButton:focus-visible {
+  border-color: var(--g-accent);
+  box-shadow: 0 0 0 3px var(--g-accent-soft);
+}
+
+.pickButton[aria-invalid="true"] {
+  border-color: var(--g-danger);
+}
+
 .checkbox {
   display: inline-flex;
   gap: var(--g-space-2);

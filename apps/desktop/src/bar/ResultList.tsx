@@ -5,6 +5,7 @@ import { AnswerCard } from "./AnswerCard";
 import type { Row } from "./model";
 import styles from "./ResultList.module.css";
 import { ResultRow } from "./ResultRow";
+import { useEndReached } from "./useEndReached";
 
 export interface ResultListProps {
   id: string;
@@ -19,6 +20,8 @@ export interface ResultListProps {
   iconUrl(icon: Icon, size: number): string | null;
   onSelect(index: number): void;
   onRun(index: number): void;
+  /** Scrolled near the end of a list that has more pages. */
+  onEndReached?: (() => void) | undefined;
 }
 
 /** DOM id of a result's row, for `aria-activedescendant`. */
@@ -38,8 +41,10 @@ export function ResultList({
   iconUrl,
   onSelect,
   onRun,
+  onEndReached,
 }: ResultListProps) {
   const listRef = useRef<HTMLDivElement>(null);
+  useEndReached(listRef, onEndReached, rows);
   const [highlight, setHighlight] = useState<{ top: number; height: number } | null>(null);
   // Pointer movement selects only after the pointer really moved, not when the list scrolls
   // under a resting pointer.
