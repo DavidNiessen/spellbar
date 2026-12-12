@@ -160,7 +160,8 @@ fn present(
     missing: Option<usize>,
     confirmation: Option<PendingConfirmation>,
 ) {
-    let results = engine.single(&item.id).unwrap_or_else(|| alone(item));
+    let results =
+        crate::commands::with_link_actions(engine.single(&item.id).unwrap_or_else(|| alone(item)));
     bar::present_search(
         app,
         PresentedSearch {

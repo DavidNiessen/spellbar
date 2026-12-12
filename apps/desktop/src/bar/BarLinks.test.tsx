@@ -75,7 +75,11 @@ describe("links and the command line", () => {
       name: "Run “Build Project” from a link?",
     });
     expect(runAction).not.toHaveBeenCalled();
-    await user.click(within(dialog).getByRole("button", { name: /^Run/ }));
+    // The question has the focus, so ↵ answers it rather than running from the search field.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: /^Run/ })),
+    );
+    await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(runAction).toHaveBeenCalledWith(
         expect.objectContaining({

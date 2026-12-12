@@ -49,6 +49,7 @@ pub struct CommandLine {
 #[derive(Debug, Parser)]
 #[command(
     name = "glinto",
+    bin_name = "glinto",
     version,
     about = "A fast, local-first keyboard launcher.",
     long_about = "A fast, local-first keyboard launcher.\n\nWithout a command, starts Glinto or \

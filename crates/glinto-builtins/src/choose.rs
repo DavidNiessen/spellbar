@@ -187,7 +187,9 @@ impl ChooseView {
     }
 
     fn row(&self, index: usize, choice: &str) -> ListItem {
-        let mut row = ListItem::new(index.to_string(), choice);
+        let mut row = ListItem::new(index.to_string(), choice).with_icon(Icon::Glyph {
+            name: "text-lines".into(),
+        });
         if self.options.multi {
             let marked = self.marked[index];
             if marked {

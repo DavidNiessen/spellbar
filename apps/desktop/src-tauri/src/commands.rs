@@ -36,7 +36,7 @@ pub async fn empty_state(state: State<'_, AppState>) -> Result<SearchResponse, C
 
 /// Adds "Copy Deep Link" to the actions of every result a link can run, so users find the
 /// links (SET-6).
-fn with_link_actions(mut response: SearchResponse) -> SearchResponse {
+pub(crate) fn with_link_actions(mut response: SearchResponse) -> SearchResponse {
     for section in &mut response.sections {
         for result in &mut section.items {
             let item = &mut result.item;
