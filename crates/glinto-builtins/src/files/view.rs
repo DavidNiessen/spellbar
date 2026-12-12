@@ -213,6 +213,7 @@ impl ViewController for SearchFilesView {
             show_detail: true,
             loading: status.phase != IndexPhase::Ready,
             selected: None,
+            pagination: None,
         }
         .into()
     }

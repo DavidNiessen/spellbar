@@ -105,6 +105,11 @@ impl Schedule {
         }
     }
 
+    /// When `job` runs next, if it is on the timetable.
+    pub fn due(&self, job: &Job) -> Option<Instant> {
+        self.entries.get(job).map(|entry| entry.due)
+    }
+
     /// How many jobs there are.
     pub fn len(&self) -> usize {
         self.entries.len()

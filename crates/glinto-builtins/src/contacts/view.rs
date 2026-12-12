@@ -92,6 +92,7 @@ impl ViewController for ContactsView {
             show_detail: true,
             loading: self.shown.is_empty() && !self.contacts.loaded(),
             selected: None,
+            pagination: None,
         }
         .into()
     }

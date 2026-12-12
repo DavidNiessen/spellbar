@@ -21,12 +21,13 @@
 mod api;
 mod controller;
 pub mod preferences;
+mod privacy;
 pub mod scheduler;
 pub mod storage;
 pub mod tray;
 pub mod view;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -51,6 +52,7 @@ pub use self::api::{Permission, permission_answer, permission_question};
 use self::controller::{PluginViewController, ViewKind, ViewState};
 pub use self::preferences::{MemorySecrets, PreferenceStore, SecretStore};
 use self::preferences::{OnboardingForm, save_form, settings_form};
+pub use self::privacy::{CapabilityUse, PluginPrivacy, RunRecord, ScheduledCommand};
 use self::scheduler::{Job, Schedule};
 use self::storage::KeyValues;
 pub use self::tray::{TrayEntry, TrayMenu};
@@ -212,6 +214,8 @@ pub struct ExtensionInfo {
     pub icon: Option<PathBuf>,
     /// Why the host disabled it, if it did.
     pub disabled: Option<String>,
+    /// Whether the user turned it off.
+    pub user_disabled: bool,
     /// The capabilities its manifest declares and what the user decided.
     pub capabilities: Vec<CapabilitySetting>,
     /// The plugin's own preferences.
@@ -270,6 +274,15 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Milliseconds since the Unix epoch.
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
 /// Tray commands without an interval render once and keep their live view.
 const ONCE: Duration = Duration::from_hours(365 * 24);
 /// The longest the scheduler sleeps, so it notices when the plugins are gone.
@@ -292,6 +305,10 @@ struct Inner {
     timetable: Arc<Timetable>,
     /// The view of each tray command that rendered.
     trays: Mutex<BTreeMap<(PluginId, String), u64>>,
+    /// Plugins the user turned off.
+    disabled: RwLock<BTreeSet<PluginId>>,
+    /// The latest run of each background and tray command.
+    runs: Mutex<HashMap<Job, RunRecord>>,
 }
 
 /// The loaded plugins, their host and their root search items. Cheap to clone.
@@ -345,6 +362,8 @@ impl Plugins {
                 limits: Limits::default(),
                 timetable: Arc::clone(&timetable),
                 trays: Mutex::default(),
+                disabled: RwLock::default(),
+                runs: Mutex::default(),
             }),
         };
         let weak = Arc::downgrade(&plugins.inner);
@@ -457,6 +476,9 @@ impl Plugins {
             let Entry::Ready(package) = entry else {
                 continue;
             };
+            if self.is_disabled(&package.manifest.id) {
+                continue;
+            }
             for command in &package.manifest.commands {
                 let job = Job {
                     plugin: package.manifest.id.clone(),
@@ -534,6 +556,7 @@ impl Plugins {
             .entries()
             .iter()
             .flat_map(|entry| match entry {
+                Entry::Ready(package) if self.is_disabled(&package.manifest.id) => Vec::new(),
                 Entry::Ready(package) => self.command_items(package),
                 Entry::Problem(problem) => vec![problem_item(problem)],
             })
@@ -685,6 +708,12 @@ impl Plugins {
         let Some(package) = self.package(plugin) else {
             return failure(format!("{plugin} is not loaded"));
         };
+        if self.is_disabled(plugin) {
+            return failure(format!(
+                "{} is turned off; turn it on in the privacy dashboard or Settings › Extensions",
+                package.manifest.name
+            ));
+        }
         let Some(command) = package.manifest.command(command_name) else {
             return failure(format!(
                 "{} has no command “{command_name}”",
@@ -942,7 +971,7 @@ impl Plugins {
         let Some(command) = package.manifest.command(&job.command) else {
             return;
         };
-        if self.inner.host.disabled_reason(&job.plugin).is_some() {
+        if self.inner.host.disabled_reason(&job.plugin).is_some() || self.is_disabled(&job.plugin) {
             return;
         }
         if !self
@@ -972,6 +1001,7 @@ impl Plugins {
             }
         };
         let api = &self.inner.api;
+        let started = Instant::now();
         api.begin(plugin, &command.name, true);
         let result = self.inner.host.run(
             plugin,
@@ -983,16 +1013,19 @@ impl Plugins {
         );
         api.end(plugin);
         let name = &package.manifest.name;
-        match result {
-            Ok(RunOutcome::Done) => log::debug!("{plugin}/{} ran in the background", command.name),
-            Ok(RunOutcome::View { view, .. }) => self.inner.host.release(plugin, view),
-            Ok(RunOutcome::Failed { error }) => {
-                self.failure_message(plugin, name, &error);
+        let error = match result {
+            Ok(RunOutcome::Done) => {
+                log::debug!("{plugin}/{} ran in the background", command.name);
+                None
             }
-            Err(error) => {
-                self.host_failure_message(name, &error);
+            Ok(RunOutcome::View { view, .. }) => {
+                self.inner.host.release(plugin, view);
+                None
             }
-        }
+            Ok(RunOutcome::Failed { error }) => Some(self.failure_message(plugin, name, &error)),
+            Err(error) => Some(self.host_failure_message(name, &error)),
+        };
+        self.record_run(plugin, &command.name, started, error);
     }
 
     /// Runs a tray command and keeps its menu's view, in place of the one before.
@@ -1008,6 +1041,7 @@ impl Plugins {
             }
         };
         let api = &self.inner.api;
+        let started = Instant::now();
         api.begin(plugin, command_name, true);
         let result = self.inner.host.run(
             plugin,
@@ -1020,22 +1054,19 @@ impl Plugins {
         api.end(plugin);
         let name = &package.manifest.name;
         let key = (plugin.clone(), command_name.to_owned());
-        let view = match result {
+        let (view, error) = match result {
             Ok(RunOutcome::View { view, content }) => {
                 let state = ViewState::new(content, ViewKind::Tray, package.root.clone());
                 lock(&api.views).insert((plugin.clone(), view), Arc::new(state));
-                Some(view)
+                (Some(view), None)
             }
-            Ok(RunOutcome::Done) => None,
+            Ok(RunOutcome::Done) => (None, None),
             Ok(RunOutcome::Failed { error }) => {
-                self.failure_message(plugin, name, &error);
-                None
+                (None, Some(self.failure_message(plugin, name, &error)))
             }
-            Err(error) => {
-                self.host_failure_message(name, &error);
-                None
-            }
+            Err(error) => (None, Some(self.host_failure_message(name, &error))),
         };
+        self.record_run(plugin, command_name, started, error);
         let previous = {
             let mut trays = lock(&self.inner.trays);
             match view {
@@ -1162,6 +1193,7 @@ impl Plugins {
                     folder: package.root.clone(),
                     icon: manifest.icon.as_ref().map(|icon| package.asset(icon)),
                     disabled: self.inner.host.disabled_reason(&manifest.id),
+                    user_disabled: self.is_disabled(&manifest.id),
                     capabilities,
                     preferences: settings_form(&api.preferences, package, None),
                     commands: manifest

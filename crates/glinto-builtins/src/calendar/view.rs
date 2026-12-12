@@ -141,6 +141,7 @@ impl ScheduleView {
             show_detail: true,
             loading: !self.calendars.loaded(),
             selected,
+            pagination: None,
         }
         .into()
     }

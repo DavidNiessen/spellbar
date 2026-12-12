@@ -86,6 +86,7 @@ impl ViewController for QuicklinksView {
             show_detail: true,
             loading: false,
             selected: None,
+            pagination: None,
         }
         .into()
     }
@@ -280,6 +281,7 @@ impl ViewController for PresetsView {
             show_detail: false,
             loading: false,
             selected: None,
+            pagination: None,
         }
         .into()
     }

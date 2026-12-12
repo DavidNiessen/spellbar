@@ -135,6 +135,7 @@ mod keys {
     pub const GAP: (&str, &str) = ("window-management", "gap");
     pub const DOWNLOAD_MODEL: (&str, &str) = ("ai", "download-model");
     pub const DEV_FOLDERS: (&str, &str) = ("plugins", "dev-folders");
+    pub const DISABLED_PLUGINS: (&str, &str) = ("plugins", "disabled");
     pub const LOG_LEVEL: (&str, &str) = ("advanced", "log-level");
 
     /// Every key, to report the ones the file has but Glinto does not know.
@@ -169,6 +170,7 @@ mod keys {
         GAP,
         DOWNLOAD_MODEL,
         DEV_FOLDERS,
+        DISABLED_PLUGINS,
         LOG_LEVEL,
     ];
 }
@@ -485,6 +487,8 @@ pub struct PluginSettings {
     /// Folders of plugins in development, as written (`~` for the home folder): a folder
     /// with `glinto.json`, or a folder whose subfolders hold plugins.
     pub dev_folders: Vec<String>,
+    /// IDs of plugins the user turned off: their commands neither show nor run.
+    pub disabled: Vec<String>,
 }
 
 /// Everything in the settings file, with defaults for what it leaves out.
@@ -637,6 +641,8 @@ pub enum SettingChange {
     DownloadModel(bool),
     /// How much the app logs.
     LogLevel(LogLevel),
+    /// IDs of plugins turned off.
+    DisabledPlugins(Vec<String>),
 }
 
 impl SettingChange {
@@ -678,6 +684,7 @@ impl SettingChange {
             Self::WindowGap(_) => keys::GAP,
             Self::DownloadModel(_) => keys::DOWNLOAD_MODEL,
             Self::LogLevel(_) => keys::LOG_LEVEL,
+            Self::DisabledPlugins(_) => keys::DISABLED_PLUGINS,
         }
     }
 
@@ -724,6 +731,12 @@ impl SettingChange {
             | Self::DisabledFallbacks(list)
             | Self::ExcludeApps(list)
             | Self::HiddenCalendars(list) => Value::Array(string_array(list)),
+            Self::DisabledPlugins(list) => {
+                if list.is_empty() {
+                    return None;
+                }
+                Value::Array(string_array(list))
+            }
             Self::Editor(name) | Self::Terminal(name) => {
                 if name.trim().is_empty() {
                     return None;
@@ -972,6 +985,7 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
         },
         plugins: PluginSettings {
             dev_folders: reader.roots(keys::DEV_FOLDERS).unwrap_or_default(),
+            disabled: reader.strings(keys::DISABLED_PLUGINS).unwrap_or_default(),
         },
         advanced: Advanced {
             log_level: reader

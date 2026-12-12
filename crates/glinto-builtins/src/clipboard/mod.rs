@@ -831,6 +831,36 @@ mod tests {
     }
 
     #[test]
+    fn the_view_shows_long_histories_in_pages() {
+        let (service, _) = service();
+        for number in 0..105 {
+            copy(&service, Contents::text(format!("clip {number}")), "Editor");
+        }
+        let mut view = ClipboardView::new(Arc::clone(&service));
+        let rows = |list: &ListView| list.sections.iter().map(|s| s.items.len()).sum::<usize>();
+        let first = list(&mut view, "");
+        assert_eq!(rows(&first), 100);
+        assert_eq!(
+            first.pagination,
+            Some(glinto_core::protocol::Pagination { has_more: true })
+        );
+        view.load_more();
+        let all = list(&mut view, "");
+        assert_eq!(rows(&all), 105);
+        assert_eq!(
+            all.pagination,
+            Some(glinto_core::protocol::Pagination { has_more: false })
+        );
+        // Another search starts at the first page again.
+        let found = list(&mut view, "clip");
+        assert_eq!(rows(&found), 100);
+        view.load_more();
+        assert_eq!(rows(&list(&mut view, "clip")), 105);
+        view.set_dropdown("text");
+        assert_eq!(rows(&list(&mut view, "clip")), 100);
+    }
+
+    #[test]
     fn the_view_searches_filters_and_groups_pinned_clips() {
         let (service, _) = service();
         copy(&service, Contents::text("hello world"), "Editor");

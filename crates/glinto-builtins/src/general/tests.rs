@@ -244,6 +244,20 @@ theme = \"light\"
 }
 
 #[test]
+fn plugins_can_be_turned_off() {
+    let mut file = parse("[plugins]\ndev-folders = [\"~/plugins\"]\n");
+    file.apply(&SettingChange::DisabledPlugins(vec!["acme.issues".into()]))
+        .expect("valid");
+    assert_eq!(file.settings().plugins.disabled, ["acme.issues"]);
+    assert!(file.to_text().contains("disabled = [\"acme.issues\"]"));
+    // Turning the last one back on removes the key.
+    file.apply(&SettingChange::DisabledPlugins(Vec::new()))
+        .expect("valid");
+    assert!(file.settings().plugins.disabled.is_empty());
+    assert!(!file.to_text().contains("disabled"), "{}", file.to_text());
+}
+
+#[test]
 fn a_new_file_starts_with_the_header() {
     let mut file = SettingsFile::default();
     file.apply(&SettingChange::LaunchAtLogin(true))

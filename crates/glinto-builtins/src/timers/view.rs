@@ -182,6 +182,7 @@ impl ViewController for TimersView {
             show_detail: false,
             loading: false,
             selected: None,
+            pagination: None,
         }
         .into()
     }

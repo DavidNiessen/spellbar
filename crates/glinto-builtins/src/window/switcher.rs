@@ -154,6 +154,7 @@ impl ViewController for WindowSwitcher {
             show_detail: false,
             loading: false,
             selected: None,
+            pagination: None,
         }
         .into()
     }

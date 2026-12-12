@@ -127,6 +127,17 @@ fn text_param(params: &Value, name: &str) -> Result<String, ApiError> {
         .ok_or_else(|| invalid(format!("{name} must be a string")))
 }
 
+/// What the plugin gets for a decision: nothing, or a `PermissionDenied` error.
+fn permission_result(decision: Decision, request: &Request) -> Result<(), ApiError> {
+    match decision {
+        Decision::Allowed => Ok(()),
+        Decision::Denied(denial) => Err(ApiError::new(
+            ApiErrorCode::PermissionDenied,
+            denial.message(request),
+        )),
+    }
+}
+
 /// Web and mail links.
 pub(super) fn is_web_link(target: &str) -> bool {
     let lower = target.to_ascii_lowercase();
@@ -187,35 +198,37 @@ impl Api {
             .map(|effects| (effects.command.clone(), !effects.background))
     }
 
-    /// Checks a request, asking the user the first time a declared capability is used.
+    /// Checks a request, asking the user the first time a declared capability is used, and
+    /// records the decision in the audit log.
     pub fn check(
         &self,
         plugin: &PluginId,
         package: &Package,
         request: &Request,
     ) -> Result<(), ApiError> {
+        let decision = self.authorize(plugin, package, request);
+        self.broker
+            .record(&Broker::entry(plugin, request, decision));
+        permission_result(decision, request)
+    }
+
+    /// Decides a request like [`check`](Self::check), asking the user if needed, without
+    /// recording it: the caller records what came of it.
+    fn authorize(&self, plugin: &PluginId, package: &Package, request: &Request) -> Decision {
         let declared = &package.manifest.capabilities;
-        let denied = |denial: Denial| {
-            Err(ApiError::new(
-                ApiErrorCode::PermissionDenied,
-                denial.message(request),
-            ))
-        };
-        match self.broker.check(plugin, declared, request) {
-            Decision::Allowed => return Ok(()),
+        match self.broker.decide(plugin, declared, request) {
             Decision::Denied(Denial::NotApproved) => {}
-            Decision::Denied(denial) => return denied(denial),
+            decided => return decided,
         }
         // Only a command the user started may ask; scheduled runs are refused.
         if !self.current(plugin).is_some_and(|(_, user)| user) {
-            return denied(Denial::NotApproved);
+            return Decision::Denied(Denial::NotApproved);
         }
         let _one_at_a_time = lock(&self.asking);
         // Another call may have asked meanwhile.
-        match self.broker.check(plugin, declared, request) {
-            Decision::Allowed => return Ok(()),
+        match self.broker.decide(plugin, declared, request) {
             Decision::Denied(Denial::NotApproved) => {}
-            Decision::Denied(denial) => return denied(denial),
+            decided => return decided,
         }
         let question = permission_question(&package.manifest.name, request);
         let answer = permission_answer(self.ui.ask(&question).as_deref());
@@ -229,9 +242,9 @@ impl Api {
             log::warn!("cannot record the answer for {plugin}: {error}");
         }
         match answer {
-            Some(Permission::Once | Permission::Always) => Ok(()),
-            Some(Permission::Deny) => denied(Denial::Revoked),
-            None => denied(Denial::NotApproved),
+            Some(Permission::Once | Permission::Always) => Decision::Allowed,
+            Some(Permission::Deny) => Decision::Denied(Denial::Revoked),
+            None => Decision::Denied(Denial::NotApproved),
         }
     }
 
@@ -257,10 +270,23 @@ impl Api {
                 effects.toast = Some((style, text.clone()));
             }
         });
-        if !in_call {
+        if !in_call && !self.toast_in_view(plugin, Some((style, &text))) {
             self.ui.show_toast(style, &text);
         }
         Ok(Value::Null)
+    }
+
+    /// Shows a toast that comes after the action that showed it returned (a toast updated
+    /// when work finishes) with the plugin's view, the newest first, while the bar shows it.
+    /// `false` when no view of the plugin could show it.
+    fn toast_in_view(&self, plugin: &PluginId, toast: Option<(ToastStyle, &str)>) -> bool {
+        let mut views: Vec<(u64, Arc<ViewState>)> = lock(&self.views)
+            .iter()
+            .filter(|((owner, _), state)| owner == plugin && state.kind == ViewKind::Bar)
+            .map(|((_, view), state)| (*view, Arc::clone(state)))
+            .collect();
+        views.sort_by_key(|(view, _)| std::cmp::Reverse(*view));
+        views.iter().any(|(_, state)| state.toast(toast))
     }
 
     pub fn open(
@@ -288,6 +314,8 @@ impl Api {
         result.map(|()| Value::Null).map_err(failed)
     }
 
+    /// A web request: checked like any other, and recorded with its method, status and the
+    /// size of the answer once it is known. Never the bodies.
     fn fetch(
         &self,
         plugin: &PluginId,
@@ -297,7 +325,15 @@ impl Api {
         let url = text_param(params, "url")?;
         let (host, port) = url_host(&url)
             .ok_or_else(|| invalid(format!("{url:?} must be an http or https URL")))?;
-        self.check(plugin, package, &Request::Network { host, port })?;
+        let method = params
+            .get("method")
+            .and_then(Value::as_str)
+            .unwrap_or("GET")
+            .to_ascii_uppercase();
+        if method.is_empty() || method.len() > 16 || !method.bytes().all(|b| b.is_ascii_uppercase())
+        {
+            return Err(invalid(format!("{method:?} is not an HTTP method")));
+        }
         let headers = params
             .get("headers")
             .and_then(Value::as_array)
@@ -321,17 +357,29 @@ impl Api {
             ),
             None => None,
         };
-        let request = HttpRequest {
+        let request = Request::Network { host, port };
+        let decision = self.authorize(plugin, package, &request);
+        let mut entry = Broker::entry(plugin, &request, decision);
+        entry.method = Some(method.clone());
+        if decision != Decision::Allowed {
+            self.broker.record(&entry);
+            return permission_result(decision, &request).map(|()| Value::Null);
+        }
+        let result = self.ui.fetch(&HttpRequest {
             url,
-            method: params
-                .get("method")
-                .and_then(Value::as_str)
-                .unwrap_or("GET")
-                .to_owned(),
+            method,
             headers,
             body,
-        };
-        let response = self.ui.fetch(&request).map_err(failed)?;
+        });
+        match &result {
+            Ok(response) => {
+                entry.status = Some(response.status);
+                entry.bytes = Some(response.body.len() as u64);
+            }
+            Err(error) => entry.error = Some(error.chars().take(200).collect()),
+        }
+        self.broker.record(&entry);
+        let response = result.map_err(failed)?;
         Ok(json!({
             "url": response.url,
             "status": response.status,
@@ -478,7 +526,13 @@ impl ApiHandler for Api {
                 Ok(Value::Null)
             }
             "showToast" => self.toast(plugin, &params),
-            "hideToast" => Ok(Value::Null),
+            "hideToast" => {
+                // Inside a call the toast is not shown yet; outside, the bar may show it.
+                if !self.record(plugin, |effects| effects.toast = None) {
+                    self.toast_in_view(plugin, None);
+                }
+                Ok(Value::Null)
+            }
             "closeBar" | "popToRoot" => {
                 self.record(plugin, |effects| effects.close = true);
                 Ok(Value::Null)

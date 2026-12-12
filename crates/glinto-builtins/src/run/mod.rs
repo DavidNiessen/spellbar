@@ -520,6 +520,7 @@ impl ViewController for RunView {
             show_detail: false,
             loading: false,
             selected: None,
+            pagination: None,
         }
         .into()
     }

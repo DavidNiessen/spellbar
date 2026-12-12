@@ -120,6 +120,7 @@ impl ViewController for ColorView {
             show_detail: true,
             loading: false,
             selected: None,
+            pagination: None,
         }
         .into()
     }
@@ -249,6 +250,7 @@ impl ViewController for ColorHistoryView {
             }),
             loading: false,
             selected: None,
+            pagination: None,
         }
         .into()
     }

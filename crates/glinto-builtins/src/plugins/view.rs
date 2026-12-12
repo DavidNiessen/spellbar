@@ -30,9 +30,10 @@ use std::fmt;
 use std::path::{Component, Path};
 
 use glinto_core::protocol::{
-    Checkbox, DetailView, Dropdown, DropdownSection, EmptyView, FormField, FormView, GridContent,
-    GridItem, GridSection, GridView, ItemDetail, ListItem, ListSection, ListView, Metadata,
-    SearchBar, SearchDropdown, TextArea, TextField,
+    Checkbox, DateKind, DatePicker, DetailView, Dropdown, DropdownSection, EmptyView, FilePicker,
+    FormField, FormView, GridContent, GridItem, GridSection, GridView, ItemDetail, ListItem,
+    ListSection, ListView, Metadata, Pagination, SearchBar, SearchDropdown, TagPicker, TextArea,
+    TextField,
 };
 use glinto_core::{Accessory, ActionSpec, DropdownOption, Icon, View};
 use serde_json::{Map, Value};
@@ -78,6 +79,8 @@ pub struct Callbacks {
     pub selection: Option<u64>,
     /// `onChange` of the search bar dropdown.
     pub dropdown: Option<u64>,
+    /// `onLoadMore` of a list or grid that loads in pages.
+    pub load_more: Option<u64>,
 }
 
 /// A checked plugin view: the protocol view, its title and what each action does.
@@ -387,6 +390,7 @@ impl Parser<'_> {
             }
         }
         let selected = node.text("selectedItemId", MAX_TEXT)?;
+        let (pagination, load_more) = pagination(node)?;
         Ok((
             ListView {
                 search,
@@ -395,12 +399,14 @@ impl Parser<'_> {
                 show_detail: node.flag("isShowingDetail")?,
                 loading: node.flag("isLoading")?,
                 selected,
+                pagination,
             }
             .into(),
             Callbacks {
                 search_text: node.handler("onSearchTextChange")?,
                 selection: node.handler("onSelectionChange")?,
                 dropdown,
+                load_more,
             },
         ))
     }
@@ -507,6 +513,7 @@ impl Parser<'_> {
                 _ => child.expect(&["grid-section", "grid-item", "empty-view"])?,
             }
         }
+        let (pagination, load_more) = pagination(node)?;
         Ok((
             GridView {
                 search,
@@ -515,12 +522,14 @@ impl Parser<'_> {
                 empty,
                 loading: node.flag("isLoading")?,
                 selected: node.text("selectedItemId", MAX_TEXT)?,
+                pagination,
             }
             .into(),
             Callbacks {
                 search_text: node.handler("onSearchTextChange")?,
                 selection: node.handler("onSelectionChange")?,
                 dropdown,
+                load_more,
             },
         ))
     }
@@ -777,6 +786,13 @@ fn metadata(node: &Node<'_>) -> Result<Vec<Metadata>> {
     Ok(out)
 }
 
+/// `hasMore` and `onLoadMore` of a list or grid: pagination only with a handler.
+fn pagination(node: &Node<'_>) -> Result<(Option<Pagination>, Option<u64>)> {
+    let handler = node.handler("onLoadMore")?;
+    let has_more = node.flag("hasMore")?;
+    Ok((handler.map(|_| Pagination { has_more }), handler))
+}
+
 /// The options of a dropdown, in sections; options outside a section form an untitled one.
 fn dropdown_options(node: &Node<'_>) -> Result<Vec<DropdownSection>> {
     let mut sections: Vec<DropdownSection> = Vec::new();
@@ -876,6 +892,7 @@ fn form_field(node: &Node<'_>) -> Result<FormField> {
             dropdown.required = node.flag("required")?;
             dropdown.into()
         }
+        "date-picker" | "tag-picker" | "file-picker" => picker_field(node)?,
         "description" => FormField::Description {
             title: node.text("title", MAX_TEXT)?,
             text: node.required_text("text", MAX_MARKDOWN)?,
@@ -888,10 +905,63 @@ fn form_field(node: &Node<'_>) -> Result<FormField> {
                 "text-area",
                 "checkbox",
                 "dropdown",
+                "date-picker",
+                "tag-picker",
+                "file-picker",
                 "description",
                 "separator",
             ])?;
             unreachable!("expect fails for other kinds")
+        }
+    })
+}
+
+/// A date, tag or file picker.
+fn picker_field(node: &Node<'_>) -> Result<FormField> {
+    Ok(match node.kind {
+        "date-picker" => {
+            let kind = match node.text("type", 20)?.as_deref() {
+                None | Some("date") => DateKind::Date,
+                Some("dateTime") => DateKind::DateTime,
+                Some(_) => return error(&node.at("type"), "must be \"date\" or \"dateTime\""),
+            };
+            let mut picker = DatePicker::new(
+                node.required_text("id", 200)?,
+                node.text("title", MAX_TEXT)?.unwrap_or_default(),
+                kind,
+            )
+            .with_value(node.text("defaultValue", 40)?.unwrap_or_default());
+            picker.info = node.text("info", MAX_TEXT)?;
+            picker.required = node.flag("required")?;
+            picker.into()
+        }
+        "tag-picker" => {
+            let options = dropdown_options(node)?
+                .into_iter()
+                .flat_map(|section| section.options)
+                .collect();
+            let mut picker = TagPicker::new(
+                node.required_text("id", 200)?,
+                node.text("title", MAX_TEXT)?.unwrap_or_default(),
+                options,
+            )
+            .with_value(node.strings("defaultValue", MAX_TEXT)?);
+            picker.placeholder = node.text("placeholder", MAX_TEXT)?;
+            picker.info = node.text("info", MAX_TEXT)?;
+            picker.required = node.flag("required")?;
+            picker.into()
+        }
+        _ => {
+            let mut picker = FilePicker::new(
+                node.required_text("id", 200)?,
+                node.text("title", MAX_TEXT)?.unwrap_or_default(),
+            )
+            .with_value(node.strings("defaultValue", 4000)?);
+            picker.info = node.text("info", MAX_TEXT)?;
+            picker.required = node.flag("required")?;
+            picker.multiple = node.flag("allowMultipleSelection")?;
+            picker.directories = node.flag("canChooseDirectories")?;
+            picker.into()
         }
     })
 }
