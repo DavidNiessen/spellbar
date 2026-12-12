@@ -31,6 +31,12 @@
   white-space: nowrap;
 }
 
+/* Without a subtitle, the title may take the whole row. */
+.title:last-child {
+  flex: 0 1 auto;
+  max-width: none;
+}
+
 .subtitle {
   overflow: hidden;
   min-width: 0;

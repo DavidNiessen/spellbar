@@ -151,8 +151,9 @@ impl ScheduleView {
             .and_then(|calendar| calendar.color.clone())
             .unwrap_or_else(|| DEFAULT_COLOR.into());
         let link = meeting_link(event);
+        // The list is narrow beside the details: the time goes on the right, the rest in
+        // the details.
         let mut item = ListItem::new(id, title_of(event))
-            .with_subtitle(time)
             .with_icon(Icon::Color { color })
             .with_keywords(
                 [
@@ -160,6 +161,10 @@ impl ScheduleView {
                     calendar
                         .map(|calendar| calendar.title.clone())
                         .unwrap_or_default(),
+                    link.as_ref()
+                        .and_then(|link| link.service)
+                        .unwrap_or_default()
+                        .to_owned(),
                 ]
                 .into_iter()
                 .filter(|keyword| !keyword.is_empty()),
@@ -173,11 +178,7 @@ impl ScheduleView {
                 text: "Tentative".into(),
             });
         }
-        if let Some(service) = link.as_ref().and_then(|link| link.service) {
-            item = item.with_accessory(Accessory::Text {
-                text: service.into(),
-            });
-        }
+        item = item.with_accessory(Accessory::Text { text: time.into() });
         for action in actions(event) {
             item = item.with_action(action);
         }
@@ -203,14 +204,17 @@ impl ScheduleView {
                 text: calendar.title.clone(),
             });
         }
-        if let Some(link) = meeting_link(event) {
+        let link = meeting_link(event);
+        let location = event.location.trim();
+        if let Some(link) = link.clone() {
             metadata.push(Metadata::Link {
                 title: "Meeting".into(),
                 text: link.service.map_or_else(|| link.url.clone(), str::to_owned),
                 url: link.url,
             });
         }
-        if !event.location.trim().is_empty() {
+        // A location that is only the meeting's link says nothing more.
+        if !location.is_empty() && link.is_none_or(|link| link.url != location) {
             metadata.push(Metadata::Label {
                 title: "Location".into(),
                 text: event.location.trim().to_owned(),

@@ -429,19 +429,32 @@ fn the_schedule_lists_the_week_by_day() {
         ]
     );
     let standup = &list.sections[0].items[0];
-    assert_eq!(standup.subtitle.as_deref(), Some("09:30 – 09:45"));
+    assert_eq!(standup.subtitle, None);
+    assert!(standup.accessories.contains(&Accessory::Text {
+        text: "09:30 – 09:45".into()
+    }));
+    assert!(
+        standup
+            .keywords
+            .iter()
+            .any(|keyword| keyword == "Google Meet")
+    );
     assert_eq!(
         standup.icon,
         Icon::Color {
             color: "#3366ff".into()
         }
     );
-    assert!(standup.accessories.contains(&Accessory::Text {
-        text: "Google Meet".into()
-    }));
     assert_eq!(standup.actions[0].title, "Join Google Meet");
     assert_eq!(list.selected.as_deref(), Some(standup.id.as_str()));
     let detail = standup.detail.as_ref().expect("detail");
+    // The location is only the link, which the meeting entry shows.
+    assert!(
+        !detail
+            .metadata
+            .iter()
+            .any(|entry| matches!(entry, Metadata::Label { title, .. } if title == "Location"))
+    );
     assert!(detail.metadata.contains(&Metadata::Link {
         title: "Meeting".into(),
         text: "Google Meet".into(),
