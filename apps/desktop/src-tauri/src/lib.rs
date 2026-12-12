@@ -1,4 +1,4 @@
-//! Glinto desktop application.
+//! Spellbar desktop application.
 //!
 //! The main process owns every privileged operation: windows, the global hotkey, the search
 //! engine and platform services. The webviews only render and ask for things through the
@@ -103,7 +103,7 @@ fn run(initial: Option<cli::Invocation>) {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             // Decided before the app state creates the database, which marks a computer
-            // that used Glinto before onboarding existed.
+            // that used Spellbar before onboarding existed.
             let onboard = onboarding::due_at_start(app.handle());
             // Before the timers, which may report one that ended while the app was closed.
             notifications::init(app.handle());
@@ -140,7 +140,7 @@ fn run(initial: Option<cli::Invocation>) {
         .expect("failed to start the Tauri application");
 }
 
-/// Receives `glinto://` links (SET-6). Linux and Windows start the program with the link as
+/// Receives `spellbar://` links (SET-6). Linux and Windows start the program with the link as
 /// its argument, which reaches the running app like any command line; macOS sends it to the
 /// running app, through the deep link plugin. Installers register the scheme; development
 /// builds and `AppImage` bundles, which nothing installs, register it when they start.

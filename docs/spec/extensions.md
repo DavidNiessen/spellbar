@@ -16,7 +16,7 @@ Status: draft · Last updated: 2026-12-12
 
 ```
 my-plugin/
-  glinto.json          manifest
+  spellbar.json          manifest
   package.json         npm metadata and dev dependencies only
   src/
     search-issues.tsx  a view command
@@ -32,11 +32,11 @@ my-plugin/
   metadata/            screenshots for the marketplace
 ```
 
-### 2.1 Manifest (`glinto.json`)
+### 2.1 Manifest (`spellbar.json`)
 
 ```jsonc
 {
-  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
   "id": "acme.issues",                 // reverse-DNS style, unique in the marketplace
   "name": "Issues",
   "version": "1.2.0",
@@ -46,7 +46,7 @@ my-plugin/
   "icon": "assets/icon.png",
   "categories": ["developer-tools", "productivity"],
   "platforms": ["macos", "windows", "linux"],
-  "engine": "^1.0.0",                  // compatible Glinto API range
+  "engine": "^1.0.0",                  // compatible Spellbar API range
   "capabilities": {
     "network": ["api.example.com"],
     "clipboard": ["write"],
@@ -148,7 +148,7 @@ Rules:
 ### 3.1 Privacy dashboard (EXT-11)
 
 Settings › Privacy, also opened by "Privacy Dashboard" in root search, shows what plugins may
-do, what they did and what they keep, and the data Glinto keeps itself. Nothing on it leaves
+do, what they did and what they keep, and the data Spellbar keeps itself. Nothing on it leaves
 the computer.
 
 - **Per plugin**: each capability with what the manifest declares beside what the user
@@ -167,11 +167,11 @@ the computer.
   runtime), turn a plugin off or on (`[plugins] disabled` in `settings.toml`: its commands
   leave root search, background and tray commands stop and its tray icon goes), and forget
   the approvals of a plugin that is gone.
-- **Glinto's data**: clipboard history, the file index, ranking (what Glinto learned from
+- **Spellbar's data**: clipboard history, the file index, ranking (what Spellbar learned from
   picks), search history and remembered argument values, each with its entry count and size
   and a way to clear it after a confirmation (the file index is read again from scratch).
 
-## 4. SDK (`@glinto/api`)
+## 4. SDK (`@spellbar/api`)
 
 ### 4.1 Components
 
@@ -267,7 +267,7 @@ Available now:
 A call the broker refuses rejects with an error whose `code` is `PermissionDenied`.
 `fetch` follows no redirects (the broker approved the host asked for, not the one a redirect
 names) and reads at most 10 MB.
-- **Hooks** (`@glinto/api/hooks`): `usePromise`, `useCachedPromise`, `useFetch`, `useForm`,
+- **Hooks** (`@spellbar/api/hooks`): `usePromise`, `useCachedPromise`, `useFetch`, `useForm`,
   `useStorage`, `useCachedState`, `useFrecencySorting`, `useExec`.
 - **OAuth**: `oauth.pkce({ provider, clientId, scopes })` with token storage and refresh.
 
@@ -276,7 +276,7 @@ names) and reads at most 10 MB.
 - ES2023 JavaScript in QuickJS; no Node built-ins. Pure-JS npm packages are bundled; packages
   that need Node APIs must use the SDK equivalents. A command is the default export of
   `dist/<command>.js`, called with `{ command, arguments }`; the only modules it can import
-  are `@glinto/api`, `react` and `react/jsx-runtime`, which the plugin host provides (one
+  are `@spellbar/api`, `react` and `react/jsx-runtime`, which the plugin host provides (one
   React per plugin runtime). Bundles mark the three as external.
 - Each plugin has a runtime of its own in the plugin host; plugins share nothing.
 - Default limits per plugin: 64 MB heap, 1 MB of JavaScript stack, 200 ms of continuous CPU
@@ -309,25 +309,25 @@ visuals templates can't express (custom charts, art, games) and are reviewed mor
 Widgets refresh on their declared interval (minimum 1 minute, 10 seconds while visible
 in the bar) and can be refreshed manually.
 
-## 6. Developer experience (`@glinto/cli`)
+## 6. Developer experience (`@spellbar/cli`)
 
-`@glinto/cli` installs the `glinto-plugin` command (not `glinto`, which is the app's own
+`@spellbar/cli` installs the `spellbar-plugin` command (not `spellbar`, which is the app's own
 command line). Every command takes the plugin folder as its argument (default: the folder
-with `glinto.json` at or above the current one); problems print as `<file>: <path>: <reason>`
+with `spellbar.json` at or above the current one); problems print as `<file>: <path>: <reason>`
 and make the command exit with 1.
 
 | Command | Does |
 | --- | --- |
-| `glinto-plugin create [folder]` | Scaffolds from a template: `list`, `detail`, `form`, `no-view`, `background` or `tray`. Asks for what `--name`, `--id`, `--author`, `--description`, `--template` and `--title` leave out, or nothing with `--yes`. Writes the manifest, `package.json`, `tsconfig.json`, `biome.json`, README, CHANGELOG, a 512 px icon, the command and its test. Inside this repository's workspace it links `@glinto/api` and `@glinto/cli` from it. |
-| `glinto-plugin dev` | Builds on save (esbuild, with source maps), registers the folder with the running app over the control socket (see the architecture spec, §6.3), reloads only this plugin after each build and streams its `console` output and errors, mapped back to `src/`. An open view of the plugin renders again in place; one that cannot (pushed views, a plugin that no longer loads) closes and the bar goes back with a toast. Leaving `dev` unloads the folder. |
-| `glinto-plugin build` | Validates `glinto.json` against `schemas/plugin-manifest.v1.json` plus the rules the app applies (engine range, icon, intervals, arguments, preferences), then bundles each command into `dist/<name>.js`: ESM, `@glinto/api`, `react` and `react/jsx-runtime` left as imports, Node built-ins refused. Capabilities used without a declaration are warnings. |
-| `glinto-plugin lint` | The checks of `build`, Biome over `src/` and the manifest, the icon (a 512 x 512 PNG or square SVG; 256 px at least), a README, `fetch` hosts outside `capabilities.network`, capabilities used but not declared or declared but unused, imports of Node built-ins or unbundleable packages, and `eval`. |
-| `glinto-plugin test` | Vitest over `src/**/*.test.ts[x]`. `@glinto/api/testing` renders a command against a mock host (`render`, `run`) and records toasts, HUDs, clipboard, storage, requests and navigation; views can be searched, their actions invoked and forms submitted. |
-| `glinto-plugin pack` | Builds, then writes `<id>-<version>.glinto` (§7.2) and prints its SHA-256. Publishing is not part of it. |
+| `spellbar-plugin create [folder]` | Scaffolds from a template: `list`, `detail`, `form`, `no-view`, `background` or `tray`. Asks for what `--name`, `--id`, `--author`, `--description`, `--template` and `--title` leave out, or nothing with `--yes`. Writes the manifest, `package.json`, `tsconfig.json`, `biome.json`, README, CHANGELOG, a 512 px icon, the command and its test. Inside this repository's workspace it links `@spellbar/api` and `@spellbar/cli` from it. |
+| `spellbar-plugin dev` | Builds on save (esbuild, with source maps), registers the folder with the running app over the control socket (see the architecture spec, §6.3), reloads only this plugin after each build and streams its `console` output and errors, mapped back to `src/`. An open view of the plugin renders again in place; one that cannot (pushed views, a plugin that no longer loads) closes and the bar goes back with a toast. Leaving `dev` unloads the folder. |
+| `spellbar-plugin build` | Validates `spellbar.json` against `schemas/plugin-manifest.v1.json` plus the rules the app applies (engine range, icon, intervals, arguments, preferences), then bundles each command into `dist/<name>.js`: ESM, `@spellbar/api`, `react` and `react/jsx-runtime` left as imports, Node built-ins refused. Capabilities used without a declaration are warnings. |
+| `spellbar-plugin lint` | The checks of `build`, Biome over `src/` and the manifest, the icon (a 512 x 512 PNG or square SVG; 256 px at least), a README, `fetch` hosts outside `capabilities.network`, capabilities used but not declared or declared but unused, imports of Node built-ins or unbundleable packages, and `eval`. |
+| `spellbar-plugin test` | Vitest over `src/**/*.test.ts[x]`. `@spellbar/api/testing` renders a command against a mock host (`render`, `run`) and records toasts, HUDs, clipboard, storage, requests and navigation; views can be searched, their actions invoked and forms submitted. |
+| `spellbar-plugin pack` | Builds, then writes `<id>-<version>.spellbar` (§7.2) and prints its SHA-256. Publishing is not part of it. |
 
-Not built yet: templates for widgets and AI tools, `glinto-plugin submit` (checks everything,
-then opens a pull request to the official marketplace) and `glinto-plugin marketplace init`
-(a `glinto-marketplace.json` for a marketplace of your own).
+Not built yet: templates for widgets and AI tools, `spellbar-plugin submit` (checks everything,
+then opens a pull request to the official marketplace) and `spellbar-plugin marketplace init`
+(a `spellbar-marketplace.json` for a marketplace of your own).
 
 ## 7. Sources and marketplaces
 
@@ -337,16 +337,16 @@ the same sandbox and gets only the capabilities the user approved (section 3).
 | Source | Example | Trust shown to the user |
 | --- | --- | --- |
 | **Official marketplace** | Built into the app; lives in this repository | "Official": reviewed by maintainers, built by our CI, signed attestation |
-| **Added marketplace** | Any git repository (GitHub shorthand `owner/repo`, an HTTPS or SSH git URL) or a local folder | The marketplace's name and "Not reviewed by Glinto" |
-| **Direct install** | One plugin from a git repository, a local folder, or a `.glinto` bundle file | "Installed from <source>" |
+| **Added marketplace** | Any git repository (GitHub shorthand `owner/repo`, an HTTPS or SSH git URL) or a local folder | The marketplace's name and "Not reviewed by Spellbar" |
+| **Direct install** | One plugin from a git repository, a local folder, or a `.spellbar` bundle file | "Installed from <source>" |
 
 ### 7.1 Marketplaces
 
-A marketplace is a git repository or folder with a `glinto-marketplace.json` at its root:
+A marketplace is a git repository or folder with a `spellbar-marketplace.json` at its root:
 
 ```jsonc
 {
-  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/marketplace.v1.json",
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/marketplace.v1.json",
   "name": "acme-tools",                        // unique name, used as `plugin@acme-tools`
   "title": "Acme Tools",
   "owner": { "name": "Acme", "url": "https://example.com" },
@@ -359,7 +359,7 @@ A marketplace is a git repository or folder with a `glinto-marketplace.json` at 
     // Any git host.
     { "id": "acme.wiki", "source": { "type": "git", "url": "https://git.example.com/wiki.git", "ref": "v2.0.1" } },
     // A prebuilt bundle with its checksum.
-    { "id": "acme.reports", "source": { "type": "bundle", "url": "https://example.com/acme.reports-1.0.0.glinto", "sha256": "…" } }
+    { "id": "acme.reports", "source": { "type": "bundle", "url": "https://example.com/acme.reports-1.0.0.spellbar", "sha256": "…" } }
   ],
   "themes": [
     { "id": "acme.midnight", "source": "./themes/midnight" }
@@ -368,7 +368,7 @@ A marketplace is a git repository or folder with a `glinto-marketplace.json` at 
 ```
 
 - **Adding one.** Settings → Extensions → Marketplaces → Add, or
-  `glinto marketplace add acme/glinto-plugins` (also accepts any git URL or a local path).
+  `spellbar marketplace add acme/spellbar-plugins` (also accepts any git URL or a local path).
   The app clones the repository with a built-in git implementation, so no git installation
   or account is needed. Private repositories work through the user's existing git
   credentials (credential helper or SSH agent).
@@ -379,39 +379,39 @@ A marketplace is a git repository or folder with a `glinto-marketplace.json` at 
 - **Removing.** Removing a marketplace offers to uninstall its plugins or keep them as direct
   installs.
 - **Managed setups.** An optional policy file can restrict which marketplaces may be added and
-  pin the list, for companies that deploy Glinto to many machines.
+  pin the list, for companies that deploy Spellbar to many machines.
 
 ### 7.2 Plugin packages
 
-Whatever the source, the app installs a **built package**: the plugin's `glinto.json` plus the
-bundled JavaScript and assets that `glinto-plugin build` writes to `dist/`. The app never runs a build
+Whatever the source, the app installs a **built package**: the plugin's `spellbar.json` plus the
+bundled JavaScript and assets that `spellbar-plugin build` writes to `dist/`. The app never runs a build
 step or package manager itself.
 
 | Source type | Where the package comes from |
 | --- | --- |
-| Path in a marketplace or git repository | The `dist/` folder next to the plugin's `glinto.json`, committed by the author (`glinto-plugin build` keeps it reproducible) |
-| GitHub repository | The release asset `<id>-<version>.glinto` for `ref` if it exists, otherwise the committed `dist/` |
-| Bundle URL or file | The `.glinto` file (a zip of `dist/`), checked against `sha256` when given |
-| Local folder | That folder: `glinto.json`, `dist/` and assets; `glinto-plugin dev` watches and rebuilds it |
+| Path in a marketplace or git repository | The `dist/` folder next to the plugin's `spellbar.json`, committed by the author (`spellbar-plugin build` keeps it reproducible) |
+| GitHub repository | The release asset `<id>-<version>.spellbar` for `ref` if it exists, otherwise the committed `dist/` |
+| Bundle URL or file | The `.spellbar` file (a zip of `dist/`), checked against `sha256` when given |
+| Local folder | That folder: `spellbar.json`, `dist/` and assets; `spellbar-plugin dev` watches and rebuilds it |
 
 A built package is laid out like this; the manifest's paths (icons) are relative to its
 root, and command `<name>` is the module `dist/<name>.js`:
 
 ```
-glinto.json
+spellbar.json
 dist/
   <command>.js
 assets/
 ```
 
-A `.glinto` file (written by `glinto-plugin pack`) is a zip of that layout plus, when present,
+A `.spellbar` file (written by `spellbar-plugin pack`) is a zip of that layout plus, when present,
 `README.md`, `CHANGELOG.md`, a `LICENSE` and `metadata/` (store screenshots); source maps and
 dotfiles stay out. Entries are sorted, deflated and dated 1980-01-01, so the same build gives
 the same bytes and the same SHA-256.
 
-**Development folders.** `glinto-plugin dev` loads a folder for as long as it runs. To keep
+**Development folders.** `spellbar-plugin dev` loads a folder for as long as it runs. To keep
 plugins loaded without it, and until direct installs exist, `settings.toml` lists plugins in
-development under `[plugins] dev-folders`: a folder with `glinto.json`, or a folder whose
+development under `[plugins] dev-folders`: a folder with `spellbar.json`, or a folder whose
 subfolders hold plugins. Nothing is approved when they load: they ask on first use like any
 plugin. A folder that cannot load appears in root search with its problems.
 [`examples/plugins/hello`](../../examples/plugins/hello) and
@@ -436,7 +436,7 @@ the "Official" badge.
 
 ```
 extensions/
-  glinto-marketplace.json   catalogue: in-repo plugins and pinned external plugins
+  spellbar-marketplace.json   catalogue: in-repo plugins and pinned external plugins
   <id>/                     source of plugins maintained in this repository
 themes/
   <id>/
@@ -451,7 +451,7 @@ Both get the same review. CI runs on every pull request:
 
 - manifest schema validation and ID uniqueness;
 - licence check (OSI-approved licences only) for the plugin and its dependencies;
-- lint, type check, `glinto-plugin test`;
+- lint, type check, `spellbar-plugin test`;
 - a reproducible build from source with a pinned toolchain (for external entries, from the
   pinned commit);
 - a capability diff against the previous version, labelled for review;
@@ -462,7 +462,7 @@ A maintainer reviews. `CODEOWNERS` lets authors approve updates to their in-repo
 new plugins, external commit bumps and widened capabilities always need a maintainer.
 
 On merge, CI builds every changed plugin from source (never trusting a committed `dist/`),
-records the SHA-256, creates a signed build attestation, uploads the `.glinto` package to the
+records the SHA-256, creates a signed build attestation, uploads the `.spellbar` package to the
 marketplace release, and regenerates `index.json` on GitHub Pages. The app reads the official
 catalogue from that index (fast, no clone needed) and verifies hash and attestation before
 installing. The marketplace web page is generated from the same index.
@@ -472,12 +472,12 @@ Policies (naming, quality bar, review times, removal, reporting a malicious plug
 
 ### 7.5 Direct installs
 
-`glinto plugin install <source>` or Settings → Extensions → Install from…:
+`spellbar plugin install <source>` or Settings → Extensions → Install from…:
 
 - `github:owner/repo[@ref]` or `owner/repo[@ref]`
 - `git+https://host/path.git[#ref]` or an SSH git URL
-- `./path/to/plugin` (a folder with `glinto.json`)
-- `./plugin.glinto` (a bundle file)
+- `./path/to/plugin` (a folder with `spellbar.json`)
+- `./plugin.spellbar` (a bundle file)
 
 Direct installs show their source in Settings and the privacy dashboard, update from the same
 source on request (or automatically if enabled), and follow the same capability rules.
@@ -498,14 +498,14 @@ source on request (or automatically if enabled), and follow the same capability 
 
 ## 8. Protocol adapters (EXT-9)
 
-For users with existing scripts, Glinto accepts four plain protocols without writing a plugin:
+For users with existing scripts, Spellbar accepts four plain protocols without writing a plugin:
 
 | Adapter | Contract |
 | --- | --- |
-| Script commands | A script with an `@glinto.` comment header (`title`, `mode`, `icon`, `argument1..3`, …); see the [script commands guide](../guide/script-commands.md). |
+| Script commands | A script with an `@spellbar.` comment header (`title`, `mode`, `icon`, `argument1..3`, …); see the [script commands guide](../guide/script-commands.md). |
 | JSON list script | Executable prints `{ "items": [...] }` with title, subtitle, arg, icon. |
 | JSON-RPC | Long-running process speaking JSON-RPC 2.0 over stdio (`query`, `action`). |
-| dmenu | `glinto choose` (alias `glinto dmenu`) reads choices from stdin and prints the selection; see [architecture](architecture.md#31-deep-links-and-the-command-line). |
+| dmenu | `spellbar choose` (alias `spellbar dmenu`) reads choices from stdin and prints the selection; see [architecture](architecture.md#31-deep-links-and-the-command-line). |
 
 Script-based adapters run outside the sandbox and are labelled as such; they are local only and
 not accepted in the marketplace.

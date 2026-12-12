@@ -13,7 +13,7 @@ afterEach(() => {
 
 /** A temporary folder, removed after the test. */
 export function tempFolder(): string {
-  const folder = mkdtempSync(join(tmpdir(), "glinto-cli-"));
+  const folder = mkdtempSync(join(tmpdir(), "spellbar-cli-"));
   folders.push(folder);
   return folder;
 }

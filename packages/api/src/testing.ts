@@ -1,9 +1,9 @@
 /**
- * `@glinto/api/testing`: renders plugin commands in Node the way the plugin host does, with a
+ * `@spellbar/api/testing`: renders plugin commands in Node the way the plugin host does, with a
  * mock of the app behind the host APIs, so a plugin's tests run without the app.
  *
  * ```tsx
- * import { render } from "@glinto/api/testing";
+ * import { render } from "@spellbar/api/testing";
  * import Todos from "./todos";
  *
  * test("adds a to-do", async () => {

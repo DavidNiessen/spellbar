@@ -7,7 +7,7 @@ import { checkManifest, rangeIncludes, readManifest, valuePath } from "./manifes
 const examples = join(import.meta.dirname, "..", "..", "..", "examples", "plugins");
 
 const problemsOf = (value: object, files: Record<string, string> = {}) => {
-  const root = plugin({ "glinto.json": value, ...files });
+  const root = plugin({ "spellbar.json": value, ...files });
   return readManifest(root).problems.map((problem) => `${problem.path}: ${problem.message}`);
 };
 

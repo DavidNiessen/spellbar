@@ -1,0 +1,204 @@
+//! Running processes: CPU and memory use, listening ports, quitting and force quitting
+//! (APP-5).
+//!
+//! | Platform | Processes | Quit | Force quit | Listening ports |
+//! | --- | --- | --- | --- | --- |
+//! | macOS | `sysinfo` (libproc) | `SIGTERM` | `SIGKILL` | `lsof -iTCP -sTCP:LISTEN` |
+//! | Windows | `sysinfo` (Toolhelp, NT queries) | `WM_CLOSE` to the process's windows | `TerminateProcess` | `netstat -ano` |
+//! | Linux | `sysinfo` (`/proc`) | `SIGTERM` | `SIGKILL` | `/proc/net/tcp{,6}` and `/proc/<pid>/fd` |
+//!
+//! A [`Sampler`] keeps the previous reading so that CPU use is measured between two samples;
+//! the first sample reports none. Only processes the user may inspect report ports: the
+//! system's own services usually do not.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use crate::{Error, Result};
+
+mod ports;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod unix;
+#[cfg(windows)]
+mod win;
+
+pub use ports::Listener;
+
+/// One running process.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProcessInfo {
+    /// The process ID.
+    pub pid: u32,
+    /// The process that started it, if it still runs.
+    pub parent: Option<u32>,
+    /// The process name, usually the executable's file name.
+    pub name: String,
+    /// The executable, where the system tells.
+    pub exe: Option<PathBuf>,
+    /// The command line, where the system tells.
+    pub command: Vec<String>,
+    /// CPU use since the previous sample, in percent of one core (a busy process on four
+    /// cores may show 400).
+    pub cpu: f32,
+    /// Resident memory, in bytes.
+    pub memory: u64,
+    /// When it started, in seconds since the Unix epoch.
+    pub started: u64,
+}
+
+/// Samples the running processes.
+pub struct Sampler {
+    /// `None` until the first sample, and when the system cannot be read.
+    system: Option<sysinfo::System>,
+}
+
+impl std::fmt::Debug for Sampler {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Sampler").finish_non_exhaustive()
+    }
+}
+
+impl Default for Sampler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Sampler {
+    /// A sampler that has not read anything yet.
+    pub fn new() -> Self {
+        Self { system: None }
+    }
+
+    /// Reads every process. CPU use is measured since the previous call; the first call
+    /// reports 0 for all.
+    ///
+    /// # Errors
+    ///
+    /// When the system's process table cannot be read at all.
+    pub fn sample(&mut self) -> Result<Vec<ProcessInfo>> {
+        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
+
+        if self.system.is_none() {
+            self.system = Some(sysinfo::System::new().map_err(|error| Error::Os {
+                api: "process table",
+                message: error.to_string(),
+            })?);
+        }
+        let Some(system) = self.system.as_mut() else {
+            return Ok(Vec::new());
+        };
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            true,
+            ProcessRefreshKind::nothing()
+                .with_cpu()
+                .with_memory()
+                .with_exe(UpdateKind::OnlyIfNotSet)
+                .with_cmd(UpdateKind::OnlyIfNotSet),
+        );
+        Ok(system
+            .processes()
+            .values()
+            // Threads are listed as processes on Linux; they are part of their process.
+            .filter(|process| process.thread_kind().is_none())
+            .map(|process| ProcessInfo {
+                pid: process.pid().as_u32(),
+                parent: process.parent().map(sysinfo::Pid::as_u32),
+                name: full_name(&process.name().to_string_lossy(), process.exe()),
+                exe: process.exe().map(std::path::Path::to_path_buf),
+                command: process
+                    .cmd()
+                    .iter()
+                    .map(|part| part.to_string_lossy().into_owned())
+                    .collect(),
+                cpu: process.cpu_usage(),
+                memory: process.memory(),
+                started: process.start_time(),
+            })
+            .collect())
+    }
+}
+
+/// The longest name Linux keeps for a process; longer names are cut to it.
+const LINUX_NAME_LENGTH: usize = 15;
+
+/// `name`, or the executable's file name where Linux cut the name short.
+fn full_name(name: &str, exe: Option<&std::path::Path>) -> String {
+    let file_name = exe
+        .and_then(std::path::Path::file_name)
+        .map(|file| file.to_string_lossy());
+    match file_name {
+        Some(file) if name.len() == LINUX_NAME_LENGTH && file.starts_with(name) => {
+            file.into_owned()
+        }
+        _ => name.to_owned(),
+    }
+}
+
+/// Asks a process to quit, the way closing it would: it may save its work or refuse.
+///
+/// # Errors
+///
+/// Fails when the process does not exist (any more) or belongs to another user.
+pub fn quit(pid: u32) -> Result<()> {
+    check(pid)?;
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    return unix::signal(pid, false);
+    #[cfg(windows)]
+    return win::close_windows(pid);
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    Err(Error::unsupported("quitting processes"))
+}
+
+/// Ends a process at once, losing what it did not save.
+///
+/// # Errors
+///
+/// Fails when the process does not exist (any more) or belongs to another user.
+pub fn force_quit(pid: u32) -> Result<()> {
+    check(pid)?;
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    return unix::signal(pid, true);
+    #[cfg(windows)]
+    return win::terminate(pid);
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    Err(Error::unsupported("force quitting processes"))
+}
+
+/// Refuses Spellbar itself and the system's first process.
+fn check(pid: u32) -> Result<()> {
+    if pid == 0 || pid == std::process::id() {
+        return Err(Error::Unsupported(format!("ending process {pid}")));
+    }
+    Ok(())
+}
+
+/// The TCP ports processes listen on, by process ID, each list sorted.
+///
+/// This reads every socket of the user's processes; call it from a background thread, and
+/// not more often than every few seconds.
+///
+/// # Errors
+///
+/// Fails when the system's socket table cannot be read.
+pub fn listening_ports() -> Result<BTreeMap<u32, Vec<Listener>>> {
+    ports::listening()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::full_name;
+
+    #[test]
+    fn restores_names_linux_cut_short() {
+        let exe = Path::new("/usr/lib/webkit/WebKitWebProcess");
+        assert_eq!(full_name("WebKitWebProces", Some(exe)), "WebKitWebProcess");
+        assert_eq!(full_name("bash", Some(Path::new("/usr/bin/bash"))), "bash");
+        // A process may rename itself; then its name stands.
+        assert_eq!(full_name("WebKitNetworkPr", Some(exe)), "WebKitNetworkPr");
+        assert_eq!(full_name("kworker/0:1", None), "kworker/0:1");
+    }
+}

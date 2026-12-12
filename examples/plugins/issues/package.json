@@ -1,21 +1,21 @@
 {
-  "name": "glinto-example-issues",
+  "name": "spellbar-example-issues",
   "version": "1.0.0",
   "private": true,
-  "description": "Issues, an example Glinto plugin.",
+  "description": "Issues, an example Spellbar plugin.",
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "glinto-plugin dev",
-    "build": "glinto-plugin build",
-    "lint": "glinto-plugin lint",
-    "test": "glinto-plugin test",
+    "dev": "spellbar-plugin dev",
+    "build": "spellbar-plugin build",
+    "lint": "spellbar-plugin lint",
+    "test": "spellbar-plugin test",
     "typecheck": "tsc",
-    "pack": "glinto-plugin pack"
+    "pack": "spellbar-plugin pack"
   },
   "devDependencies": {
-    "@glinto/api": "workspace:*",
-    "@glinto/cli": "workspace:*",
+    "@spellbar/api": "workspace:*",
+    "@spellbar/cli": "workspace:*",
     "@types/react": "19.3.3",
     "react": "19.3.1",
     "typescript": "7.0.2",

@@ -1,8 +1,8 @@
 {
-  "name": "@glinto/api",
+  "name": "@spellbar/api",
   "version": "0.1.0",
   "private": true,
-  "description": "The Glinto plugin SDK: components, hooks and host APIs for plugins.",
+  "description": "The Spellbar plugin SDK: components, hooks and host APIs for plugins.",
   "license": "MIT",
   "type": "module",
   "exports": {

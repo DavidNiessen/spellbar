@@ -1,4 +1,4 @@
-import type { Platform } from "@glinto/ui";
+import type { Platform } from "@spellbar/ui";
 
 /**
  * Global hotkeys travel as canonical text such as `Ctrl+Alt+T`: modifiers in the order Ctrl,

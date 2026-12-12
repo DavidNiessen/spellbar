@@ -11,17 +11,17 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use glinto_broker::Broker;
-use glinto_builtins::general::{PluginSettings, expand_root};
-use glinto_builtins::plugins::{
+use serde::{Deserialize, Serialize};
+use spellbar_broker::Broker;
+use spellbar_builtins::general::{PluginSettings, expand_root};
+use spellbar_builtins::plugins::{
     CapabilityState, HttpRequest, HttpResponse, PluginUi, Plugins, Question, SecretStore, Stores,
     TrayEntry, TrayMenu,
 };
-use glinto_core::protocol::{FormErrors, FormValues, FormView};
-use glinto_core::{Icon, SearchEngine, ToastStyle};
-use glinto_platform::secrets::Secrets;
-use glinto_plugin::{HostConfig, PluginId};
-use serde::{Deserialize, Serialize};
+use spellbar_core::protocol::{FormErrors, FormValues, FormView};
+use spellbar_core::{Icon, SearchEngine, ToastStyle};
+use spellbar_platform::secrets::Secrets;
+use spellbar_plugin::{HostConfig, PluginId};
 use tauri::image::Image;
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
@@ -35,7 +35,7 @@ use crate::state::AppState;
 use crate::{bar, hud};
 
 /// Overrides where the plugin host executable is, for development and tests.
-const HOST_ENV: &str = "GLINTO_PLUGIN_HOST";
+const HOST_ENV: &str = "SPELLBAR_PLUGIN_HOST";
 /// How long a question waits for an answer before it counts as dismissed.
 const QUESTION_TIMEOUT: Duration = Duration::from_mins(5);
 /// The largest response body a plugin's web request reads.
@@ -55,7 +55,7 @@ fn host_program() -> PathBuf {
     if let Some(path) = std::env::var_os(HOST_ENV) {
         return PathBuf::from(path);
     }
-    let name = format!("glinto-plugin-host{}", std::env::consts::EXE_SUFFIX);
+    let name = format!("spellbar-plugin-host{}", std::env::consts::EXE_SUFFIX);
     std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join(&name)))
@@ -139,7 +139,7 @@ fn agent() -> ureq::Agent {
         .http_status_as_error(false)
         .max_redirects(0)
         .max_redirects_will_error(false)
-        .user_agent(concat!("Glinto/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Spellbar/", env!("CARGO_PKG_VERSION")))
         .build()
         .new_agent()
 }
@@ -169,21 +169,21 @@ impl PluginUi for DesktopUi {
     }
 
     fn open_url(&self, url: &str) -> Result<(), String> {
-        glinto_platform::shell::open_url(url).map_err(|error| error.to_string())
+        spellbar_platform::shell::open_url(url).map_err(|error| error.to_string())
     }
 
     fn open_path(&self, path: &Path) -> Result<(), String> {
-        glinto_platform::shell::open_path(path).map_err(|error| error.to_string())
+        spellbar_platform::shell::open_path(path).map_err(|error| error.to_string())
     }
 
     fn reveal_path(&self, path: &Path) -> Result<(), String> {
-        glinto_platform::shell::reveal(path).map_err(|error| error.to_string())
+        spellbar_platform::shell::reveal(path).map_err(|error| error.to_string())
     }
 
     fn selected_text(&self) -> Result<Option<String>, String> {
         // The bar is in front while a command runs: only the accessibility layer can read
         // the selection of the application behind it.
-        glinto_platform::selection::selected_text(glinto_platform::selection::Fallback::Never)
+        spellbar_platform::selection::selected_text(spellbar_platform::selection::Fallback::Never)
             .map_err(|error| error.to_string())
     }
 
@@ -241,7 +241,7 @@ impl PluginUi for DesktopUi {
         bar::results_changed(&self.app);
     }
 
-    fn close_views(&self, views: &[glinto_core::ViewId], style: ToastStyle, message: &str) {
+    fn close_views(&self, views: &[spellbar_core::ViewId], style: ToastStyle, message: &str) {
         let event = ViewsClosed {
             views: views.to_vec(),
             style,
@@ -751,7 +751,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let secrets = DesktopSecrets {
             // No credential store in tests: a service name nothing uses.
-            keychain: Secrets::new("glinto-test-unused"),
+            keychain: Secrets::new("spellbar-test-unused"),
             file: dir.path().join("plugin-secrets.json"),
             lock: Mutex::new(()),
         };

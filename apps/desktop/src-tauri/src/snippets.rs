@@ -4,13 +4,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use glinto_builtins::clipboard::ClipboardService;
-use glinto_builtins::snippets::{Expander, SnippetHost, SnippetStore, Snippets};
-use glinto_config::{FileWatch, UserFile};
-use glinto_core::{Icon, SearchEngine, ViewController};
-use glinto_platform::insert::{InsertOptions, insert_text};
-use glinto_platform::keyboard::Injector;
-use glinto_platform::selection::{Fallback, selected_text};
+use spellbar_builtins::clipboard::ClipboardService;
+use spellbar_builtins::snippets::{Expander, SnippetHost, SnippetStore, Snippets};
+use spellbar_config::{FileWatch, UserFile};
+use spellbar_core::{Icon, SearchEngine, ViewController};
+use spellbar_platform::insert::{InsertOptions, insert_text};
+use spellbar_platform::keyboard::Injector;
+use spellbar_platform::selection::{Fallback, selected_text};
 use tauri::{AppHandle, Manager};
 
 use crate::dialogs::DesktopDialogs;
@@ -50,10 +50,10 @@ pub fn start(
         output,
     });
     let snippets = Snippets::new(Arc::clone(&store), host, clipboard);
-    engine.register(Arc::new(glinto_builtins::snippets::SnippetsProvider::new(
-        &snippets,
-    )));
-    engine.register(Arc::new(glinto_builtins::snippets::commands(
+    engine.register(Arc::new(
+        spellbar_builtins::snippets::SnippetsProvider::new(&snippets),
+    ));
+    engine.register(Arc::new(spellbar_builtins::snippets::commands(
         &snippets,
         Arc::new(DesktopDialogs::new(app)),
     )));

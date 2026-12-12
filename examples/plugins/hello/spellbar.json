@@ -1,0 +1,41 @@
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
+  "id": "spellbar.hello",
+  "name": "Hello",
+  "version": "1.0.0",
+  "description": "A small example plugin: greets you and lists greetings in other languages.",
+  "author": "Spellbar contributors",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["other"],
+  "engine": "^1.0.0",
+  "capabilities": {
+    "clipboard": ["write"]
+  },
+  "preferences": [
+    {
+      "name": "greeting",
+      "type": "text",
+      "title": "Greeting",
+      "description": "The word Say Hello starts with.",
+      "default": "Hello"
+    }
+  ],
+  "commands": [
+    {
+      "name": "say-hello",
+      "title": "Say Hello",
+      "description": "Copies a greeting and confirms it in the HUD.",
+      "mode": "no-view",
+      "keywords": ["greet", "hi"],
+      "arguments": [{ "name": "name", "type": "text", "placeholder": "Name" }]
+    },
+    {
+      "name": "greetings",
+      "title": "Greetings in Other Languages",
+      "description": "A list of greetings to copy.",
+      "mode": "view",
+      "keywords": ["hello", "languages"]
+    }
+  ]
+}

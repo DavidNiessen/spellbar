@@ -4,12 +4,12 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use glinto_builtins::files::contents::{ContentHost, ContentSearch};
-use glinto_builtins::files::{FileClipboard, FileSearch, FileServices};
-use glinto_builtins::recent::RecentFiles;
-use glinto_config::{FileWatch, UserFile};
-use glinto_core::SearchEngine;
-use glinto_index::{FileIndex, IndexPreferences};
+use spellbar_builtins::files::contents::{ContentHost, ContentSearch};
+use spellbar_builtins::files::{FileClipboard, FileSearch, FileServices};
+use spellbar_builtins::recent::RecentFiles;
+use spellbar_config::{FileWatch, UserFile};
+use spellbar_core::SearchEngine;
+use spellbar_index::{FileIndex, IndexPreferences};
 use tauri::{AppHandle, Manager};
 
 use crate::bar;
@@ -96,14 +96,14 @@ impl ContentHost for DesktopContentHost {
 
 /// The index preferences for the settings: the default roots and exclusions, or the user's
 /// roots.
-pub fn index_preferences(settings: &glinto_builtins::general::Files) -> IndexPreferences {
+pub fn index_preferences(settings: &spellbar_builtins::general::Files) -> IndexPreferences {
     let mut prefs = IndexPreferences::default();
     if !settings.roots.is_empty() {
         let home = std::env::home_dir();
         prefs.roots = settings
             .roots
             .iter()
-            .map(|root| glinto_builtins::general::expand_root(root, home.as_deref()))
+            .map(|root| spellbar_builtins::general::expand_root(root, home.as_deref()))
             .collect();
     }
     prefs.include_hidden = settings.include_hidden;
@@ -169,15 +169,15 @@ pub fn start(
 
     let search = FileSearch::new(Arc::clone(&index), Arc::clone(recent), clipboard, services);
     engine.register(search.clone());
-    engine.register(Arc::new(glinto_builtins::files::commands(&search)));
+    engine.register(Arc::new(spellbar_builtins::files::commands(&search)));
     let contents = ContentSearch::new(
-        glinto_platform::content_search::system(),
+        spellbar_platform::content_search::system(),
         search,
         Arc::new(DesktopContentHost { app: app.clone() }),
     );
     contents.set_in_root(contents_in_root);
     engine.register(contents.clone());
-    engine.register(Arc::new(glinto_builtins::files::contents::commands(
+    engine.register(Arc::new(spellbar_builtins::files::contents::commands(
         &contents,
     )));
     Ok(FilesRuntime {

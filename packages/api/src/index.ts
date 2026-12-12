@@ -1,8 +1,8 @@
 /**
- * `@glinto/api`: the SDK for Glinto plugins.
+ * `@spellbar/api`: the SDK for Spellbar plugins.
  *
  * View commands export a React component that renders `List`, `Grid`, `Detail` or `Form`;
- * other commands export an async function. Plugins run in Glinto's plugin host, where this
+ * other commands export an async function. Plugins run in Spellbar's plugin host, where this
  * module, `react` and `react/jsx-runtime` are provided by the app: bundle plugins with
  * those three as externals.
  */

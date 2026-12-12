@@ -157,7 +157,7 @@ describe("hotkey recorder", () => {
     const { user, input } = setup();
     const { form } = await openRecorder(user, input, "terminal");
     await user.keyboard("{Alt>} {/Alt}{Enter}");
-    expect(await within(form).findByText("Alt+Space opens Glinto")).toBeTruthy();
+    expect(await within(form).findByText("Alt+Space opens Spellbar")).toBeTruthy();
     await user.keyboard("{Shift>}t{/Shift}{Enter}");
     expect(
       await within(form).findByText(

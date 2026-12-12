@@ -180,7 +180,7 @@ const BIOME = json({
 });
 
 const GITIGNORE = `node_modules/
-*.glinto
+*.spellbar
 # Source maps of development builds; dist/ itself is committed for the marketplace.
 dist/*.map
 `;
@@ -206,7 +206,7 @@ npm run dev     # builds on save and reloads the plugin in the running app
 npm test        # runs the tests in src/*.test.tsx
 npm run lint    # checks the manifest, the code and the assets
 npm run build   # the production build in dist/
-npm run pack    # ${spec.id}-<version>.glinto, for release assets and direct installs
+npm run pack    # ${spec.id}-<version>.spellbar, for release assets and direct installs
 \`\`\`
 `;
 }

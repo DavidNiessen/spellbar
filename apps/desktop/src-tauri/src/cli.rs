@@ -1,12 +1,12 @@
-//! The `glinto` command line (SET-7).
+//! The `spellbar` command line (SET-7).
 //!
 //! ```text
-//! glinto                       start Glinto, or show the bar of the running one
-//! glinto <glinto://link>       open a deep link (how the OS hands links over)
-//! glinto toggle | show | hide  the bar (`--toggle` still works)
-//! glinto run <item> [ARG…]     run a root item by ID or link, with argument values
-//! glinto search [QUERY…]       show the bar searching for QUERY
-//! glinto choose [-p PROMPT] [-m]   pick a line from standard input (dmenu-compatible)
+//! spellbar                       start Spellbar, or show the bar of the running one
+//! spellbar <spellbar://link>       open a deep link (how the OS hands links over)
+//! spellbar toggle | show | hide  the bar (`--toggle` still works)
+//! spellbar run <item> [ARG…]     run a root item by ID or link, with argument values
+//! spellbar search [QUERY…]       show the bar searching for QUERY
+//! spellbar choose [-p PROMPT] [-m]   pick a line from standard input (dmenu-compatible)
 //! ```
 //!
 //! Parsing is pure and separate from carrying out, so it is tested without the app.
@@ -15,7 +15,7 @@ use std::ffi::OsString;
 
 use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, Subcommand};
-use glinto_core::ItemId;
+use spellbar_core::ItemId;
 
 use crate::links::{self, ArgumentValue, Origin, Request};
 
@@ -32,7 +32,7 @@ pub enum Invocation {
         origin: Origin,
     },
     /// Let the user pick among the lines of standard input and print the choice.
-    Choose(glinto_builtins::choose::ChooseOptions),
+    Choose(spellbar_builtins::choose::ChooseOptions),
 }
 
 /// A parsed command line.
@@ -48,11 +48,11 @@ pub struct CommandLine {
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "glinto",
-    bin_name = "glinto",
+    name = "spellbar",
+    bin_name = "spellbar",
     version,
     about = "A fast, local-first keyboard launcher.",
-    long_about = "A fast, local-first keyboard launcher.\n\nWithout a command, starts Glinto or \
+    long_about = "A fast, local-first keyboard launcher.\n\nWithout a command, starts Spellbar or \
                   shows the bar of the running one. Commands talk to the running app and start \
                   it when it is not running."
 )]
@@ -60,11 +60,11 @@ struct Args {
     #[command(subcommand)]
     command: Option<Command>,
 
-    /// A glinto:// link to open, as browsers and other apps pass it.
+    /// A spellbar:// link to open, as browsers and other apps pass it.
     #[arg(value_name = "LINK")]
     link: Option<String>,
 
-    /// Same as `glinto toggle`.
+    /// Same as `spellbar toggle`.
     #[arg(long, hide = true)]
     toggle: bool,
 
@@ -83,12 +83,12 @@ enum Command {
     Hide,
     /// Run a root search item: an app, command, quicklink, snippet or script command.
     ///
-    /// The item is its ID (provider:key) or a glinto:// link, as "Copy Deep Link" in the
+    /// The item is its ID (provider:key) or a spellbar:// link, as "Copy Deep Link" in the
     /// action panel gives it. Values fill the item's arguments in order. When a required
     /// argument has no value, the bar opens with the item for you to fill it in.
     #[command(arg_required_else_help = true)]
     Run {
-        /// Item ID or glinto:// link.
+        /// Item ID or spellbar:// link.
         #[arg(value_name = "ITEM")]
         target: String,
         /// Values for the item's arguments, in order.
@@ -190,7 +190,7 @@ where
             }
             Command::Onboarding => request(Request::Onboarding, Origin::CommandLine),
             Command::Choose { prompt, multi } => {
-                Invocation::Choose(glinto_builtins::choose::ChooseOptions { prompt, multi })
+                Invocation::Choose(spellbar_builtins::choose::ChooseOptions { prompt, multi })
             }
         },
     };
@@ -204,7 +204,7 @@ fn request(request: Request, origin: Origin) -> Invocation {
     Invocation::Request { request, origin }
 }
 
-/// `glinto run`: an item ID or a link, with values appended to the link's.
+/// `spellbar run`: an item ID or a link, with values appended to the link's.
 fn run_request(target: &str, values: Vec<String>) -> Result<Request, clap::Error> {
     if links::is_link(target) {
         let request = links::parse(target).map_err(|error| invalid(target, &error))?;
@@ -263,18 +263,18 @@ fn invalid(link: &str, error: &links::LinkError) -> clap::Error {
 
 #[cfg(test)]
 mod tests {
-    use glinto_builtins::choose::ChooseOptions;
+    use spellbar_builtins::choose::ChooseOptions;
 
     use super::*;
 
     fn invocation(args: &[&str]) -> Invocation {
-        let mut command_line = vec!["glinto"];
+        let mut command_line = vec!["spellbar"];
         command_line.extend_from_slice(args);
         parse(command_line).expect("parses").invocation
     }
 
     fn error(args: &[&str]) -> ErrorKind {
-        let mut command_line = vec!["glinto"];
+        let mut command_line = vec!["spellbar"];
         command_line.extend_from_slice(args);
         parse(command_line).expect_err("fails").kind()
     }
@@ -327,7 +327,7 @@ mod tests {
     #[test]
     fn links_come_from_outside() {
         assert_eq!(
-            invocation(&["glinto://search?q=calc"]),
+            invocation(&["spellbar://search?q=calc"]),
             Invocation::Request {
                 request: Request::Search {
                     query: "calc".into()
@@ -337,12 +337,12 @@ mod tests {
         );
         // Only one link, and nothing after it: a browser passes exactly one argument.
         assert_eq!(
-            error(&["glinto://show", "toggle"]),
+            error(&["spellbar://show", "toggle"]),
             ErrorKind::ArgumentConflict
         );
         assert_eq!(error(&["--toggle", "show"]), ErrorKind::ArgumentConflict);
         assert_eq!(
-            invocation(&["glinto://nowhere"]),
+            invocation(&["spellbar://nowhere"]),
             Invocation::Request {
                 request: Request::Invalid {
                     reason: "Unknown link “nowhere”".into()
@@ -399,18 +399,22 @@ mod tests {
     #[test]
     fn run_by_link_is_trusted_and_appends_values() {
         assert_eq!(
-            invocation(&["run", "glinto://commands/web/search?argument1=rust", "wiki"]),
+            invocation(&[
+                "run",
+                "spellbar://commands/web/search?argument1=rust",
+                "wiki"
+            ]),
             cli(Request::Run {
                 item: ItemId::from("web:search"),
                 arguments: vec![ArgumentValue::at(0, "rust"), ArgumentValue::at(1, "wiki")],
             })
         );
         assert_eq!(
-            invocation(&["run", "glinto://toggle"]),
+            invocation(&["run", "spellbar://toggle"]),
             cli(Request::Toggle)
         );
         assert_eq!(
-            error(&["run", "glinto://toggle", "x"]),
+            error(&["run", "spellbar://toggle", "x"]),
             ErrorKind::TooManyValues
         );
     }
@@ -432,10 +436,10 @@ mod tests {
 
     #[test]
     fn in_process_is_a_hidden_flag_before_the_command() {
-        let parsed = parse(["glinto", "--in-process", "toggle"]).expect("parses");
+        let parsed = parse(["spellbar", "--in-process", "toggle"]).expect("parses");
         assert!(parsed.in_process);
         assert_eq!(parsed.invocation, cli(Request::Toggle));
-        let parsed = parse(["glinto", "search", "--in-process"]).expect("parses");
+        let parsed = parse(["spellbar", "search", "--in-process"]).expect("parses");
         // After the command, everything is part of its arguments.
         assert!(!parsed.in_process);
         assert_eq!(
@@ -444,7 +448,7 @@ mod tests {
                 query: "--in-process".into()
             })
         );
-        assert!(!parse(["glinto"]).expect("parses").in_process);
+        assert!(!parse(["spellbar"]).expect("parses").in_process);
     }
 
     #[test]

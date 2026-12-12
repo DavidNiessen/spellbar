@@ -1,7 +1,7 @@
 // The "say-hello" command: no view. It reads a preference and its argument, copies a
-// greeting (the first time, Glinto asks whether the plugin may write to the clipboard) and
+// greeting (the first time, Spellbar asks whether the plugin may write to the clipboard) and
 // confirms in the HUD.
-import { clipboard, getPreferenceValues, showHud } from "@glinto/api";
+import { clipboard, getPreferenceValues, showHud } from "@spellbar/api";
 
 interface Preferences {
   greeting: string;

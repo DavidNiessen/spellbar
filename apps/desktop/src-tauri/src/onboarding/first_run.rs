@@ -25,7 +25,7 @@ pub enum Outcome {
     /// The user closed the window before the end. It is not shown again on its own; Run
     /// Setup Again in the settings brings it back.
     Dismissed,
-    /// Glinto had been used on this computer before onboarding existed, so it was not shown.
+    /// Spellbar had been used on this computer before onboarding existed, so it was not shown.
     ExistingInstall,
 }
 
@@ -51,7 +51,7 @@ pub enum Decision {
 }
 
 /// Decides whether onboarding runs at this start. `existing` names a file only an earlier
-/// run of the app creates (the database), so a computer that used Glinto before onboarding
+/// run of the app creates (the database), so a computer that used Spellbar before onboarding
 /// existed is not onboarded; that is recorded right away.
 pub fn decide(data_dir: &Path, existing: &str, app_version: &str) -> Decision {
     match read(data_dir) {
@@ -120,7 +120,7 @@ pub fn write(data_dir: &Path, outcome: Outcome, app_version: &str) -> io::Result
 mod tests {
     use super::*;
 
-    const DB: &str = "glinto.db";
+    const DB: &str = "spellbar.db";
 
     #[test]
     fn a_new_computer_is_onboarded_until_it_is_recorded() {

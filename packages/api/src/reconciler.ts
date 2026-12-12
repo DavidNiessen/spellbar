@@ -152,7 +152,7 @@ function insertBefore<T>(list: T[], item: T, before: T): void {
 let updatePriority: number = NoEventPriority;
 
 const hostConfig = {
-  rendererPackageName: "@glinto/api",
+  rendererPackageName: "@spellbar/api",
   rendererVersion: "1.0.0",
   supportsMutation: true,
   supportsPersistence: false,

@@ -1,6 +1,6 @@
 // "Issues Menu": a tray command. Its menu lists the open issues; picking one copies its
 // title.
-import { clipboard, Tray, usePromise } from "@glinto/api";
+import { clipboard, Tray, usePromise } from "@spellbar/api";
 import { loadIssues } from "./store";
 
 export default function IssuesMenu() {

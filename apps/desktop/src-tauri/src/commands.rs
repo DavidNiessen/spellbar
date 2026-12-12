@@ -1,10 +1,10 @@
 //! Commands the UI can invoke. Every command is typed end to end through `tauri-specta`.
 
-use glinto_core::{
+use serde::Deserialize;
+use spellbar_core::{
     ActionContext, ActionOutcome, ActionSpec, FormValues, ItemId, ScopeInfo, SearchResponse,
     UserAction, View, ViewId,
 };
-use serde::Deserialize;
 use tauri::{AppHandle, State};
 
 use crate::error::CommandError;
@@ -355,7 +355,7 @@ pub(crate) fn carry_out(
 /// from plugins, and a link must not be able to start arbitrary applications.
 #[tauri::command]
 pub async fn open_url(app: AppHandle, url: String) -> Result<(), CommandError> {
-    let url = glinto_platform::shell::validate_url(&url)
+    let url = spellbar_platform::shell::validate_url(&url)
         .map_err(|error| CommandError::Failed(error.to_string()))?;
     let scheme = url.split_once(':').map_or("", |(scheme, _)| scheme);
     if !LINK_SCHEMES.iter().any(|s| s.eq_ignore_ascii_case(scheme)) {
@@ -363,7 +363,7 @@ pub async fn open_url(app: AppHandle, url: String) -> Result<(), CommandError> {
             "links to {scheme}: cannot be opened from here"
         )));
     }
-    glinto_platform::shell::open_url(url)
+    spellbar_platform::shell::open_url(url)
         .map_err(|error| CommandError::Failed(error.to_string()))?;
     bar::hide(&app);
     Ok(())
@@ -385,7 +385,7 @@ pub struct EmojiProbe {
 /// its font supports and reports it with [`set_emoji_support`].
 #[tauri::command]
 pub fn emoji_probes() -> Vec<EmojiProbe> {
-    glinto_builtins::emoji::version_probes()
+    spellbar_builtins::emoji::version_probes()
         .into_iter()
         .map(|(version, glyph)| EmojiProbe {
             version: version.to_string(),
@@ -404,11 +404,11 @@ pub fn emoji_probes() -> Vec<EmojiProbe> {
 pub fn set_emoji_support(version: Option<String>) -> Result<(), CommandError> {
     let version = version
         .map(|text| {
-            glinto_emoji::EmojiVersion::parse(&text)
+            spellbar_emoji::EmojiVersion::parse(&text)
                 .ok_or_else(|| CommandError::Failed(format!("invalid emoji version {text:?}")))
         })
         .transpose()?;
-    glinto_builtins::emoji::set_supported_version(version);
+    spellbar_builtins::emoji::set_supported_version(version);
     Ok(())
 }
 
@@ -435,7 +435,7 @@ pub fn hide_bar(app: AppHandle) {
 }
 
 /// How the bar is showing: `None` while it is hidden. The UI asks once it listens for
-/// [`crate::ipc::BarShown`], because the bar can be shown (by `glinto toggle`, a link, an
+/// [`crate::ipc::BarShown`], because the bar can be shown (by `spellbar toggle`, a link, an
 /// early hotkey press or a typed snippet keyword) before its page has loaded, and that event
 /// would be lost.
 #[tauri::command]

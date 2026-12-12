@@ -124,7 +124,7 @@ export const STORE_TEXT: Record<
     clear: "Reset…",
     confirm: "Reset Ranking",
     message:
-      "Glinto forgets which results you picked for what you typed. Results go back to their usual order.",
+      "Spellbar forgets which results you picked for what you typed. Results go back to their usual order.",
   },
   searchHistory: {
     title: "Search History",

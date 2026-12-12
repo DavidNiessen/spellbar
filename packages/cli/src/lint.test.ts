@@ -18,18 +18,18 @@ function lint(files: Record<string, string | object | Buffer>): string[] {
 }
 
 const view = (body: string) =>
-  `import { List } from "@glinto/api";\n${body}\nexport default function Todos() { return <List />; }\n`;
+  `import { List } from "@spellbar/api";\n${body}\nexport default function Todos() { return <List />; }\n`;
 
 describe("lint", () => {
   it("passes a clean plugin", () => {
     expect(
-      lint({ "glinto.json": manifest({ icon: "assets/icon.png" }), "src/todos.tsx": view("") }),
+      lint({ "spellbar.json": manifest({ icon: "assets/icon.png" }), "src/todos.tsx": view("") }),
     ).toEqual([]);
   });
 
   it("needs a source per command, a README and a square icon", () => {
     const problems = lint({
-      "glinto.json": manifest({ icon: "assets/small.png" }),
+      "spellbar.json": manifest({ icon: "assets/small.png" }),
       "assets/small.png": placeholderIcon("#000000", "#ffffff", 128),
       "README.md": undefined as unknown as string,
     }).filter((line) => !line.startsWith("readme"));
@@ -42,14 +42,14 @@ describe("lint", () => {
   it("refuses Node modules and eval", () => {
     expect(
       lint({
-        "glinto.json": manifest({ icon: "assets/icon.png" }),
+        "spellbar.json": manifest({ icon: "assets/icon.png" }),
         "src/todos.tsx": view(
           'import { readFileSync } from "node:fs";\nconst path = require("path");\nconst f = new Function("x", "return x");\n// eval("in a comment")\n',
         ),
       }),
     ).toEqual([
-      'no-node error src/todos.tsx:2: "node:fs" is a Node module; plugins run in @glinto/api\'s sandbox without Node',
-      'no-node error src/todos.tsx:3: "path" is a Node module; plugins run in @glinto/api\'s sandbox without Node',
+      'no-node error src/todos.tsx:2: "node:fs" is a Node module; plugins run in @spellbar/api\'s sandbox without Node',
+      'no-node error src/todos.tsx:3: "path" is a Node module; plugins run in @spellbar/api\'s sandbox without Node',
       "no-eval error src/todos.tsx:4: new Function runs text as code; the marketplace does not accept it",
     ]);
   });
@@ -57,13 +57,13 @@ describe("lint", () => {
   it("compares web requests and APIs with the declared capabilities", () => {
     expect(
       lint({
-        "glinto.json": manifest({
+        "spellbar.json": manifest({
           icon: "assets/icon.png",
           capabilities: { network: ["api.example.com", "*.cdn.example.org"], selection: true },
         }),
         "src/todos.tsx": view(
           [
-            'import { clipboard, fetch, useFetch } from "@glinto/api";',
+            'import { clipboard, fetch, useFetch } from "@spellbar/api";',
             'const a = () => fetch("https://api.example.com/todos");',
             // A template literal in the plugin's source.
             `const b = () => useFetch(\`https://img.cdn.example.org/\${1}\`);`,
@@ -82,7 +82,7 @@ describe("lint", () => {
   it("reports manifest problems with their paths", () => {
     expect(
       lint({
-        "glinto.json": manifest({ commands: [{ name: "todos", title: "T", mode: "list" }] }),
+        "spellbar.json": manifest({ commands: [{ name: "todos", title: "T", mode: "list" }] }),
         "src/todos.tsx": view(""),
       }),
     ).toContain(

@@ -39,7 +39,7 @@ describe("privacy dashboard", () => {
   it("shows each plugin's declared and granted capabilities and when it used them", async () => {
     setup();
     const issues = await section("Issues 0.1.0");
-    expect(within(issues).getByText("glinto.issues")).toBeTruthy();
+    expect(within(issues).getByText("spellbar.issues")).toBeTruthy();
     const network = within(issues).getByText("Network").closest("div")?.parentElement;
     expect(network?.textContent).toContain("Declares: Connect to jsonplaceholder.typicode.com");
     expect(network?.textContent).toContain("Last used 2 minutes ago · Allowed");
@@ -84,7 +84,7 @@ describe("privacy dashboard", () => {
     expect(await within(issues).findByText("Storage 0 bytes · Cache 0 bytes")).toBeTruthy();
 
     await user.click(within(issues).getByRole("switch", { name: "Issues turned on" }));
-    await waitFor(() => expect(backend.current().plugins.disabled).toEqual(["glinto.issues"]));
+    await waitFor(() => expect(backend.current().plugins.disabled).toEqual(["spellbar.issues"]));
     expect(await within(issues).findByText(/Its commands are hidden/)).toBeTruthy();
     expect(within(issues).getAllByText(/turned off/).length).toBeGreaterThan(0);
   });
@@ -130,7 +130,7 @@ describe("privacy dashboard", () => {
 
   it("shows the app's own data and clears it after asking", async () => {
     const { user } = setup();
-    const data = await section("Glinto's Data");
+    const data = await section("Spellbar's Data");
     expect(within(data).getByText("42 clips · 1.3 MB")).toBeTruthy();
     expect(within(data).getByText("184,220 files · 9.0 MB")).toBeTruthy();
     await user.click(within(data).getByRole("button", { name: "Clear Search History" }));

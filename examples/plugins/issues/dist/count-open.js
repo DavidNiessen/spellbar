@@ -1,10 +1,10 @@
-// Built from src/ by @glinto/cli; do not edit.
+// Built from src/ by @spellbar/cli; do not edit.
 
 // src/count-open.ts
-import { updateCommandMetadata } from "@glinto/api";
+import { updateCommandMetadata } from "@spellbar/api";
 
 // src/store.ts
-import { LocalStorage } from "@glinto/api";
+import { LocalStorage } from "@spellbar/api";
 var KEY = "issues";
 var SAMPLE = [
   {

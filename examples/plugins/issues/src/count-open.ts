@@ -1,6 +1,6 @@
-// "Count Open Issues": a background command. Glinto runs it every minute (the manifest's
+// "Count Open Issues": a background command. Spellbar runs it every minute (the manifest's
 // interval) and on demand; it shows the count in root search.
-import { updateCommandMetadata } from "@glinto/api";
+import { updateCommandMetadata } from "@spellbar/api";
 import { loadIssues } from "./store";
 
 export default async function countOpen() {

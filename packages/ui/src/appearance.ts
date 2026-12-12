@@ -24,7 +24,7 @@ export function applyAppearance(
 
 /**
  * Turns animations off with `data-reduce-motion` on the document element when the user asked
- * for it in Glinto's settings. The system's reduce-motion setting applies either way, through
+ * for it in Spellbar's settings. The system's reduce-motion setting applies either way, through
  * the `prefers-reduced-motion` media query in the tokens.
  */
 export function applyReducedMotion(

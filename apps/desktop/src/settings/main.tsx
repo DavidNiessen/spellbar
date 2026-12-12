@@ -1,4 +1,4 @@
-import { applyAppearance, applyReducedMotion } from "@glinto/ui";
+import { applyAppearance, applyReducedMotion } from "@spellbar/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { readEnv } from "../env";

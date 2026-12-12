@@ -3,9 +3,9 @@
 
 use std::sync::atomic::Ordering;
 
-use glinto_platform::Permission;
-use glinto_platform::permissions::{self, Session};
 use serde::{Deserialize, Serialize};
+use spellbar_platform::Permission;
+use spellbar_platform::permissions::{self, Session};
 use tauri::{AppHandle, State};
 
 use super::LISTENING;
@@ -73,12 +73,12 @@ pub struct PermissionStatus {
     pub permission: PermissionKind,
     /// The user granted it.
     pub granted: bool,
-    /// Granted, but Glinto has to start again before it can use it: the keyboard monitor
+    /// Granted, but Spellbar has to start again before it can use it: the keyboard monitor
     /// started without it.
     pub restart_needed: bool,
 }
 
-/// What the system lets Glinto do, for the permissions step.
+/// What the system lets Spellbar do, for the permissions step.
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemAccess {
@@ -134,10 +134,10 @@ pub async fn request_permission(
     if !permissions::request(permission.platform())
         && let Some(url) = permissions::settings_url(permission.platform())
     {
-        glinto_platform::shell::open_url(url)
+        spellbar_platform::shell::open_url(url)
             .map_err(|error| CommandError::Failed(error.to_string()))?;
     }
-    // Read what the new permission lets Glinto see.
+    // Read what the new permission lets Spellbar see.
     match permission {
         PermissionKind::Contacts => {
             state.pim.contacts.request_access();
@@ -184,7 +184,7 @@ pub enum FinishWith {
     Close,
     /// Open the bar.
     OpenBar,
-    /// Start Glinto again, for a permission that applies only at start.
+    /// Start Spellbar again, for a permission that applies only at start.
     Restart,
 }
 

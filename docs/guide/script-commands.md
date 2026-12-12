@@ -1,25 +1,25 @@
 # Script commands
 
-Any script can become a Glinto command. Put it in a script folder, add a few comment lines
+Any script can become a Spellbar command. Put it in a script folder, add a few comment lines
 at the top that describe it, and it shows up in root search like any other command: with a
 title, an icon, up to three inline arguments, and a choice of what happens with its output.
 
 ```bash
 #!/bin/bash
 
-# @glinto.schemaVersion 1
-# @glinto.title Open Pull Requests
-# @glinto.mode full
-# @glinto.icon 🔀
-# @glinto.packageName Developer Tools
-# @glinto.argument1 { "type": "text", "placeholder": "Repository", "optional": true }
+# @spellbar.schemaVersion 1
+# @spellbar.title Open Pull Requests
+# @spellbar.mode full
+# @spellbar.icon 🔀
+# @spellbar.packageName Developer Tools
+# @spellbar.argument1 { "type": "text", "placeholder": "Repository", "optional": true }
 
-gh pr list --repo "${1:-glinto/glinto}"
+gh pr list --repo "${1:-spellbar/spellbar}"
 ```
 
 ## Where scripts live
 
-- The **scripts folder** in Glinto's config folder. It is created on the first start with an
+- The **scripts folder** in Spellbar's config folder. It is created on the first start with an
   example, `hello-world.sh` (`hello-world.ps1` on Windows). Open it with
   **Open Script Commands Folder**.
 - Any folder you add with **Add Script Directory**. The list is kept in `scripts.toml` next
@@ -27,13 +27,13 @@ gh pr list --repo "${1:-glinto/glinto}"
 
   ```toml
   directories = [
-      "~/bin/glinto",
+      "~/bin/spellbar",
       "~/work/team-scripts",
   ]
   ```
 
-Glinto reads the files directly in each folder, not in sub-folders, and skips hidden files.
-A file is a script command when one of its first 64 lines holds an `@glinto.` key. Adding,
+Spellbar reads the files directly in each folder, not in sub-folders, and skips hidden files.
+A file is a script command when one of its first 64 lines holds an `@spellbar.` key. Adding,
 changing, renaming or removing a script takes effect right away, and so does saving
 `scripts.toml`.
 
@@ -49,7 +49,7 @@ uses: `#`, `//`, `--`, `;`, `%`, `'`, `REM` or `::` lines, or lines inside `<# �
 `/* … */` blocks. Each line holds one key and its value:
 
 ```text
-# @glinto.<key> <value>
+# @spellbar.<key> <value>
 ```
 
 | Key | Required | Value |
@@ -82,9 +82,9 @@ or a `param` block, in Python `sys.argv`). An optional argument left empty is pa
 empty string, so positions never shift.
 
 ```text
-# @glinto.argument1 { "type": "text", "placeholder": "Query", "percentEncoded": true }
-# @glinto.argument2 { "type": "dropdown", "placeholder": "Site", "data": [{ "title": "Docs", "value": "docs" }, { "title": "Forum", "value": "forum" }] }
-# @glinto.argument3 { "type": "password", "placeholder": "Token", "optional": true }
+# @spellbar.argument1 { "type": "text", "placeholder": "Query", "percentEncoded": true }
+# @spellbar.argument2 { "type": "dropdown", "placeholder": "Site", "data": [{ "title": "Docs", "value": "docs" }, { "title": "Forum", "value": "forum" }] }
+# @spellbar.argument3 { "type": "password", "placeholder": "Token", "optional": true }
 ```
 
 | Field | Meaning |
@@ -95,7 +95,7 @@ empty string, so positions never shift.
 | `percentEncoded` | `true` to percent-encode the value, for scripts that put it into a URL. |
 | `data` | The choices of a dropdown: `[{ "title": "…", "value": "…" }]`. |
 
-Glinto remembers the values a command last ran with (except passwords) and fills them in
+Spellbar remembers the values a command last ran with (except passwords) and fills them in
 the next time.
 
 ## Output modes
@@ -105,7 +105,7 @@ the next time.
 | `full` | The bar shows the output as it arrives, in a monospace view with the status and duration. **Stop Script** ends it, **Run Again** starts over, **Copy Output** copies everything. Leaving the view stops the script. |
 | `compact` | The bar closes and the script runs in the background. When it ends, the HUD shows the last line it printed, or the last line of its error output if it failed. |
 | `silent` | Like `compact`, but the HUD only appears when the script fails. |
-| `inline` | The first line of output becomes the command's subtitle in search. With `refreshTime` the script runs again at that interval while Glinto runs; without it, when it is loaded or changed and when you run it. Inline scripts take no arguments and may run for 10 seconds. |
+| `inline` | The first line of output becomes the command's subtitle in search. With `refreshTime` the script runs again at that interval while Spellbar runs; without it, when it is loaded or changed and when you run it. Inline scripts take no arguments and may run for 10 seconds. |
 
 Scripts of every mode can also be run with **Run and Show Output** (⌘↵ or Ctrl+↵) to see
 what they print, which helps when writing them.
@@ -122,14 +122,14 @@ change the file.
 
 ## How scripts run
 
-Scripts run with your permissions, outside any sandbox, so Glinto only runs them when you
+Scripts run with your permissions, outside any sandbox, so Spellbar only runs them when you
 run them, apart from inline scripts, which you put in your folders to be run. Use
 `needsConfirmation` for scripts with consequences.
 
 **macOS and Linux.** The file runs itself, so its first line picks the interpreter
-(`#!/bin/bash`, `#!/usr/bin/env python3`). It needs permission to run: Glinto offers
+(`#!/bin/bash`, `#!/usr/bin/env python3`). It needs permission to run: Spellbar offers
 **Make Executable** (the same as `chmod +x`) when it lacks it. Applications started from
-the Dock or a desktop launcher get a minimal `PATH`, so Glinto asks your login shell for
+the Dock or a desktop launcher get a minimal `PATH`, so Spellbar asks your login shell for
 yours once at start, and scripts find the same programs as in your terminal. Each script
 runs in a process group of its own: stopping it also stops what it started.
 
@@ -147,5 +147,5 @@ window:
 
 Stopping a script ends everything it started.
 
-Standard input is empty. The environment is Glinto's, with the `PATH` described above.
+Standard input is empty. The environment is Spellbar's, with the `PATH` described above.
 **Edit Script** opens the file in your text editor, never running it.

@@ -63,7 +63,7 @@ export function ClipboardPage() {
           label="Clipboard History"
           description={
             status && !status.available
-              ? "This system gives Glinto no access to the clipboard, so nothing is recorded."
+              ? "This system gives Spellbar no access to the clipboard, so nothing is recorded."
               : "Keeps what you copy so you can find and paste it again. Clips stay on this computer."
           }
           controlId="clipboard-history-switch"

@@ -1,4 +1,4 @@
-import { Kbd, type Platform } from "@glinto/ui";
+import { Kbd, type Platform } from "@spellbar/ui";
 import { CircleAlert } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef } from "react";
 import type { Confirmation } from "../ipc/types";

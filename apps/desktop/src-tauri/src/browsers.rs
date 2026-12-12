@@ -3,14 +3,14 @@
 
 use std::sync::Arc;
 
-use glinto_builtins::browsers::{
+use spellbar_builtins::browsers::{
     Browser, BrowserApp, BrowserHost, BrowserPreferences, Browsers, BrowsersProvider, Folders, Os,
     Tab, commands,
 };
-use glinto_builtins::general;
-use glinto_core::providers::ApplicationsProvider;
-use glinto_core::{Icon, SearchEngine};
-use glinto_platform::apps::{self, AppEntry, OpenTarget};
+use spellbar_builtins::general;
+use spellbar_core::providers::ApplicationsProvider;
+use spellbar_core::{Icon, SearchEngine};
+use spellbar_platform::apps::{self, AppEntry, OpenTarget};
 
 /// Registers bookmarks in root search and the browser commands, and starts reading.
 pub fn start(
@@ -71,7 +71,7 @@ impl BrowserHost for DesktopHost {
     fn open(&self, browser: Option<Browser>, url: &str) -> Result<(), String> {
         match browser.and_then(|browser| self.entry(browser)) {
             Some(entry) => apps::open_with(&entry, OpenTarget::Url(url)),
-            None => glinto_platform::shell::open_url(url),
+            None => spellbar_platform::shell::open_url(url),
         }
         .map_err(|error| error.to_string())
     }
@@ -83,7 +83,7 @@ impl BrowserHost for DesktopHost {
     fn tabs(&self) -> Result<Vec<Tab>, String> {
         #[cfg(target_os = "macos")]
         {
-            use glinto_builtins::browsers::tabs;
+            use spellbar_builtins::browsers::tabs;
 
             let mut found = Vec::new();
             let mut refused = Vec::new();
@@ -101,7 +101,7 @@ impl BrowserHost for DesktopHost {
             }
             if found.is_empty() && !refused.is_empty() {
                 return Err(format!(
-                    "Allow Glinto to control {} in System Settings › Privacy & Security › Automation.",
+                    "Allow Spellbar to control {} in System Settings › Privacy & Security › Automation.",
                     refused.join(", ")
                 ));
             }
@@ -114,7 +114,7 @@ impl BrowserHost for DesktopHost {
     fn focus_tab(&self, tab: &Tab) -> Result<(), String> {
         #[cfg(target_os = "macos")]
         {
-            osascript(&glinto_builtins::browsers::tabs::focus_script(tab)).map(|_| ())
+            osascript(&spellbar_builtins::browsers::tabs::focus_script(tab)).map(|_| ())
         }
         #[cfg(not(target_os = "macos"))]
         {

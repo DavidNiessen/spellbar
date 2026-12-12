@@ -4,7 +4,7 @@ Status: draft · Owner: core team · Last updated: 2026-12-11
 
 ## 1. Vision
 
-Glinto is a keyboard launcher and command bar for macOS, Windows and Linux. One hotkey opens a
+Spellbar is a keyboard launcher and command bar for macOS, Windows and Linux. One hotkey opens a
 small, fast bar that finds apps, files, settings and answers, runs commands, and hosts an
 ecosystem of plugins and widgets. Everything runs on the user's machine: no account, no server,
 no subscription, and no telemetry.
@@ -81,7 +81,7 @@ Each feature has an ID used in issues, the roadmap and commit scopes.
 | BAR-15 | Context awareness: ranking and suggested commands adapt to the frontmost app, selected text, current browser URL or git repository. | P1 |
 | BAR-16 | Quick Keys: automatically suggested short aliases the user can accept or edit. | P1 |
 | BAR-17 | Scoped search: a scope prefix or filter chip (apps, files, clipboard, commands, settings, emoji, ...) narrows root search to one source; scopes are discoverable with Tab. | P1 |
-| BAR-18 | Activity history: a searchable log of what Glinto did (opened, pasted, moved, trashed, ran) with undo where the action allows it. | P2 |
+| BAR-18 | Activity history: a searchable log of what Spellbar did (opened, pasted, moved, trashed, ran) with undo where the action allows it. | P2 |
 
 ### 5.2 Built-in commands
 
@@ -99,7 +99,7 @@ Each feature has an ID used in issues, the roadmap and commit scopes.
 | FILE-5 | OCR of images and screenshots so their text is searchable. | P1 |
 | FILE-6 | OS index integration: search the contents of files through the full-text index the operating system already keeps, where one exists: a Search File Contents command, a `content:` operator, and an opt-in merge into root results. | P1 |
 | FILE-7 | Search operators and natural filters: `kind:`, `ext:`, `in:`, `modified:`, `size:`, and phrases such as "pdfs from last week". | P1 |
-| FILE-8 | Recent files and folders, from the OS and from Glinto's own history. | P0 |
+| FILE-8 | Recent files and folders, from the OS and from Spellbar's own history. | P0 |
 | FILE-9 | File shelf: collect files and text from anywhere into a temporary shelf, then drop or share them together. | P2 |
 | CALC-1 | Calculator: natural expressions, functions, bases, fractions, percentages, history. ↵ copies, ⌘↵ pastes. | P0 |
 | CALC-2 | Units (including CSS px/rem/em), time zones by city, date and duration math, Unix timestamps. | P0 |
@@ -188,14 +188,14 @@ Detailed in [ai.md](ai.md).
 | SET-3 | Plain-text configuration (TOML) in one folder, hot reloaded, with per-OS overrides. Secrets stay in the OS keychain. | P0 |
 | SET-4 | Sync by pointing the config folder at any synced folder or git repository; settings import and export. | P1 |
 | SET-5 | Automatic local backups. | P1 |
-| SET-6 | Deep links (`glinto://`) to open commands with arguments. | P0 |
-| SET-7 | CLI: `glinto toggle`, `glinto run <command>`, and a dmenu-compatible mode reading choices from stdin. | P0 |
+| SET-6 | Deep links (`spellbar://`) to open commands with arguments. | P0 |
+| SET-7 | CLI: `spellbar toggle`, `spellbar run <command>`, and a dmenu-compatible mode reading choices from stdin. | P0 |
 | SET-8 | Auto-update from GitHub releases with signature verification (can be disabled; also distributed through package managers). | P0 |
 | SET-9 | Accessibility: screen reader labels and announcements, high-contrast themes, reduced motion, full keyboard operation of settings. | P0 |
 | SET-10 | Localisation framework; English at 1.0, community translations after. | P1 |
 | SET-11 | Shareable packs: export quicklinks, snippets, script commands, AI commands and themes as a pack in a git repository that teammates add like a marketplace, without any server. | P1 |
 
-## 6. What sets Glinto apart
+## 6. What sets Spellbar apart
 
 1. **Truly cross-platform**, including Wayland on Linux (desktop portal hotkeys, layer-shell
    overlay, a CLI toggle fallback for any compositor).

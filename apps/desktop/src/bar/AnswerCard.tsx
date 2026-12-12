@@ -1,4 +1,4 @@
-import { Glyph, Tag } from "@glinto/ui";
+import { Glyph, Tag } from "@spellbar/ui";
 import { ArrowRight } from "lucide-react";
 import { isHexColor } from "../ipc/media";
 import styles from "./AnswerCard.module.css";

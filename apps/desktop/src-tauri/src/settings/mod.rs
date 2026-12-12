@@ -11,9 +11,9 @@ mod placement;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use glinto_builtins::general::{Problem, Settings, SettingsFile};
-use glinto_config::{ConfigStore, FileWatch, UserFile};
 use serde::{Deserialize, Serialize};
+use spellbar_builtins::general::{Problem, Settings, SettingsFile};
+use spellbar_config::{ConfigStore, FileWatch, UserFile};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_specta::Event as _;
 
@@ -189,7 +189,7 @@ fn create(app: &AppHandle, page: Option<&str>) -> tauri::Result<()> {
     let extra = serde_json::json!({ "page": page });
     let mut builder =
         WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("settings.html".into()))
-            .title("Glinto Settings")
+            .title("Spellbar Settings")
             .inner_size(WIDTH, HEIGHT)
             .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
             .resizable(true)
@@ -203,7 +203,7 @@ fn create(app: &AppHandle, page: Option<&str>) -> tauri::Result<()> {
     let dark = app
         .try_state::<crate::state::AppState>()
         .is_some_and(|state| {
-            state.settings().appearance.theme == glinto_builtins::general::Theme::Dark
+            state.settings().appearance.theme == spellbar_builtins::general::Theme::Dark
         });
     if dark {
         builder = builder.background_color(tauri::webview::Color(30, 30, 34, 255));

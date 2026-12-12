@@ -1,4 +1,4 @@
-import { type AppearancePreference, detectPlatform, type Platform } from "@glinto/ui";
+import { type AppearancePreference, detectPlatform, type Platform } from "@spellbar/ui";
 
 /** Which window this webview renders. */
 export type View = "bar" | "hud" | "settings" | "onboarding" | "picker" | "alert";
@@ -10,7 +10,7 @@ export interface Appearance {
 }
 
 /** Facts about the host, injected by the main process before the first paint. */
-export interface GlintoEnv {
+export interface SpellbarEnv {
   view: View;
   platform: Platform;
   /** True when the OS draws a translucent material behind the window. */
@@ -23,7 +23,7 @@ export interface GlintoEnv {
   host: "tauri" | "browser";
 }
 
-/** What the main process injects as `window.__GLINTO__`. */
+/** What the main process injects as `window.__SPELLBAR__`. */
 interface Injected {
   view: View;
   platform: Platform;
@@ -34,7 +34,7 @@ interface Injected {
 
 declare global {
   interface Window {
-    __GLINTO__?: Injected;
+    __SPELLBAR__?: Injected;
   }
 }
 
@@ -45,8 +45,8 @@ const DEFAULT_APPEARANCE: Appearance = { theme: "system", reduceMotion: false };
  * to query parameters: `?view=hud&platform=macos&vibrancy=1&theme=dark&page=clipboard`; the
  * settings and onboarding pages (`settings.html`, `onboarding.html`) are their own views.
  */
-export function readEnv(location: Location = window.location): GlintoEnv {
-  const injected = window.__GLINTO__;
+export function readEnv(location: Location = window.location): SpellbarEnv {
+  const injected = window.__SPELLBAR__;
   if (injected) {
     return {
       view: injected.view,

@@ -1,4 +1,4 @@
-/** Desktop platforms Glinto runs on. */
+/** Desktop platforms Spellbar runs on. */
 export type Platform = "macos" | "windows" | "linux";
 
 /** Best guess of the platform from the user agent, for contexts without a host (website, tests). */

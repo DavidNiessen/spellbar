@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
-  "title": "Glinto plugin manifest (glinto.json), version 1",
-  "description": "Describes a Glinto plugin: its commands, preferences and the capabilities it asks for. The app checks a few more rules than this schema can express (unique names, defaults that fit their type) and reports them with the path of the value.",
+  "$id": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
+  "title": "Spellbar plugin manifest (spellbar.json), version 1",
+  "description": "Describes a Spellbar plugin: its commands, preferences and the capabilities it asks for. The app checks a few more rules than this schema can express (unique names, defaults that fit their type) and reports them with the path of the value.",
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "name", "version", "description", "author", "engine"],

@@ -1,4 +1,4 @@
-import { Glyph, type GlyphName } from "@glinto/ui";
+import { Glyph, type GlyphName } from "@spellbar/ui";
 import type { ReactNode } from "react";
 import styles from "../Onboarding.module.css";
 

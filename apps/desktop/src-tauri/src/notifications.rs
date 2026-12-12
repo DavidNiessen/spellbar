@@ -5,7 +5,7 @@
 //! task, even when nothing will show it (a Linux session without a notification server, a Mac
 //! where the user turned the app's notifications off). So every notification goes through
 //! [`notify`]: it asks the platform whether a notification can reach the user
-//! ([`glinto_platform::notifications::availability`]) and sends it only then; otherwise, or when
+//! ([`spellbar_platform::notifications::availability`]) and sends it only then; otherwise, or when
 //! sending fails, the [alert window](crate::alert) shows it until dismissed and the alarm sound
 //! plays.
 //!
@@ -16,7 +16,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use glinto_platform::notifications::{self as platform, Availability};
+use spellbar_platform::notifications::{self as platform, Availability};
 use tauri::{AppHandle, Manager};
 
 use crate::alert;
@@ -189,7 +189,7 @@ impl SystemChannel {
             .config()
             .product_name
             .clone()
-            .unwrap_or_else(|| "Glinto".to_owned())
+            .unwrap_or_else(|| "Spellbar".to_owned())
     }
 }
 

@@ -1,6 +1,6 @@
 /**
  * The script the plugin host evaluates in every plugin runtime: the SDK, React and the JSX
- * runtime, exposed to the modules `@glinto/api`, `react` and `react/jsx-runtime` the host
+ * runtime, exposed to the modules `@spellbar/api`, `react` and `react/jsx-runtime` the host
  * provides, plus the web APIs the runtime lacks. Built by `scripts/build-runtime.mjs`.
  */
 
@@ -20,6 +20,6 @@ global.Response ??= Response;
 
 bridge().setRenderer(renderer);
 
-Object.defineProperty(globalThis, "__glintoSdk", {
+Object.defineProperty(globalThis, "__spellbarSdk", {
   value: Object.freeze({ api: Api, react: React, jsxRuntime: JsxRuntime }),
 });

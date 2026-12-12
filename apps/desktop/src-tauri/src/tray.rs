@@ -1,9 +1,9 @@
-//! The tray (menu bar) icon: a way to reach Glinto and its settings with the mouse, and to
+//! The tray (menu bar) icon: a way to reach Spellbar and its settings with the mouse, and to
 //! quit it. The user can hide it in the settings.
 
 use std::sync::{Mutex, PoisonError};
 
-use glinto_builtins::timers::TrayStatus;
+use spellbar_builtins::timers::TrayStatus;
 use tauri::AppHandle;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -11,7 +11,7 @@ use tauri::tray::TrayIconBuilder;
 /// ID of the tray icon.
 const ID: &str = "main";
 /// The tooltip while no timer runs.
-const TOOLTIP: &str = "Glinto";
+const TOOLTIP: &str = "Spellbar";
 
 /// What running timers show in the tray, kept for a tray icon created later.
 static STATUS: Mutex<Option<TrayStatus>> = Mutex::new(None);
@@ -52,12 +52,12 @@ pub fn update(app: &AppHandle, shown: bool) {
     }
 }
 
-/// The menu, with the bar's current hotkey next to "Open Glinto".
+/// The menu, with the bar's current hotkey next to "Open Spellbar".
 fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let hotkey = crate::bar::hotkey();
-    let open = MenuItem::with_id(app, "open", "Open Glinto", true, hotkey.as_deref())?;
+    let open = MenuItem::with_id(app, "open", "Open Spellbar", true, hotkey.as_deref())?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Glinto", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Spellbar", true, None::<&str>)?;
     Menu::with_items(
         app,
         &[

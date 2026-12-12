@@ -1,4 +1,4 @@
-import type { Platform } from "@glinto/ui";
+import type { Platform } from "@spellbar/ui";
 import { type Backend, deferUnlisten } from "./backend";
 import { commands, events } from "./bindings.gen";
 import { isMediaPath } from "./media";

@@ -47,7 +47,7 @@ describe("create", () => {
       "packages:\n  - packages/*\n  - examples/plugins/*\n",
     );
     mkdirSync(join(root, "packages", "api"), { recursive: true });
-    writeFileSync(join(root, "packages", "api", "package.json"), '{ "name": "@glinto/api" }');
+    writeFileSync(join(root, "packages", "api", "package.json"), '{ "name": "@spellbar/api" }');
     expect(sdkWorkspace(join(root, "examples", "plugins", "todo"))).toBe(root);
     expect(sdkWorkspace(join(root, "elsewhere", "todo"))).toBeNull();
     expect(sdkWorkspace(join(tempFolder(), "todo"))).toBeNull();

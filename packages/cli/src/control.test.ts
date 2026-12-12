@@ -7,13 +7,13 @@ import { tempFolder } from "./fixtures.test-utils";
 describe("control socket", () => {
   it("finds the app's socket like the app does", () => {
     expect(controlEndpoint({ XDG_RUNTIME_DIR: "/run/user/1000" }, "linux")).toBe(
-      "/run/user/1000/glinto/control.sock",
+      "/run/user/1000/spellbar/control.sock",
     );
     expect(controlEndpoint({ XDG_RUNTIME_DIR: "relative", TMPDIR: "/tmp" }, "darwin")).toMatch(
-      /^\/tmp\/glinto-\d+\/control\.sock$/,
+      /^\/tmp\/spellbar-\d+\/control\.sock$/,
     );
     expect(controlEndpoint({ USERNAME: "Ada Lovelace" }, "win32")).toBe(
-      "\\\\.\\pipe\\glinto-control-Ada_Lovelace",
+      "\\\\.\\pipe\\spellbar-control-Ada_Lovelace",
     );
   });
 
@@ -79,11 +79,11 @@ describe("control socket", () => {
     );
     const path = join(tempFolder(), "control.sock");
     const server = createServer((socket) => {
-      socket.write(`${JSON.stringify({ type: "failed", message: "/x has no glinto.json" })}\n`);
+      socket.write(`${JSON.stringify({ type: "failed", message: "/x has no spellbar.json" })}\n`);
     });
     await new Promise<void>((resolve) => server.listen(path, resolve));
     try {
-      await expect(DevSession.open(path, "/x")).rejects.toThrow("/x has no glinto.json");
+      await expect(DevSession.open(path, "/x")).rejects.toThrow("/x has no spellbar.json");
     } finally {
       server.close();
     }

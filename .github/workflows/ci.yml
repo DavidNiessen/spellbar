@@ -61,7 +61,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The Tauri context embeds the built frontend, so it must exist before compiling.
       - name: Build frontend
-        run: pnpm --filter @glinto/desktop build
+        run: pnpm --filter @spellbar/desktop build
       - name: Format
         if: runner.os == 'Linux'
         run: cargo fmt --all --check

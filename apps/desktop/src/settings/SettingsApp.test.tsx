@@ -117,7 +117,7 @@ describe("sidebar", () => {
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("button", { name: "Commands" })).toHaveFocus();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Commands");
-    expect(localStorage.getItem("glinto.settings.page")).toBe("commands");
+    expect(localStorage.getItem("spellbar.settings.page")).toBe("commands");
   });
 
   it("shows the page the app asks for", async () => {
@@ -153,7 +153,7 @@ describe("general page", () => {
 
   it("records the bar hotkey and explains a refused one", async () => {
     const { user, backend } = setup();
-    const recorder = await screen.findByRole("textbox", { name: "Glinto Hotkey" });
+    const recorder = await screen.findByRole("textbox", { name: "Spellbar Hotkey" });
     recorder.focus();
     await user.keyboard("{Control>}{Alt>}k{/Alt}{/Control}");
     await waitFor(() => expect(backend.current().bar.hotkey).toBe("Ctrl+Alt+K"));
@@ -341,7 +341,7 @@ describe("clipboard page", () => {
 });
 
 describe("developer page", () => {
-  it("shows the editor Glinto picks and saves the one chosen", async () => {
+  it("shows the editor Spellbar picks and saves the one chosen", async () => {
     const { user, backend } = setup("developer");
     expect(await screen.findByText("Automatic (Visual Studio Code)")).toBeInTheDocument();
     expect(screen.getByText("/home/ada/code")).toBeInTheDocument();

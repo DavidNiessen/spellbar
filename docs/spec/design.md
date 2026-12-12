@@ -19,7 +19,7 @@ translucent, soft-cornered, sharp type, and motion that confirms rather than dec
 │ ■  Toggle Dark Mode                                 Command  │
 │ ...                                                          │
 ├──────────────────────────────────────────────────────────────┤
-│ ■ Glinto · toast area          Open ↵  │  Actions ⌘K         │  footer  40 px
+│ ■ Spellbar · toast area          Open ↵  │  Actions ⌘K         │  footer  40 px
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -35,7 +35,7 @@ translucent, soft-cornered, sharp type, and motion that confirms rather than dec
 
 ## 3. Tokens
 
-Tokens live in `@glinto/ui` and are shared by the app, the website and themes.
+Tokens live in `@spellbar/ui` and are shared by the app, the website and themes.
 
 - **Color roles**: `bg.panel`, `bg.row.hover`, `bg.row.selected`, `text.primary`,
   `text.secondary`, `text.tertiary`, `border.subtle`, `accent`, `accent.contrast`,

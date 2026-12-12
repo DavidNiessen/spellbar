@@ -3,7 +3,7 @@
 exports[`create > writes the background template > contents 1`] = `
 {
   ".gitignore": "node_modules/
-*.glinto
+*.spellbar
 # Source maps of development builds; dist/ itself is committed for the marketplace.
 dist/*.map
 ",
@@ -33,7 +33,7 @@ npm run dev     # builds on save and reloads the plugin in the running app
 npm test        # runs the tests in src/*.test.tsx
 npm run lint    # checks the manifest, the code and the assets
 npm run build   # the production build in dist/
-npm run pack    # acme.todo-<version>.glinto, for release assets and direct installs
+npm run pack    # acme.todo-<version>.spellbar, for release assets and direct installs
 \`\`\`
 ",
   "biome.json": "{
@@ -63,8 +63,33 @@ npm run pack    # acme.todo-<version>.glinto, for release assets and direct inst
   }
 }
 ",
-  "glinto.json": "{
-  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
+  "package.json": "{
+  "name": "todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "To-dos in the bar.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "spellbar-plugin dev",
+    "build": "spellbar-plugin build",
+    "lint": "spellbar-plugin lint",
+    "test": "spellbar-plugin test",
+    "typecheck": "tsc",
+    "pack": "spellbar-plugin pack"
+  },
+  "devDependencies": {
+    "@spellbar/api": "^1.0.0",
+    "@spellbar/cli": "^1.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
+",
+  "spellbar.json": "{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
   "id": "acme.todo",
   "name": "Todo",
   "version": "1.0.0",
@@ -85,32 +110,7 @@ npm run pack    # acme.todo-<version>.glinto, for release assets and direct inst
   ]
 }
 ",
-  "package.json": "{
-  "name": "todo",
-  "version": "1.0.0",
-  "private": true,
-  "description": "To-dos in the bar.",
-  "license": "MIT",
-  "type": "module",
-  "scripts": {
-    "dev": "glinto-plugin dev",
-    "build": "glinto-plugin build",
-    "lint": "glinto-plugin lint",
-    "test": "glinto-plugin test",
-    "typecheck": "tsc",
-    "pack": "glinto-plugin pack"
-  },
-  "devDependencies": {
-    "@glinto/api": "^1.0.0",
-    "@glinto/cli": "^1.0.0",
-    "@types/react": "^19.3.3",
-    "react": "^19.3.1",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
-  }
-}
-",
-  "src/count-runs.test.ts": "import { cleanup, MockHost, run } from "@glinto/api/testing";
+  "src/count-runs.test.ts": "import { cleanup, MockHost, run } from "@spellbar/api/testing";
 import { afterEach, expect, test } from "vitest";
 import Command from "./count-runs";
 
@@ -124,7 +124,7 @@ test("counts its runs in the subtitle", async () => {
   expect(host.subtitle).toBe("Ran 2 times");
 });
 ",
-  "src/count-runs.ts": "import { LocalStorage, updateCommandMetadata } from "@glinto/api";
+  "src/count-runs.ts": "import { LocalStorage, updateCommandMetadata } from "@spellbar/api";
 
 // Runs every 15 minutes (see the manifest's interval) without UI; its subtitle shows in
 // root search.
@@ -148,7 +148,7 @@ export default async function Command() {
     "noEmit": true,
     "types": []
   },
-  "include": ["src", "node_modules/@glinto/api/src/globals.d.ts"]
+  "include": ["src", "node_modules/@spellbar/api/src/globals.d.ts"]
 }
 ",
 }
@@ -161,8 +161,8 @@ exports[`create > writes the background template > files 1`] = `
   "README.md",
   "assets/icon.png",
   "biome.json",
-  "glinto.json",
   "package.json",
+  "spellbar.json",
   "src/count-runs.test.ts",
   "src/count-runs.ts",
   "tsconfig.json",
@@ -172,7 +172,7 @@ exports[`create > writes the background template > files 1`] = `
 exports[`create > writes the detail template > contents 1`] = `
 {
   ".gitignore": "node_modules/
-*.glinto
+*.spellbar
 # Source maps of development builds; dist/ itself is committed for the marketplace.
 dist/*.map
 ",
@@ -202,7 +202,7 @@ npm run dev     # builds on save and reloads the plugin in the running app
 npm test        # runs the tests in src/*.test.tsx
 npm run lint    # checks the manifest, the code and the assets
 npm run build   # the production build in dist/
-npm run pack    # acme.todo-<version>.glinto, for release assets and direct installs
+npm run pack    # acme.todo-<version>.spellbar, for release assets and direct installs
 \`\`\`
 ",
   "biome.json": "{
@@ -232,8 +232,33 @@ npm run pack    # acme.todo-<version>.glinto, for release assets and direct inst
   }
 }
 ",
-  "glinto.json": "{
-  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
+  "package.json": "{
+  "name": "todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "To-dos in the bar.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "spellbar-plugin dev",
+    "build": "spellbar-plugin build",
+    "lint": "spellbar-plugin lint",
+    "test": "spellbar-plugin test",
+    "typecheck": "tsc",
+    "pack": "spellbar-plugin pack"
+  },
+  "devDependencies": {
+    "@spellbar/api": "^1.0.0",
+    "@spellbar/cli": "^1.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
+",
+  "spellbar.json": "{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
   "id": "acme.todo",
   "name": "Todo",
   "version": "1.0.0",
@@ -253,32 +278,7 @@ npm run pack    # acme.todo-<version>.glinto, for release assets and direct inst
   ]
 }
 ",
-  "package.json": "{
-  "name": "todo",
-  "version": "1.0.0",
-  "private": true,
-  "description": "To-dos in the bar.",
-  "license": "MIT",
-  "type": "module",
-  "scripts": {
-    "dev": "glinto-plugin dev",
-    "build": "glinto-plugin build",
-    "lint": "glinto-plugin lint",
-    "test": "glinto-plugin test",
-    "typecheck": "tsc",
-    "pack": "glinto-plugin pack"
-  },
-  "devDependencies": {
-    "@glinto/api": "^1.0.0",
-    "@glinto/cli": "^1.0.0",
-    "@types/react": "^19.3.3",
-    "react": "^19.3.1",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
-  }
-}
-",
-  "src/show-details.test.tsx": "import { cleanup, render } from "@glinto/api/testing";
+  "src/show-details.test.tsx": "import { cleanup, render } from "@spellbar/api/testing";
 import { afterEach, expect, test } from "vitest";
 import Command from "./show-details";
 
@@ -296,7 +296,7 @@ test("shows the plugin's details", async () => {
   ]);
 });
 ",
-  "src/show-details.tsx": "import { Action, ActionPanel, Detail, environment } from "@glinto/api";
+  "src/show-details.tsx": "import { Action, ActionPanel, Detail, environment } from "@spellbar/api";
 
 export default function Command() {
   const markdown = \`# Todo
@@ -340,7 +340,7 @@ Plugins render **Markdown** with code, tables and links:
     "noEmit": true,
     "types": []
   },
-  "include": ["src", "node_modules/@glinto/api/src/globals.d.ts"]
+  "include": ["src", "node_modules/@spellbar/api/src/globals.d.ts"]
 }
 ",
 }
@@ -353,8 +353,8 @@ exports[`create > writes the detail template > files 1`] = `
   "README.md",
   "assets/icon.png",
   "biome.json",
-  "glinto.json",
   "package.json",
+  "spellbar.json",
   "src/show-details.test.tsx",
   "src/show-details.tsx",
   "tsconfig.json",
@@ -364,7 +364,7 @@ exports[`create > writes the detail template > files 1`] = `
 exports[`create > writes the form template > contents 1`] = `
 {
   ".gitignore": "node_modules/
-*.glinto
+*.spellbar
 # Source maps of development builds; dist/ itself is committed for the marketplace.
 dist/*.map
 ",
@@ -394,7 +394,7 @@ npm run dev     # builds on save and reloads the plugin in the running app
 npm test        # runs the tests in src/*.test.tsx
 npm run lint    # checks the manifest, the code and the assets
 npm run build   # the production build in dist/
-npm run pack    # acme.todo-<version>.glinto, for release assets and direct installs
+npm run pack    # acme.todo-<version>.spellbar, for release assets and direct installs
 \`\`\`
 ",
   "biome.json": "{
@@ -424,8 +424,33 @@ npm run pack    # acme.todo-<version>.glinto, for release assets and direct inst
   }
 }
 ",
-  "glinto.json": "{
-  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
+  "package.json": "{
+  "name": "todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "To-dos in the bar.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "spellbar-plugin dev",
+    "build": "spellbar-plugin build",
+    "lint": "spellbar-plugin lint",
+    "test": "spellbar-plugin test",
+    "typecheck": "tsc",
+    "pack": "spellbar-plugin pack"
+  },
+  "devDependencies": {
+    "@spellbar/api": "^1.0.0",
+    "@spellbar/cli": "^1.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
+",
+  "spellbar.json": "{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
   "id": "acme.todo",
   "name": "Todo",
   "version": "1.0.0",
@@ -445,32 +470,7 @@ npm run pack    # acme.todo-<version>.glinto, for release assets and direct inst
   ]
 }
 ",
-  "package.json": "{
-  "name": "todo",
-  "version": "1.0.0",
-  "private": true,
-  "description": "To-dos in the bar.",
-  "license": "MIT",
-  "type": "module",
-  "scripts": {
-    "dev": "glinto-plugin dev",
-    "build": "glinto-plugin build",
-    "lint": "glinto-plugin lint",
-    "test": "glinto-plugin test",
-    "typecheck": "tsc",
-    "pack": "glinto-plugin pack"
-  },
-  "devDependencies": {
-    "@glinto/api": "^1.0.0",
-    "@glinto/cli": "^1.0.0",
-    "@types/react": "^19.3.3",
-    "react": "^19.3.1",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
-  }
-}
-",
-  "src/create-note.test.tsx": "import { cleanup, render } from "@glinto/api/testing";
+  "src/create-note.test.tsx": "import { cleanup, render } from "@spellbar/api/testing";
 import { afterEach, expect, test } from "vitest";
 import Command from "./create-note";
 
@@ -490,7 +490,7 @@ test("saves a note", async () => {
   expect(host.toasts.at(-1)?.title).toBe("Saved “Shopping”");
 });
 ",
-  "src/create-note.tsx": "import { Action, ActionPanel, Form, LocalStorage, showToast } from "@glinto/api";
+  "src/create-note.tsx": "import { Action, ActionPanel, Form, LocalStorage, showToast } from "@spellbar/api";
 
 export default function Command() {
   return (
@@ -534,7 +534,7 @@ export default function Command() {
     "noEmit": true,
     "types": []
   },
-  "include": ["src", "node_modules/@glinto/api/src/globals.d.ts"]
+  "include": ["src", "node_modules/@spellbar/api/src/globals.d.ts"]
 }
 ",
 }
@@ -547,8 +547,8 @@ exports[`create > writes the form template > files 1`] = `
   "README.md",
   "assets/icon.png",
   "biome.json",
-  "glinto.json",
   "package.json",
+  "spellbar.json",
   "src/create-note.test.tsx",
   "src/create-note.tsx",
   "tsconfig.json",
@@ -558,7 +558,7 @@ exports[`create > writes the form template > files 1`] = `
 exports[`create > writes the list template > contents 1`] = `
 {
   ".gitignore": "node_modules/
-*.glinto
+*.spellbar
 # Source maps of development builds; dist/ itself is committed for the marketplace.
 dist/*.map
 ",
@@ -588,7 +588,7 @@ npm run dev     # builds on save and reloads the plugin in the running app
 npm test        # runs the tests in src/*.test.tsx
 npm run lint    # checks the manifest, the code and the assets
 npm run build   # the production build in dist/
-npm run pack    # acme.todo-<version>.glinto, for release assets and direct installs
+npm run pack    # acme.todo-<version>.spellbar, for release assets and direct installs
 \`\`\`
 ",
   "biome.json": "{
@@ -618,8 +618,33 @@ npm run pack    # acme.todo-<version>.glinto, for release assets and direct inst
   }
 }
 ",
-  "glinto.json": "{
-  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
+  "package.json": "{
+  "name": "todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "To-dos in the bar.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "spellbar-plugin dev",
+    "build": "spellbar-plugin build",
+    "lint": "spellbar-plugin lint",
+    "test": "spellbar-plugin test",
+    "typecheck": "tsc",
+    "pack": "spellbar-plugin pack"
+  },
+  "devDependencies": {
+    "@spellbar/api": "^1.0.0",
+    "@spellbar/cli": "^1.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
+",
+  "spellbar.json": "{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
   "id": "acme.todo",
   "name": "Todo",
   "version": "1.0.0",
@@ -639,32 +664,7 @@ npm run pack    # acme.todo-<version>.glinto, for release assets and direct inst
   ]
 }
 ",
-  "package.json": "{
-  "name": "todo",
-  "version": "1.0.0",
-  "private": true,
-  "description": "To-dos in the bar.",
-  "license": "MIT",
-  "type": "module",
-  "scripts": {
-    "dev": "glinto-plugin dev",
-    "build": "glinto-plugin build",
-    "lint": "glinto-plugin lint",
-    "test": "glinto-plugin test",
-    "typecheck": "tsc",
-    "pack": "glinto-plugin pack"
-  },
-  "devDependencies": {
-    "@glinto/api": "^1.0.0",
-    "@glinto/cli": "^1.0.0",
-    "@types/react": "^19.3.3",
-    "react": "^19.3.1",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
-  }
-}
-",
-  "src/search-fruit.test.tsx": "import { cleanup, render } from "@glinto/api/testing";
+  "src/search-fruit.test.tsx": "import { cleanup, render } from "@spellbar/api/testing";
 import { afterEach, expect, test } from "vitest";
 import Command from "./search-fruit";
 
@@ -688,7 +688,7 @@ test("picks a fruit", async () => {
   expect(host.clipboard).toBe("Banana");
 });
 ",
-  "src/search-fruit.tsx": "import { Action, ActionPanel, List, showToast } from "@glinto/api";
+  "src/search-fruit.tsx": "import { Action, ActionPanel, List, showToast } from "@spellbar/api";
 
 interface Fruit {
   id: string;
@@ -747,7 +747,7 @@ export default function Command() {
     "noEmit": true,
     "types": []
   },
-  "include": ["src", "node_modules/@glinto/api/src/globals.d.ts"]
+  "include": ["src", "node_modules/@spellbar/api/src/globals.d.ts"]
 }
 ",
 }
@@ -760,8 +760,8 @@ exports[`create > writes the list template > files 1`] = `
   "README.md",
   "assets/icon.png",
   "biome.json",
-  "glinto.json",
   "package.json",
+  "spellbar.json",
   "src/search-fruit.test.tsx",
   "src/search-fruit.tsx",
   "tsconfig.json",
@@ -771,7 +771,7 @@ exports[`create > writes the list template > files 1`] = `
 exports[`create > writes the no-view template > contents 1`] = `
 {
   ".gitignore": "node_modules/
-*.glinto
+*.spellbar
 # Source maps of development builds; dist/ itself is committed for the marketplace.
 dist/*.map
 ",
@@ -801,7 +801,7 @@ npm run dev     # builds on save and reloads the plugin in the running app
 npm test        # runs the tests in src/*.test.tsx
 npm run lint    # checks the manifest, the code and the assets
 npm run build   # the production build in dist/
-npm run pack    # acme.todo-<version>.glinto, for release assets and direct installs
+npm run pack    # acme.todo-<version>.spellbar, for release assets and direct installs
 \`\`\`
 ",
   "biome.json": "{
@@ -831,8 +831,33 @@ npm run pack    # acme.todo-<version>.glinto, for release assets and direct inst
   }
 }
 ",
-  "glinto.json": "{
-  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
+  "package.json": "{
+  "name": "todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "To-dos in the bar.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "spellbar-plugin dev",
+    "build": "spellbar-plugin build",
+    "lint": "spellbar-plugin lint",
+    "test": "spellbar-plugin test",
+    "typecheck": "tsc",
+    "pack": "spellbar-plugin pack"
+  },
+  "devDependencies": {
+    "@spellbar/api": "^1.0.0",
+    "@spellbar/cli": "^1.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
+",
+  "spellbar.json": "{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
   "id": "acme.todo",
   "name": "Todo",
   "version": "1.0.0",
@@ -859,32 +884,7 @@ npm run pack    # acme.todo-<version>.glinto, for release assets and direct inst
   ]
 }
 ",
-  "package.json": "{
-  "name": "todo",
-  "version": "1.0.0",
-  "private": true,
-  "description": "To-dos in the bar.",
-  "license": "MIT",
-  "type": "module",
-  "scripts": {
-    "dev": "glinto-plugin dev",
-    "build": "glinto-plugin build",
-    "lint": "glinto-plugin lint",
-    "test": "glinto-plugin test",
-    "typecheck": "tsc",
-    "pack": "glinto-plugin pack"
-  },
-  "devDependencies": {
-    "@glinto/api": "^1.0.0",
-    "@glinto/cli": "^1.0.0",
-    "@types/react": "^19.3.3",
-    "react": "^19.3.1",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
-  }
-}
-",
-  "src/say-hello.test.ts": "import { cleanup, run } from "@glinto/api/testing";
+  "src/say-hello.test.ts": "import { cleanup, run } from "@spellbar/api/testing";
 import { afterEach, expect, test } from "vitest";
 import Command from "./say-hello";
 
@@ -900,7 +900,7 @@ test("greets the world without a name", async () => {
   expect(host.huds).toEqual(["Hello, world!"]);
 });
 ",
-  "src/say-hello.ts": "import { showHud } from "@glinto/api";
+  "src/say-hello.ts": "import { showHud } from "@spellbar/api";
 
 export default async function Command({ arguments: args }: { arguments: { name?: string } }) {
   const name = args.name?.trim() || "world";
@@ -921,7 +921,7 @@ export default async function Command({ arguments: args }: { arguments: { name?:
     "noEmit": true,
     "types": []
   },
-  "include": ["src", "node_modules/@glinto/api/src/globals.d.ts"]
+  "include": ["src", "node_modules/@spellbar/api/src/globals.d.ts"]
 }
 ",
 }
@@ -934,8 +934,8 @@ exports[`create > writes the no-view template > files 1`] = `
   "README.md",
   "assets/icon.png",
   "biome.json",
-  "glinto.json",
   "package.json",
+  "spellbar.json",
   "src/say-hello.test.ts",
   "src/say-hello.ts",
   "tsconfig.json",
@@ -945,7 +945,7 @@ exports[`create > writes the no-view template > files 1`] = `
 exports[`create > writes the tray template > contents 1`] = `
 {
   ".gitignore": "node_modules/
-*.glinto
+*.spellbar
 # Source maps of development builds; dist/ itself is committed for the marketplace.
 dist/*.map
 ",
@@ -975,7 +975,7 @@ npm run dev     # builds on save and reloads the plugin in the running app
 npm test        # runs the tests in src/*.test.tsx
 npm run lint    # checks the manifest, the code and the assets
 npm run build   # the production build in dist/
-npm run pack    # acme.todo-<version>.glinto, for release assets and direct installs
+npm run pack    # acme.todo-<version>.spellbar, for release assets and direct installs
 \`\`\`
 ",
   "biome.json": "{
@@ -1005,8 +1005,33 @@ npm run pack    # acme.todo-<version>.glinto, for release assets and direct inst
   }
 }
 ",
-  "glinto.json": "{
-  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
+  "package.json": "{
+  "name": "todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "To-dos in the bar.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "spellbar-plugin dev",
+    "build": "spellbar-plugin build",
+    "lint": "spellbar-plugin lint",
+    "test": "spellbar-plugin test",
+    "typecheck": "tsc",
+    "pack": "spellbar-plugin pack"
+  },
+  "devDependencies": {
+    "@spellbar/api": "^1.0.0",
+    "@spellbar/cli": "^1.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
+",
+  "spellbar.json": "{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
   "id": "acme.todo",
   "name": "Todo",
   "version": "1.0.0",
@@ -1026,32 +1051,7 @@ npm run pack    # acme.todo-<version>.glinto, for release assets and direct inst
   ]
 }
 ",
-  "package.json": "{
-  "name": "todo",
-  "version": "1.0.0",
-  "private": true,
-  "description": "To-dos in the bar.",
-  "license": "MIT",
-  "type": "module",
-  "scripts": {
-    "dev": "glinto-plugin dev",
-    "build": "glinto-plugin build",
-    "lint": "glinto-plugin lint",
-    "test": "glinto-plugin test",
-    "typecheck": "tsc",
-    "pack": "glinto-plugin pack"
-  },
-  "devDependencies": {
-    "@glinto/api": "^1.0.0",
-    "@glinto/cli": "^1.0.0",
-    "@types/react": "^19.3.3",
-    "react": "^19.3.1",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
-  }
-}
-",
-  "src/counter.test.tsx": "import { cleanup, render } from "@glinto/api/testing";
+  "src/counter.test.tsx": "import { cleanup, render } from "@spellbar/api/testing";
 import { afterEach, expect, test } from "vitest";
 import Command from "./counter";
 
@@ -1072,7 +1072,7 @@ test("greets in the HUD", async () => {
   expect(host.huds).toEqual(["Hello from the tray"]);
 });
 ",
-  "src/counter.tsx": "import { showHud, Tray } from "@glinto/api";
+  "src/counter.tsx": "import { showHud, Tray } from "@spellbar/api";
 import { useState } from "react";
 
 export default function Command() {
@@ -1101,7 +1101,7 @@ export default function Command() {
     "noEmit": true,
     "types": []
   },
-  "include": ["src", "node_modules/@glinto/api/src/globals.d.ts"]
+  "include": ["src", "node_modules/@spellbar/api/src/globals.d.ts"]
 }
 ",
 }
@@ -1114,8 +1114,8 @@ exports[`create > writes the tray template > files 1`] = `
   "README.md",
   "assets/icon.png",
   "biome.json",
-  "glinto.json",
   "package.json",
+  "spellbar.json",
   "src/counter.test.tsx",
   "src/counter.tsx",
   "tsconfig.json",

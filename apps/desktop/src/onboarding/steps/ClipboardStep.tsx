@@ -1,4 +1,4 @@
-import { Glyph, type GlyphName } from "@glinto/ui";
+import { Glyph, type GlyphName } from "@spellbar/ui";
 import { PRODUCT_NAME } from "../../brand";
 import { useSettings } from "../../settings/context";
 import { Switch } from "../../settings/controls";

@@ -1,5 +1,5 @@
 // The issues, kept in the plugin's LocalStorage as one JSON list.
-import { LocalStorage } from "@glinto/api";
+import { LocalStorage } from "@spellbar/api";
 
 export interface Issue {
   number: number;

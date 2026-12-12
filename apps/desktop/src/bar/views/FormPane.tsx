@@ -1,4 +1,4 @@
-import { HotkeyRecorder, type Platform } from "@glinto/ui";
+import { HotkeyRecorder, type Platform } from "@spellbar/ui";
 import { ChevronDown, CircleAlert, FolderOpen, X } from "lucide-react";
 import { forwardRef, type KeyboardEvent, type ReactNode, useId } from "react";
 import type { FormValue, FormValues, FormView } from "../../ipc/types";

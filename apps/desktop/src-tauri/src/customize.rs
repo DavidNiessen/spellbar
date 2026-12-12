@@ -8,12 +8,12 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use glinto_builtins::customize::{
+use spellbar_builtins::customize::{
     CommandsFile, CommandsStore, HotkeyHost, HotkeyMode, ItemSettings,
 };
-use glinto_config::{ConfigStore, FileWatch, UserFile};
-use glinto_core::protocol::Hotkey;
-use glinto_core::{ActionContext, ActionOutcome, Item, ItemId, ItemKind, SearchEngine};
+use spellbar_config::{ConfigStore, FileWatch, UserFile};
+use spellbar_core::protocol::Hotkey;
+use spellbar_core::{ActionContext, ActionOutcome, Item, ItemId, ItemKind, SearchEngine};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 use tauri_specta::Event as _;
@@ -160,7 +160,7 @@ impl Hotkeys {
             }
             if bar::is_bar_shortcut(&shortcut) {
                 log::warn!(
-                    "{} is Glinto's own hotkey; not giving it to {}",
+                    "{} is Spellbar's own hotkey; not giving it to {}",
                     binding.hotkey,
                     binding.item
                 );
@@ -217,7 +217,7 @@ impl HotkeyHost for Hotkeys {
     fn check(&self, item: &ItemId, hotkey: &Hotkey) -> Result<(), String> {
         let shortcut = shortcut(hotkey)?;
         if bar::is_bar_shortcut(&shortcut) {
-            return Err(format!("{hotkey} opens Glinto"));
+            return Err(format!("{hotkey} opens Spellbar"));
         }
         let owner = self
             .bindings
@@ -321,8 +321,8 @@ fn show_outcome(app: &AppHandle, state: &AppState, item: &Item, outcome: ActionO
             },
         ),
         ActionOutcome::Toast { style, message } => match style {
-            glinto_core::ToastStyle::Success => hud::show(app, &message),
-            glinto_core::ToastStyle::Failure => hud::show_failure(app, &message),
+            spellbar_core::ToastStyle::Success => hud::show(app, &message),
+            spellbar_core::ToastStyle::Failure => hud::show_failure(app, &message),
         },
         ActionOutcome::Invalid { errors } => {
             let message = errors
@@ -342,7 +342,7 @@ fn show_outcome(app: &AppHandle, state: &AppState, item: &Item, outcome: ActionO
 /// Hides an application whose window is in front, by minimizing its windows. Returns
 /// whether it was in front.
 fn hide_if_in_front(state: &AppState, item: &Item) -> bool {
-    use glinto_platform::window;
+    use spellbar_platform::window;
 
     let Some(entry) = state.apps.entry(&item.id) else {
         return false;
@@ -363,7 +363,7 @@ fn hide_if_in_front(state: &AppState, item: &Item) -> bool {
         }
     };
     let is_app =
-        |info: &window::WindowInfo| glinto_builtins::window::is_installed_app(&entry, &info.app);
+        |info: &window::WindowInfo| spellbar_builtins::window::is_installed_app(&entry, &info.app);
     if !windows.iter().any(|info| info.id == front && is_app(info)) {
         return false;
     }

@@ -1,14 +1,14 @@
-//! Deep links (SET-6): the `glinto://` URL grammar, the links Glinto hands out, and what a
+//! Deep links (SET-6): the `spellbar://` URL grammar, the links Spellbar hands out, and what a
 //! link may do without asking.
 //!
 //! ```text
-//! glinto://                                     show the bar
-//! glinto://show | glinto://hide | glinto://toggle
-//! glinto://search?q=<text>                      show the bar searching for <text>
-//! glinto://commands/<provider>/<key>[?…]        run the root item <provider>:<key>
-//! glinto://settings[/<page>]                    open the settings window
-//! glinto://onboarding                           run the first-run setup again
-//! glinto://extensions/<publisher>/<plugin>/<command>   reserved for plugins
+//! spellbar://                                     show the bar
+//! spellbar://show | spellbar://hide | spellbar://toggle
+//! spellbar://search?q=<text>                      show the bar searching for <text>
+//! spellbar://commands/<provider>/<key>[?…]        run the root item <provider>:<key>
+//! spellbar://settings[/<page>]                    open the settings window
+//! spellbar://onboarding                           run the first-run setup again
+//! spellbar://extensions/<publisher>/<plugin>/<command>   reserved for plugins
 //! ```
 //!
 //! Path segments and parameter values are percent-encoded (`+` is a space in values). The
@@ -21,21 +21,21 @@
 
 use std::fmt;
 
-use glinto_core::{
-    ActionStyle, ArgumentKind, ArgumentSpec, Confirmation, Item, ItemId, ItemKind, SectionKind,
-};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
+use spellbar_core::{
+    ActionStyle, ArgumentKind, ArgumentSpec, Confirmation, Item, ItemId, ItemKind, SectionKind,
+};
 
 /// The URL scheme, without `:`. Comes from `brand.json` through `pnpm rename-brand`, like
 /// every other spelling of the product's name; `tauri.conf.json` registers the same scheme.
-pub const SCHEME: &str = "glinto";
+pub const SCHEME: &str = "spellbar";
 
 /// Longest link accepted, in bytes. Real links are far shorter; this bounds the work a
 /// hostile page can cause.
 pub const MAX_LINK_LEN: usize = 16 * 1024;
 
-/// Characters encoded in path segments and values of links Glinto builds: all but RFC 3986
+/// Characters encoded in path segments and values of links Spellbar builds: all but RFC 3986
 /// unreserved characters, so a link survives every app it is pasted into.
 const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
@@ -47,7 +47,7 @@ const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
 const POSITIONAL_PREFIX: &str = "argument";
 
 /// Provider of script commands, which run code and so ask before a link runs them.
-const SCRIPTS_PROVIDER: &str = glinto_builtins::scripts::PROVIDER;
+const SCRIPTS_PROVIDER: &str = spellbar_builtins::scripts::PROVIDER;
 
 /// Something a link or the command line asks the app to do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -150,17 +150,17 @@ impl fmt::Display for ArgumentKey {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Origin {
-    /// A `glinto://` link, which any web page or app can open: commands that run code or
+    /// A `spellbar://` link, which any web page or app can open: commands that run code or
     /// destroy something ask first.
     Link,
-    /// The `glinto` command line, which only programs the user runs can use.
+    /// The `spellbar` command line, which only programs the user runs can use.
     CommandLine,
 }
 
 /// Why a link or request cannot be carried out. The message is for the user.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LinkError {
-    /// Not a `glinto:` URL at all.
+    /// Not a `spellbar:` URL at all.
     #[error("Not a {SCHEME}:// link")]
     NotALink,
     /// Longer than [`MAX_LINK_LEN`].
@@ -211,14 +211,14 @@ pub enum LinkError {
     ExtensionsUnavailable,
 }
 
-/// Whether `text` looks like one of Glinto's links, case-insensitively, so the command line
+/// Whether `text` looks like one of Spellbar's links, case-insensitively, so the command line
 /// can tell links from item IDs.
 pub fn is_link(text: &str) -> bool {
     text.split_once(':')
         .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case(SCHEME))
 }
 
-/// Parses a `glinto:` link.
+/// Parses a `spellbar:` link.
 pub fn parse(link: &str) -> Result<Request, LinkError> {
     if link.len() > MAX_LINK_LEN {
         return Err(LinkError::TooLong);
@@ -537,7 +537,7 @@ pub fn plan(
 
 #[cfg(test)]
 mod tests {
-    use glinto_core::{ActionSpec, DropdownOption};
+    use spellbar_core::{ActionSpec, DropdownOption};
 
     use super::*;
 
@@ -572,16 +572,16 @@ mod tests {
 
     #[test]
     fn simple_routes() {
-        assert_eq!(parse("glinto://"), Ok(Request::Show));
-        assert_eq!(parse("glinto:"), Ok(Request::Show));
-        assert_eq!(parse("glinto://show"), Ok(Request::Show));
-        assert_eq!(parse("glinto://hide/"), Ok(Request::Hide));
-        assert_eq!(parse("GLINTO://Toggle"), Ok(Request::Toggle));
-        assert_eq!(parse("glinto:toggle"), Ok(Request::Toggle));
-        assert_eq!(parse("glinto://toggle#ignored"), Ok(Request::Toggle));
-        assert_eq!(parse("glinto://toggle/now"), Err(LinkError::ExtraPath));
+        assert_eq!(parse("spellbar://"), Ok(Request::Show));
+        assert_eq!(parse("spellbar:"), Ok(Request::Show));
+        assert_eq!(parse("spellbar://show"), Ok(Request::Show));
+        assert_eq!(parse("spellbar://hide/"), Ok(Request::Hide));
+        assert_eq!(parse("SPELLBAR://Toggle"), Ok(Request::Toggle));
+        assert_eq!(parse("spellbar:toggle"), Ok(Request::Toggle));
+        assert_eq!(parse("spellbar://toggle#ignored"), Ok(Request::Toggle));
+        assert_eq!(parse("spellbar://toggle/now"), Err(LinkError::ExtraPath));
         assert_eq!(
-            parse("glinto://show?x=1"),
+            parse("spellbar://show?x=1"),
             Err(LinkError::UnknownParameter("x".into()))
         );
     }
@@ -589,45 +589,45 @@ mod tests {
     #[test]
     fn settings_links() {
         assert_eq!(
-            parse("glinto://settings"),
+            parse("spellbar://settings"),
             Ok(Request::Settings { page: None })
         );
         assert_eq!(
-            parse("glinto://settings/Clipboard/"),
+            parse("spellbar://settings/Clipboard/"),
             Ok(Request::Settings {
                 page: Some("clipboard".into())
             })
         );
         assert_eq!(
-            parse("glinto://settings/window-management"),
+            parse("spellbar://settings/window-management"),
             Ok(Request::Settings {
                 page: Some("window-management".into())
             })
         );
         assert_eq!(
-            parse("glinto://settings/colors"),
+            parse("spellbar://settings/colors"),
             Err(LinkError::UnknownSettingsPage("colors".into()))
         );
         assert_eq!(
-            parse("glinto://settings/general/more"),
+            parse("spellbar://settings/general/more"),
             Err(LinkError::ExtraPath)
         );
         assert_eq!(
-            parse("glinto://settings?page=general"),
+            parse("spellbar://settings?page=general"),
             Err(LinkError::UnknownParameter("page".into()))
         );
     }
 
     #[test]
     fn onboarding_links() {
-        assert_eq!(parse("glinto://onboarding"), Ok(Request::Onboarding));
-        assert_eq!(parse("glinto://Onboarding/"), Ok(Request::Onboarding));
+        assert_eq!(parse("spellbar://onboarding"), Ok(Request::Onboarding));
+        assert_eq!(parse("spellbar://Onboarding/"), Ok(Request::Onboarding));
         assert_eq!(
-            parse("glinto://onboarding/hotkey"),
+            parse("spellbar://onboarding/hotkey"),
             Err(LinkError::ExtraPath)
         );
         assert_eq!(
-            parse("glinto://onboarding?step=2"),
+            parse("spellbar://onboarding?step=2"),
             Err(LinkError::UnknownParameter("step".into()))
         );
     }
@@ -635,29 +635,29 @@ mod tests {
     #[test]
     fn search_links() {
         assert_eq!(
-            parse("glinto://search?q=calc"),
+            parse("spellbar://search?q=calc"),
             Ok(Request::Search {
                 query: "calc".into()
             })
         );
         assert_eq!(
-            parse("glinto://search?query=1+%2B+2%20%E2%82%AC"),
+            parse("spellbar://search?query=1+%2B+2%20%E2%82%AC"),
             Ok(Request::Search {
                 query: "1 + 2 €".into()
             })
         );
         assert_eq!(
-            parse("glinto://search"),
+            parse("spellbar://search"),
             Ok(Request::Search {
                 query: String::new()
             })
         );
         assert_eq!(
-            parse("glinto://search?q=a&q=b"),
+            parse("spellbar://search?q=a&q=b"),
             Err(LinkError::Duplicate("“q”".into()))
         );
         assert_eq!(
-            parse("glinto://search?lang=en"),
+            parse("spellbar://search?lang=en"),
             Err(LinkError::UnknownParameter("lang".into()))
         );
     }
@@ -665,20 +665,20 @@ mod tests {
     #[test]
     fn command_links() {
         assert_eq!(
-            parse("glinto://commands/apps/org.gnome.Terminal.desktop"),
+            parse("spellbar://commands/apps/org.gnome.Terminal.desktop"),
             Ok(run("apps:org.gnome.Terminal.desktop", vec![]))
         );
         // Keys with slashes, encoded or not.
         assert_eq!(
-            parse("glinto://commands/scripts/%2Fhome%2Fme%2Fhi.sh"),
+            parse("spellbar://commands/scripts/%2Fhome%2Fme%2Fhi.sh"),
             Ok(run("scripts:/home/me/hi.sh", vec![]))
         );
         assert_eq!(
-            parse("glinto://commands/scripts/home/me/hi.sh"),
+            parse("spellbar://commands/scripts/home/me/hi.sh"),
             Ok(run("scripts:home/me/hi.sh", vec![]))
         );
         assert_eq!(
-            parse("glinto://commands/web/search?query=rust+lang&argument2=wiki"),
+            parse("spellbar://commands/web/search?query=rust+lang&argument2=wiki"),
             Ok(run(
                 "web:search",
                 vec![
@@ -689,7 +689,7 @@ mod tests {
         );
         // Only argument1 to argument3 are positions; anything else is a name.
         assert_eq!(
-            parse("glinto://commands/a/b?argument4=x&argument0=y"),
+            parse("spellbar://commands/a/b?argument4=x&argument0=y"),
             Ok(run(
                 "a:b",
                 vec![
@@ -698,15 +698,18 @@ mod tests {
                 ]
             ))
         );
-        assert_eq!(parse("glinto://commands"), Err(LinkError::MissingItem));
-        assert_eq!(parse("glinto://commands/apps"), Err(LinkError::MissingItem));
-        assert_eq!(parse("glinto://commands/a/%FF"), Err(LinkError::Encoding));
+        assert_eq!(parse("spellbar://commands"), Err(LinkError::MissingItem));
+        assert_eq!(
+            parse("spellbar://commands/apps"),
+            Err(LinkError::MissingItem)
+        );
+        assert_eq!(parse("spellbar://commands/a/%FF"), Err(LinkError::Encoding));
     }
 
     #[test]
     fn extension_links_are_reserved() {
         assert_eq!(
-            parse("glinto://extensions/acme/github/my-issues"),
+            parse("spellbar://extensions/acme/github/my-issues"),
             Ok(Request::Extension {
                 publisher: "acme".into(),
                 plugin: "github".into(),
@@ -714,11 +717,11 @@ mod tests {
             })
         );
         assert_eq!(
-            parse("glinto://extensions/acme/github"),
+            parse("spellbar://extensions/acme/github"),
             Err(LinkError::MissingExtension)
         );
         assert_eq!(
-            parse("glinto://extensions/a/b/c/d"),
+            parse("spellbar://extensions/a/b/c/d"),
             Err(LinkError::ExtraPath)
         );
     }
@@ -726,15 +729,15 @@ mod tests {
     #[test]
     fn rejects_other_links() {
         assert_eq!(parse("https://example.com"), Err(LinkError::NotALink));
-        assert_eq!(parse("glintox://show"), Err(LinkError::NotALink));
+        assert_eq!(parse("spellbarx://show"), Err(LinkError::NotALink));
         assert_eq!(parse("toggle"), Err(LinkError::NotALink));
         assert_eq!(
-            parse("glinto://preferences"),
+            parse("spellbar://preferences"),
             Err(LinkError::UnknownRoute("preferences".into()))
         );
-        let long = format!("glinto://search?q={}", "a".repeat(MAX_LINK_LEN));
+        let long = format!("spellbar://search?q={}", "a".repeat(MAX_LINK_LEN));
         assert_eq!(parse(&long), Err(LinkError::TooLong));
-        assert!(is_link("Glinto://x"));
+        assert!(is_link("Spellbar://x"));
         assert!(!is_link("apps:org.gnome.Terminal.desktop"));
     }
 
@@ -756,7 +759,7 @@ mod tests {
         }
         assert_eq!(
             link_to(&ItemId::from("web:search"), &[]).as_deref(),
-            Some("glinto://commands/web/search")
+            Some("spellbar://commands/web/search")
         );
         assert_eq!(link_to(&ItemId::from("bare"), &[]), None);
     }
@@ -773,7 +776,7 @@ mod tests {
         let values = ["me".to_owned(), "secret".to_owned(), String::new()];
         assert_eq!(
             link_with_values(&item, &values).as_deref(),
-            Some("glinto://commands/x/login?user=me")
+            Some("spellbar://commands/x/login?user=me")
         );
     }
 

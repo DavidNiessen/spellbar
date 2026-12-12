@@ -1,6 +1,6 @@
 # Roadmap
 
-Glinto is built in milestones. Each milestone is a series of small pull requests that each
+Spellbar is built in milestones. Each milestone is a series of small pull requests that each
 leave `master` working. Feature IDs refer to [the product spec](docs/spec/product.md).
 
 Status legend: ✅ done · 🚧 in progress · ⏳ planned
@@ -11,19 +11,19 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Monorepo scaffolding: pnpm and Cargo workspaces, Tauri app shell, shared tsconfig, Biome, rustfmt, clippy
 - ✅ CI on every pull request: lint, type check, tests, build on macOS, Windows and Linux
 - ✅ Conventional commit checks on pull request titles
-- ✅ Design tokens and base components in `@glinto/ui`
+- ✅ Design tokens and base components in `@spellbar/ui`
 
 ## M1 · The bar 🚧
 
 - ✅ Window: pre-warmed translucent panel, show/hide animation, multi-display placement (BAR-13)
-- 🚧 Global hotkey on every platform (done: macOS, Windows, X11 and `glinto toggle`; to do: Wayland portal) (BAR-1, SET-7)
+- 🚧 Global hotkey on every platform (done: macOS, Windows, X11 and `spellbar toggle`; to do: Wayland portal) (BAR-1, SET-7)
 - ✅ Search core in Rust: providers, fuzzy matching, ranking with explanations, frecency (BAR-2, BAR-3)
 - 🚧 Applications provider and actions (done: APP-1 open, reveal, copy path; APP-2 alias and hotkey with open or toggle; to do: quit, APP-2 run as administrator, launch arguments and environment presets)
 - ✅ List UI: sections, selection animation, footer, action panel (BAR-9)
 - ✅ Navigation stack and keyboard map: Esc pops, ⌘Esc / Shift+Esc pops to root, pop to root after a delay set in `settings.toml` (BAR-10)
 - ✅ Favorites, aliases, command hotkeys with a recorder and conflict detection, kept in `commands.toml` (BAR-5, BAR-8; the empty state's widget row comes with M4, item hotkeys share the bar hotkey's Wayland gap)
 - 🚧 Settings window, first version (SET-1), TOML configuration with hot reload (SET-3; done: the settings window with search, General, Commands, Fallback Commands, Clipboard, Files, Window Management, Snippets, Quicklinks, Scripts, Advanced and About pages, `settings.toml` for every general setting, snippets, quicklinks, scripts, `commands.toml`; to do: per-OS overrides, the extensions tree with per-command settings, a hotkey mode choice in the Commands table, the update check)
-- ✅ Onboarding: hotkey with a live check, permissions with live status and deep links, file search folders, clipboard history, the on-device model choice (recorded until M6), tips; shown once per computer and from Run Setup Again or `glinto://onboarding` (SET-2)
+- ✅ Onboarding: hotkey with a live check, permissions with live status and deep links, file search folders, clipboard history, the on-device model choice (recorded until M6), tips; shown once per computer and from Run Setup Again or `spellbar://onboarding` (SET-2)
 - Performance harness and budgets in CI
 
 ## M2 · Built-in commands 🚧
@@ -46,7 +46,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Fallback commands, web search and command arguments with remembered values (BAR-6, BAR-7)
 - ✅ Fallback order in settings (BAR-7)
 - ✅ Deep links (SET-6)
-- ✅ Command line: `glinto toggle`, `run`, `search` and `choose` for choices from stdin, through a per-user control socket (SET-7)
+- ✅ Command line: `spellbar toggle`, `run`, `search` and `choose` for choices from stdin, through a per-user control socket (SET-7)
 
 ## M2.5 · More built-in commands ✅
 
@@ -68,11 +68,11 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Manifest schema and validation (`schemas/plugin-manifest.v1.json`)
 - ✅ Plugin host sidecar with QuickJS, limits and crash recovery (EXT-2)
 - ✅ Capability broker and audit log with first-use permission prompts in the bar (allow once, always, don't allow) and per-capability choices in Settings › Extensions (EXT-3)
-- 🚧 `@glinto/api`: React reconciler, components, host APIs, hooks (done: List, Grid, Detail, Form with `DatePicker`/`TagPicker`/`FilePicker`, ActionPanel and action presets, navigation, toasts that update the bar after an action returned, clipboard, `fetch` through the broker, storage, cache, preferences, environment, `onSelectionChange`, pagination with infinite scroll, `usePromise`, `useFetch`, `useLocalStorage`; to do: WebSocket, OAuth, AI) (EXT-1)
+- 🚧 `@spellbar/api`: React reconciler, components, host APIs, hooks (done: List, Grid, Detail, Form with `DatePicker`/`TagPicker`/`FilePicker`, ActionPanel and action presets, navigation, toasts that update the bar after an action returned, clipboard, `fetch` through the broker, storage, cache, preferences, environment, `onSelectionChange`, pagination with infinite scroll, `usePromise`, `useFetch`, `useLocalStorage`; to do: WebSocket, OAuth, AI) (EXT-1)
 - ✅ Command modes: view, no-view, background on an interval with jitter (subtitle in root search), tray menus with an icon per command (EXT-4)
 - ✅ Preferences with stored values, passwords in the OS keychain, an onboarding form before the first run, and the plugin tree in Settings › Extensions (SET-1)
-- ✅ Development plugins: `[plugins] dev-folders` with Reload Plugins, and `@glinto/cli` (`glinto-plugin` create from six templates, dev with hot reload over the control socket and source-mapped logs, build, lint, test with `@glinto/api/testing`, pack to `.glinto`; widget and AI tool templates come with those features) (EXT-6)
-- ✅ Privacy dashboard in Settings › Privacy and root search: declared vs. granted capabilities with last use, the audit log with filters, paging and JSON export, storage, schedules and last runs, revoke, clear data, turn plugins off, and Glinto's own data with clear actions (EXT-11)
+- ✅ Development plugins: `[plugins] dev-folders` with Reload Plugins, and `@spellbar/cli` (`spellbar-plugin` create from six templates, dev with hot reload over the control socket and source-mapped logs, build, lint, test with `@spellbar/api/testing`, pack to `.spellbar`; widget and AI tool templates come with those features) (EXT-6)
+- ✅ Privacy dashboard in Settings › Privacy and root search: declared vs. granted capabilities with last use, the audit log with filters, paging and JSON export, storage, schedules and last runs, revoke, clear data, turn plugins off, and Spellbar's own data with clear actions (EXT-11)
 
 ## M4 · Widgets ⏳
 

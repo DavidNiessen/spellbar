@@ -1,4 +1,4 @@
-//! The command line side of `glinto <command>`: hands the parsed command line to the running
+//! The command line side of `spellbar <command>`: hands the parsed command line to the running
 //! app over the control socket, or starts the app when none answers.
 
 use std::ffi::OsString;
@@ -67,7 +67,7 @@ pub fn main() -> i32 {
             );
             match invalid {
                 Some(reason) => {
-                    eprintln!("glinto: {reason}");
+                    eprintln!("spellbar: {reason}");
                     ERROR
                 }
                 None => code,
@@ -76,12 +76,12 @@ pub fn main() -> i32 {
         Invocation::Choose(options) => {
             let mut input = Vec::new();
             if let Err(error) = io::stdin().lock().read_to_end(&mut input) {
-                eprintln!("glinto: cannot read standard input: {error}");
+                eprintln!("spellbar: cannot read standard input: {error}");
                 return ERROR;
             }
-            let choices = glinto_builtins::choose::parse_choices(&input);
+            let choices = spellbar_builtins::choose::parse_choices(&input);
             if choices.is_empty() {
-                eprintln!("glinto: nothing to choose from on standard input");
+                eprintln!("spellbar: nothing to choose from on standard input");
                 return FAILED;
             }
             choose(
@@ -101,22 +101,22 @@ fn request_app(endpoint: &Endpoint, envelope: &Envelope, args: &[OsString]) -> i
     match control::send(endpoint, envelope, Some(REQUEST_TIMEOUT)) {
         Ok(ServerMessage::Done) => SUCCESS,
         Ok(ServerMessage::Failed { message }) => {
-            eprintln!("glinto: {message}");
+            eprintln!("spellbar: {message}");
             FAILED
         }
         Ok(other) => {
-            eprintln!("glinto: unexpected answer from the app: {other:?}");
+            eprintln!("spellbar: unexpected answer from the app: {other:?}");
             ERROR
         }
         Err(SendError::NotRunning(_)) => match start_app(args) {
             Ok(()) => SUCCESS,
             Err(error) => {
-                eprintln!("glinto: cannot start the app: {error}");
+                eprintln!("spellbar: cannot start the app: {error}");
                 ERROR
             }
         },
         Err(SendError::Io(error)) => {
-            eprintln!("glinto: cannot reach the app at {endpoint}: {error}");
+            eprintln!("spellbar: cannot reach the app at {endpoint}: {error}");
             ERROR
         }
     }
@@ -126,13 +126,13 @@ fn request_app(endpoint: &Endpoint, envelope: &Envelope, args: &[OsString]) -> i
 fn choose(endpoint: &Endpoint, envelope: &Envelope) -> i32 {
     if !control::is_listening(endpoint) {
         if let Err(error) = start_app(&[]) {
-            eprintln!("glinto: cannot start the app: {error}");
+            eprintln!("spellbar: cannot start the app: {error}");
             return ERROR;
         }
         let deadline = Instant::now() + START_TIMEOUT;
         while !control::is_listening(endpoint) {
             if Instant::now() > deadline {
-                eprintln!("glinto: the app did not start listening at {endpoint}");
+                eprintln!("spellbar: the app did not start listening at {endpoint}");
                 return ERROR;
             }
             std::thread::sleep(Duration::from_millis(50));
@@ -154,15 +154,15 @@ fn choose(endpoint: &Endpoint, envelope: &Envelope) -> i32 {
         }
         Ok(ServerMessage::Cancelled) => FAILED,
         Ok(ServerMessage::Failed { message }) => {
-            eprintln!("glinto: {message}");
+            eprintln!("spellbar: {message}");
             ERROR
         }
         Ok(other) => {
-            eprintln!("glinto: unexpected answer from the app: {other:?}");
+            eprintln!("spellbar: unexpected answer from the app: {other:?}");
             ERROR
         }
         Err(error) => {
-            eprintln!("glinto: cannot reach the app at {endpoint}: {error}");
+            eprintln!("spellbar: cannot reach the app at {endpoint}: {error}");
             ERROR
         }
     }

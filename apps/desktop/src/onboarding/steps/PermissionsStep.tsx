@@ -1,4 +1,4 @@
-import { Glyph, type GlyphName } from "@glinto/ui";
+import { Glyph, type GlyphName } from "@spellbar/ui";
 import { CircleCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PRODUCT_NAME } from "../../brand";
@@ -50,7 +50,7 @@ const PERMISSIONS: Record<
   },
 };
 
-/** Whether Glinto works without `permission`, so the step can go on without it. */
+/** Whether Spellbar works without `permission`, so the step can go on without it. */
 export function isOptionalPermission(permission: PermissionKind): boolean {
   return PERMISSIONS[permission].optional;
 }
@@ -164,7 +164,7 @@ function WaylandLimits() {
             <span className={styles.permissionTitle}>Hotkey</span>
             <span className={styles.permissionDescription}>
               If the hotkey does not open {PRODUCT_NAME}, add a shortcut in your desktop's keyboard
-              settings that runs <Path>glinto toggle</Path>.
+              settings that runs <Path>spellbar toggle</Path>.
             </span>
           </div>
         </li>

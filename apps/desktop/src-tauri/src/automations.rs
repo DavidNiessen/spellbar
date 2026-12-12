@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use glinto_builtins::automations::{self, Automations, ShortcutsApp, ShortcutsProvider};
-use glinto_builtins::scripts::ScriptsProvider;
-use glinto_core::SearchEngine;
-use glinto_platform::shortcuts::{self, Shortcut};
+use spellbar_builtins::automations::{self, Automations, ShortcutsApp, ShortcutsProvider};
+use spellbar_builtins::scripts::ScriptsProvider;
+use spellbar_core::SearchEngine;
+use spellbar_platform::shortcuts::{self, Shortcut};
 use tauri::AppHandle;
 
 use crate::output::Output;

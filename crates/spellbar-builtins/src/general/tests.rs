@@ -1,0 +1,445 @@
+use std::time::Duration;
+
+use spellbar_config::{ConfigDocument, ConfigStore, SaveError, UserFile};
+
+use super::*;
+
+fn parse(text: &str) -> SettingsFile {
+    <SettingsFile as ConfigDocument>::parse(text).expect("parses")
+}
+
+fn keys_of(file: &SettingsFile) -> Vec<&str> {
+    file.problems()
+        .iter()
+        .map(|problem| problem.key.as_str())
+        .collect()
+}
+
+#[test]
+fn an_empty_file_has_the_defaults() {
+    let file = parse("");
+    assert_eq!(*file.settings(), Settings::default());
+    assert!(file.problems().is_empty());
+    let settings = file.settings();
+    assert_eq!(settings.bar.hotkey, "Alt+Space");
+    assert_eq!(settings.bar.pop_to_root_after(), DEFAULT_POP_TO_ROOT_AFTER);
+    assert!(settings.general.show_in_tray);
+    assert!(settings.clipboard.history && settings.clipboard.ignore_passwords);
+    assert_eq!(
+        settings.clipboard.retention(),
+        Some(Duration::from_hours(30 * 24))
+    );
+    assert_eq!(settings.advanced.log_level, LogLevel::Info);
+    assert!(!settings.ai.download_model);
+}
+
+#[test]
+fn reads_every_setting() {
+    let file = parse(
+        r#"
+[general]
+launch-at-login = true
+show-in-tray = false
+
+[appearance]
+theme = "dark"
+reduce-motion = true
+
+[bar]
+hotkey = "super+shift+space"
+pop-to-root-after = 2.5
+
+[fallbacks]
+order = ["quicklinks:github", "web:search", "web:search"]
+disabled = ["web:translate"]
+
+[clipboard]
+history = false
+keep-days = 0
+max-items = 50
+exclude-apps = [" org.example.Vault ", ""]
+ignore-passwords = false
+
+[files]
+roots = ["~", "/srv/projects"]
+include-hidden = true
+contents-in-root = true
+
+[automations]
+shortcuts-in-root = false
+
+[window-management]
+gap = 8
+
+[ai]
+download-model = true
+
+[advanced]
+log-level = "debug"
+"#,
+    );
+    assert!(file.problems().is_empty(), "{:?}", file.problems());
+    let s = file.settings();
+    assert!(s.general.launch_at_login && !s.general.show_in_tray);
+    assert_eq!(s.appearance.theme, Theme::Dark);
+    assert!(s.appearance.reduce_motion);
+    assert_eq!(s.bar.hotkey, canonical("Shift+Super+Space"));
+    assert_eq!(s.bar.pop_to_root_after(), Duration::from_millis(2500));
+    // Duplicates are dropped.
+    assert_eq!(s.fallbacks.order, ["quicklinks:github", "web:search"]);
+    assert_eq!(s.fallbacks.disabled, ["web:translate"]);
+    assert!(!s.clipboard.history && !s.clipboard.ignore_passwords);
+    assert_eq!(s.clipboard.retention(), None);
+    assert_eq!(s.clipboard.max_items, 50);
+    assert_eq!(s.clipboard.exclude_apps, ["org.example.Vault"]);
+    assert_eq!(s.files.roots, ["~", "/srv/projects"]);
+    assert!(s.files.include_hidden);
+    assert!(s.files.contents_in_root);
+    assert!(!s.automations.shortcuts_in_root);
+    assert_eq!(s.window_management.gap, 8);
+    assert!(s.ai.download_model);
+    assert_eq!(s.advanced.log_level, LogLevel::Debug);
+}
+
+/// The canonical spelling of a hotkey on this platform.
+fn canonical(text: &str) -> String {
+    text.parse::<Hotkey>().expect("valid").to_string()
+}
+
+#[test]
+fn an_empty_hotkey_means_none() {
+    let file = parse("[bar]\nhotkey = \"\"\n");
+    assert_eq!(file.settings().bar.hotkey, "");
+    assert_eq!(file.settings().bar.hotkey(), None);
+}
+
+#[test]
+fn wrong_values_keep_their_default_and_are_reported_by_key() {
+    let file = parse(
+        r#"
+unknown-top = 1
+[general]
+launch-at-login = "yes"
+[appearance]
+theme = "blue"
+[bar]
+hotkey = "T"
+pop-to-root-after = -1
+favourite-color = "green"
+[fallbacks]
+order = ["no-colon"]
+[clipboard]
+max-items = 0
+keep-days = 99999
+exclude-apps = "vault"
+[files]
+roots = ["relative/path"]
+[window-management]
+gap = 65
+[advanced]
+log-level = 3
+[plugins]
+x = 1
+"#,
+    );
+    assert_eq!(*file.settings(), Settings::default());
+    assert_eq!(
+        keys_of(&file),
+        [
+            "general.launch-at-login",
+            "appearance.theme",
+            "bar.hotkey",
+            "bar.pop-to-root-after",
+            "fallbacks.order",
+            "clipboard.keep-days",
+            "clipboard.max-items",
+            "clipboard.exclude-apps",
+            "files.roots",
+            "window-management.gap",
+            "advanced.log-level",
+            "unknown-top",
+            "bar.favourite-color",
+            "plugins.x",
+        ]
+    );
+    let message = |key: &str| {
+        file.problems()
+            .iter()
+            .find(|problem| problem.key == key)
+            .map(|problem| problem.message.clone())
+            .expect("reported")
+    };
+    assert_eq!(
+        message("clipboard.max-items"),
+        "must be a whole number from 1 to 100000, not 0"
+    );
+    assert_eq!(
+        message("appearance.theme"),
+        "must be \"system\", \"light\" or \"dark\", not \"blue\""
+    );
+    assert!(message("bar.hotkey").contains("Ctrl, Alt or Super"));
+}
+
+#[test]
+fn a_table_that_is_not_a_table_is_reported_once() {
+    let file = parse("bar = 1\n");
+    assert_eq!(keys_of(&file), ["bar"]);
+    assert_eq!(file.problems()[0].message, "must be a table: [bar]");
+    // Dotted keys and inline tables are tables.
+    let file = parse("bar.pop-to-root-after = 3\nclipboard = { max-items = 7 }\n");
+    assert!(file.problems().is_empty());
+    assert_eq!(file.settings().clipboard.max_items, 7);
+}
+
+#[test]
+fn edits_keep_comments_and_unknown_keys() {
+    let text = "\
+# My settings
+[bar]
+# How long the bar remembers where I was.
+pop-to-root-after = 90 # seconds
+mystery = true
+
+[clipboard] # privacy
+max-items = 10
+";
+    let mut file = parse(text);
+    file.apply(&SettingChange::PopToRootAfter(30.0))
+        .expect("valid");
+    file.apply(&SettingChange::MaxItems(500)).expect("valid");
+    file.apply(&SettingChange::Theme(Theme::Light))
+        .expect("valid");
+    file.apply(&SettingChange::ExcludeApps(vec![
+        "a".into(),
+        "b".into(),
+        "c".into(),
+    ]))
+    .expect("valid");
+    let written = file.to_text();
+    assert_eq!(
+        written,
+        "\
+# My settings
+[bar]
+# How long the bar remembers where I was.
+pop-to-root-after = 30 # seconds
+mystery = true
+
+[clipboard] # privacy
+max-items = 500
+exclude-apps = [
+  \"a\",
+  \"b\",
+  \"c\",
+]
+
+[appearance]
+theme = \"light\"
+"
+    );
+    // The written text reads back the same.
+    let again = parse(&written);
+    assert_eq!(again.settings(), file.settings());
+    assert_eq!(again.settings().appearance.theme, Theme::Light);
+}
+
+#[test]
+fn plugins_can_be_turned_off() {
+    let mut file = parse("[plugins]\ndev-folders = [\"~/plugins\"]\n");
+    file.apply(&SettingChange::DisabledPlugins(vec!["acme.issues".into()]))
+        .expect("valid");
+    assert_eq!(file.settings().plugins.disabled, ["acme.issues"]);
+    assert!(file.to_text().contains("disabled = [\"acme.issues\"]"));
+    // Turning the last one back on removes the key.
+    file.apply(&SettingChange::DisabledPlugins(Vec::new()))
+        .expect("valid");
+    assert!(file.settings().plugins.disabled.is_empty());
+    assert!(!file.to_text().contains("disabled"), "{}", file.to_text());
+}
+
+#[test]
+fn a_new_file_starts_with_the_header() {
+    let mut file = SettingsFile::default();
+    file.apply(&SettingChange::LaunchAtLogin(true))
+        .expect("valid");
+    let written = file.to_text();
+    assert!(written.starts_with("# Spellbar settings."), "{written}");
+    assert!(
+        written.ends_with("[general]\nlaunch-at-login = true\n"),
+        "{written}"
+    );
+}
+
+#[test]
+fn invalid_edits_are_refused_and_change_nothing() {
+    let mut file = parse("[bar]\npop-to-root-after = 5\n");
+    let before = file.to_text();
+    for change in [
+        SettingChange::PopToRootAfter(-3.0),
+        SettingChange::MaxItems(0),
+        SettingChange::WindowGap(MAX_GAP + 1),
+        SettingChange::Hotkey("Q".into()),
+        SettingChange::FileRoots(vec!["relative".into()]),
+        SettingChange::FallbackOrder(vec!["nope".into()]),
+    ] {
+        assert!(
+            matches!(file.apply(&change), Err(EditError::Invalid(_))),
+            "{change:?}"
+        );
+    }
+    assert_eq!(file.to_text(), before);
+    assert_eq!(
+        parse("bar = 3\n").apply(&SettingChange::Hotkey("Ctrl+K".into())),
+        Err(EditError::Malformed(
+            "`bar` in the settings file is not a table; fix it by hand first".into()
+        ))
+    );
+}
+
+#[test]
+fn hotkeys_are_written_canonically_and_roots_removed_when_empty() {
+    let mut file = parse("[files]\nroots = [\"~/code\"]\n");
+    file.apply(&SettingChange::Hotkey("ctrl+alt+k".into()))
+        .expect("valid");
+    assert_eq!(file.settings().bar.hotkey, "Ctrl+Alt+K");
+    assert!(file.to_text().contains("hotkey = \"Ctrl+Alt+K\""));
+    file.apply(&SettingChange::Hotkey(String::new()))
+        .expect("none is fine");
+    assert_eq!(file.settings().bar.hotkey(), None);
+    file.apply(&SettingChange::FileRoots(Vec::new()))
+        .expect("valid");
+    assert!(!file.to_text().contains("roots"));
+    assert!(file.settings().files.roots.is_empty());
+}
+
+#[test]
+fn whole_seconds_are_written_as_integers() {
+    let mut file = parse("");
+    file.apply(&SettingChange::PopToRootAfter(45.0))
+        .expect("valid");
+    assert!(file.to_text().contains("pop-to-root-after = 45\n"));
+    file.apply(&SettingChange::PopToRootAfter(1.5))
+        .expect("valid");
+    assert!(file.to_text().contains("pop-to-root-after = 1.5\n"));
+}
+
+#[test]
+fn changes_are_serialised_with_their_setting_name() {
+    let json = serde_json::to_string(&SettingChange::MaxItems(5)).expect("serialises");
+    assert_eq!(json, r#"{"setting":"maxItems","value":5}"#);
+    let back: SettingChange =
+        serde_json::from_str(r#"{"setting":"theme","value":"dark"}"#).expect("parses");
+    assert_eq!(back, SettingChange::Theme(Theme::Dark));
+    assert_eq!(SettingChange::WindowGap(2).key(), "window-management.gap");
+    assert_eq!(
+        SettingChange::DownloadModel(true).key(),
+        "ai.download-model"
+    );
+}
+
+#[test]
+fn the_store_round_trips_through_the_disk_and_refuses_a_broken_file() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("settings.toml");
+    let store = ConfigStore::<SettingsFile>::open(UserFile::new(&path));
+    store
+        .edit(|file| file.apply(&SettingChange::WindowGap(12)))
+        .expect("saved");
+    let reopened = ConfigStore::<SettingsFile>::open(UserFile::new(&path));
+    assert_eq!(
+        reopened.read(|file| file.settings().window_management.gap),
+        12
+    );
+
+    std::fs::write(&path, "[bar\n").expect("broken by hand");
+    let broken = ConfigStore::<SettingsFile>::open(UserFile::new(&path));
+    assert!(broken.error().is_some());
+    assert!(matches!(
+        broken.edit(|file| file.apply(&SettingChange::WindowGap(1))),
+        Err(SaveError::Invalid(_))
+    ));
+    assert_eq!(std::fs::read_to_string(&path).expect("readable"), "[bar\n");
+}
+
+#[test]
+fn roots_expand_the_home_folder() {
+    let home = std::path::Path::new("/home/ada");
+    assert_eq!(expand_root("~", Some(home)), home);
+    assert_eq!(expand_root("~/code", Some(home)), home.join("code"));
+    assert_eq!(
+        expand_root("/srv", Some(home)),
+        std::path::PathBuf::from("/srv")
+    );
+    assert!(is_root_path("C:\\Users") && is_root_path("\\\\server\\share"));
+    assert!(!is_root_path("code") && !is_root_path("~code"));
+}
+
+#[test]
+fn reads_and_edits_the_developer_settings() {
+    let mut file = parse(
+        "[developer]\nproject-roots = [\"~/code\", \"/srv/git\"]\neditor = \" Zed \"\nterminal = 3\n",
+    );
+    let developer = &file.settings().developer;
+    assert_eq!(developer.project_roots, vec!["~/code", "/srv/git"]);
+    assert_eq!(developer.editor, "Zed");
+    assert_eq!(developer.terminal, "");
+    assert_eq!(keys_of(&file), vec!["developer.terminal"]);
+    assert!(matches!(
+        file.apply(&SettingChange::ProjectRoots(vec!["code".into()])),
+        Err(EditError::Invalid(_))
+    ));
+    file.apply(&SettingChange::Terminal("kitty".into()))
+        .expect("valid");
+    file.apply(&SettingChange::Editor(String::new()))
+        .expect("valid");
+    assert_eq!(file.settings().developer.terminal, "kitty");
+    assert!(!file.to_text().contains("editor"));
+    file.apply(&SettingChange::ProjectRoots(Vec::new()))
+        .expect("valid");
+    assert!(file.settings().developer.project_roots.is_empty());
+}
+
+#[test]
+fn browser_history_stays_out_of_root_search_by_default() {
+    let mut file = parse("");
+    assert!(file.settings().browsers.bookmarks_in_root);
+    assert!(!file.settings().browsers.history_in_root);
+    file.apply(&SettingChange::HistoryInRoot(true))
+        .expect("valid");
+    assert!(
+        file.to_text()
+            .contains("[browsers]\nhistory-in-root = true")
+    );
+    assert!(file.settings().browsers.history_in_root);
+}
+
+#[test]
+fn reads_and_edits_the_contact_and_calendar_settings() {
+    let mut file = parse(
+        "[contacts]\nenabled = false\nfolders = [\"~/.contacts\"]\n\n[calendar]\nfolders = [\"relative\"]\nhidden = [\"work\", 3]\n",
+    );
+    let settings = file.settings();
+    assert!(!settings.contacts.enabled);
+    assert_eq!(settings.contacts.folders, vec!["~/.contacts"]);
+    assert!(settings.calendar.enabled);
+    assert!(settings.calendar.folders.is_empty());
+    assert!(settings.calendar.hidden.is_empty());
+    assert_eq!(keys_of(&file), vec!["calendar.folders", "calendar.hidden"]);
+    file.apply(&SettingChange::HiddenCalendars(vec!["work".into()]))
+        .expect("valid");
+    file.apply(&SettingChange::CalendarFolders(vec!["~/.calendars".into()]))
+        .expect("valid");
+    file.apply(&SettingChange::ContactsEnabled(true))
+        .expect("valid");
+    file.apply(&SettingChange::ContactFolders(Vec::new()))
+        .expect("valid");
+    let settings = file.settings();
+    assert!(settings.contacts.enabled);
+    assert!(settings.contacts.folders.is_empty());
+    assert_eq!(settings.calendar.hidden, vec!["work"]);
+    assert_eq!(settings.calendar.folders, vec!["~/.calendars"]);
+    assert!(matches!(
+        file.apply(&SettingChange::ContactFolders(vec!["contacts".into()])),
+        Err(EditError::Invalid(_))
+    ));
+}

@@ -1,5 +1,5 @@
 /**
- * Reading and checking `glinto.json`: first against the manifest's JSON Schema (the same
+ * Reading and checking `spellbar.json`: first against the manifest's JSON Schema (the same
  * file editors and the app's tests use), then the rules the schema cannot express, which
  * the app checks too. Every problem names the path of the value, like the app does:
  * `commands[1].mode: unknown variant "viw", expected one of "view", "no-view", …`.

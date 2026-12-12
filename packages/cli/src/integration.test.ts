@@ -1,8 +1,8 @@
 /**
  * The tool end to end: `create` a plugin in a temporary folder, `lint` it, run its tests,
  * `build` it, and run the built commands in the real plugin host binary, speaking the host
- * protocol as the app does. The host is `GLINTO_PLUGIN_HOST`, or the debug build in Cargo's
- * target folder (`cargo build -p glinto-plugin-host`); without one, the host part is skipped.
+ * protocol as the app does. The host is `SPELLBAR_PLUGIN_HOST`, or the debug build in Cargo's
+ * target folder (`cargo build -p spellbar-plugin-host`); without one, the host part is skipped.
  */
 
 import { type ChildProcessWithoutNullStreams, spawn, spawnSync } from "node:child_process";
@@ -14,12 +14,12 @@ import { TEMPLATES } from "./templates";
 
 const cli = join(import.meta.dirname, "..");
 const repository = join(cli, "..", "..");
-const binary = join(cli, "bin", "glinto-plugin.js");
+const binary = join(cli, "bin", "spellbar-plugin.js");
 
 function hostProgram(): string | null {
-  const name = process.platform === "win32" ? "glinto-plugin-host.exe" : "glinto-plugin-host";
+  const name = process.platform === "win32" ? "spellbar-plugin-host.exe" : "spellbar-plugin-host";
   const candidates = [
-    process.env.GLINTO_PLUGIN_HOST,
+    process.env.SPELLBAR_PLUGIN_HOST,
     process.env.CARGO_TARGET_DIR && join(process.env.CARGO_TARGET_DIR, "debug", name),
     join(repository, "target", "debug", name),
   ];
@@ -40,8 +40,8 @@ function tool(cwd: string, ...args: string[]): { status: number | null; output: 
 function linkDependencies(root: string): void {
   const modules = join(root, "node_modules");
   const links: [string, string][] = [
-    ["@glinto/api", join(repository, "packages", "api")],
-    ["@glinto/cli", cli],
+    ["@spellbar/api", join(repository, "packages", "api")],
+    ["@spellbar/cli", cli],
     ["react", join(repository, "packages", "api", "node_modules", "react")],
     ["vitest", join(cli, "node_modules", "vitest")],
   ];
@@ -200,7 +200,7 @@ describe("a new plugin", () => {
     expect(built.status, built.output).toBe(0);
     expect(built.output).toContain("built Todo: 1 command in dist/");
     const source = readFileSync(join(root, "dist", "search-fruit.js"), "utf8");
-    expect(source).toContain('from "@glinto/api"');
+    expect(source).toContain('from "@spellbar/api"');
 
     const host = new Host(program as string);
     try {

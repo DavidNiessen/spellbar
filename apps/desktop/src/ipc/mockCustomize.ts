@@ -164,7 +164,7 @@ function hotkeyForm(item: Item, { settings, titleOf }: CustomizeContext): MockVi
       const commandModifier = modifiers.some((modifier) => modifier !== "Shift");
       if (!commandModifier && !/(^|\+)F\d+$/.test(hotkey))
         return invalid("hotkey", "Add Ctrl, Alt or Super, or the hotkey would fire while typing");
-      if (hotkey === BAR_HOTKEY) return invalid("hotkey", `${hotkey} opens Glinto`);
+      if (hotkey === BAR_HOTKEY) return invalid("hotkey", `${hotkey} opens Spellbar`);
       for (const [owner, other] of settings.hotkeys) {
         if (owner !== item.id && other === hotkey)
           return invalid("hotkey", `${hotkey} already runs ${titleOf(owner)}`);

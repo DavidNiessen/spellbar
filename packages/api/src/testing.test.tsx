@@ -104,9 +104,9 @@ describe("render", () => {
 
   it("answers fetch with the mock and refuses what the test denies", async () => {
     const { view, host } = await render(Repos, {
-      fetch: (request) => ({ body: [{ name: request.url.endsWith("/repos") ? "glinto" : "?" }] }),
+      fetch: (request) => ({ body: [{ name: request.url.endsWith("/repos") ? "spellbar" : "?" }] }),
     });
-    expect(view.find("list-item")?.props.title).toBe("glinto");
+    expect(view.find("list-item")?.props.title).toBe("spellbar");
     expect(host.requests[0]?.method).toBe("GET");
 
     const refused = run(

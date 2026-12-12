@@ -21,7 +21,7 @@ function urlTransform(url: string, key: string): string {
 /**
  * Renders a view's Markdown. Raw HTML is not rendered (it shows as text), links open in the
  * default browser instead of navigating the bar, and only embedded (`data:`) images and the
- * app's own `media:` images load: Glinto makes no network requests on a view's behalf.
+ * app's own `media:` images load: Spellbar makes no network requests on a view's behalf.
  */
 export const Markdown = memo(function Markdown({ markdown, onOpenUrl, mediaUrl }: MarkdownProps) {
   const components: Components = {

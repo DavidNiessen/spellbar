@@ -1,6 +1,6 @@
 [package]
-name = "glinto-desktop"
-description = "Glinto desktop app"
+name = "spellbar-desktop"
+description = "Spellbar desktop app"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,7 +10,7 @@ authors.workspace = true
 publish = false
 
 [lib]
-name = "glinto_desktop_lib"
+name = "spellbar_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -18,16 +18,16 @@ tauri-build.workspace = true
 
 [dependencies]
 clap.workspace = true
-glinto-calc.workspace = true
-glinto-core = { workspace = true, features = ["specta"] }
-glinto-builtins = { workspace = true, features = ["specta"] }
-glinto-config.workspace = true
-glinto-emoji.workspace = true
-glinto-index.workspace = true
-glinto-platform.workspace = true
-glinto-plugin.workspace = true
-glinto-broker.workspace = true
-glinto-store.workspace = true
+spellbar-calc.workspace = true
+spellbar-core = { workspace = true, features = ["specta"] }
+spellbar-builtins = { workspace = true, features = ["specta"] }
+spellbar-config.workspace = true
+spellbar-emoji.workspace = true
+spellbar-index.workspace = true
+spellbar-platform.workspace = true
+spellbar-plugin.workspace = true
+spellbar-broker.workspace = true
+spellbar-store.workspace = true
 interprocess.workspace = true
 jiff.workspace = true
 log.workspace = true

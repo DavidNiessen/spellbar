@@ -8,7 +8,7 @@ import {
   showToast,
   Toast,
   useNavigation,
-} from "@glinto/api";
+} from "@spellbar/api";
 import { addIssue, LABELS } from "./store";
 
 export function IssueForm({ onCreate }: { onCreate?: () => void }) {

@@ -3,8 +3,8 @@
 // bundler looks for them: apps/desktop/src-tauri/binaries/<name>-<target triple>[.exe].
 //
 // Release builds run it before `tauri build --config src-tauri/tauri.sidecars.conf.json`
-// (`pnpm --filter @glinto/desktop tauri:build`). Development builds need neither: Cargo puts
-// glinto-plugin-host next to the app in the target folder, where the app finds it.
+// (`pnpm --filter @spellbar/desktop tauri:build`). Development builds need neither: Cargo puts
+// spellbar-plugin-host next to the app in the target folder, where the app finds it.
 //
 // Usage: node scripts/build-sidecars.mjs [--target <triple>]
 
@@ -14,7 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const SIDECARS = ["glinto-plugin-host"];
+const SIDECARS = ["spellbar-plugin-host"];
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { values } = parseArgs({ options: { target: { type: "string" } } });

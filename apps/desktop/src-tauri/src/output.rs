@@ -4,9 +4,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use glinto_builtins::recent::FileClipboard;
-use glinto_platform::clipboard::{Clipboard, Contents};
-use glinto_platform::keyboard::{Injector, Shortcuts};
+use spellbar_builtins::recent::FileClipboard;
+use spellbar_platform::clipboard::{Clipboard, Contents};
+use spellbar_platform::keyboard::{Injector, Shortcuts};
 
 /// How long to wait after hiding the bar before sending the paste shortcut, so the
 /// previously focused application is active again.

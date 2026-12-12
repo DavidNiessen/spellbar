@@ -17,7 +17,7 @@ import { useField } from "../useField";
 import styles from "./pages.module.css";
 
 /** Where the source code and its licenses are. */
-export const PROJECT_URL = "https://github.com/DavidNiessen/project-spotlight";
+export const PROJECT_URL = "https://github.com/DavidNiessen/spellbar";
 
 /** Opens or reveals a file of the config folder, reporting failures in place. */
 function useOpenFile() {
@@ -64,7 +64,7 @@ export function WindowManagementPage() {
       <SettingRow
         id="gap"
         label="Gap Between Windows"
-        description="Space left around windows that Glinto moves or resizes, such as Left Half."
+        description="Space left around windows that Spellbar moves or resizes, such as Left Half."
         controlId="window-gap"
         problem={gap.problem}
       >
@@ -290,7 +290,7 @@ export function AdvancedPage() {
         <SettingRow
           id="log-level"
           label="Log Level"
-          description="How much Glinto writes to its log. More detail helps when reporting a problem."
+          description="How much Spellbar writes to its log. More detail helps when reporting a problem."
           controlId="advanced-log-level"
           problem={logLevel.problem}
         >
@@ -345,7 +345,7 @@ export function AdvancedPage() {
       {confirming && (
         <ConfirmDialog
           title="Reset ranking?"
-          message="Glinto forgets how often and how recently you picked each result. This can't be undone."
+          message="Spellbar forgets how often and how recently you picked each result. This can't be undone."
           confirmLabel="Reset Ranking"
           destructive
           onConfirm={() => void reset()}
@@ -368,8 +368,8 @@ export function AboutPage() {
   return (
     <>
       <div className={styles.about}>
-        <img className={styles.aboutIcon} src="/glinto.svg" alt="" width={64} height={64} />
-        <h2 className={styles.aboutName}>Glinto</h2>
+        <img className={styles.aboutIcon} src="/spellbar.svg" alt="" width={64} height={64} />
+        <h2 className={styles.aboutName}>Spellbar</h2>
         <p className={styles.hint} id={`setting-version`}>
           Version {info?.version ?? "…"}
         </p>
@@ -378,14 +378,14 @@ export function AboutPage() {
         <SettingRow
           id="updates"
           label="Updates"
-          description="Glinto can't check for updates yet. New versions are published on the project page."
+          description="Spellbar can't check for updates yet. New versions are published on the project page."
         >
           <Button disabled>Check for Updates</Button>
         </SettingRow>
         <SettingRow
           id="licenses"
           label="Source Code and Licenses"
-          description="Glinto is open source. The project page lists its license and the licenses of the software it uses."
+          description="Spellbar is open source. The project page lists its license and the licenses of the software it uses."
         >
           <Button onClick={() => void backend.openUrl(PROJECT_URL)}>Open Project Page</Button>
         </SettingRow>

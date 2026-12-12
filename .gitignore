@@ -7,8 +7,8 @@ dist/
 # Example plugins commit their built modules, as plugin repositories do.
 !examples/plugins/*/dist/
 examples/plugins/*/dist/*.map
-# Plugin packages written by glinto-plugin pack.
-*.glinto
+# Plugin packages written by spellbar-plugin pack.
+*.spellbar
 target/
 # Sidecars copied for the bundler by scripts/build-sidecars.mjs.
 apps/desktop/src-tauri/binaries/

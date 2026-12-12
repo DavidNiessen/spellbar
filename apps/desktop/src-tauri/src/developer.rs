@@ -4,12 +4,12 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use glinto_builtins::developer::terminal::{self, Terminal};
-use glinto_builtins::developer::{Developer, DeveloperHost, ToolApp, commands};
-use glinto_builtins::general;
-use glinto_core::providers::ApplicationsProvider;
-use glinto_core::{Icon, SearchEngine};
-use glinto_platform::apps::{self, AppEntry, AppKind, LaunchOptions, OpenTarget};
+use spellbar_builtins::developer::terminal::{self, Terminal};
+use spellbar_builtins::developer::{Developer, DeveloperHost, ToolApp, commands};
+use spellbar_builtins::general;
+use spellbar_core::providers::ApplicationsProvider;
+use spellbar_core::{Icon, SearchEngine};
+use spellbar_platform::apps::{self, AppEntry, AppKind, LaunchOptions, OpenTarget};
 
 /// Registers the developer commands with the project folders, editor and terminal of the
 /// settings.
@@ -54,7 +54,7 @@ impl DeveloperRuntime {
         self.host.run_in_terminal(command)
     }
 
-    /// The editor and terminal in use, which the settings may leave to Glinto.
+    /// The editor and terminal in use, which the settings may leave to Spellbar.
     pub fn tools(&self) -> (Option<AppEntry>, Option<AppEntry>) {
         (self.host.editor_entry(), self.host.terminal_entry())
     }
@@ -62,7 +62,7 @@ impl DeveloperRuntime {
 
 /// The folders searched for projects when the settings name none.
 pub fn default_roots() -> Vec<String> {
-    glinto_builtins::developer::default_roots(std::env::home_dir().as_deref())
+    spellbar_builtins::developer::default_roots(std::env::home_dir().as_deref())
         .iter()
         .map(|root| root.display().to_string())
         .collect()
@@ -124,7 +124,7 @@ impl DeveloperHost for DesktopHost {
     fn open_in_editor(&self, folder: &Path) -> Result<(), String> {
         match self.editor_entry() {
             Some(editor) => apps::open_with(&editor, OpenTarget::Path(folder)),
-            None => glinto_platform::shell::open_path(folder),
+            None => spellbar_platform::shell::open_path(folder),
         }
         .map_err(|error| error.to_string())
     }
@@ -185,15 +185,15 @@ impl DeveloperHost for DesktopHost {
     }
 
     fn open_url(&self, url: &str) -> Result<(), String> {
-        glinto_platform::shell::open_url(url).map_err(|error| error.to_string())
+        spellbar_platform::shell::open_url(url).map_err(|error| error.to_string())
     }
 
     fn reveal(&self, path: &Path) -> Result<(), String> {
-        glinto_platform::shell::reveal(path).map_err(|error| error.to_string())
+        spellbar_platform::shell::reveal(path).map_err(|error| error.to_string())
     }
 
     fn edit_file(&self, path: &Path) -> Result<(), String> {
-        glinto_platform::shell::edit_file(path).map_err(|error| error.to_string())
+        spellbar_platform::shell::edit_file(path).map_err(|error| error.to_string())
     }
 }
 

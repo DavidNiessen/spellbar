@@ -14,7 +14,7 @@ function setup(backend = createMockBackend()) {
 
 /** The bar's search field. */
 function field(): HTMLInputElement {
-  const main = screen.getByRole("main", { name: "Glinto" });
+  const main = screen.getByRole("main", { name: "Spellbar" });
   return within(main).getAllByRole("combobox")[0] as HTMLInputElement;
 }
 
@@ -149,7 +149,7 @@ describe("Copy Deep Link", () => {
     );
     expect(await runAction.mock.results[0]?.value).toEqual({
       type: "copyText",
-      text: "glinto://commands/web/search",
+      text: "spellbar://commands/web/search",
     });
   });
 });

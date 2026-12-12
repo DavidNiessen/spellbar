@@ -170,7 +170,7 @@ describe("the permissions step", () => {
     const context = setup({ session: "wayland" });
     await heading(/Welcome/);
     await continueTo(context.user, /Pick Your Hotkey/);
-    expect(screen.getAllByText("glinto toggle").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("spellbar toggle").length).toBeGreaterThan(0);
     await continueTo(context.user, /Wayland/);
     expect(screen.queryByRole("button", { name: "Open System Settings" })).toBeNull();
     expect(button("Continue")).toBeTruthy();

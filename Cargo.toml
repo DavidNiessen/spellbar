@@ -7,8 +7,8 @@ version = "0.0.0"
 edition = "2024"
 rust-version = "1.97"
 license = "MIT"
-repository = "https://github.com/DavidNiessen/project-spotlight"
-authors = ["Glinto contributors"]
+repository = "https://github.com/DavidNiessen/spellbar"
+authors = ["Spellbar contributors"]
 
 [workspace.dependencies]
 anyhow = "1"
@@ -39,18 +39,18 @@ xkeysym = "0.2"
 keyring = "4.2"
 lru = "0.19"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
-glinto-calc = { path = "crates/glinto-calc" }
-glinto-platform = { path = "crates/glinto-platform" }
-glinto-store = { path = "crates/glinto-store" }
-glinto-config = { path = "crates/glinto-config" }
-glinto-core = { path = "crates/glinto-core" }
-glinto-protocol = { path = "crates/glinto-protocol" }
-glinto-emoji = { path = "crates/glinto-emoji" }
-glinto-builtins = { path = "crates/glinto-builtins" }
-glinto-placeholders = { path = "crates/glinto-placeholders" }
-glinto-index = { path = "crates/glinto-index" }
-glinto-plugin = { path = "crates/glinto-plugin" }
-glinto-broker = { path = "crates/glinto-broker" }
+spellbar-calc = { path = "crates/spellbar-calc" }
+spellbar-platform = { path = "crates/spellbar-platform" }
+spellbar-store = { path = "crates/spellbar-store" }
+spellbar-config = { path = "crates/spellbar-config" }
+spellbar-core = { path = "crates/spellbar-core" }
+spellbar-protocol = { path = "crates/spellbar-protocol" }
+spellbar-emoji = { path = "crates/spellbar-emoji" }
+spellbar-builtins = { path = "crates/spellbar-builtins" }
+spellbar-placeholders = { path = "crates/spellbar-placeholders" }
+spellbar-index = { path = "crates/spellbar-index" }
+spellbar-plugin = { path = "crates/spellbar-plugin" }
+spellbar-broker = { path = "crates/spellbar-broker" }
 ignore = "0.4.35"
 memchr = "2.8"
 notify = "8.2"

@@ -1,4 +1,4 @@
-// Built from src/ by @glinto/cli; do not edit.
+// Built from src/ by @spellbar/cli; do not edit.
 
 // src/issue-form.tsx
 import {
@@ -9,10 +9,10 @@ import {
   showToast,
   Toast,
   useNavigation
-} from "@glinto/api";
+} from "@spellbar/api";
 
 // src/store.ts
-import { LocalStorage } from "@glinto/api";
+import { LocalStorage } from "@spellbar/api";
 var KEY = "issues";
 var SAMPLE = [
   {

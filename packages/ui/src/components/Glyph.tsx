@@ -126,7 +126,7 @@ import {
 } from "lucide-react";
 
 /**
- * Glinto's glyph set: the names providers and plugins may use for `Icon::Glyph`. Names are
+ * Spellbar's glyph set: the names providers and plugins may use for `Icon::Glyph`. Names are
  * stable API; the drawing behind a name may change.
  */
 const GLYPHS = {
@@ -255,7 +255,7 @@ const GLYPHS = {
   zap: Zap,
 } satisfies Record<string, LucideIcon>;
 
-/** A glyph name from Glinto's set. */
+/** A glyph name from Spellbar's set. */
 export type GlyphName = keyof typeof GLYPHS;
 
 /** True when `name` is a known glyph. */

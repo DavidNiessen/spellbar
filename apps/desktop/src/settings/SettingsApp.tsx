@@ -1,4 +1,4 @@
-import { Glyph, type Platform } from "@glinto/ui";
+import { Glyph, type Platform } from "@spellbar/ui";
 import { Search } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -61,7 +61,7 @@ const PAGE_COMPONENTS: Record<PageId, () => ReactNode> = {
   about: AboutPage,
 };
 
-const LAST_PAGE_KEY = "glinto.settings.page";
+const LAST_PAGE_KEY = "spellbar.settings.page";
 
 /** How long a row found by search stays highlighted. */
 const HIGHLIGHT_MS = 1600;
@@ -361,8 +361,8 @@ function FileBanners({ state, backend }: { state: SettingsState; backend: Settin
     return (
       <Banner tone="danger">
         <p>
-          <strong>settings.toml can't be read</strong>, so Glinto keeps the settings it had. Changes
-          here are saved once the file is fixed.
+          <strong>settings.toml can't be read</strong>, so Spellbar keeps the settings it had.
+          Changes here are saved once the file is fixed.
         </p>
         <p className={styles.bannerDetail}>{state.error}</p>
         <Button onClick={open}>Open settings.toml</Button>
@@ -378,7 +378,7 @@ function FileBanners({ state, backend }: { state: SettingsState; backend: Settin
             ? "settings.toml has a problem"
             : `settings.toml has ${state.problems.length} problems`}
         </strong>
-        . Glinto uses the default for a value it can't use until the file is fixed.
+        . Spellbar uses the default for a value it can't use until the file is fixed.
       </p>
       <ul className={styles.problemList}>
         {state.problems.map((problem) => (

@@ -1,4 +1,4 @@
-import { Kbd, type Platform } from "@glinto/ui";
+import { Kbd, type Platform } from "@spellbar/ui";
 import { CircleAlert, CircleCheck } from "lucide-react";
 import type { ActionSpec, Icon } from "../ipc/types";
 import styles from "./Footer.module.css";
@@ -50,8 +50,8 @@ export function Footer({
           </span>
         ) : (
           <span className={styles.brand}>
-            <img src="/glinto.svg" width={16} height={16} alt="" />
-            Glinto
+            <img src="/spellbar.svg" width={16} height={16} alt="" />
+            Spellbar
           </span>
         )}
       </div>

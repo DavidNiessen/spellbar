@@ -1,4 +1,4 @@
-import { hotkeyShortcut, Kbd, type Platform, Tag } from "@glinto/ui";
+import { hotkeyShortcut, Kbd, type Platform, Tag } from "@spellbar/ui";
 import { memo } from "react";
 import type { Icon } from "../ipc/types";
 import { Highlight } from "./Highlight";

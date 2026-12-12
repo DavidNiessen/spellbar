@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use glinto_builtins::dialogs::FileDialogs;
+use spellbar_builtins::dialogs::FileDialogs;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 

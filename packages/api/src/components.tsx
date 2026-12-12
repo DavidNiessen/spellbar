@@ -13,7 +13,7 @@ import { useNavigation } from "./runtime";
 
 /**
  * An icon: an emoji, an image inside the plugin folder (`"assets/logo.png"`), a glyph of
- * Glinto's icon set or a color swatch.
+ * Spellbar's icon set or a color swatch.
  */
 export type Icon = string | { glyph: string } | { color: string };
 
@@ -24,7 +24,7 @@ export type Accessory =
   | { date: Date; tooltip?: string }
   | { icon: string; tooltip?: string };
 
-/** A key chord in Glinto's notation: `"mod+shift+c"`; `mod` is ⌘ on macOS, Ctrl elsewhere. */
+/** A key chord in Spellbar's notation: `"mod+shift+c"`; `mod` is ⌘ on macOS, Ctrl elsewhere. */
 export type Shortcut = string;
 
 type Children = ReactNode;

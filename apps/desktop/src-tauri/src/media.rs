@@ -104,11 +104,11 @@ pub fn handle(
 
 /// The image file behind a token from file previews.
 fn file_image(token: &str) -> Response<Vec<u8>> {
-    let Some((path, content_type)) = glinto_builtins::files::preview_image(token) else {
+    let Some((path, content_type)) = spellbar_builtins::files::preview_image(token) else {
         return status(StatusCode::NOT_FOUND);
     };
     let too_large = std::fs::metadata(&path).map_or(true, |meta| {
-        meta.len() > glinto_builtins::files::MAX_IMAGE_BYTES
+        meta.len() > spellbar_builtins::files::MAX_IMAGE_BYTES
     });
     if too_large {
         return status(StatusCode::NOT_FOUND);

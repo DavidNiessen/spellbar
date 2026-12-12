@@ -18,7 +18,7 @@ function setup(backend: MockBackend = createMockBackend()) {
 
 /** The bar's search field, whatever screen is showing. */
 function field(): HTMLInputElement {
-  const main = screen.getByRole("main", { name: "Glinto" });
+  const main = screen.getByRole("main", { name: "Spellbar" });
   return within(main).getAllByRole("combobox")[0] as HTMLInputElement;
 }
 
@@ -382,8 +382,8 @@ describe("views and results that change on their own", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => expect(screen.getByText("Waiting for output…")).toBeTruthy());
 
-    act(() => backend.advanceScripts({ line: "Compiling glinto" }));
-    await waitFor(() => expect(screen.getByText(/Compiling glinto/)).toBeTruthy());
+    act(() => backend.advanceScripts({ line: "Compiling spellbar" }));
+    await waitFor(() => expect(screen.getByText(/Compiling spellbar/)).toBeTruthy());
     act(() => backend.advanceScripts({ line: "Finished in 2.1 s", finish: true }));
     await waitFor(() => expect(screen.getByText(/Finished in 2\.1 s/)).toBeTruthy());
     expect(screen.getByText("Finished")).toBeTruthy();

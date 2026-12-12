@@ -1,4 +1,4 @@
-import type { Platform } from "@glinto/ui";
+import type { Platform } from "@spellbar/ui";
 import { createContext, type ReactNode, useCallback, useContext, useMemo } from "react";
 import { errorMessage } from "../ipc/backend";
 import type { SettingsBackend } from "./backend";

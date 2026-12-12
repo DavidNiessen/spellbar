@@ -4,12 +4,12 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use glinto_builtins::processes::{
+use spellbar_builtins::processes::{
     ProcessApp, ProcessHost, SystemProcesses, commands, is_app_process,
 };
-use glinto_core::providers::ApplicationsProvider;
-use glinto_core::{Icon, SearchEngine};
-use glinto_platform::processes::ProcessInfo;
+use spellbar_core::providers::ApplicationsProvider;
+use spellbar_core::{Icon, SearchEngine};
+use spellbar_platform::processes::ProcessInfo;
 
 /// Registers the Processes command.
 pub fn start(engine: &SearchEngine, apps: Arc<ApplicationsProvider>) {
@@ -39,6 +39,6 @@ impl ProcessHost for DesktopHost {
     }
 
     fn reveal(&self, path: &Path) -> Result<(), String> {
-        glinto_platform::shell::reveal(path).map_err(|error| error.to_string())
+        spellbar_platform::shell::reveal(path).map_err(|error| error.to_string())
     }
 }

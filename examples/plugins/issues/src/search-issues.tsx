@@ -10,7 +10,7 @@ import {
   Toast,
   usePreferences,
   usePromise,
-} from "@glinto/api";
+} from "@spellbar/api";
 import { useState } from "react";
 import { IssueForm } from "./issue-form";
 import { type Issue, loadIssues, priorityIcon, saveIssues } from "./store";

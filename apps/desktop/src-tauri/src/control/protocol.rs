@@ -10,7 +10,7 @@
 //!
 //! The client closing the connection before the answer cancels a choice.
 //!
-//! `develop` is a session rather than one exchange: `glinto dev` keeps the connection open
+//! `develop` is a session rather than one exchange: `spellbar dev` keeps the connection open
 //! while it watches a plugin folder. The app loads the plugin and answers with its status,
 //! then sends what the plugin logs as it happens; each `reload` line of the client loads the
 //! plugin again and is answered with the new status. Closing the connection unloads it.
@@ -27,9 +27,9 @@ use std::io::{self, BufRead, Write};
 
 use std::path::PathBuf;
 
-use glinto_builtins::plugins::{DevStatus, PluginLog};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use spellbar_builtins::plugins::{DevStatus, PluginLog};
 
 use crate::links::{Origin, Request};
 
@@ -164,7 +164,7 @@ pub fn read<T: DeserializeOwned>(reader: impl BufRead) -> io::Result<T> {
 mod tests {
     use std::io::Cursor;
 
-    use glinto_core::ItemId;
+    use spellbar_core::ItemId;
 
     use super::*;
     use crate::links::ArgumentValue;

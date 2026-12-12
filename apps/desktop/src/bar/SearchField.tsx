@@ -1,4 +1,4 @@
-import { Glyph } from "@glinto/ui";
+import { Glyph } from "@spellbar/ui";
 import { ArrowLeft, ChevronDown, Search, X } from "lucide-react";
 import { forwardRef, type KeyboardEvent, type Ref } from "react";
 import type { ArgumentSpec, ScopeInfo, SearchDropdown } from "../ipc/types";

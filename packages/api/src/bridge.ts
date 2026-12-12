@@ -1,5 +1,5 @@
 /**
- * The bridge to the app. The plugin host installs `globalThis.__glintoApi` in every plugin
+ * The bridge to the app. The plugin host installs `globalThis.__spellbarApi` in every plugin
  * runtime before the SDK loads; tests install a fake with {@link installBridge}.
  *
  * Every call goes to the app, which checks it against the plugin's capabilities. A refused
@@ -36,7 +36,7 @@ export interface ApiError extends Error {
 }
 
 declare global {
-  var __glintoApi: Bridge | undefined;
+  var __spellbarApi: Bridge | undefined;
 }
 
 let installed: Bridge | undefined;
@@ -48,9 +48,9 @@ export function installBridge(bridge: Bridge | undefined): void {
 
 /** The bridge in use. */
 export function bridge(): Bridge {
-  const current = installed ?? globalThis.__glintoApi;
+  const current = installed ?? globalThis.__spellbarApi;
   if (!current) {
-    throw new Error("@glinto/api only works inside Glinto's plugin host");
+    throw new Error("@spellbar/api only works inside Spellbar's plugin host");
   }
   return current;
 }

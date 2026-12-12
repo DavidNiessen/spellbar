@@ -11,7 +11,7 @@ Status: draft · Last updated: 2026-12-11
 
 ## 2. Runtime
 
-- `glinto-ai` is a sidecar process wrapping llama.cpp (`llama-cpp-2`).
+- `spellbar-ai` is a sidecar process wrapping llama.cpp (`llama-cpp-2`).
 - Backends: Metal on macOS; Vulkan with CPU fallback on Windows and Linux. CUDA is an optional
   separate download for NVIDIA users.
 - Started on the first AI request, exits after 5 idle minutes (configurable). The main process
@@ -92,7 +92,7 @@ On first use, the model manager:
 
 ## 7. Evaluation
 
-`crates/glinto-ai/evals` holds task suites (writing fixes, summaries, tool calling with
+`crates/spellbar-ai/evals` holds task suites (writing fixes, summaries, tool calling with
 realistic plugin tool sets, translation). They run against every model candidate and every
 prompt template change and report quality and latency. A model ships only if it passes the
 thresholds on the reference hardware tiers.

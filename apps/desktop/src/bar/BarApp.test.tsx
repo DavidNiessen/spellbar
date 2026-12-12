@@ -68,7 +68,7 @@ describe("BarApp", () => {
     await user.keyboard("{Enter}");
     expect(runAction).toHaveBeenCalledWith(request("notes", "apps:notes", "open"));
     await waitFor(() => expect(input).toHaveProperty("value", ""));
-    expect(screen.getByRole("main", { name: "Glinto" }).dataset.phase).toBe("hidden");
+    expect(screen.getByRole("main", { name: "Spellbar" }).dataset.phase).toBe("hidden");
 
     act(() => backend.show());
     await waitFor(() => expect(selectedTitle()).toMatch(/^Notes/));
@@ -97,7 +97,7 @@ describe("BarApp", () => {
     expect(hideBar).not.toHaveBeenCalled();
 
     await user.keyboard("{Escape}");
-    expect(screen.getByRole("main", { name: "Glinto" }).dataset.phase).toBe("hiding");
+    expect(screen.getByRole("main", { name: "Spellbar" }).dataset.phase).toBe("hiding");
     await waitFor(() => expect(hideBar).toHaveBeenCalledOnce());
   });
 
@@ -178,7 +178,7 @@ describe("BarApp", () => {
     await waitFor(() => expect(selectedTitle()).toMatch(/^Maps/));
     await user.keyboard("{Enter}");
     expect(await screen.findByText("The application could not be started")).toBeTruthy();
-    expect(screen.getByRole("main", { name: "Glinto" }).dataset.phase).toBe("shown");
+    expect(screen.getByRole("main", { name: "Spellbar" }).dataset.phase).toBe("shown");
   });
 
   it("ignores responses that arrive after a newer query", async () => {
@@ -205,11 +205,11 @@ describe("BarApp", () => {
 
   it("appears when the bar was shown before the page could listen", async () => {
     const backend = createMockBackend();
-    // As with `glinto toggle` at startup: the window is shown while the page is still loading.
+    // As with `spellbar toggle` at startup: the window is shown while the page is still loading.
     backend.show();
     render(<BarApp backend={backend} platform="linux" vibrancy={false} />);
     await waitFor(() =>
-      expect(screen.getByRole("main", { name: "Glinto" }).dataset.phase).toBe("shown"),
+      expect(screen.getByRole("main", { name: "Spellbar" }).dataset.phase).toBe("shown"),
     );
     expect(document.activeElement).toBe(
       screen.getByRole("combobox", { name: "Search for apps and commands" }),
@@ -228,6 +228,6 @@ describe("BarApp", () => {
     const backend = createMockBackend();
     vi.spyOn(backend, "emptyState").mockResolvedValue({ sections: [], scope: null });
     setup(backend);
-    expect(await screen.findByText("Welcome to Glinto")).toBeTruthy();
+    expect(await screen.findByText("Welcome to Spellbar")).toBeTruthy();
   });
 });

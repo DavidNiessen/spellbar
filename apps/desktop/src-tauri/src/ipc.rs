@@ -4,8 +4,8 @@
 //! bindings in `src/ipc/bindings.gen.ts`. Debug builds regenerate the file on start; the
 //! `bindings_are_up_to_date` test fails when it is stale.
 
-use glinto_core::{Confirmation, Icon, SearchResponse, ToastStyle, ViewHandle, ViewId};
 use serde::{Deserialize, Serialize};
+use spellbar_core::{Confirmation, Icon, SearchResponse, ToastStyle, ViewHandle, ViewId};
 use tauri_specta::{Builder, Event, collect_commands, collect_events};
 
 use crate::alert::AlertsChanged;
@@ -260,12 +260,13 @@ mod tests {
     fn bindings_are_up_to_date() {
         let manifest_dir = env!("CARGO_MANIFEST_DIR");
         let committed = std::path::Path::new(manifest_dir).join(BINDINGS_PATH);
-        if std::env::var_os("GLINTO_UPDATE_BINDINGS").is_some() {
+        if std::env::var_os("SPELLBAR_UPDATE_BINDINGS").is_some() {
             export(&builder(), committed.to_str().expect("path is UTF-8"))
                 .expect("export bindings");
             return;
         }
-        let fresh = std::env::temp_dir().join(format!("glinto-bindings-{}.ts", std::process::id()));
+        let fresh =
+            std::env::temp_dir().join(format!("spellbar-bindings-{}.ts", std::process::id()));
         export(&builder(), fresh.to_str().expect("temp path is UTF-8")).expect("export bindings");
 
         let expected = std::fs::read_to_string(&fresh).expect("read fresh bindings");
@@ -274,7 +275,7 @@ mod tests {
         assert!(
             expected == actual,
             "{} is out of date: run the app in development mode (`pnpm dev`) or \
-             `cargo test -p glinto-desktop` with GLINTO_UPDATE_BINDINGS=1, then commit it",
+             `cargo test -p spellbar-desktop` with SPELLBAR_UPDATE_BINDINGS=1, then commit it",
             committed.display()
         );
     }

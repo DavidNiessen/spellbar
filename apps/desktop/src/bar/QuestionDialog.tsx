@@ -1,4 +1,4 @@
-import { Kbd, type Platform } from "@glinto/ui";
+import { Kbd, type Platform } from "@spellbar/ui";
 import { ShieldQuestion } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, useEffect, useId, useRef } from "react";
 import type { PluginQuestion } from "../ipc/types";

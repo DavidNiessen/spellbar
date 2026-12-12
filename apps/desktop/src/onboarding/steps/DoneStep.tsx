@@ -1,4 +1,4 @@
-import { hotkeyShortcut, Kbd } from "@glinto/ui";
+import { hotkeyShortcut, Kbd } from "@spellbar/ui";
 import type { ReactNode } from "react";
 import { PRODUCT_NAME } from "../../brand";
 import { useSettings } from "../../settings/context";
@@ -18,7 +18,7 @@ export function DoneStep({ access }: StepProps) {
       keys: hotkey ? (
         <Kbd shortcut={hotkeyShortcut(hotkey)} platform={platform} />
       ) : (
-        <Path>glinto toggle</Path>
+        <Path>spellbar toggle</Path>
       ),
       title: `Open ${PRODUCT_NAME}`,
       text: "From any app, then type what you are looking for.",

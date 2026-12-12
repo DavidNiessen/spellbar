@@ -17,11 +17,11 @@ const MINUTE = 60_000;
 function mockPlugins(): PluginPrivacyRow[] {
   return [
     {
-      id: "glinto.issues",
+      id: "spellbar.issues",
       name: "Issues",
       version: "0.1.0",
       icon: { type: "glyph", name: "blocks" },
-      folder: "/home/ada/code/glinto/examples/plugins/issues",
+      folder: "/home/ada/code/spellbar/examples/plugins/issues",
       loaded: true,
       userDisabled: false,
       hostDisabled: null,
@@ -105,7 +105,7 @@ function mockAudit(): AuditRow[] {
     if (index % 9 === 4) {
       rows.push({
         time,
-        plugin: "glinto.issues",
+        plugin: "spellbar.issues",
         capability: "clipboard",
         detail: "write",
         allowed: false,
@@ -120,7 +120,7 @@ function mockAudit(): AuditRow[] {
     const failed = index % 13 === 7;
     rows.push({
       time,
-      plugin: "glinto.issues",
+      plugin: "spellbar.issues",
       capability: "network",
       detail: "jsonplaceholder.typicode.com",
       allowed: true,

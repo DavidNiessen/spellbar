@@ -62,7 +62,7 @@ function useNow(): number {
 
 /**
  * Settings › Privacy (EXT-11): what each plugin may do and did, the log of its requests, the
- * data it keeps and when it runs on its own; and the data Glinto keeps itself. Every part has
+ * data it keeps and when it runs on its own; and the data Spellbar keeps itself. Every part has
  * a way to take it back: revoke, clear, turn off.
  */
 export function PrivacyPage() {
@@ -101,7 +101,7 @@ export function PrivacyPage() {
   return (
     <>
       <p className={styles.intro}>
-        What plugins may do, what they did and what they keep, and the data Glinto keeps on this
+        What plugins may do, what they did and what they keep, and the data Spellbar keeps on this
         computer. Nothing here leaves the computer.
       </p>
       {problem ? <Banner tone="danger">{problem}</Banner> : null}
@@ -134,8 +134,8 @@ export function PrivacyPage() {
         />
       ) : null}
       <Section
-        title="Glinto's Data"
-        description="What Glinto keeps on this computer to search and rank. It never leaves it."
+        title="Spellbar's Data"
+        description="What Spellbar keeps on this computer to search and rank. It never leaves it."
       >
         {overview.stores.map((store) => (
           <StoreRow
@@ -339,7 +339,7 @@ function ScheduleRow({
   const next = plugin.userDisabled ? "turned off" : `next ${timeUntil(command.nextRunSecs)}`;
   const last = command.lastRun
     ? `last ran ${timeAgo(command.lastRun.time, now)}, took ${formatDuration(command.lastRun.durationMs)}`
-    : "has not run since Glinto started";
+    : "has not run since Spellbar started";
   return (
     <SettingRow
       id={`privacy-${plugin.id}-run-${command.name}`}

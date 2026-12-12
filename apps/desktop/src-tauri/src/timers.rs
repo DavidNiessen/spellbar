@@ -3,9 +3,11 @@
 
 use std::sync::{Arc, OnceLock, Weak};
 
-use glinto_builtins::timers::{SystemClock, Timer, TimerHost, Timers, TimersProvider, TrayStatus};
-use glinto_config::UserFile;
-use glinto_core::SearchEngine;
+use spellbar_builtins::timers::{
+    SystemClock, Timer, TimerHost, Timers, TimersProvider, TrayStatus,
+};
+use spellbar_config::UserFile;
+use spellbar_core::SearchEngine;
 use tauri::{AppHandle, Manager};
 
 use crate::alert::Action;
