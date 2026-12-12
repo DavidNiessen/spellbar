@@ -85,6 +85,8 @@ pub enum ItemKind {
     Quicklink,
     /// A browser bookmark.
     Bookmark,
+    /// A person from the address book.
+    Contact,
     /// A text snippet.
     Snippet,
     /// A settings page, Glinto's or the operating system's.

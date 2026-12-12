@@ -392,3 +392,34 @@ fn browser_history_stays_out_of_root_search_by_default() {
     );
     assert!(file.settings().browsers.history_in_root);
 }
+
+#[test]
+fn reads_and_edits_the_contact_and_calendar_settings() {
+    let mut file = parse(
+        "[contacts]\nenabled = false\nfolders = [\"~/.contacts\"]\n\n[calendar]\nfolders = [\"relative\"]\nhidden = [\"work\", 3]\n",
+    );
+    let settings = file.settings();
+    assert!(!settings.contacts.enabled);
+    assert_eq!(settings.contacts.folders, vec!["~/.contacts"]);
+    assert!(settings.calendar.enabled);
+    assert!(settings.calendar.folders.is_empty());
+    assert!(settings.calendar.hidden.is_empty());
+    assert_eq!(keys_of(&file), vec!["calendar.folders", "calendar.hidden"]);
+    file.apply(&SettingChange::HiddenCalendars(vec!["work".into()]))
+        .expect("valid");
+    file.apply(&SettingChange::CalendarFolders(vec!["~/.calendars".into()]))
+        .expect("valid");
+    file.apply(&SettingChange::ContactsEnabled(true))
+        .expect("valid");
+    file.apply(&SettingChange::ContactFolders(Vec::new()))
+        .expect("valid");
+    let settings = file.settings();
+    assert!(settings.contacts.enabled);
+    assert!(settings.contacts.folders.is_empty());
+    assert_eq!(settings.calendar.hidden, vec!["work"]);
+    assert_eq!(settings.calendar.folders, vec!["~/.calendars"]);
+    assert!(matches!(
+        file.apply(&SettingChange::ContactFolders(vec!["contacts".into()])),
+        Err(EditError::Invalid(_))
+    ));
+}
