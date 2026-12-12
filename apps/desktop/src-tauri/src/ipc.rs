@@ -15,6 +15,7 @@ use crate::onboarding::{BarHotkeyPressed, ipc as onboarding};
 use crate::plugins::{self, PluginQuestion};
 use crate::privacy;
 use crate::settings::{CommandsChanged, SettingsChanged, ShowSettingsPage, ipc as settings};
+use crate::widgets::{self, CustomizeWidgets, WidgetsChanged};
 
 /// The bar became visible. The UI plays the show animation.
 #[derive(Debug, Clone, Default, Serialize, specta::Type, Event)]
@@ -143,6 +144,10 @@ pub struct ResultsChanged;
 pub const BINDINGS_PATH: &str = "../src/ipc/bindings.gen.ts";
 
 /// Builds the IPC description: every command and event the UI may use.
+#[expect(
+    clippy::too_many_lines,
+    reason = "a list: one line per command and event"
+)]
 pub fn builder() -> Builder<tauri::Wry> {
     let builder = Builder::<tauri::Wry>::new()
         .commands(collect_commands![
@@ -216,6 +221,11 @@ pub fn builder() -> Builder<tauri::Wry> {
             privacy::forget_plugin_approvals,
             privacy::set_plugin_enabled,
             privacy::clear_data_store,
+            widgets::widget_row,
+            widgets::widget_contents,
+            widgets::set_widget_row,
+            widgets::refresh_widget,
+            widgets::widget_action,
         ])
         .events(collect_events![
             BarShown,
@@ -231,7 +241,9 @@ pub fn builder() -> Builder<tauri::Wry> {
             PickerStarted,
             AlertsChanged,
             BarHotkeyPressed,
-            PluginQuestion
+            PluginQuestion,
+            WidgetsChanged,
+            CustomizeWidgets
         ]);
 
     #[cfg(debug_assertions)]

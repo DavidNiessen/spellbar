@@ -43,6 +43,7 @@ mod state;
 mod text;
 mod timers;
 mod tray;
+mod widgets;
 mod window_management;
 
 use std::sync::Arc;

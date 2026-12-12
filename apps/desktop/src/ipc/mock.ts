@@ -3,6 +3,7 @@ import type { Backend } from "./backend";
 import { isHexColor, isMediaPath } from "./media";
 import { type MockCommand, type MockScripts, type MockView, mockCommands } from "./mockCommands";
 import { customizeAction, customized, type MockCustomizations } from "./mockCustomize";
+import { mockWidgets } from "./mockWidgets";
 import type {
   ActionOutcome,
   Alert,
@@ -23,6 +24,7 @@ import type {
   ViewHandle,
   ViewId,
   ViewsClosed,
+  WidgetPlacement,
 } from "./types";
 
 /** The scopes of the mock (BAR-17): apps and commands search root, emoji and clipboard open views. */
@@ -393,10 +395,16 @@ export interface MockOptions {
   latencyMs?: number;
   /** Item IDs pinned to the empty state, in order. */
   favorites?: string[];
+  /** The bar's widget row (EXT-5). */
+  widgets?: WidgetPlacement[];
 }
 
 /** Creates the in-memory backend. */
-export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions = {}): Backend & {
+export function createMockBackend({
+  latencyMs = 0,
+  favorites = [],
+  widgets: initialWidgets = [],
+}: MockOptions = {}): Backend & {
   /** Number of views the UI has open, to check that it closes them. */
   openViews(): number;
   /** The pages the settings window was opened at, in order (`null`: its last page). */
@@ -453,7 +461,14 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
   selections(): { viewId: ViewId; itemId: string | null }[];
   /** Simulates a plugin reload that closes open views, as `spellbar-plugin dev` causes. */
   closeViews(closed: ViewsClosed): void;
+  /** Simulates the "Customize Widgets" command. */
+  customizeWidgets(): void;
+  /** The widget row as the main process saved it. */
+  savedRow(): WidgetPlacement[];
+  /** The widget actions the UI ran, in order. */
+  widgetActions(): { instance: string; row: string; action: string }[];
 } {
+  const widgets = mockWidgets(initialWidgets);
   const shown = new Set<(shown: BarShown) => void>();
   const hidden = new Set<() => void>();
   const hudListeners = new Set<(message: string, failed: boolean) => void>();
@@ -835,6 +850,7 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
       for (const listener of closedListeners) listener(closed);
     },
     onResultsChanged: (listener) => listen(resultListeners, listener),
+    ...widgets,
     onPluginQuestion: (listener) => listen(questionListeners, listener),
     async answerPluginQuestion(id, choice) {
       questions.get(id)?.(choice);

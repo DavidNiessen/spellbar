@@ -242,6 +242,7 @@ fn show_with(app: &AppHandle, mut shown: BarShown) {
         log::error!("could not show the bar: {error}");
         return;
     }
+    crate::widgets::bar_visible(app, true);
     if let Err(error) = shown.emit_to(app, LABEL) {
         log::warn!("could not notify the bar: {error}");
     }
@@ -302,6 +303,7 @@ pub fn hide(app: &AppHandle) {
     // An accessory app keeps focus after hiding its window; hiding the app returns it.
     #[cfg(target_os = "macos")]
     let _ = app.hide();
+    crate::widgets::bar_visible(app, false);
     if let Err(error) = BarHidden.emit_to(app, LABEL) {
         log::warn!("could not notify the bar: {error}");
     }

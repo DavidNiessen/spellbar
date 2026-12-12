@@ -189,7 +189,10 @@ impl BuiltinWidgets {
                 "Turn on calendars in Settings › Contacts & Calendar",
                 glyph("calendar"),
             )
-            .with_action(ActionSpec::new("settings:calendar", "Open Settings"));
+            .with_action(ActionSpec::new(
+                "settings:contacts-calendar",
+                "Open Settings",
+            ));
         }
         let schedule = calendars.schedule();
         let mut upcoming: Vec<_> = schedule
@@ -380,7 +383,7 @@ impl BuiltinWidgets {
                     Tile {
                         value: percent(memory),
                         label: "Memory".into(),
-                        icon: glyph("memory"),
+                        icon: glyph("hard-drive"),
                         tone: tone(memory),
                     },
                 ],
@@ -497,7 +500,7 @@ impl WidgetSource for BuiltinWidgets {
             "system" => self.system(size, fresh),
             other => WidgetContent::message(
                 format!("This version of Spellbar has no widget “{other}”"),
-                glyph("alert"),
+                glyph("warning"),
             ),
         }
     }

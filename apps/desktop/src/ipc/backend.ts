@@ -16,6 +16,10 @@ import type {
   ViewAction,
   ViewId,
   ViewsClosed,
+  WidgetCard,
+  WidgetPlacement,
+  WidgetRow,
+  WidgetsChanged,
 } from "./types";
 
 /** Stops listening. */
@@ -126,6 +130,23 @@ export interface Backend {
   onResultsChanged(listener: () => void): Unlisten;
   /** Calls `listener` with the appearance whenever the settings file changes. */
   onAppearanceChanged(listener: (appearance: Appearance) => void): Unlisten;
+  /** The widgets that can be placed and the bar's widget row (EXT-5). */
+  widgetRow(): Promise<WidgetRow>;
+  /**
+   * What placements show now; one that has not rendered yet comes without content and
+   * `onWidgetsChanged` says when it has.
+   */
+  widgetContents(instances: string[]): Promise<WidgetCard[]>;
+  /** Replaces the bar's widget row, as customize mode leaves it. */
+  setWidgetRow(row: WidgetPlacement[]): Promise<void>;
+  /** Renders a placement again with fresh data. */
+  refreshWidget(instance: string): Promise<void>;
+  /** Runs an action of a widget (`row` `""` for the card itself). */
+  widgetAction(instance: string, row: string, action: string): Promise<ActionOutcome>;
+  /** Calls `listener` when the widget layout or the content of placements changed. */
+  onWidgetsChanged(listener: (changed: WidgetsChanged) => void): Unlisten;
+  /** Calls `listener` when the bar should enter customize mode for its widget row. */
+  onCustomizeWidgets(listener: () => void): Unlisten;
   /**
    * URL of an application or file icon at `size` CSS pixels (the backend picks the pixel
    * density); `null` for other icons and icons the backend cannot serve.

@@ -113,6 +113,19 @@ export function createTauriBackend(platform: Platform): Backend {
     onViewsClosed: (listener) =>
       deferUnlisten(events.viewsClosed.listen((event) => listener(event.payload))),
     onResultsChanged: (listener) => deferUnlisten(events.resultsChanged.listen(() => listener())),
+    widgetRow: () => commands.widgetRow(),
+    widgetContents: (instances) => commands.widgetContents(instances),
+    setWidgetRow: async (row) => {
+      await commands.setWidgetRow(row);
+    },
+    refreshWidget: async (instance) => {
+      await commands.refreshWidget(instance);
+    },
+    widgetAction: (instance, row, action) => commands.widgetAction(instance, row, action),
+    onWidgetsChanged: (listener) =>
+      deferUnlisten(events.widgetsChanged.listen((event) => listener(event.payload))),
+    onCustomizeWidgets: (listener) =>
+      deferUnlisten(events.customizeWidgets.listen(() => listener())),
     onPluginQuestion: (listener) =>
       deferUnlisten(events.pluginQuestion.listen((event) => listener(event.payload))),
     answerPluginQuestion: (id, choice) => commands.answerPluginQuestion(id, choice),
