@@ -183,3 +183,15 @@ dev-folders = ["~/code/todo"]
 [`examples/plugins/issues`](../../../examples/plugins/issues) uses forms, navigation,
 `fetch`, a background command and a tray menu; `pnpm --filter "./examples/plugins/*" build`
 builds both examples.
+
+## 7. Share it
+
+Others install a plugin from its git repository, so commit `dist/` along with the source
+(Spellbar installs what you built and never runs a build itself), and tag releases:
+
+```text
+Settings › Store › Manage › Install from Source:  you/todo#v1.0.0
+```
+
+A `.spellbar` file from `pnpm pack` installs the same way, by path or `https://` URL. To list
+several plugins, publish a marketplace: see [Running a marketplace](marketplaces.md).

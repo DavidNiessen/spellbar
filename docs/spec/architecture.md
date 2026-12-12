@@ -41,20 +41,21 @@ crates/
   spellbar-store/          SQLite schema, migrations, encryption at rest
   spellbar-config/         user-editable files: atomic writes, hot reload (settings schema later)
   spellbar-plugin/         plugin manifest and validation, plugin folders, host protocol, host supervisor
-  spellbar-broker/         capability model, permission checks, approvals, audit log
+  spellbar-broker/         capability model, permission checks, plugins.lock, audit log
+  spellbar-market/         marketplaces: formats, built-in git client, packages, signatures, store
   spellbar-plugin-host/    sidecar: QuickJS runtimes, module loader, host API
   spellbar-ai/             sidecar: inference, embeddings, model manager
   spellbar-protocol/       items, arguments and views shared by the app, built-ins and plugins
 packages/
   api/                     @spellbar/api — plugin SDK (components, hooks, host APIs)
-  cli/                     @spellbar/cli — spellbar-plugin: create, dev, build, lint, test, pack
+  cli/                     @spellbar/cli — spellbar-plugin: create, dev, build, lint, test, pack, marketplace
   ui/                      @spellbar/ui — design tokens and shared components
 extensions/                official marketplace: catalogue and in-repo plugins
 themes/                    official marketplace themes
 models/                    model manifest published with model releases
 site/                      landing page, docs and marketplace (GitHub Pages)
 docs/spec/                 specifications
-schemas/                   JSON Schemas for editors (plugin manifest), published with the site
+schemas/                   JSON Schemas (plugin manifest, marketplace, catalogue, plugins.lock), published with the site
 examples/plugins/          example plugins, loadable as development folders
 ```
 
@@ -91,7 +92,7 @@ examples/plugins/          example plugins, loadable as development folders
 
 Other apps and scripts reach the running app in two ways (SET-6, SET-7): `spellbar://` links and
 the `spellbar` command line. Both become one `Request` (show, hide, toggle, search, run an item,
-a reserved plugin command) with an **origin**, link or command line, which decides what it may
+a plugin command, the store) with an **origin**, link or command line, which decides what it may
 do without asking. The URL grammar, the CLI parser and the planning are pure Rust in the
 desktop crate (`links`, `cli`), tested without a window; `route` carries requests out.
 
@@ -108,7 +109,8 @@ development builds and AppImages register it at start (`tauri-plugin-deep-link`)
 | `spellbar://commands/<provider>/<key>?<arguments>` | Runs the root item `<provider>:<key>` (app, command, quicklink, snippet, script command…). |
 | `spellbar://settings` or `spellbar://settings/<page>` | Opens the settings window, at a page (section 8.1). |
 | `spellbar://onboarding` | Opens the onboarding window at its first step (section 8.1). |
-| `spellbar://extensions/<publisher>/<plugin>/<command>` | Reserved for plugins (M3); fails with “Plugin commands are not available yet”. |
+| `spellbar://extensions/<publisher>/<plugin>/<command>?<arguments>` | Runs the plugin command `plugins:<publisher>.<plugin>/<command>`; `extensions/<plugin-id>/<command>` works too. From a link it always asks first, like script commands. |
+| `spellbar://store`, `spellbar://store/<marketplace>[/<plugin-id>]` | Opens Settings › Store, at a marketplace's tab or a plugin's page (extensions spec, section 7). Never installs by itself. |
 
 Path parts and values are percent-encoded, `+` is a space in values, and the key is the rest
 of the path, so keys containing `/` (script paths) work encoded or not. Arguments are filled
@@ -1091,9 +1093,11 @@ Every privileged request from a plugin or the AI runtime goes through `spellbar-
    is `decide` and `record`; a web request decides first and records after it was carried
    out, with its method, status and the size of the answer (or why it failed).
 
-**Approvals** live in `plugin-grants.json` in the data folder: per plugin the approved
-capabilities, revoked keys, how they were approved and when. Writes go to a temporary file
-that is synced and renamed; a damaged file is moved aside and approvals are asked for again.
+**Approvals** live in `plugins.lock` in the config folder (extensions spec, section 7.3),
+beside the installs the store recorded: per plugin the approved capabilities, revoked keys, how
+they were approved and when. Writes go to a temporary file that is synced and renamed; a
+damaged file is moved aside and approvals are asked for again. An older `plugin-grants.json`
+in the data folder is carried over once and renamed `.migrated`.
 Development plugins are not approved when they load: they ask on first use like any other.
 Settings › Extensions shows each declared capability as Allow, Ask or Don't Allow
 (`approve_key`, `unapprove_key`, `revoke`). `Broker::unapproved` lists what an update adds
@@ -1129,7 +1133,10 @@ search history and remembered arguments).
 | Clipboard content | data folder | encrypted (XChaCha20-Poly1305) with a key in the OS credential store; where there is none, in a key file only the user can read |
 | Plugin storage and cache | data folder `plugin-storage/`, cache folder `plugin-cache/`, per plugin | JSON |
 | Plugin preferences | data folder, `plugin-preferences.json` | JSON; passwords in the OS credential store |
-| Plugin approvals, audit log | data folder, `plugin-grants.json`, `plugin-audit.log` | JSON, JSON lines (section 7) |
+| Installed plugins, added marketplaces, plugin approvals | config folder, `plugins.lock` | TOML (extensions spec, section 7.3) |
+| Installed plugins' files | data folder, `plugins/<id>/` | built packages, unpacked |
+| Store cache: catalogues, git clones, packages, icons | cache folder, `store/` | JSON, bare git repositories, `.spellbar` zips |
+| Plugin audit log | data folder, `plugin-audit.log` | JSON lines (section 7) |
 | Secrets (plugin passwords, OAuth tokens, API keys) | OS keychain | — |
 | Models | cache folder | GGUF files + manifest |
 
@@ -1371,9 +1378,14 @@ before anything opens its folders:
 - Strict CSP in all webviews; no remote content in privileged webviews.
 - Plugins never receive OS handles; they receive results.
 - Official marketplace packages are built by CI from reviewed source, hashed and signed with
-  build attestations; the app verifies the hash and the attestation before installing. Packages
-  from added marketplaces and direct installs are pinned to a commit or checksum and labelled
-  with their source.
+  build attestations (minisign, Ed25519); the app verifies the catalogue's signature, the
+  package's hash and the attestation before installing. Packages from added marketplaces and
+  direct installs are pinned to a commit or checksum and labelled with their source. Nothing
+  installs without the disclosure dialog, and updates that widen capabilities ask again
+  (extensions spec, sections 7.4 to 7.7).
+- The store fetches only what the user asked for (the official catalogue once the store is
+  opened, marketplaces they added, packages they install), over HTTPS through the system's
+  proxy; downloads are checked in the cache folder before they are unpacked.
 - App updates are signed; the updater rejects unsigned or mismatched builds.
 - Security issues follow the private disclosure process in `SECURITY.md`.
 

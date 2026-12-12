@@ -16,6 +16,7 @@
       "!**/*.gen.js",
       "!examples/plugins/*/dist",
       "!extensions/*/dist",
+      "!**/tests/fixtures/cli-signed",
       "!**/src-tauri/icons"
     ]
   },

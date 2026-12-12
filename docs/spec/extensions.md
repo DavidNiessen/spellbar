@@ -137,8 +137,9 @@ Capabilities are declared in the manifest, shown before install and enforced by 
 Rules:
 
 - Toasts, HUDs, navigation, the plugin's own storage and cache need no capability.
-- An update that adds or widens a capability is installed but disabled until the user
-  approves the change. Narrowing never asks.
+- An update that adds or widens a capability installs only once the user agreed to what is
+  new in the update dialog (section 7.6); automatic updates leave it for the user. Narrowing
+  never asks.
 - The first time a command the user started uses a declared capability that was not decided
   yet, the bar asks: Don't Allow, Always Allow or Allow Once. Background runs never ask; they
   are refused until the user decided.
@@ -352,127 +353,279 @@ and make the command exit with 1.
 | `spellbar-plugin test` | Vitest over `src/**/*.test.ts[x]`. `@spellbar/api/testing` renders a command against a mock host (`render`, `run`) and records toasts, HUDs, clipboard, storage, requests and navigation; views can be searched, their actions invoked and forms submitted. |
 | `spellbar-plugin pack` | Builds, then writes `<id>-<version>.spellbar` (§7.2) and prints its SHA-256. Publishing is not part of it. |
 
-Not built yet: templates for AI tools, `spellbar-plugin submit` (checks everything,
-then opens a pull request to the official marketplace) and `spellbar-plugin marketplace init`
-(a `spellbar-marketplace.json` for a marketplace of your own).
+| `spellbar-plugin marketplace init` | Writes a `spellbar-marketplace.json` (`--name`, `--title`, `--owner`). |
+| `spellbar-plugin marketplace check` | Checks `spellbar-marketplace.json` against `schemas/marketplace.v1.json` and the app's rules, and every plugin it lists (manifest, ID, built `dist/`). |
+| `spellbar-plugin marketplace build` | Builds and packs every plugin (in-repository paths from source; external git sources cloned at their pinned commit with the system's git, which CI has; bundles downloaded and checked against `sha256`), then writes the catalogue: `<out>/index.json`, `packages/<id>-<version>.spellbar`, `assets/<id>/` (icon, README, screenshots). With `--key` (or `SPELLBAR_MARKETPLACE_KEY`, the key file's contents) it signs `index.json` and writes each package's build attestation. Options: `--out` (default `marketplace-dist`), `--package-url` (where packages will be served; default `packages/` beside `index.json`), `--repository`, `--commit` (default `git rev-parse HEAD`), `--builder` (the CI run's URL), `--generated`, `--no-build`. The catalogue is validated against `schemas/catalogue.v1.json` before it is written. |
+| `spellbar-plugin marketplace keygen <prefix>` | Writes a minisign key pair, `<prefix>.key` (secret, unencrypted) and `<prefix>.pub`. |
+| `spellbar-plugin marketplace sign <file>` / `verify <file>` | Signs a file (`<file>.minisig`, `--comment` sets the trusted comment) or checks a signature (`--pub`). The signatures are minisign's own format: `minisign -Vm` checks them too. |
+| `spellbar-plugin marketplace diff <old> <new>` | Compares two catalogues: plugins added, removed and updated, and capabilities that widened, for review (`--json` for CI labels). |
+
+Not built yet: templates for AI tools and `spellbar-plugin submit` (checks everything, then
+opens a pull request to the official marketplace).
 
 ## 7. Sources and marketplaces
 
-Plugins and themes can come from three places. Every plugin, wherever it comes from, runs in
-the same sandbox and gets only the capabilities the user approved (section 3).
+Plugins can come from three places. Every plugin, wherever it comes from, runs in the same
+sandbox and gets only the capabilities the user approved (section 3).
 
 | Source | Example | Trust shown to the user |
 | --- | --- | --- |
-| **Official marketplace** | Built into the app; lives in this repository | "Official": reviewed by maintainers, built by our CI, signed attestation |
-| **Added marketplace** | Any git repository (GitHub shorthand `owner/repo`, an HTTPS or SSH git URL) or a local folder | The marketplace's name and "Not reviewed by Spellbar" |
-| **Direct install** | One plugin from a git repository, a local folder, or a `.spellbar` bundle file | "Installed from <source>" |
+| **Official marketplace** (`spellbar`) | Built into the app; lives in this repository | "Reviewed by Spellbar": reviewed by maintainers, built by our CI, signed catalogue and build attestation |
+| **Added marketplace** | Any git repository (GitHub shorthand `owner/repo`, an HTTPS or SSH git URL) or a local folder | The marketplace's title and "not reviewed by Spellbar" |
+| **Direct install** | One plugin from a git repository, a local folder, or a `.spellbar` package | "Installed straight from its source. Nobody reviewed it." |
+
+The store lives in **Settings › Store** (the Store command in root search opens it):
+marketplace tabs, search over every marketplace, a category filter, a page per plugin
+(README rendered as Markdown, screenshots, what it can do, commands, source, licence), and
+**Manage** (add, refresh, remove marketplaces; automatic updates per added marketplace;
+install from a source). **Settings › Extensions** shows where each installed plugin came from,
+pinned to which commit or checksum, and offers Update and Uninstall.
+
+Links: `spellbar://store` opens the store, `spellbar://store/<marketplace>` a marketplace's
+tab and `spellbar://store/<marketplace>/<plugin-id>` a plugin's page. Websites can link to a
+plugin this way; nothing installs without the dialog below.
+
+**Network.** The app fetches nothing for the store on its own: the official catalogue is
+fetched the first time the user opens the store in a session, added marketplaces when they are
+added or refreshed (by hand, or once a day while the app runs), packages when the user installs
+or updates. HTTPS only (no plain `http://`), through the system's proxy settings
+(`HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`) and certificate store, with a `Spellbar/<version>`
+user agent. Downloads go to the cache folder (`store/`) and are checked before anything is
+unpacked into the data folder (`plugins/<id>/`).
 
 ### 7.1 Marketplaces
 
-A marketplace is a git repository or folder with a `spellbar-marketplace.json` at its root:
+A marketplace is a git repository or folder with a `spellbar-marketplace.json` at its root
+(JSON Schema: [`schemas/marketplace.v1.json`](../../schemas/marketplace.v1.json)):
 
 ```jsonc
 {
   "$schema": "https://davidniessen.github.io/spellbar/schemas/marketplace.v1.json",
-  "name": "acme-tools",                        // unique name, used as `plugin@acme-tools`
+  "name": "acme-tools",                      // 2-40 characters: a-z, 0-9 and inner "-"; links use it
   "title": "Acme Tools",
-  "owner": { "name": "Acme", "url": "https://example.com" },
   "description": "Plugins for Acme's internal services.",
+  "owner": { "name": "Acme", "url": "https://example.com", "email": "tools@example.com" },
+  "homepage": "https://example.com/spellbar",
   "plugins": [
-    // A plugin stored in the marketplace repository itself.
-    { "id": "acme.issues", "source": "./plugins/issues" },
-    // A plugin in another GitHub repository, pinned to a tag and commit.
-    { "id": "acme.timer", "source": { "type": "github", "repo": "acme/timer", "ref": "v1.4.0", "commit": "3f9c2e1…" } },
-    // Any git host.
-    { "id": "acme.wiki", "source": { "type": "git", "url": "https://git.example.com/wiki.git", "ref": "v2.0.1" } },
-    // A prebuilt bundle with its checksum.
-    { "id": "acme.reports", "source": { "type": "bundle", "url": "https://example.com/acme.reports-1.0.0.spellbar", "sha256": "…" } }
+    // A plugin in the marketplace's own repository, read at the marketplace's commit.
+    { "id": "acme.issues", "source": "plugins/issues", "categories": ["productivity"], "featured": true },
+    // A plugin in another GitHub repository: ref and commit both, the commit wins.
+    { "id": "acme.timer", "source": { "type": "github", "repo": "acme/timer", "ref": "v1.4.0", "commit": "3f9c2e1a…" } },
+    // Any git host, optionally a folder in it.
+    { "id": "acme.wiki", "source": { "type": "git", "url": "https://git.example.com/wiki.git", "ref": "v2.0.1", "commit": "9a8b7c6d…", "path": "plugin" } },
+    // A package someone built, with its checksum.
+    { "id": "acme.reports", "source": { "type": "bundle", "url": "https://example.com/acme.reports-1.0.0.spellbar", "sha256": "5d41402a…" } }
   ],
-  "themes": [
-    { "id": "acme.midnight", "source": "./themes/midnight" }
-  ]
+  "themes": [],
+  // Versions to block wherever they were installed from this marketplace.
+  "revoked": [{ "id": "acme.wiki", "versions": "<2.0.1", "reason": "Sends the wiki token to a third party" }]
 }
 ```
 
-- **Adding one.** Settings → Extensions → Marketplaces → Add, or
-  `spellbar marketplace add acme/spellbar-plugins` (also accepts any git URL or a local path).
-  The app clones the repository with a built-in git implementation, so no git installation
-  or account is needed. Private repositories work through the user's existing git
-  credentials (credential helper or SSH agent).
-- **Browsing.** Added marketplaces appear as tabs in the in-app store next to the official
-  one. Search covers all of them; every listing shows which marketplace it comes from.
-- **Updating.** Marketplaces are fetched on start and then daily (configurable, or manually).
-  A changed entry offers a plugin update; auto-update can be turned on per marketplace.
-- **Removing.** Removing a marketplace offers to uninstall its plugins or keep them as direct
-  installs.
-- **Managed setups.** An optional policy file can restrict which marketplaces may be added and
-  pin the list, for companies that deploy Spellbar to many machines.
+Rules the app and `spellbar-plugin marketplace check` apply alike:
 
-### 7.2 Plugin packages
+- `name`, `title` and `owner.name` are required. `spellbar`, `official`, `local` and `direct`
+  cannot be the name of an added marketplace, and two added marketplaces cannot share one.
+- Plugin IDs are unique within a marketplace.
+- A path `source` is relative to the repository's root: no leading `/`, no `..`, no `.`
+  segments (`./plugins/issues` is accepted and means `plugins/issues`).
+- A `github` or `git` source **must** pin `commit` (40 hex digits); `ref` is for people. When the
+  ref resolves to another commit, the entry is refused, never silently moved. URLs are
+  `https://` (or `ssh://`, `git@host:path` for private hosts).
+- A `bundle` source needs an `https://` URL (a relative path in a local folder marketplace) and
+  its `sha256` (64 lowercase hex digits).
+- `categories` add to the plugin's own; `featured` lists it first.
 
-Whatever the source, the app installs a **built package**: the plugin's `spellbar.json` plus the
-bundled JavaScript and assets that `spellbar-plugin build` writes to `dist/`. The app never runs a build
-step or package manager itself.
+**Adding one.** Settings › Store › Manage › Add a Marketplace takes:
 
-| Source type | Where the package comes from |
+| Typed | Means |
 | --- | --- |
-| Path in a marketplace or git repository | The `dist/` folder next to the plugin's `spellbar.json`, committed by the author (`spellbar-plugin build` keeps it reproducible) |
-| GitHub repository | The release asset `<id>-<version>.spellbar` for `ref` if it exists, otherwise the committed `dist/` |
-| Bundle URL or file | The `.spellbar` file (a zip of `dist/`), checked against `sha256` when given |
-| Local folder | That folder: `spellbar.json`, `dist/` and assets; `spellbar-plugin dev` watches and rebuilds it |
+| `owner/repo`, `owner/repo@ref`, `github:owner/repo[@ref]` | `https://github.com/owner/repo.git` |
+| `https://github.com/owner/repo` | the same (a GitHub page URL becomes its git URL) |
+| `https://host/path.git`, `git+https://host/path.git#ref` | that repository, at `ref` |
+| `ssh://git@host/path.git`, `git@host:path.git` | that repository over SSH |
+| `#<40 hex digits>` or `@<40 hex digits>` | pins a commit instead of a branch or tag |
+| `file:///abs/path`, `/abs/path`, `~/path`, `./path` | a local repository or folder |
 
-A built package is laid out like this; the manifest's paths (icons) are relative to its
-root, and command `<name>` is the module `dist/<name>.js`:
+`http://` is refused. The app reads `spellbar-marketplace.json` at the resolved commit, then
+each plugin's `spellbar.json` and assets, and records the marketplace in `plugins.lock`.
+Entries that cannot be read (missing manifest, ID mismatch, an unreachable pinned repository)
+are left out and listed under the marketplace's problems; the rest still show.
 
-```
-spellbar.json
-dist/
-  <command>.js
-assets/
-```
+**The built-in git client.** Repositories are read with gitoxide, so no git installation or
+account is needed. Remote repositories are cloned **bare and shallow** (depth 1) into the cache
+folder, one clone per repository, ref and commit; refreshing fetches again and replaces the
+clone. Local repositories (a path or `file://`) are opened in place. Files are read from the
+commit's tree, never from a working copy. Private repositories work through the user's git
+credential helpers or SSH agent.
 
-A `.spellbar` file (written by `spellbar-plugin pack`) is a zip of that layout plus, when present,
-`README.md`, `CHANGELOG.md`, a `LICENSE` and `metadata/` (store screenshots); source maps and
-dotfiles stay out. Entries are sorted, deflated and dated 1980-01-01, so the same build gives
-the same bytes and the same SHA-256.
+**Refreshing.** Added marketplaces are fetched again once a day while the app runs, or with
+Refresh. A newer version listed for an installed plugin shows as an update. With **automatic
+updates** on for a marketplace (off by default), updates that ask for **nothing new** install on
+their own; an update that asks for more always waits for the user.
 
-**Development folders.** `spellbar-plugin dev` loads a folder for as long as it runs. To keep
-plugins loaded without it, and until direct installs exist, `settings.toml` lists plugins in
-development under `[plugins] dev-folders`: a folder with `spellbar.json`, or a folder whose
-subfolders hold plugins. Nothing is approved when they load: they ask on first use like any
-plugin. A folder that cannot load appears in root search with its problems.
+**Removing** a marketplace offers to uninstall its plugins (deleting what they stored) or to
+keep them as direct installs from the same source.
+
+Not built yet: a policy file for managed setups that restricts which marketplaces may be added,
+themes from marketplaces (listed, not installed), and the `spellbar marketplace` and
+`spellbar plugin` commands of the app's own command line.
+
+### 7.2 Plugin packages and the catalogue
+
+Whatever the source, the app installs a **built package**: `spellbar.json`, `dist/` (one
+`dist/<command>.js` per command, written by `spellbar-plugin build`), `assets/`, `metadata/`
+(store screenshots), `README.md`, `CHANGELOG.md` and a licence file. Nothing else is copied, so
+sources, tests and dotfiles never reach the plugins folder. **The app never builds**: it runs
+no build step, package manager or git binary.
+
+| Source | What is installed |
+| --- | --- |
+| Path in a marketplace or git repository | The committed `dist/` beside the plugin's `spellbar.json`, at the pinned commit. Authors commit `dist/` (`spellbar-plugin build` keeps it reproducible); a plugin without it is refused with a hint. |
+| `.spellbar` package (bundle URL or file) | The package, checked against its `sha256` before it is unpacked |
+| Official marketplace | The package its CI built from source, checked against the catalogue's `sha256` and the build attestation |
+| Local folder | A copy of the folder's package files. Folders being developed stay under `[plugins] dev-folders` or `spellbar-plugin dev`. |
+
+Building from source is for development only (`spellbar-plugin dev`, `build`, `pack`); a
+marketplace that wants to ship builds made by CI publishes packages and a catalogue
+(`spellbar-plugin marketplace build`).
+
+**Development folders.** `spellbar-plugin dev` loads a folder for as long as it runs; to keep
+plugins in development loaded without it, `settings.toml` lists them under
+`[plugins] dev-folders`: a folder with `spellbar.json`, or a folder whose subfolders hold
+plugins. They load before installed plugins and win over an installed copy with the same ID.
+Nothing is approved when they load: they ask on first use like any plugin. A folder that cannot
+load appears in root search with its problems.
 [`examples/plugins/hello`](../../examples/plugins/hello) and
 [`examples/plugins/issues`](../../examples/plugins/issues) are such plugins; the
 [getting-started guide](../guide/plugins/getting-started.md) builds one.
 
-A git source pinned to `commit` must resolve to exactly that commit; a source with only `ref`
-records the resolved commit at install time.
+**Package files.** A `.spellbar` file (written by `spellbar-plugin pack` and `marketplace
+build`) is a zip of the files above: entries sorted by name, deflated, dated 1980-01-01 00:00,
+so the same build gives the same bytes and the same SHA-256. The app refuses absolute paths,
+`..`, links, duplicate entries, more than 4096 files, a file over 16 MB, a package over 64 MB
+and more than 128 MB unpacked. A local folder is hashed as a tree (`tree-sha256`: SHA-256 over
+the sorted paths and file hashes), recorded in `plugins.lock`.
 
-### 7.3 Installed state
+**The catalogue** (`index.json`, JSON Schema:
+[`schemas/catalogue.v1.json`](../../schemas/catalogue.v1.json)) is what a marketplace
+publishes once its packages are built, and what the store shows. The official marketplace
+serves it from GitHub Pages; for git and folder marketplaces the app writes the same format into
+its cache from `spellbar-marketplace.json`, so the store has one shape to show.
 
-Installed plugins are recorded in `plugins.lock` (TOML) in the config folder: id, source,
-resolved commit or checksum, version, and the approved capabilities. The lock file is
-plain text so it syncs with the rest of the configuration (SET-4): another machine with the
-same config installs exactly the same plugins and asks only for capabilities that were never
-approved there.
+```jsonc
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/catalogue.v1.json",
+  "format": 1,
+  "marketplace": { "name": "spellbar", "title": "Spellbar", "owner": { "name": "Spellbar" },
+                   "repository": "https://github.com/DavidNiessen/spellbar", "commit": "3f9c2e1a…" },
+  "generated": "2026-12-12T10:00:00Z",           // RFC 3339; never older than the cached one
+  "plugins": [{
+    "id": "spellbar.hello", "name": "Hello", "version": "1.0.0", "description": "…",
+    "author": "Spellbar", "license": "MIT", "categories": ["fun"], "platforms": [],
+    "engine": "^1.0.0", "capabilities": { "clipboard": ["write"] },
+    "commands": [{ "name": "say-hello", "title": "Say Hello", "mode": "view" }],
+    "widgets": [],
+    "icon": "assets/spellbar.hello/icon.png",    // locations are relative to index.json,
+    "readme": "assets/spellbar.hello/README.md", // or https:// URLs
+    "screenshots": ["assets/spellbar.hello/screenshot-1.png"],
+    "source": { "type": "path", "path": "extensions/hello", "commit": "3f9c2e1a…" },
+    "package": { "url": "packages/spellbar.hello-1.0.0.spellbar", "sha256": "…", "size": 4096,
+                 "attestation": "packages/spellbar.hello-1.0.0.spellbar.minisig" },
+    "featured": false, "updated": "2026-12-12"
+  }],
+  "revoked": [{ "id": "acme.wiki", "versions": "<2.0.1", "reason": "…" }]
+}
+```
+
+`source.type` is `path` (in the marketplace's repository), `git` (`url`, `ref`, `commit`,
+`path`) or `bundle` (`url`). An entry without `package` is installed from its source. Versions
+are SemVer; `engine` is the plugin API range of the manifest.
+
+### 7.3 Installed state: `plugins.lock`
+
+Installed plugins, added marketplaces and the user's approvals are recorded in `plugins.lock`
+(TOML, JSON Schema of its contents:
+[`schemas/plugins-lock.v1.json`](../../schemas/plugins-lock.v1.json)) in the config folder.
+The file is plain text so it syncs with the rest of the configuration (SET-4): another machine
+with the same file has the same plugins pinned to the same commits and checksums, and is asked
+only for capabilities never approved there.
+
+```toml
+# Written by Spellbar: the installed plugins, added marketplaces and what you allowed.
+version = 1
+
+[marketplaces.acme-tools]
+url = "https://github.com/acme/spellbar-plugins.git"
+ref = "main"
+commit = "3f9c2e1a…"
+fetched-at = 1765530000000          # milliseconds since 1970
+auto-update = false
+
+[plugins."acme.issues".install]
+version = "1.2.0"
+installed-at = 1765530000000
+marketplace = "acme-tools"          # absent for direct installs
+source = { type = "git", url = "https://github.com/acme/spellbar-plugins.git", ref = "main", path = "plugins/issues" }
+resolved = { commit = "3f9c2e1a…", tree-sha256 = "…" }
+auto-update = false
+
+[plugins."acme.issues".grant]
+capabilities = { network = ["api.example.com"], clipboard = ["write"] }
+source = "user"
+approved-at = 1765530000000
+```
+
+- `install.source.type` is `git` (`url`, `ref`, `path`), `bundle` (`url`, the package's URL or
+  file) or `path` (a local folder). `resolved` holds the `commit`, the package's `sha256` and
+  the unpacked files' `tree-sha256`, whichever apply.
+- `grant` is what the user allowed (section 3); a plugin loaded from a development folder has a
+  `grant` and no `install`. Keys are kebab-case; unknown keys and versions are refused.
+- A file that cannot be read is moved aside to `plugins.lock.damaged` and the app starts with
+  an empty one, so a bad sync never blocks the app.
+- Before this file existed, approvals lived in `plugin-grants.json` in the data folder. The
+  first time `plugins.lock` is opened beside such a file, its approvals are carried over (a
+  plugin already in the lock keeps its own) and the old file is renamed
+  `plugin-grants.json.migrated`, so it is read exactly once.
+
+Not built yet: installing on a second machine what its synced `plugins.lock` lists but its
+plugins folder lacks (the plugin shows as missing until it is installed again).
 
 ### 7.4 The official marketplace
 
-The official marketplace is this repository. It is added by default, and its listings carry
-the "Official" badge.
+The official marketplace is this repository's `extensions/` folder. It is always there, cannot
+be removed, and its listings read "Reviewed by Spellbar". Its CI publishes the catalogue at
+`https://davidniessen.github.io/spellbar/extensions/index.json`, built with `spellbar-plugin
+marketplace build`; contribution rules, review and CI are in
+[`extensions/CONTRIBUTING.md`](../../extensions/CONTRIBUTING.md).
 
-```
-extensions/
-  spellbar-marketplace.json  catalogue: in-repo plugins and pinned external plugins
-  <id>/                      source of plugins maintained in this repository
-themes/
-  <id>/
-```
+**Signatures.** CI signs with a minisign key (Ed25519 over the BLAKE2b-512 hash of the file,
+the format of `minisign -S`); the app carries the public keys and checks:
 
-**Submitting** stays a pull request. Authors either:
+- `index.json.minisig` signs the catalogue. Its trusted comment is
+  `{"catalogue":1,"name":"spellbar","generated":"<the catalogue's generated>"}`, so a signature
+  cannot be moved to another catalogue, and a refresh that is older than the cached catalogue
+  is refused (no rollback).
+- `<id>-<version>.spellbar.minisig` is the package's **build attestation**: it signs the
+  package's bytes, and its trusted comment says what was built from where:
+  `{"attestation":1,"id":"…","version":"…","sha256":"…","repository":"…","commit":"…","path":"…","builder":"<CI run URL>"}`.
+  Every field must match the catalogue entry and the downloaded package.
 
-1. add the plugin's source under `extensions/<id>/`, or
-2. add a catalogue entry that points at their own repository, pinned to a tag **and** a commit.
+Packages of the official marketplace install only with a valid attestation; a SHA-256 that
+does not match, a signature by another key, or a missing attestation stops the install with
+the reason. Until the first key is published, the app carries none and the store says the
+official marketplace has not published a signed catalogue yet; added marketplaces and direct
+installs work regardless.
+
+**Key management.** The secret key lives only in the repository's CI secret store
+(`SPELLBAR_MARKETPLACE_KEY`, the contents of the key file `spellbar-plugin marketplace keygen`
+writes; minisign's password-protected keys are not supported by the CLI). Public keys are
+listed in `extensions/KEYS.md` and compiled into the app (`OFFICIAL_KEYS` in
+`crates/spellbar-market/src/signature.rs`). To rotate, a release ships the new public key next
+to the old one, CI switches to the new key, and a later release drops the old one. A
+compromised key is removed in a release of the app; catalogues signed by it stop verifying.
+Debug builds accept `SPELLBAR_OFFICIAL_INDEX` (a URL or path) and `SPELLBAR_OFFICIAL_KEY` (a
+public key) to try the official store against a local catalogue.
 
 **Official catalogue rules.** The official `spellbar-marketplace.json` uses the format of
 section 7.1 with these extra rules, which `pnpm marketplace:check` enforces:
@@ -533,29 +686,48 @@ official marketplace are maintained in this repository and double as examples of
 
 ### 7.5 Direct installs
 
-`spellbar plugin install <source>` or Settings → Extensions → Install from…:
+Settings › Store › Manage › Install from Source takes the spellings of section 7.1:
 
-- `github:owner/repo[@ref]` or `owner/repo[@ref]`
-- `git+https://host/path.git[#ref]` or an SSH git URL
-- `./path/to/plugin` (a folder with `spellbar.json`)
-- `./plugin.spellbar` (a bundle file)
+- `owner/repo[@ref]`, `github:owner/repo[@ref]`, `git+https://host/path.git[#ref]`, an
+  `ssh://` or `git@host:path` URL, optionally pinned to a commit (`#<sha>`);
+- a folder with a built plugin;
+- a `.spellbar` package file or `https://` URL.
 
-Direct installs show their source in Settings and the privacy dashboard, update from the same
-source on request (or automatically if enabled), and follow the same capability rules.
+The plugin's folder is read at the resolved commit; a direct install records its source in
+`plugins.lock` and updates from the same source on request (Settings › Extensions › Update),
+with the same capability rules.
 
-### 7.6 Security model across sources
+### 7.6 Installing, updating, uninstalling
+
+1. **Prepare.** The app downloads (or reads) the package, checks hash and signature, unpacks it
+   into a hidden staging folder in the plugins folder, and checks its manifest: the ID it was
+   listed under, the plugin API (`engine`) and the platform.
+2. **Disclose.** The install dialog shows the name, version and author, the trust level,
+   the source with the commit or SHA-256, and everything the plugin may do, with a warning
+   for broad access (any host, broad file access, running programs). For an update, it shows
+   the versions and only the capabilities that are **new or wider** than what the user allowed,
+   and what the update no longer asks for.
+3. **Commit.** Agreeing moves the staged folder into place (the previous version is kept aside
+   until the move succeeded), records the install in `plugins.lock` and grants the declared
+   capabilities; on an update, capabilities the user had turned off stay off. Cancelling
+   deletes the staged files. The plugins load again at once.
+
+**Uninstalling** (Settings › Extensions or the plugin's store page) removes the plugin's
+folder and its `plugins.lock` entry with its approvals, and, when the box is left checked,
+what it stored (`LocalStorage`, cache). Preferences in the credential store stay.
+
+### 7.7 Security model across sources
 
 - The sandbox and capability broker are the security boundary. Review and signatures add
   confidence; they are not what keeps a plugin contained.
-- The install dialog always shows: source and trust level, the capabilities requested (with
-  warnings for `shell`, broad `fs` and `network` to any host), and the package's commit or
-  checksum.
-- Plugin IDs are unique per source. If two sources offer the same ID, the user chooses which
-  one to install; the installed one is pinned to its source and never silently replaced by
-  another source.
-- An update from any source that widens capabilities is installed disabled until approved.
-- Official listings can be revoked: the index carries a deny list that disables a known-bad
-  version wherever it was installed from.
+- Nothing installs without the dialog of section 7.6, wherever the request came from (a link,
+  the store, an automatic update that asks for more).
+- Plugin IDs are unique across sources: an install from another source than the installed copy
+  says so in the dialog ("Replaces the copy from …"), never replaces it silently.
+- A marketplace can **revoke** versions (`revoked` in its manifest or catalogue): a revoked
+  version installed from that marketplace no longer loads, shows the reason in root search and
+  the store, and cannot be installed.
+- Links to plugin commands (`spellbar://extensions/…`) ask before they run.
 
 ## 8. Protocol adapters (EXT-9)
 

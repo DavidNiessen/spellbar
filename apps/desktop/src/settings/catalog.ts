@@ -18,6 +18,7 @@ export type PageId =
   | "quicklinks"
   | "scripts"
   | "extensions"
+  | "store"
   | "privacy"
   | "advanced"
   | "about";
@@ -44,6 +45,7 @@ export const PAGES: readonly Page[] = [
   { id: "quicklinks", title: "Quicklinks", glyph: "globe" },
   { id: "scripts", title: "Scripts & Automations", glyph: "script" },
   { id: "extensions", title: "Extensions", glyph: "blocks" },
+  { id: "store", title: "Store", glyph: "store" },
   { id: "privacy", title: "Privacy", glyph: "shield" },
   { id: "advanced", title: "Advanced", glyph: "wrench" },
   { id: "about", title: "About", glyph: "info" },
@@ -208,6 +210,15 @@ export const SETTINGS: readonly SettingEntry[] = [
     "capabilities",
     "preferences",
     "api token",
+  ]),
+  entry("store", "store", "Store", [
+    "marketplace",
+    "install",
+    "plugins",
+    "extensions",
+    "update",
+    "uninstall",
+    "browse",
   ]),
   entry("privacy", "privacy-audit", "Audit Log", [
     "privacy",

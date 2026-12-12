@@ -297,6 +297,33 @@ fn system_stats_need_their_capability() {
 }
 
 #[test]
+fn hidden_folders_and_revoked_plugins_do_not_load() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    hello(&dir.path().join(".staging-1"), &json!({}));
+    let broker = Arc::new(Broker::open(&dir.path().join("data"), "/".into()).expect("broker"));
+    let plugins = Plugins::new(
+        HostConfig::new("/nonexistent"),
+        broker,
+        Arc::new(FakeUi::default()),
+        stores(dir.path()),
+    );
+    plugins.load(&[dir.path().to_path_buf()]);
+    assert!(plugins.loaded().is_empty());
+    assert!(plugins.problems().is_empty());
+    hello(&dir.path().join("acme.hello"), &json!({}));
+    plugins.reload();
+    assert_eq!(plugins.loaded(), [hello_id()]);
+    plugins.set_blocked([(hello_id(), "leaks tokens".to_owned())].into());
+    assert!(plugins.loaded().is_empty());
+    assert_eq!(
+        plugins.problems()[0].problems,
+        ["its marketplace withdrew this version: leaks tokens"]
+    );
+    plugins.set_blocked(BTreeMap::new());
+    assert_eq!(plugins.loaded(), [hello_id()]);
+}
+
+#[test]
 fn capabilities_are_asked_for_on_first_use() {
     let fixture = fixture(&json!({ "clipboard": ["write"] }));
     let api = &fixture.plugins.inner.api;

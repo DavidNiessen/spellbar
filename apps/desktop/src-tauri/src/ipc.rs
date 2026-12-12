@@ -17,6 +17,7 @@ use crate::onboarding::{BarHotkeyPressed, ipc as onboarding};
 use crate::plugins::{self, PluginQuestion};
 use crate::privacy;
 use crate::settings::{CommandsChanged, SettingsChanged, ShowSettingsPage, ipc as settings};
+use crate::store::{self, StoreChanged, StoreTargetChanged};
 use crate::widgets::{self, CustomizeWidgets, WidgetsChanged};
 
 /// The bar became visible. The UI plays the show animation.
@@ -223,6 +224,20 @@ pub fn builder() -> Builder<tauri::Wry> {
             privacy::forget_plugin_approvals,
             privacy::set_plugin_enabled,
             privacy::clear_data_store,
+            store::store_catalogue,
+            store::store_detail,
+            store::store_add_marketplace,
+            store::store_remove_marketplace,
+            store::store_refresh,
+            store::store_set_auto_update,
+            store::store_prepare,
+            store::store_prepare_direct,
+            store::store_prepare_update,
+            store::store_cancel,
+            store::store_install,
+            store::store_uninstall,
+            store::store_installed,
+            store::store_take_target,
             widgets::widget_row,
             widgets::widget_contents,
             widgets::set_widget_row,
@@ -253,6 +268,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             AlertsChanged,
             BarHotkeyPressed,
             PluginQuestion,
+            StoreTargetChanged,
+            StoreChanged,
             WidgetsChanged,
             CustomizeWidgets
         ]);

@@ -6,8 +6,16 @@ import { errorMessage } from "../../ipc/backend";
 import type { FormValue } from "../../ipc/types";
 import { useSettings } from "../context";
 import { Banner, Button, Path, rowAnchor, Section, Segmented, SettingRow } from "../controls";
-import type { CapabilityDecision, ExtensionCommand, ExtensionSettings, FormErrors } from "../types";
+import type {
+  CapabilityDecision,
+  ExtensionCommand,
+  ExtensionSettings,
+  FormErrors,
+  InstalledPlugin,
+  StorePlan,
+} from "../types";
 import styles from "./pages.module.css";
+import { InstallDialog, UninstallDialog } from "./StorePage";
 
 /** What the extension tree has selected: a plugin, or one of its commands. */
 interface Selection {
@@ -51,6 +59,7 @@ export function intervalText(seconds: number): string {
 export function ExtensionsPage() {
   const { backend } = useSettings();
   const [extensions, setExtensions] = useState<ExtensionSettings[] | null>(null);
+  const [installed, setInstalled] = useState<InstalledPlugin[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
 
@@ -62,6 +71,10 @@ export function ExtensionsPage() {
         setProblem(null);
       })
       .catch((error: unknown) => setProblem(errorMessage(error)));
+    backend
+      .installedPlugins()
+      .then(setInstalled)
+      .catch(() => setInstalled([]));
   }, [backend]);
   useEffect(load, [load]);
   useEffect(() => backend.onCommandsChanged(load), [backend, load]);
@@ -71,8 +84,8 @@ export function ExtensionsPage() {
   if (extensions.length === 0) {
     return (
       <p className={styles.empty}>
-        No plugins are loaded. Add a folder of plugins under <code>[plugins] dev-folders</code> in{" "}
-        <code>settings.toml</code>, then run Reload Plugins.
+        No plugins are loaded. Install some from the Store, or add a folder of plugins under{" "}
+        <code>[plugins] dev-folders</code> in <code>settings.toml</code> and run Reload Plugins.
       </p>
     );
   }
@@ -119,7 +132,12 @@ export function ExtensionsPage() {
             onSaved={load}
           />
         ) : extension ? (
-          <PluginSettings key={extension.id} extension={extension} onChanged={load} />
+          <PluginSettings
+            key={extension.id}
+            extension={extension}
+            installed={installed.find((candidate) => candidate.id === extension.id) ?? null}
+            onChanged={load}
+          />
         ) : null}
       </div>
     </div>
@@ -149,13 +167,26 @@ function TreeButton({
 
 function PluginSettings({
   extension,
+  installed,
   onChanged,
 }: {
   extension: ExtensionSettings;
+  installed: InstalledPlugin | null;
   onChanged(): void;
 }) {
   const { backend } = useSettings();
   const [problem, setProblem] = useState<string | null>(null);
+  const [plan, setPlan] = useState<StorePlan | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [uninstalling, setUninstalling] = useState(false);
+  const update = () => {
+    setChecking(true);
+    backend
+      .prepareUpdate(extension.id)
+      .then(setPlan)
+      .catch((error: unknown) => setProblem(errorMessage(error)))
+      .finally(() => setChecking(false));
+  };
   const decide = (key: string, decision: CapabilityDecision) => {
     backend
       .setExtensionCapability(extension.id, key, decision)
@@ -169,10 +200,50 @@ function PluginSettings({
     <>
       <Section title={`${extension.name} ${extension.version}`} description={extension.description}>
         {extension.disabled ? <p className={styles.problemLine}>{extension.disabled}</p> : null}
+        {installed?.revoked ? (
+          <p className={styles.problemLine}>Withdrawn by its marketplace: {installed.revoked}</p>
+        ) : null}
+        {installed ? (
+          <SettingRow
+            id={`extension-${extension.id}-source`}
+            label="Installed From"
+            description={[installed.source, installed.pinned].filter(Boolean).join(" · ")}
+          >
+            <div className={styles.buttonRow}>
+              {installed.update ? (
+                <Button variant="primary" disabled={checking} onClick={update}>
+                  {checking ? "Checking…" : `Update to ${installed.update}`}
+                </Button>
+              ) : null}
+              <Button variant="danger" onClick={() => setUninstalling(true)}>
+                Uninstall
+              </Button>
+            </div>
+          </SettingRow>
+        ) : null}
         <SettingRow id={`extension-${extension.id}-folder`} label="Folder" stacked>
           <Path>{extension.folder}</Path>
         </SettingRow>
       </Section>
+      {plan ? (
+        <InstallDialog
+          plan={plan}
+          onDone={() => {
+            setPlan(null);
+            onChanged();
+          }}
+        />
+      ) : null}
+      {uninstalling ? (
+        <UninstallDialog
+          id={extension.id}
+          name={extension.name}
+          onDone={() => {
+            setUninstalling(false);
+            onChanged();
+          }}
+        />
+      ) : null}
       <Section
         title="Permissions"
         description="What the plugin may do beyond its own folder. Ask shows a question in the bar the first time it tries."

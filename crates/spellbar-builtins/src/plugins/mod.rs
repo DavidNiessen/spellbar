@@ -375,6 +375,8 @@ struct Inner {
     trays: Mutex<BTreeMap<(PluginId, String), u64>>,
     /// Plugins the user turned off.
     disabled: RwLock<BTreeSet<PluginId>>,
+    /// Installed plugins their marketplace revoked, with the reason: not loaded.
+    blocked: RwLock<BTreeMap<PluginId, String>>,
     /// The latest run of each background and tray command.
     runs: Mutex<HashMap<Job, RunRecord>>,
     /// The mounted view of each placed template widget, by instance.
@@ -444,6 +446,7 @@ impl Plugins {
                 timetable: Arc::clone(&timetable),
                 trays: Mutex::default(),
                 disabled: RwLock::default(),
+                blocked: RwLock::default(),
                 runs: Mutex::default(),
                 widgets: Mutex::default(),
                 widget_listener: RwLock::default(),
@@ -522,6 +525,8 @@ impl Plugins {
                 Ok(children) => {
                     let mut found: Vec<PathBuf> = children
                         .filter_map(Result::ok)
+                        // Hidden folders are the store's unfinished installs and removals.
+                        .filter(|child| !child.file_name().to_string_lossy().starts_with('.'))
                         .map(|child| child.path())
                         .filter(|path| path.join(MANIFEST_FILE).is_file())
                         .collect();
@@ -539,12 +544,26 @@ impl Plugins {
                 })),
             }
         }
+        let blocked = self
+            .inner
+            .blocked
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         let mut packages = HashMap::new();
         for entry in &mut entries {
             let Entry::Ready(package) = entry else {
                 continue;
             };
             let id = package.manifest.id.clone();
+            if let Some(reason) = blocked.get(&id) {
+                *entry = Entry::Problem(LoadProblem {
+                    folder: package.root.clone(),
+                    name: package.manifest.name.clone(),
+                    problems: vec![format!("its marketplace withdrew this version: {reason}")],
+                });
+                continue;
+            }
             if let Some(first) = packages
                 .get(&id)
                 .map(|first: &Arc<Package>| first.root.clone())
@@ -694,6 +713,23 @@ impl Plugins {
 
     /// Loads the same folders again, for a developer who changed a plugin.
     pub fn reload(&self) {
+        self.load_all(None);
+    }
+
+    /// Keeps the installed plugins in `blocked` (revoked by their marketplace, with the
+    /// reason) from loading; they show as problems instead. Loads again when that changed.
+    pub fn set_blocked(&self, blocked: BTreeMap<PluginId, String>) {
+        {
+            let mut current = self
+                .inner
+                .blocked
+                .write()
+                .unwrap_or_else(PoisonError::into_inner);
+            if *current == blocked {
+                return;
+            }
+            *current = blocked;
+        }
         self.load_all(None);
     }
 

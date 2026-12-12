@@ -20,6 +20,7 @@ import type {
   FormValues,
   HotkeyMode,
   Icon,
+  InstalledPlugin,
   LibrarySummary,
   OpenMode,
   PimKind,
@@ -27,6 +28,11 @@ import type {
   PrivacyOverview,
   SettingChange,
   SettingsState,
+  StoreCatalogue,
+  StoreDetail,
+  StoreMarketplace,
+  StorePlan,
+  StoreTarget,
 } from "./types";
 
 /**
@@ -96,6 +102,41 @@ export interface SettingsBackend {
   setPluginEnabled(plugin: string, enabled: boolean): Promise<void>;
   /** Clears one kind of the app's own data; the file index is read again. */
   clearDataStore(kind: DataStoreKind): Promise<void>;
+  /**
+   * The marketplaces and their plugins. The first call fetches the official catalogue, and
+   * `refresh` fetches it again.
+   */
+  storeCatalogue(refresh: boolean): Promise<StoreCatalogue>;
+  /** A plugin's page: README, screenshots, capabilities and commands. */
+  storeDetail(marketplace: string, id: string): Promise<StoreDetail>;
+  /** Adds a marketplace by git URL, `owner/repo` or folder. */
+  addMarketplace(source: string): Promise<StoreMarketplace>;
+  /** Removes an added marketplace, uninstalling its plugins or keeping them. */
+  removeMarketplace(name: string, uninstall: boolean): Promise<void>;
+  /** Fetches a marketplace again, or all of them for `null`. */
+  refreshMarketplace(name: string | null): Promise<StoreMarketplace[]>;
+  /** Turns automatic updates (that ask for nothing new) of a marketplace on or off. */
+  setMarketplaceAutoUpdate(name: string, on: boolean): Promise<void>;
+  /** Downloads and checks a plugin; resolves with what installing it means. */
+  prepareInstall(marketplace: string, id: string): Promise<StorePlan>;
+  /** The same for a git URL, folder or `.spellbar` package. */
+  prepareDirectInstall(source: string): Promise<StorePlan>;
+  /** The same for the update of an installed plugin. */
+  prepareUpdate(id: string): Promise<StorePlan>;
+  /** The user said no to a prepared install. */
+  cancelInstall(token: string): Promise<void>;
+  /** The user agreed to a prepared install. */
+  install(token: string): Promise<StorePlan>;
+  /** Uninstalls a plugin; deletes what it stored when `clearData`. */
+  uninstall(id: string, clearData: boolean): Promise<void>;
+  /** The plugins the store installed. */
+  installedPlugins(): Promise<InstalledPlugin[]>;
+  /** Where a link asked the store to open, once. */
+  takeStoreTarget(): Promise<StoreTarget | null>;
+  /** Calls `listener` when a link asks the open store to show something. */
+  onStoreTarget(listener: (target: StoreTarget) => void): Unlisten;
+  /** Calls `listener` when marketplaces or installs changed in the background. */
+  onStoreChanged(listener: () => void): Unlisten;
   openUrl(url: string): Promise<void>;
   /** Opens the first-run setup again. */
   openOnboarding(): Promise<void>;
@@ -177,6 +218,31 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     clearDataStore: async (kind) => {
       await commands.clearDataStore(kind);
     },
+    storeCatalogue: (refresh) => commands.storeCatalogue(refresh),
+    storeDetail: (marketplace, id) => commands.storeDetail(marketplace, id),
+    addMarketplace: (source) => commands.storeAddMarketplace(source),
+    removeMarketplace: async (name, uninstall) => {
+      await commands.storeRemoveMarketplace(name, uninstall);
+    },
+    refreshMarketplace: (name) => commands.storeRefresh(name),
+    setMarketplaceAutoUpdate: async (name, on) => {
+      await commands.storeSetAutoUpdate(name, on);
+    },
+    prepareInstall: (marketplace, id) => commands.storePrepare(marketplace, id),
+    prepareDirectInstall: (source) => commands.storePrepareDirect(source),
+    prepareUpdate: (id) => commands.storePrepareUpdate(id),
+    cancelInstall: async (token) => {
+      await commands.storeCancel(token);
+    },
+    install: (token) => commands.storeInstall(token),
+    uninstall: async (id, clearData) => {
+      await commands.storeUninstall(id, clearData);
+    },
+    installedPlugins: () => commands.storeInstalled(),
+    takeStoreTarget: () => commands.storeTakeTarget(),
+    onStoreTarget: (listener) =>
+      deferUnlisten(events.storeTargetChanged.listen((event) => listener(event.payload))),
+    onStoreChanged: (listener) => deferUnlisten(events.storeChanged.listen(() => listener())),
     openUrl: async (url) => {
       await commands.openUrl(url);
     },

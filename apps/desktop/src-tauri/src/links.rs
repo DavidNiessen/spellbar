@@ -8,7 +8,9 @@
 //! spellbar://commands/<provider>/<key>[?…]      run the root item <provider>:<key>
 //! spellbar://settings[/<page>]                  open the settings window
 //! spellbar://onboarding                         run the first-run setup again
-//! spellbar://extensions/<publisher>/<plugin>/<command>  reserved for plugins
+//! spellbar://store[/<marketplace>[/<plugin>]]   open the store, at a marketplace or a plugin
+//! spellbar://extensions/<publisher>/<plugin>/<command>[?…]  run a plugin command
+//! spellbar://extensions/<plugin-id>/<command>[?…]          the same, by the plugin's ID
 //! ```
 //!
 //! Path segments and parameter values are percent-encoded (`+` is a space in values). The
@@ -71,6 +73,9 @@ const POSITIONAL_PREFIX: &str = "argument";
 /// Provider of script commands, which run code and so ask before a link runs them.
 const SCRIPTS_PROVIDER: &str = spellbar_builtins::scripts::PROVIDER;
 
+/// Provider of plugin commands, which run a third party's code and so ask too.
+pub const PLUGINS_PROVIDER: &str = spellbar_builtins::plugins::PROVIDER_ID;
+
 /// Something a link or the command line asks the app to do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
@@ -110,14 +115,23 @@ pub enum Request {
         /// What is wrong, for the user.
         reason: String,
     },
-    /// Run a plugin command. Reserved until plugins arrive (M3).
+    /// Run a plugin command: the root item `plugins:<publisher>.<plugin>/<command>`.
     Extension {
-        /// The plugin's publisher.
+        /// The plugin's publisher: its ID up to the last dot, such as `acme`.
         publisher: String,
-        /// The plugin.
+        /// The plugin: the last part of its ID.
         plugin: String,
         /// The command within the plugin.
         command: String,
+        /// Values for its arguments.
+        arguments: Vec<ArgumentValue>,
+    },
+    /// Open the store (EXT-7) in Settings, at a marketplace's tab or a plugin's page.
+    Store {
+        /// The marketplace's name, such as `spellbar`.
+        marketplace: Option<String>,
+        /// The plugin's ID.
+        plugin: Option<String>,
     },
 }
 
@@ -228,9 +242,9 @@ pub enum LinkError {
     /// A settings link to a page the window does not have.
     #[error("Settings have no page “{0}”")]
     UnknownSettingsPage(String),
-    /// Plugins are not available yet.
-    #[error("Plugin commands are not available yet")]
-    ExtensionsUnavailable,
+    /// A store link with a name that cannot be a marketplace or a plugin ID.
+    #[error("“{0}” is not a marketplace or plugin name")]
+    InvalidStoreName(String),
 }
 
 /// Whether `text` looks like one of Spellbar's links, case-insensitively, so the command line
@@ -297,16 +311,9 @@ pub fn parse(link: &str) -> Result<Request, LinkError> {
             if provider.is_empty() || key.is_empty() {
                 return Err(LinkError::MissingItem);
             }
-            let arguments = parameters
-                .into_iter()
-                .map(|(name, value)| match positional(&name) {
-                    Some(index) => ArgumentValue::at(index, value),
-                    None => ArgumentValue::named(name, value),
-                })
-                .collect();
             Ok(Request::Run {
                 item: current_item(ItemId::new(provider, &key)),
-                arguments,
+                arguments: arguments(parameters),
             })
         }
         "settings" => {
@@ -325,19 +332,82 @@ pub fn parse(link: &str) -> Result<Request, LinkError> {
                 Err(LinkError::ExtraPath)
             }
         }
-        "extensions" => match tail {
-            [publisher, plugin, command] => {
-                no_parameters(&parameters)?;
-                Ok(Request::Extension {
-                    publisher: publisher.clone(),
-                    plugin: plugin.clone(),
-                    command: command.clone(),
-                })
-            }
-            [_, _, _, ..] => Err(LinkError::ExtraPath),
-            _ => Err(LinkError::MissingExtension),
-        },
+        "extensions" => extension_request(tail, parameters),
+        "store" => {
+            no_parameters(&parameters)?;
+            store_request(tail)
+        }
         other => Err(LinkError::UnknownRoute(other.to_owned())),
+    }
+}
+
+/// Parameters of a command link as argument values: by position (`argument1`) or by name.
+fn arguments(parameters: Vec<(String, String)>) -> Vec<ArgumentValue> {
+    parameters
+        .into_iter()
+        .map(|(name, value)| match positional(&name) {
+            Some(index) => ArgumentValue::at(index, value),
+            None => ArgumentValue::named(name, value),
+        })
+        .collect()
+}
+
+/// `extensions/<publisher>/<plugin>/<command>` or `extensions/<plugin-id>/<command>`.
+fn extension_request(
+    tail: &[String],
+    parameters: Vec<(String, String)>,
+) -> Result<Request, LinkError> {
+    let (publisher, plugin, command) = match tail {
+        [publisher, plugin, command] => (publisher.clone(), plugin.clone(), command),
+        // `<plugin-id>/<command>`: the publisher is the ID up to its last dot.
+        [id, command] => match id.rsplit_once('.') {
+            Some((publisher, plugin)) if !publisher.is_empty() && !plugin.is_empty() => {
+                (publisher.to_owned(), plugin.to_owned(), command)
+            }
+            _ => return Err(LinkError::MissingExtension),
+        },
+        [_, _, _, ..] => return Err(LinkError::ExtraPath),
+        _ => return Err(LinkError::MissingExtension),
+    };
+    if publisher.is_empty() || plugin.is_empty() || command.is_empty() {
+        return Err(LinkError::MissingExtension);
+    }
+    Ok(Request::Extension {
+        publisher,
+        plugin,
+        command: command.clone(),
+        arguments: arguments(parameters),
+    })
+}
+
+/// `store[/<marketplace>[/<plugin>]]`.
+fn store_request(tail: &[String]) -> Result<Request, LinkError> {
+    let name = |text: &String| {
+        if text.len() <= 64
+            && !text.is_empty()
+            && text
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-.".contains(c))
+        {
+            Ok(text.clone())
+        } else {
+            Err(LinkError::InvalidStoreName(text.clone()))
+        }
+    };
+    match tail {
+        [] => Ok(Request::Store {
+            marketplace: None,
+            plugin: None,
+        }),
+        [marketplace] => Ok(Request::Store {
+            marketplace: Some(name(marketplace)?),
+            plugin: None,
+        }),
+        [marketplace, plugin] => Ok(Request::Store {
+            marketplace: Some(name(marketplace)?),
+            plugin: Some(name(plugin)?),
+        }),
+        _ => Err(LinkError::ExtraPath),
     }
 }
 
@@ -434,7 +504,7 @@ pub fn offers_link(item: &Item, section: SectionKind) -> bool {
         && !item.id.key().is_empty()
 }
 
-/// Whether a link must ask before running `item`: it runs code (script commands), changes the
+/// Whether a link must ask before running `item`: it runs code (script and plugin commands), changes the
 /// system (system commands), types into another app (snippets), opens a file (which may be a
 /// program), or its primary action is destructive. A command's own confirmations come on top.
 pub fn asks_before_running(item: &Item) -> bool {
@@ -442,6 +512,7 @@ pub fn asks_before_running(item: &Item) -> bool {
         item.kind,
         ItemKind::SystemCommand | ItemKind::File | ItemKind::Snippet
     ) || item.id.provider() == SCRIPTS_PROVIDER
+        || item.id.provider() == PLUGINS_PROVIDER
         || item
             .primary_action()
             .is_some_and(|action| action.style == ActionStyle::Destructive)
@@ -451,6 +522,8 @@ pub fn asks_before_running(item: &Item) -> bool {
 pub fn confirmation(item: &Item) -> Confirmation {
     let consequence = if item.id.provider() == SCRIPTS_PROVIDER {
         "Script commands run code on your computer."
+    } else if item.id.provider() == PLUGINS_PROVIDER {
+        "Plugin commands run the plugin's code with what you allowed it to do."
     } else if item.kind == ItemKind::Snippet {
         "The snippet is typed into the app in front."
     } else {
@@ -748,13 +821,23 @@ mod tests {
     }
 
     #[test]
-    fn extension_links_are_reserved() {
+    fn extension_links_run_plugin_commands() {
         assert_eq!(
-            parse("spellbar://extensions/acme/github/my-issues"),
+            parse("spellbar://extensions/acme/github/my-issues?query=bug"),
             Ok(Request::Extension {
                 publisher: "acme".into(),
                 plugin: "github".into(),
                 command: "my-issues".into(),
+                arguments: vec![ArgumentValue::named("query", "bug")],
+            })
+        );
+        assert_eq!(
+            parse("spellbar://extensions/com.acme.github/my-issues"),
+            Ok(Request::Extension {
+                publisher: "com.acme".into(),
+                plugin: "github".into(),
+                command: "my-issues".into(),
+                arguments: vec![],
             })
         );
         assert_eq!(
@@ -765,6 +848,29 @@ mod tests {
             parse("spellbar://extensions/a/b/c/d"),
             Err(LinkError::ExtraPath)
         );
+    }
+
+    #[test]
+    fn store_links_open_the_store() {
+        assert_eq!(
+            parse("spellbar://store"),
+            Ok(Request::Store {
+                marketplace: None,
+                plugin: None,
+            })
+        );
+        assert_eq!(
+            parse("spellbar://store/spellbar/acme.github"),
+            Ok(Request::Store {
+                marketplace: Some("spellbar".into()),
+                plugin: Some("acme.github".into()),
+            })
+        );
+        assert_eq!(
+            parse("spellbar://store/Team%20Tools"),
+            Err(LinkError::InvalidStoreName("Team Tools".into()))
+        );
+        assert_eq!(parse("spellbar://store/a/b/c"), Err(LinkError::ExtraPath));
     }
 
     #[test]

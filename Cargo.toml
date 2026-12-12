@@ -52,6 +52,7 @@ spellbar-placeholders = { path = "crates/spellbar-placeholders" }
 spellbar-index = { path = "crates/spellbar-index" }
 spellbar-plugin = { path = "crates/spellbar-plugin" }
 spellbar-broker = { path = "crates/spellbar-broker" }
+spellbar-market = { path = "crates/spellbar-market" }
 ignore = "0.4.35"
 memchr = "2.8"
 notify = "8.2"
@@ -104,6 +105,11 @@ globset = "0.4.16"
 serde_path_to_error = "0.1.20"
 rquickjs = { version = "0.15", default-features = false, features = ["std", "loader"] }
 jsonschema = { version = "0.65", default-features = false }
+gix = { version = "0.91", default-features = false, features = ["sha1", "revision", "blocking-http-transport-reqwest"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "blocking"] }
+minisign-verify = "0.3"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+blake2 = "0.10"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [workspace.lints.rust]

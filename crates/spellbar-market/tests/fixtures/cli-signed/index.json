@@ -1,0 +1,60 @@
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/catalogue.v1.json",
+  "format": 1,
+  "marketplace": {
+    "name": "examples",
+    "title": "Examples",
+    "owner": {
+      "name": "Spellbar contributors"
+    },
+    "repository": "https://github.com/DavidNiessen/spellbar",
+    "commit": "3f9c2e1aa3f9c2e1aa3f9c2e1aa3f9c2e1aa3f9c"
+  },
+  "generated": "2026-12-12T10:00:00Z",
+  "plugins": [
+    {
+      "id": "spellbar.hello",
+      "name": "Hello",
+      "version": "1.0.0",
+      "description": "A small example plugin: greets you and lists greetings in other languages.",
+      "author": "Spellbar contributors",
+      "license": "MIT",
+      "categories": [
+        "other"
+      ],
+      "engine": "^1.0.0",
+      "capabilities": {
+        "clipboard": [
+          "write"
+        ]
+      },
+      "commands": [
+        {
+          "name": "say-hello",
+          "title": "Say Hello",
+          "mode": "no-view",
+          "description": "Copies a greeting and confirms it in the HUD."
+        },
+        {
+          "name": "greetings",
+          "title": "Greetings in Other Languages",
+          "mode": "view",
+          "description": "A list of greetings to copy."
+        }
+      ],
+      "source": {
+        "type": "path",
+        "path": "plugins/hello",
+        "commit": "3f9c2e1aa3f9c2e1aa3f9c2e1aa3f9c2e1aa3f9c"
+      },
+      "icon": "assets/spellbar.hello/icon.png",
+      "readme": "assets/spellbar.hello/README.md",
+      "package": {
+        "url": "packages/spellbar.hello-1.0.0.spellbar",
+        "sha256": "1819e795d89443fd85db3ff970e14c8249c7438b351b6618fe6f6570ba5e91f8",
+        "size": 19894,
+        "attestation": "packages/spellbar.hello-1.0.0.spellbar.minisig"
+      }
+    }
+  ]
+}
