@@ -239,6 +239,13 @@ impl Api {
             .map(|effects| (effects.command.clone(), !effects.background))
     }
 
+    /// Whether `plugin` shows a view in the bar, which the user opened.
+    fn shows_bar_view(&self, plugin: &PluginId) -> bool {
+        lock(&self.views)
+            .iter()
+            .any(|((owner, _), state)| owner == plugin && state.kind == ViewKind::Bar)
+    }
+
     /// Checks a request, asking the user the first time a declared capability is used, and
     /// records the decision in the audit log.
     pub fn check(
@@ -261,8 +268,13 @@ impl Api {
             Decision::Denied(Denial::NotApproved) => {}
             decided => return decided,
         }
-        // Only a command the user started may ask; scheduled runs are refused.
-        if !self.current(plugin).is_some_and(|(_, user)| user) {
+        // Only a command the user started, or a view of it in the bar, may ask: scheduled
+        // runs and widgets are refused.
+        let user = match self.current(plugin) {
+            Some((_, user)) => user,
+            None => self.shows_bar_view(plugin),
+        };
+        if !user {
             return Decision::Denied(Denial::NotApproved);
         }
         let _one_at_a_time = lock(&self.asking);

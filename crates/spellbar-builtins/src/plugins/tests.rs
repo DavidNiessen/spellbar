@@ -833,6 +833,37 @@ fn turned_off_plugins_leave_root_search_and_do_not_run() {
 }
 
 #[test]
+fn a_view_in_the_bar_may_ask_after_its_run_ended() {
+    let fixture = fixture(&json!({ "clipboard": ["write"] }));
+    let api = &fixture.plugins.inner.api;
+    let plugin = hello_id();
+    let copy = || api.call(&plugin, "clipboard.copy", json!({ "text": "Hi" }));
+    *lock(&fixture.ui.answers) = vec![Some("once"), Some("once")];
+    // A widget's calls never ask.
+    let widget = Arc::new(ViewState::new(
+        json!({ "type": "list", "props": {}, "children": [] }),
+        ViewKind::Widget,
+        fixture.folder.join("hello"),
+    ));
+    lock(&api.views).insert((plugin.clone(), 3), widget);
+    assert!(copy().is_err());
+    assert!(lock(&fixture.ui.questions).is_empty());
+    // A view the user opened loads after its run returned, and its calls may ask.
+    let bar = Arc::new(ViewState::new(
+        json!({ "type": "list", "props": {}, "children": [] }),
+        ViewKind::Bar,
+        fixture.folder.join("hello"),
+    ));
+    lock(&api.views).insert((plugin.clone(), 7), bar);
+    assert_eq!(copy(), Ok(Value::Null));
+    assert_eq!(lock(&fixture.ui.questions).len(), 1);
+    // Once it closed, nothing asks.
+    lock(&api.views).remove(&(plugin.clone(), 7));
+    assert!(copy().is_err());
+    assert_eq!(lock(&fixture.ui.questions).len(), 1);
+}
+
+#[test]
 fn toasts_after_an_action_returned_show_with_the_view_while_it_is_open() {
     let fixture = fixture(&json!({}));
     let api = &fixture.plugins.inner.api;

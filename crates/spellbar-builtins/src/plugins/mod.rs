@@ -875,22 +875,21 @@ impl Plugins {
             self.inner.limits,
             Launch { arguments },
         );
+        let opened = open_bar_view(api, plugin, &package.root, &result);
         let effects = api.end(plugin);
         self.discard(plugin, &effects);
-        match result {
-            Ok(RunOutcome::View { view, content }) => {
-                let state = Arc::new(ViewState::new(content, ViewKind::Bar, package.root.clone()));
-                lock(&api.views).insert((plugin.clone(), view), Arc::clone(&state));
+        match (result, opened) {
+            (Ok(RunOutcome::View { view, .. }), Some(state)) => {
                 open.rebind(view, state);
                 Ok(())
             }
-            Ok(RunOutcome::Done) => {
+            (Ok(RunOutcome::Done | RunOutcome::View { .. }), _) => {
                 Err(Some(format!("{name}: {} rendered no view", command.title)))
             }
-            Ok(RunOutcome::Failed { error }) => {
+            (Ok(RunOutcome::Failed { error }), _) => {
                 Err(Some(self.failure_message(plugin, name, &error)))
             }
-            Err(error) => Err(Some(self.host_failure_message(plugin, name, &error))),
+            (Err(error), _) => Err(Some(self.host_failure_message(plugin, name, &error))),
         }
     }
 
@@ -1116,6 +1115,7 @@ impl Plugins {
                 arguments: arguments.clone(),
             },
         );
+        let opened = open_bar_view(api, plugin, &package.root, &result);
         let effects = api.end(plugin);
         match result {
             Ok(RunOutcome::Done) => {
@@ -1132,8 +1132,9 @@ impl Plugins {
                     .unwrap_or_else(|| otherwise.into())
             }
             Ok(RunOutcome::View { view, content }) => {
-                let state = Arc::new(ViewState::new(content, ViewKind::Bar, package.root.clone()));
-                lock(&api.views).insert((plugin.clone(), view), Arc::clone(&state));
+                let state = opened.unwrap_or_else(|| {
+                    Arc::new(ViewState::new(content, ViewKind::Bar, package.root.clone()))
+                });
                 self.open_view(
                     plugin,
                     &command.name,
@@ -1908,6 +1909,27 @@ impl ViewController for ProblemsView {
             action: action_id.to_owned(),
         })
     }
+}
+
+/// Registers the bar view a run opened before the run ends. The calls the view makes while
+/// it loads are answered on other threads and may arrive after the run: they still come from
+/// a view the user opened, so they may ask for permission.
+fn open_bar_view(
+    api: &Api,
+    plugin: &PluginId,
+    root: &Path,
+    result: &Result<RunOutcome, HostError>,
+) -> Option<Arc<ViewState>> {
+    let Ok(RunOutcome::View { view, content }) = result else {
+        return None;
+    };
+    let state = Arc::new(ViewState::new(
+        content.clone(),
+        ViewKind::Bar,
+        root.to_path_buf(),
+    ));
+    lock(&api.views).insert((plugin.clone(), *view), Arc::clone(&state));
+    Some(state)
 }
 
 #[cfg(test)]
