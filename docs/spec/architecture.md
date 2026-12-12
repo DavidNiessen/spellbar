@@ -185,7 +185,8 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Text expansion | Listen-only event tap; synthetic key events, paste with Command-V | Low-level keyboard and mouse hooks; `SendInput`, paste with Control-V or the terminal's chord | XRecord with the server's XKB keymap and the locale's compose table; XTest, paste with Control-V or the terminal's chord | Not yet: opt-in evdev/uinput helper, or input-method engine |
 | Windows | Accessibility API (`AXPosition`, `AXSize`, `AXFullScreen`, `AXMinimized`); `CGWindowListCopyWindowInfo` for the switcher; `NSScreen` visible frames | Win32 (`EnumWindows` with the task switcher's filter, `SetWindowPos` corrected by the DWM frame bounds); `IVirtualDesktopManager` for other desktops | EWMH (`_NET_MOVERESIZE_WINDOW`, `_NET_CLIENT_LIST_STACKING`, `_NET_ACTIVE_WINDOW`); RandR monitors minus struts | Not yet: foreign toplevel protocols + compositor IPC backends |
 | Apps | Launch Services + `/Applications` scan | Start menu shortcuts + AppX packages | `.desktop` entries (XDG, Flatpak, Snap) | same |
-| Open with an app | `NSWorkspace openURLs:withApplicationAtURL:` (reaches a running instance) | The shortcut's target with the path or URL as argument; packaged apps activated for the file or the protocol | The entry's `Exec` with the path or URL in place of `%f`/`%u` | same |
+| Open with an app | `NSWorkspace openURLs:withApplicationAtURL:` (reaches a running instance) | The file type's registered handler (`IAssocHandler::Invoke`) when the app is one; otherwise the shortcut's target with the path or URL as argument; packaged apps activated for the file or the protocol | The entry's `Exec` with the path or URL in place of `%f`/`%u` | same |
+| Apps for a file | Launch Services: `NSWorkspace URLsForApplicationsToOpenURL:` (`LSCopyApplicationURLsForURL` before macOS 12) and `URLForApplicationToOpenURL:` for the default; bundles matched to the app list by path | `SHAssocEnumHandlers` for the extension, recommended first, default from `AssocQueryStringW`; matched to Start menu shortcuts by target, handlers without one opened through the handler itself; none for folders | MIME type from shared-mime-info (`globs2`, `magic`, `subclasses`, `aliases`); desktop entries whose `MimeType=` lists it or a parent type, including `NoDisplay` ones; `mimeapps.list` defaults, added and removed associations | same |
 | Text insertion | Pasteboard saved item by item, text marked `TransientType`, Command-V, restored after 250 ms | Clipboard saved format by format, text excluded from history and monitors, the application's paste chord, restored after 250 ms | Clipboard saved target by target; a process-wide owner thread serves the text (on PRIMARY too for xterm and urxvt), sees the paste request and then serves the saved targets verbatim | Not yet |
 | Selected text | Accessibility API (`AXSelectedText`); Command-C fallback that restores the pasteboard | UI Automation text pattern; copy-chord fallback (Control-C, Control-Insert in consoles) that restores the clipboard | Primary selection, when its owner is the active application | Not yet: primary selection protocol / portal |
 | Recent files | `kMDItemLastUsedDate` from the metadata index through `mdfind`, in the home folder; the shared file lists are watched for changes | Shortcuts in the Recent folder, resolved with `IShellLinkW`; their modification time is the last use | `recently-used.xbel` (freedesktop recent files), watched | Same as X11 |
@@ -379,9 +380,32 @@ with the file's metadata and a preview. Previews of text files show the first 32
 Markdown, folders list their first entries, and images are drawn through
 `media:file/<token>`: the provider hands out tokens only for files it showed (512 at most),
 and the app serves the file behind the token with a restrictive CSP, `nosniff` and a 32 MB
-limit, so a view can never ask for an arbitrary path. The actions (open, show in the file
-manager, preview, copy the file, path or name, move to trash after a confirmation) are
-shared with Recent Files; moving to trash removes the entry from the index at once.
+limit, so a view can never ask for an arbitrary path. The actions (open, open with, show in
+the file manager, preview, copy the file, path or name, save as quicklink, move to trash
+after a confirmation) are shared with Recent Files; moving to trash removes the entry from
+the index at once.
+
+**Open With and Save as Quicklink.** "Open With…" (⌘O / Ctrl+O) lists the default
+application, the suggested ones for the file's type and every other installed application,
+searchable, from `apps::handlers_for` (table above). Handlers the app list does not have
+(Linux entries hidden from menus, Windows handlers without a Start menu shortcut) are shown
+with their own name and icon. Choosing one opens the file with it, closes the bar and is
+recorded in the recent files history with the query typed before. On Linux the MIME type
+follows the shared-mime-info recommendation: a single best name match (case-sensitive
+patterns first, then weight, then pattern length) wins; otherwise the magic rules decide
+between several name matches or stand alone; anything else is `text/plain` when it reads as
+UTF-8 text (empty files included) and `application/octet-stream` otherwise. The type's
+parents are its `subclasses` entries and `text/plain` for text; the implicit
+`application/octet-stream` parent is left out so that hex editors are not suggested for
+everything. `mimeapps.list` files are read from `$XDG_CONFIG_HOME`, `$XDG_CONFIG_DIRS` and the
+`applications` folders of the data directories, each first as `<desktop>-mimeapps.list`;
+the default is the first installed one listed for the type (then its parents) that no file
+at least as important removed, else the first associated application. Desktop files are read
+again for each request (a few milliseconds) rather than keeping every entry's `MimeType=` in
+the search snapshot. "Save as Quicklink" (⌘⇧S / Ctrl+Shift+S) opens the quicklink form with
+the file's name and its path, written `~/…` with `/` below the home folder so that the
+quicklinks file works on other computers; braces are escaped so they are not read as
+placeholders.
 
 **Measured** on a synthetic tree of 212,089 entries in 8,093 folders (Linux, release
 build, warm cache; `cargo bench -p glinto-index`): crawl 0.73 s, 10.7 MB in memory,
