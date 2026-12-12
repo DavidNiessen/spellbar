@@ -51,7 +51,7 @@ export interface SettingRowProps {
   problem?: string | null;
   /** Lay the control out under the text instead of beside it (lists, text areas). */
   stacked?: boolean;
-  children: ReactNode;
+  children?: ReactNode;
 }
 
 /**

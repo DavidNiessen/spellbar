@@ -1,14 +1,20 @@
-//! File search in the desktop app: the file index, its ignore file and the providers.
+//! File search in the desktop app: the file index, its ignore file and the providers, and
+//! the contents of files through the system's index (FILE-6).
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use glinto_builtins::files::contents::{ContentHost, ContentSearch};
 use glinto_builtins::files::{FileClipboard, FileSearch, FileServices};
 use glinto_builtins::recent::RecentFiles;
 use glinto_config::{FileWatch, UserFile};
 use glinto_core::SearchEngine;
 use glinto_index::{FileIndex, IndexPreferences};
 use tauri::{AppHandle, Manager};
+use tauri_specta::Event as _;
+
+use crate::bar;
+use crate::ipc::ResultsChanged;
 
 /// The user's own ignore file in the config folder, in `.gitignore` syntax.
 const IGNORE_FILE: &str = "file-index.ignore";
@@ -33,6 +39,8 @@ const IGNORE_TEMPLATE: &str = "\
 pub struct FilesRuntime {
     /// The index, shared with the providers.
     pub index: Arc<FileIndex>,
+    /// Search in file contents through the system's index.
+    pub contents: Arc<ContentSearch>,
     /// The ignore file.
     ignore: UserFile,
     /// What the index is configured with: the preferences from the settings file and the
@@ -77,6 +85,21 @@ impl FilesRuntime {
     }
 }
 
+/// Tells the bar when a lookup in file contents finished, so root search shows it.
+struct DesktopContentHost {
+    app: AppHandle,
+}
+
+impl ContentHost for DesktopContentHost {
+    fn results_changed(&self) {
+        if bar::is_visible(&self.app)
+            && let Err(error) = ResultsChanged.emit_to(&self.app, bar::LABEL)
+        {
+            log::warn!("could not notify the bar: {error}");
+        }
+    }
+}
+
 /// The index preferences for the settings: the default roots and exclusions, or the user's
 /// roots.
 pub fn index_preferences(settings: &glinto_builtins::general::Files) -> IndexPreferences {
@@ -102,10 +125,12 @@ impl std::fmt::Debug for FilesRuntime {
 }
 
 /// Opens the file index with `prefs`, starts its background worker and registers file
-/// search, whose actions offer `services`.
+/// search, whose actions offer `services`, and content search, in root search when
+/// `contents_in_root`.
 pub fn start(
     app: &AppHandle,
     prefs: IndexPreferences,
+    contents_in_root: bool,
     engine: &SearchEngine,
     recent: &Arc<RecentFiles>,
     clipboard: Arc<dyn FileClipboard>,
@@ -151,8 +176,19 @@ pub fn start(
     let search = FileSearch::new(Arc::clone(&index), Arc::clone(recent), clipboard, services);
     engine.register(search.clone());
     engine.register(Arc::new(glinto_builtins::files::commands(&search)));
+    let contents = ContentSearch::new(
+        glinto_platform::content_search::system(),
+        search,
+        Arc::new(DesktopContentHost { app: app.clone() }),
+    );
+    contents.set_in_root(contents_in_root);
+    engine.register(contents.clone());
+    engine.register(Arc::new(glinto_builtins::files::contents::commands(
+        &contents,
+    )));
     Ok(FilesRuntime {
         index,
+        contents,
         ignore,
         config,
         _ignore_watch: ignore_watch,

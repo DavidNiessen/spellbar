@@ -538,6 +538,12 @@ export type ArgumentSpec = {
 	required: boolean,
 };
 
+/**  Automations (SYS-3). */
+export type AutomationsSettings = {
+	/**  Shortcuts from the macOS Shortcuts app show up in root search. */
+	shortcutsInRoot: boolean,
+};
+
 /**  The bar. */
 export type Bar = {
 	/**
@@ -900,6 +906,29 @@ export type Contacts = {
 	folders: string[],
 };
 
+/**  The system's index of file contents. */
+export type ContentIndexStatus = ContentIndexStatus_Serialize | ContentIndexStatus_Deserialize;
+
+/**  The system's index of file contents. */
+export type ContentIndexStatus_Deserialize = {
+	/**  Its name: "Windows Search", "LocalSearch"… */
+	name: string,
+	/**  It can answer. */
+	available: boolean,
+	/**  Why it cannot, when it cannot. */
+	problem?: string | null,
+};
+
+/**  The system's index of file contents. */
+export type ContentIndexStatus_Serialize = {
+	/**  Its name: "Windows Search", "LocalSearch"… */
+	name: string,
+	/**  It can answer. */
+	available: boolean,
+	/**  Why it cannot, when it cannot. */
+	problem: string | null,
+};
+
 /**  A full-screen Markdown document. */
 export type DetailView = DetailView_Serialize | DetailView_Deserialize;
 
@@ -1165,6 +1194,8 @@ export type FileIndexStatus_Deserialize = {
 	defaultRoots: string[],
 	/**  The ignore file's path. */
 	ignorePath?: string | null,
+	/**  The system's index of file contents (FILE-6); `None` while file search is unavailable. */
+	contentIndex?: ContentIndexStatus_Deserialize | null,
 };
 
 /**  The file index at a glance. */
@@ -1181,6 +1212,8 @@ export type FileIndexStatus_Serialize = {
 	defaultRoots: string[],
 	/**  The ignore file's path. */
 	ignorePath: string | null,
+	/**  The system's index of file contents (FILE-6); `None` while file search is unavailable. */
+	contentIndex: ContentIndexStatus_Serialize | null,
 };
 
 /**  File search (FILE-1). */
@@ -1189,6 +1222,8 @@ export type Files = {
 	roots: string[],
 	/**  Index hidden files and folders. */
 	includeHidden: boolean,
+	/**  Root search also looks inside files, through the system's index (FILE-6). */
+	contentsInRoot: boolean,
 };
 
 /**  What happens after the last step. */
@@ -2508,8 +2543,12 @@ export type SettingChange =
 { setting: "fileRoots"; value: string[] } | 
 /**  Index hidden files. */
 { setting: "includeHiddenFiles"; value: boolean } | 
+/**  File contents in root search. */
+{ setting: "contentsInRoot"; value: boolean } | 
 /**  Bookmarks in root search. */
 { setting: "bookmarksInRoot"; value: boolean } | 
+/**  Shortcuts in root search. */
+{ setting: "shortcutsInRoot"; value: boolean } | 
 /**  Visited pages in root search. */
 { setting: "historyInRoot"; value: boolean } | 
 /**  Folders searched for projects; empty for the usual ones. */
@@ -2551,6 +2590,8 @@ export type Settings = {
 	files: Files,
 	/**  Browser bookmarks and history. */
 	browsers: Browsers,
+	/**  Automations. */
+	automations: AutomationsSettings,
 	/**  Developer projects and SSH hosts. */
 	developer: Developer,
 	/**  Contacts. */

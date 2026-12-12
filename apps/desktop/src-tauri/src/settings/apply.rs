@@ -76,6 +76,11 @@ pub fn apply(app: &AppHandle) {
     if changed(|a, b| a.browsers == b.browsers) {
         crate::browsers::apply(&state.browsers, &settings.browsers);
     }
+    if changed(|a, b| a.automations == b.automations) {
+        state
+            .automations
+            .set_in_root(settings.automations.shortcuts_in_root);
+    }
     if changed(|a, b| a.developer == b.developer) {
         state.developer.apply(&settings.developer);
     }

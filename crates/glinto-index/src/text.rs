@@ -9,7 +9,7 @@ use unicode_normalization::char::is_combining_mark;
 
 /// `text` in lower case, decomposed, without combining marks: "Café.TXT" and "cafe\u{301}.txt"
 /// both become "cafe.txt". ASCII text only changes case.
-pub(crate) fn fold(text: &str) -> Cow<'_, str> {
+pub fn fold(text: &str) -> Cow<'_, str> {
     if text.is_ascii() {
         if text.bytes().any(|b| b.is_ascii_uppercase()) {
             return Cow::Owned(text.to_ascii_lowercase());

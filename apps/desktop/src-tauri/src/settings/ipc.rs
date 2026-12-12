@@ -703,6 +703,20 @@ pub struct FileIndexStatus {
     pub default_roots: Vec<String>,
     /// The ignore file's path.
     pub ignore_path: Option<String>,
+    /// The system's index of file contents (FILE-6); `None` while file search is unavailable.
+    pub content_index: Option<ContentIndexStatus>,
+}
+
+/// The system's index of file contents.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentIndexStatus {
+    /// Its name: "Windows Search", "LocalSearch"…
+    pub name: String,
+    /// It can answer.
+    pub available: bool,
+    /// Why it cannot, when it cannot.
+    pub problem: Option<String>,
 }
 
 /// What the file index is doing.
@@ -723,7 +737,12 @@ pub async fn file_index_status(
             limit_reached: false,
             default_roots,
             ignore_path: None,
+            content_index: None,
         });
+    };
+    let (available, problem) = match files.contents.availability() {
+        glinto_platform::content_search::Availability::Available => (true, None),
+        glinto_platform::content_search::Availability::Unavailable(reason) => (false, Some(reason)),
     };
     let status = files.index.status();
     Ok(FileIndexStatus {
@@ -738,6 +757,11 @@ pub async fn file_index_status(
         limit_reached: status.limit_reached,
         default_roots,
         ignore_path: Some(files.ignore_path().display().to_string()),
+        content_index: Some(ContentIndexStatus {
+            name: files.contents.index_name().to_owned(),
+            available,
+            problem,
+        }),
     })
 }
 

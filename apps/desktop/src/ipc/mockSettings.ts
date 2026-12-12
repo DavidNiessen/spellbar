@@ -117,8 +117,9 @@ const DEFAULT_SETTINGS: Settings = {
     excludeApps: [],
     ignorePasswords: true,
   },
-  files: { roots: [], includeHidden: false },
+  files: { roots: [], includeHidden: false, contentsInRoot: false },
   browsers: { bookmarksInRoot: true, historyInRoot: false },
+  automations: { shortcutsInRoot: true },
   developer: { projectRoots: [], editor: "", terminal: "" },
   contacts: { enabled: true, folders: [] },
   calendar: { enabled: true, folders: [], hidden: [] },
@@ -143,8 +144,10 @@ const KEYS: Record<SettingChange["setting"], string> = {
   ignorePasswords: "clipboard.ignore-passwords",
   fileRoots: "files.roots",
   includeHiddenFiles: "files.include-hidden",
+  contentsInRoot: "files.contents-in-root",
   bookmarksInRoot: "browsers.bookmarks-in-root",
   historyInRoot: "browsers.history-in-root",
+  shortcutsInRoot: "automations.shortcuts-in-root",
   projectRoots: "developer.project-roots",
   editor: "developer.editor",
   terminal: "developer.terminal",
@@ -253,11 +256,17 @@ function apply(settings: Settings, change: SettingChange): Settings {
     case "includeHiddenFiles":
       next.files.includeHidden = change.value;
       break;
+    case "contentsInRoot":
+      next.files.contentsInRoot = change.value;
+      break;
     case "bookmarksInRoot":
       next.browsers.bookmarksInRoot = change.value;
       break;
     case "historyInRoot":
       next.browsers.historyInRoot = change.value;
+      break;
+    case "shortcutsInRoot":
+      next.automations.shortcutsInRoot = change.value;
       break;
     case "projectRoots":
       next.developer.projectRoots = change.value;
@@ -548,6 +557,7 @@ export function createMockSettingsBackend({
         limitReached: false,
         defaultRoots: ["/home/ada"],
         ignorePath: "/home/ada/.config/glinto/file-index.ignore",
+        contentIndex: { name: "LocalSearch", available: true, problem: null },
       };
     },
     async browserSources() {

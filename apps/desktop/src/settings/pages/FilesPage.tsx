@@ -23,6 +23,7 @@ const STATUS_INTERVAL_MS = 1500;
 export function FilesPage() {
   const { backend, settings } = useSettings();
   const hidden = useField("files.include-hidden");
+  const contents = useField("files.contents-in-root");
   const [status, setStatus] = useState<FileIndexStatus | null>(null);
   const [rules, setRules] = useState<string | null>(null);
   const [savedRules, setSavedRules] = useState<string | null>(null);
@@ -190,6 +191,32 @@ export function FilesPage() {
           </div>
         </SettingRow>
       </Section>
+      <Section title="File Contents">
+        <SettingRow
+          id="contents-in-root"
+          label="File Contents in Root Search"
+          description={contentsDescription(status)}
+          controlId="files-contents"
+          problem={contents.problem}
+        >
+          <Switch
+            id="files-contents"
+            checked={settings.files.contentsInRoot}
+            describedBy="files-contents-description"
+            onChange={(value) => void contents.save({ setting: "contentsInRoot", value })}
+          />
+        </SettingRow>
+      </Section>
     </>
   );
+}
+
+/** What the contents switch does, and whether the system's index can answer. */
+function contentsDescription(status: FileIndexStatus | null): string {
+  const what =
+    "Also show files whose text contains what you type. Search File Contents (or content: in a search) always looks inside files.";
+  const index = status?.contentIndex;
+  if (!index) return what;
+  if (index.available) return `${what} Uses ${index.name}.`;
+  return `${what} ${index.problem ?? `${index.name} is not available.`}`;
 }
