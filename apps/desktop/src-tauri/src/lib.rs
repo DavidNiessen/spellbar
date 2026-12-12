@@ -8,6 +8,7 @@ mod bar;
 mod clipboard;
 mod commands;
 mod error;
+mod files;
 mod hud;
 mod icons;
 mod ipc;
