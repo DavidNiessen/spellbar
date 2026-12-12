@@ -165,6 +165,7 @@ export const FormPane = forwardRef<HTMLFormElement, FormPaneProps>(function Form
             className={styles.input}
             type={input.kind === "dateTime" ? "datetime-local" : "date"}
             value={text}
+            data-empty={!text || undefined}
             aria-required={required || undefined}
             onChange={(event) => onChange(input.id, event.target.value)}
           />

@@ -94,7 +94,8 @@
   cursor: default;
 }
 
-.select[data-empty] {
+.select[data-empty],
+.input[data-empty] {
   color: var(--g-text-placeholder);
 }
 

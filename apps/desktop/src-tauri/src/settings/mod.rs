@@ -45,10 +45,15 @@ pub const PAGES: &[&str] = &[
     "fallbacks",
     "clipboard",
     "files",
+    "browsers",
+    "developer",
+    "contacts-calendar",
     "window-management",
     "snippets",
     "quicklinks",
     "scripts",
+    "extensions",
+    "privacy",
     "advanced",
     "about",
 ];
@@ -223,4 +228,19 @@ fn create(app: &AppHandle, page: Option<&str>) -> tauri::Result<()> {
         _ => {}
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PAGES;
+
+    /// Links and the command line accept the pages the window has, and only those.
+    #[test]
+    fn pages_match_the_window() {
+        let catalog = include_str!("../../../src/settings/catalog.ts");
+        let start = catalog.find("export type PageId").expect("PageId");
+        let end = start + catalog[start..].find(';').expect("end of PageId");
+        let ids: Vec<&str> = catalog[start..end].split('"').skip(1).step_by(2).collect();
+        assert_eq!(ids, PAGES);
+    }
 }
