@@ -32,7 +32,7 @@ use self::keymap::Keymap;
 use self::translate::Translator;
 use super::shortcuts::{Key as ChordKey, Keys, Modifier};
 use super::{KeyEvent, ResetCause};
-use crate::{Error, Permission, Result};
+use crate::{Error, Result};
 
 /// How long the X server gets to start recording.
 const START_TIMEOUT: Duration = Duration::from_secs(5);
@@ -394,14 +394,6 @@ fn key(keymap: &Keymap, sym: Keysym) -> Result<u8> {
         let name = sym.name().unwrap_or("the symbol");
         Error::os("X11", format!("no key on the keyboard map types {name}"))
     })
-}
-
-pub(super) fn permission_granted(_: Permission) -> bool {
-    true
-}
-
-pub(super) fn request_permission(_: Permission) -> bool {
-    true
 }
 
 /// Connects to the X display with XKB enabled, refusing Wayland sessions.
