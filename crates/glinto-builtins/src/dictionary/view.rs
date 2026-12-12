@@ -82,13 +82,19 @@ pub(crate) fn markdown(lookup: &Lookup) -> String {
                     let _ = write!(out, "\n## {}\n\n", meaning.pos.name());
                 }
                 number += 1;
-                let _ = writeln!(out, "{number}. {}", escape(&meaning.definition));
+                // Each example and the synonyms go on lines of their own within the item: a
+                // backslash at the end of a line breaks it in Markdown.
+                let mut lines = vec![escape(&meaning.definition)];
                 for example in &meaning.examples {
-                    let _ = writeln!(out, "   *“{}”*", escape(example));
+                    lines.push(format!("   *“{}”*", escape(example)));
                 }
                 if !meaning.synonyms.is_empty() {
-                    let _ = writeln!(out, "   Synonyms: {}", escape(&meaning.synonyms.join(", ")));
+                    lines.push(format!(
+                        "   Synonyms: {}",
+                        escape(&meaning.synonyms.join(", "))
+                    ));
                 }
+                let _ = writeln!(out, "{number}. {}", lines.join("\\\n"));
             }
             out
         }

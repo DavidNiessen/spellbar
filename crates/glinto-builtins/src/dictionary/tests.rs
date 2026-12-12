@@ -272,7 +272,8 @@ fn answers_definition_queries_in_root_search() {
             .markdown
             .starts_with("# mouse\n\n## noun\n\n1. a hand-operated")
     );
-    assert!(detail.markdown.contains("   *“move the mouse”*"));
+    // Examples break onto lines of their own.
+    assert!(detail.markdown.contains("device\\\n   *“move the mouse”*"));
 }
 
 #[test]
@@ -289,7 +290,8 @@ fn offers_the_download_without_a_dictionary() {
     // Root search leads there too.
     let provider = DictionaryProvider::new(&dictionary);
     let answer = provider.answer("define mouse").expect("answer");
-    assert_eq!(answer.title, "Define “mouse”");
+    assert_eq!(answer.title, "Download Dictionary");
+    assert_eq!(answer.subtitle.as_deref(), Some("mouse"));
     assert_eq!(answer.actions.len(), 1);
     let mut view = DefinitionView::new(Arc::clone(&dictionary), "mouse");
     let View::Detail(offer) = view.render("") else {
@@ -333,4 +335,15 @@ fn unknown_words_offer_suggestions_to_open() {
 #[test]
 fn glyphs_are_known() {
     assert!(crate::testing::known_glyphs().contains("book"));
+}
+
+#[test]
+fn answers_leave_out_the_subject_a_definition_opens_with() {
+    assert_eq!(
+        without_domain("(American football) a play in which a player runs"),
+        "a play in which a player runs"
+    );
+    assert_eq!(without_domain("(of a person) quick"), "quick");
+    assert_eq!(without_domain("a small rodent"), "a small rodent");
+    assert_eq!(without_domain("(unclosed"), "(unclosed");
 }

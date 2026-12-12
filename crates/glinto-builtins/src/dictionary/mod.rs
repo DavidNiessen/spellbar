@@ -311,6 +311,15 @@ fn shorten(text: &str) -> String {
     format!("{}…", short.trim_end_matches([',', ';', ':']))
 }
 
+/// `definition` without the subject it opens with, such as “(American football)”, which
+/// would take the room an answer has.
+fn without_domain(definition: &str) -> &str {
+    definition
+        .strip_prefix('(')
+        .and_then(|rest| rest.split_once(") "))
+        .map_or(definition, |(_, rest)| rest)
+}
+
 /// The first line of a system definition that says what the word means, past its headword
 /// and pronunciation.
 fn first_sense(text: &str) -> String {
@@ -383,14 +392,14 @@ impl DictionaryProvider {
             Lookup::WordNet(definition) => {
                 let first = definition.meanings.first()?;
                 (
-                    shorten(&first.definition),
+                    shorten(without_domain(&first.definition)),
                     format!("{} · {}", definition.word, first.pos.name()),
                 )
             }
             // Without a dictionary the answer leads to the download, once asked for.
             Lookup::NoDictionary { word } => {
-                let mut item = Item::new(ItemId::from(ANSWER_ID), format!("Define “{word}”"))
-                    .with_subtitle("Download a dictionary to see definitions here")
+                let mut item = Item::new(ItemId::from(ANSWER_ID), "Download Dictionary")
+                    .with_subtitle(word.clone())
                     .with_kind(ItemKind::Answer)
                     .with_icon(glyph())
                     .with_action(Action::new(SHOW, "Set Up Dictionary").with_shortcut("Enter"));
