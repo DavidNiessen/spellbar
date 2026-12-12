@@ -84,6 +84,80 @@ docs/spec/                 specifications
   most likely thing to crash. It starts on the first AI request and exits after a configurable
   idle time (default 5 minutes).
 
+### 3.1 Deep links and the command line
+
+Other apps and scripts reach the running app in two ways (SET-6, SET-7): `glinto://` links and
+the `glinto` command line. Both become one `Request` (show, hide, toggle, search, run an item,
+a reserved plugin command) with an **origin**, link or command line, which decides what it may
+do without asking. The URL grammar, the CLI parser and the planning are pure Rust in the
+desktop crate (`links`, `cli`), tested without a window; `route` carries requests out.
+
+**Link grammar.** The scheme is the brand slug (`glinto`, renamed with the brand), registered
+from `plugins.deep-link` in `tauri.conf.json`: the bundler writes `CFBundleURLTypes` on macOS,
+the `.desktop` `MimeType` on Linux and the registry keys in the Windows installers;
+development builds and AppImages register it at start (`tauri-plugin-deep-link`).
+
+| Link | Does |
+| --- | --- |
+| `glinto://` or `glinto://show` | Shows the bar. |
+| `glinto://hide`, `glinto://toggle` | Hides or toggles it. |
+| `glinto://search?q=<text>` | Shows the bar searching for the text (`query=` also works). |
+| `glinto://commands/<provider>/<key>?<arguments>` | Runs the root item `<provider>:<key>` (app, command, quicklink, snippet, script command…). |
+| `glinto://extensions/<publisher>/<plugin>/<command>` | Reserved for plugins (M3); fails with “Plugin commands are not available yet”. |
+
+Path parts and values are percent-encoded, `+` is a space in values, and the key is the rest
+of the path, so keys containing `/` (script paths) work encoded or not. Arguments are filled
+by name (`?query=hello`, the `ArgumentSpec` name) or by position (`argument1` to
+`argument3`); unknown parameters, unknown arguments, a value given twice and dropdown values
+outside the options are errors. Links longer than 16 KiB are refused.
+
+**Running an item.** The item is looked up in its provider's snapshot (waiting up to ten
+seconds after the app started, while apps and scripts load). Then:
+
+1. If a required argument has no value, nothing runs: the bar opens with the item alone at
+   root search, selected, its fields filled with the link's values (remembered values only for
+   fields the link left empty) and the first missing one focused.
+2. Otherwise, a request from a **link** for an item that runs code or changes things (script
+   commands, system commands, snippets, files, a destructive primary action) opens the bar the
+   same way with the question “Run “X” from a link?”. Agreeing runs the primary action as if
+   started in the bar, so the command's own confirmation still follows.
+3. Otherwise the primary action runs with exactly the values given (never remembered ones).
+   Its outcome is carried out outside the bar: a view or a confirmation the action asks for
+   opens the bar, toasts become HUD messages, copy and paste work as usual.
+
+The **command line** is trusted like the user typing in the bar (only local programs can use
+it), so step 2 does not apply; actions keep their own confirmations. Failures (unknown item,
+bad link, unknown argument) show a failure HUD and, on the command line, go to stderr with
+exit code 1. Root items offer **Copy Deep Link** (`mod+shift+.`), which copies the link with
+the values typed into the item's fields, leaving out passwords; answers, files and folders have
+none, since they do not stay the same.
+
+**Command line.** `glinto` without arguments starts the app or shows the bar of the running
+one; `glinto <link>` is how the OS hands links over; `glinto toggle|show|hide`, `glinto run
+<item-id|link> [values…]` (values fill arguments in order), `glinto search <query…>` and
+`glinto choose` (alias `dmenu`) are commands. `--toggle` keeps working.
+
+**Control socket.** The running app listens on a local socket of the current user: a Unix
+domain socket in `$XDG_RUNTIME_DIR/glinto/` (else a `0700` folder in the temporary folder) on
+Linux and macOS, checked for the peer's user ID, and the named pipe `glinto-control-<user>` on
+Windows (default pipe access: only its owner can write; remote clients are rejected). Each
+connection carries one exchange of newline-delimited JSON with a protocol version. The command
+line sends its request and exits with the answer; when nothing listens it starts the app in the
+background with the same arguments and `--in-process`, so that copy carries them out and the
+terminal is free at once. The single-instance plugin still forwards the arguments of a plain
+second launch. A socket rather than single-instance forwarding because `choose` needs an
+answer, and because connecting takes milliseconds while a second process would start the
+webview runtime just to hand over its arguments.
+
+**Choose.** `glinto choose [--prompt TEXT] [--multi]` reads lines from stdin (blank lines
+dropped, at most 100,000), starts the app if needed and waits until it listens, then sends
+them. The bar opens with a filtered list; ↵ picks a line (with `--multi`, ↵ marks lines and
+⌘↵/Ctrl+↵ finishes, taking the selected line when none is marked). The connection stays
+open until the user decides: the chosen lines go to stdout and the exit code is 0; leaving the
+list, hiding the bar or closing the view answers “cancelled” (exit code 1); errors exit with 2.
+If the program goes away first (Ctrl+C), the app sees the connection close and drops the
+choice, and the list says it no longer waits.
+
 ## 4. Search pipeline
 
 1. The bar sends `search(query, seq)` on every keystroke. Rust does all matching; the UI
