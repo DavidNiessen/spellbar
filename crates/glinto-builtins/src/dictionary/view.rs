@@ -169,6 +169,7 @@ impl ViewController for DefinitionView {
                 show_detail: false,
                 loading: false,
                 selected: None,
+                pagination: None,
             }
             .into(),
             Lookup::NoDictionary { word } => self.download_offer(word),

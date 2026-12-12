@@ -21,7 +21,16 @@
 //! [`ViewNotifier`] it gets in [`ViewController::attach`] and calls
 //! [`notify`](ViewNotifier::notify) when its content changed; the host then renders it afresh
 //! on the next request and tells the app's change listener
-//! ([`ViewHost::set_change_listener`]), which asks the bar to fetch the view again.
+//! ([`ViewHost::set_change_listener`]), which asks the bar to fetch the view again. The same
+//! notifier shows a toast with the view while it is open ([`ViewNotifier::toast`]), for work
+//! that finishes after the action that started it returned.
+//!
+//! # Selection and pages
+//!
+//! The bar reports the selected row of a list or grid ([`ViewHost::select`], at most a few
+//! times per second while the user moves) and asks for the next page of a view whose
+//! [`Pagination`](glinto_protocol::Pagination) says it has more when the user scrolls near
+//! its end ([`ViewHost::load_more`]).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -34,7 +43,7 @@ use serde::{Deserialize, Serialize};
 use crate::form;
 use crate::item::Item;
 use crate::matching::PreparedItems;
-use crate::provider::{ActionContext, ActionError, ActionOutcome, Outcome};
+use crate::provider::{ActionContext, ActionError, ActionOutcome, Outcome, ToastStyle};
 use crate::ranking::Weights;
 
 /// Identifies an open view.
@@ -89,6 +98,14 @@ pub trait ViewController: Send {
     /// The user picked another value in the search bar dropdown.
     fn set_dropdown(&mut self, _value: &str) {}
 
+    /// The selected row of a list or grid changed, by ID; `None` when nothing is selected
+    /// (no rows). Not called again for the same row.
+    fn set_selection(&mut self, _item_id: Option<&str>) {}
+
+    /// The user scrolled near the end of a list or grid whose pagination says it has more:
+    /// load the next page. The view is rendered again afterwards.
+    fn load_more(&mut self) {}
+
     /// Called once when the view opens, before its first rendering. Controllers whose content
     /// changes without the user acting keep `notifier` and call it after each change.
     fn attach(&mut self, _notifier: ViewNotifier) {}
@@ -96,6 +113,9 @@ pub trait ViewController: Send {
 
 /// Called with the ID of a view whose content changed on its own.
 type ChangeListener = Arc<dyn Fn(ViewId) + Send + Sync>;
+
+/// Called with a toast an open view shows (`None` hides it); answers whether it was shown.
+type ToastListener = Arc<dyn Fn(ViewId, Option<(ToastStyle, &str)>) -> bool + Send + Sync>;
 
 /// Tells the host and the app that an open view changed on its own; see
 /// [`ViewController::attach`]. Cheap to clone and to call from any thread; calls after the
@@ -105,6 +125,7 @@ pub struct ViewNotifier {
     id: ViewId,
     stale: Arc<AtomicBool>,
     listener: Arc<RwLock<Option<ChangeListener>>>,
+    toasts: Arc<RwLock<Option<ToastListener>>>,
 }
 
 impl fmt::Debug for ViewNotifier {
@@ -135,6 +156,19 @@ impl ViewNotifier {
             listener(self.id);
         }
     }
+
+    /// Shows a toast with the view (`None` hides the one shown), such as an update to a
+    /// toast an action showed before it returned. Answers `false` when the app could not
+    /// show it with the view (the bar is hidden or the view closed), so the caller can show
+    /// it elsewhere.
+    pub fn toast(&self, toast: Option<(ToastStyle, &str)>) -> bool {
+        let listener = self
+            .toasts
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        listener.is_some_and(|listener| listener(self.id, toast))
+    }
 }
 
 /// Most views kept open at once. Opening one more closes the oldest, so a UI that forgets to
@@ -149,6 +183,10 @@ struct Slot {
     filter: Option<Filter>,
     /// The latest rendering of a form view, to check submitted values against.
     form: Option<Box<FormView>>,
+    /// The row the controller was last told is selected, once it was told.
+    selected: Option<String>,
+    /// Whether the controller was told about a selection yet.
+    selection_reported: bool,
     /// Set by the view's [`ViewNotifier`]: the cached rendering is out of date.
     stale: Arc<AtomicBool>,
 }
@@ -170,6 +208,7 @@ pub struct ViewHost {
     views: Mutex<BTreeMap<ViewId, Arc<Mutex<Slot>>>>,
     weights: Weights,
     listener: Arc<RwLock<Option<ChangeListener>>>,
+    toasts: Arc<RwLock<Option<ToastListener>>>,
 }
 
 impl fmt::Debug for ViewHost {
@@ -194,7 +233,23 @@ impl ViewHost {
             views: Mutex::new(BTreeMap::new()),
             weights,
             listener: Arc::new(RwLock::new(None)),
+            toasts: Arc::new(RwLock::new(None)),
         }
+    }
+
+    /// Calls `listener` with every toast an open view shows on its own
+    /// ([`ViewNotifier::toast`]); it answers whether the toast was shown. Replaces the
+    /// previous listener.
+    pub fn set_toast_listener(
+        &self,
+        listener: impl Fn(ViewId, Option<(ToastStyle, &str)>) -> bool + Send + Sync + 'static,
+    ) {
+        *self.toasts.write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(listener));
+    }
+
+    /// Whether view `id` is open.
+    pub fn is_open(&self, id: ViewId) -> bool {
+        lock(&self.views).contains_key(&id)
     }
 
     /// Calls `listener` with the ID of every open view that reports a change of its own
@@ -225,6 +280,7 @@ impl ViewHost {
             id,
             stale: Arc::clone(&stale),
             listener: Arc::clone(&self.listener),
+            toasts: Arc::clone(&self.toasts),
         });
         let title = controller.title();
         let view = controller.render("");
@@ -233,6 +289,8 @@ impl ViewHost {
             query: String::new(),
             filter: None,
             form: None,
+            selected: None,
+            selection_reported: false,
             stale,
         };
         let view = Self::present(&mut slot, view);
@@ -261,6 +319,29 @@ impl ViewHost {
         let slot = self.slot(id)?;
         let mut slot = lock(&slot);
         slot.controller.set_dropdown(value);
+        slot.filter = None;
+        Ok(self.current(&mut slot))
+    }
+
+    /// Tells the view which row is selected, by ID (`None`: none). Repeats of the same row
+    /// are dropped, so the bar may report every move.
+    pub fn select(&self, id: ViewId, item_id: Option<&str>) -> Result<(), ActionError> {
+        let slot = self.slot(id)?;
+        let mut slot = lock(&slot);
+        if slot.selection_reported && slot.selected.as_deref() == item_id {
+            return Ok(());
+        }
+        slot.controller.set_selection(item_id);
+        slot.selected = item_id.map(str::to_owned);
+        slot.selection_reported = true;
+        Ok(())
+    }
+
+    /// Loads the next page of a paginated view and renders it again for its query.
+    pub fn load_more(&self, id: ViewId) -> Result<View, ActionError> {
+        let slot = self.slot(id)?;
+        let mut slot = lock(&slot);
+        slot.controller.load_more();
         slot.filter = None;
         Ok(self.current(&mut slot))
     }
@@ -343,6 +424,7 @@ impl ViewHost {
             filter,
             form,
             stale,
+            ..
         } = slot;
         if stale.swap(false, Ordering::AcqRel) {
             *filter = None;
@@ -1099,5 +1181,114 @@ mod tests {
         host.close(handle.id);
         notifier.notify();
         assert_eq!(lock(&changed).len(), 2);
+    }
+    /// A paginated list of numbers that records the selections it was told about.
+    struct Numbers {
+        pages: usize,
+        selections: Arc<Mutex<Vec<Option<String>>>>,
+        notifier: Arc<Mutex<Option<ViewNotifier>>>,
+    }
+
+    impl ViewController for Numbers {
+        fn title(&self) -> String {
+            "Numbers".into()
+        }
+
+        fn render(&mut self, _query: &str) -> View {
+            let items = (0..self.pages * 3)
+                .map(|n| ListItem::new(n.to_string(), format!("Number {n}")))
+                .collect();
+            View::from(ListView {
+                search: SearchBar {
+                    filtering: true,
+                    ..SearchBar::default()
+                },
+                sections: vec![ListSection { title: None, items }],
+                pagination: Some(glinto_protocol::Pagination {
+                    has_more: self.pages < 3,
+                }),
+                ..ListView::default()
+            })
+        }
+
+        fn perform(&mut self, _: &str, _: &str, _: &ActionContext) -> Result<Outcome, ActionError> {
+            Ok(ActionOutcome::KeepOpen.into())
+        }
+
+        fn set_selection(&mut self, item_id: Option<&str>) {
+            lock(&self.selections).push(item_id.map(str::to_owned));
+        }
+
+        fn load_more(&mut self) {
+            self.pages += 1;
+        }
+
+        fn attach(&mut self, notifier: ViewNotifier) {
+            *lock(&self.notifier) = Some(notifier);
+        }
+    }
+
+    #[test]
+    fn pages_load_and_selections_reach_the_controller_once() {
+        let host = ViewHost::default();
+        let selections = Arc::new(Mutex::new(Vec::new()));
+        let notifier = Arc::new(Mutex::new(None));
+        let handle = host.open(Box::new(Numbers {
+            pages: 1,
+            selections: Arc::clone(&selections),
+            notifier: Arc::clone(&notifier),
+        }));
+        assert_eq!(titles(&handle.view)[0].len(), 3);
+        let View::List(more) = host.load_more(handle.id).expect("more") else {
+            panic!("list")
+        };
+        assert_eq!(more.sections[0].items.len(), 6);
+        assert_eq!(
+            more.pagination,
+            Some(glinto_protocol::Pagination { has_more: true })
+        );
+        // Filtering covers the rows loaded so far.
+        assert_eq!(
+            titles(&host.search(handle.id, "number 5").expect("search"))[0][0],
+            "Number 5"
+        );
+        let View::List(last) = host.load_more(handle.id).expect("more") else {
+            panic!("list")
+        };
+        assert_eq!(
+            last.pagination,
+            Some(glinto_protocol::Pagination { has_more: false })
+        );
+
+        host.select(handle.id, Some("1")).expect("select");
+        host.select(handle.id, Some("1")).expect("select");
+        host.select(handle.id, Some("2")).expect("select");
+        host.select(handle.id, None).expect("select");
+        assert_eq!(
+            *lock(&selections),
+            [Some("1".to_owned()), Some("2".to_owned()), None]
+        );
+        assert!(host.select(ViewId(999), None).is_err());
+
+        // Toasts reach the listener while it shows them.
+        let shown = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&shown);
+        host.set_toast_listener(move |id, toast| {
+            lock(&seen).push((id, toast.map(|(style, text)| (style, text.to_owned()))));
+            true
+        });
+        let notifier = lock(&notifier).clone().expect("attached");
+        assert!(notifier.toast(Some((ToastStyle::Success, "Saved"))));
+        assert!(notifier.toast(None));
+        assert_eq!(
+            *lock(&shown),
+            [
+                (handle.id, Some((ToastStyle::Success, "Saved".to_owned()))),
+                (handle.id, None)
+            ]
+        );
+        assert!(host.is_open(handle.id));
+        host.close(handle.id);
+        assert!(!host.is_open(handle.id));
     }
 }

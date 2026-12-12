@@ -155,6 +155,7 @@ impl ViewController for BookmarksView {
             show_detail: false,
             loading: false,
             selected: None,
+            pagination: None,
         }
         .into()
     }
@@ -242,6 +243,7 @@ impl ViewController for HistoryView {
                 show_detail: false,
                 loading: true,
                 selected: None,
+                pagination: None,
             }
             .into();
         };
@@ -311,6 +313,7 @@ impl ViewController for HistoryView {
             show_detail: false,
             loading: false,
             selected: None,
+            pagination: None,
         }
         .into()
     }
@@ -446,6 +449,7 @@ impl ViewController for TabsView {
             show_detail: false,
             loading: answer.is_none(),
             selected: None,
+            pagination: None,
         }
         .into()
     }

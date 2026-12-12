@@ -68,11 +68,11 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Manifest schema and validation (`schemas/plugin-manifest.v1.json`)
 - ✅ Plugin host sidecar with QuickJS, limits and crash recovery (EXT-2)
 - ✅ Capability broker and audit log with first-use permission prompts in the bar (allow once, always, don't allow) and per-capability choices in Settings › Extensions (EXT-3)
-- 🚧 `@glinto/api`: React reconciler, components, host APIs, hooks (done: List, Grid, Detail, Form, ActionPanel and action presets, navigation, toasts, clipboard, `fetch` through the broker, storage, cache, preferences, environment, `usePromise`, `useFetch`, `useLocalStorage`; to do: `onSelectionChange`, pagination, `DatePicker`/`TagPicker`/`FilePicker`, WebSocket, OAuth, AI) (EXT-1)
+- 🚧 `@glinto/api`: React reconciler, components, host APIs, hooks (done: List, Grid, Detail, Form with `DatePicker`/`TagPicker`/`FilePicker`, ActionPanel and action presets, navigation, toasts that update the bar after an action returned, clipboard, `fetch` through the broker, storage, cache, preferences, environment, `onSelectionChange`, pagination with infinite scroll, `usePromise`, `useFetch`, `useLocalStorage`; to do: WebSocket, OAuth, AI) (EXT-1)
 - ✅ Command modes: view, no-view, background on an interval with jitter (subtitle in root search), tray menus with an icon per command (EXT-4)
 - ✅ Preferences with stored values, passwords in the OS keychain, an onboarding form before the first run, and the plugin tree in Settings › Extensions (SET-1)
 - ✅ Development plugins: `[plugins] dev-folders` with Reload Plugins, and `@glinto/cli` (`glinto-plugin` create from six templates, dev with hot reload over the control socket and source-mapped logs, build, lint, test with `@glinto/api/testing`, pack to `.glinto`; widget and AI tool templates come with those features) (EXT-6)
-- ⏳ Privacy dashboard (EXT-11)
+- ✅ Privacy dashboard in Settings › Privacy and root search: declared vs. granted capabilities with last use, the audit log with filters, paging and JSON export, storage, schedules and last runs, revoke, clear data, turn plugins off, and Glinto's own data with clear actions (EXT-11)
 
 ## M4 · Widgets ⏳
 

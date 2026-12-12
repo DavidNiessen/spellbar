@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use glinto_core::protocol::{
     Accessory, ActionSpec as Action, EmptyView, Icon, ItemDetail, ListItem, ListSection, ListView,
-    Metadata, SearchBar, SearchDropdown, View,
+    Metadata, Pagination, SearchBar, SearchDropdown, View,
 };
 use glinto_core::{
     ActionContext, ActionError, ActionOutcome, Confirmation, DropdownOption, Outcome, ToastStyle,
@@ -18,8 +18,8 @@ use glinto_store::ClipKind;
 use super::{Clip, ClipboardService, content};
 use crate::format::{absolute_time, format_bytes, now_ms, relative_time};
 
-/// Most rows rendered at once. The history keeps more; searching finds them.
-const MAX_ROWS: usize = 250;
+/// Rows per page: the bar asks for the next page as the user scrolls near the end.
+const PAGE_ROWS: usize = 100;
 /// Characters of text shown in the preview.
 const PREVIEW_CHARS: usize = 4000;
 /// Files listed in the preview of a files clip.
@@ -105,6 +105,10 @@ const ALL_TYPES: &str = "all";
 pub struct ClipboardView {
     service: Arc<ClipboardService>,
     filter: Option<Filter>,
+    /// Pages shown for the current search and filter.
+    pages: usize,
+    /// The search the pages belong to; another one starts at the first page.
+    query: String,
 }
 
 impl ClipboardView {
@@ -113,10 +117,14 @@ impl ClipboardView {
         Self {
             service,
             filter: None,
+            pages: 1,
+            query: String::new(),
         }
     }
 
-    fn rows(&self, query: &str, now: i64) -> (Vec<ListItem>, Vec<ListItem>) {
+    /// The rows of the pages shown, and whether more clips match.
+    fn rows(&self, query: &str, now: i64) -> (Vec<ListItem>, Vec<ListItem>, bool) {
+        let shown = self.pages * PAGE_ROWS;
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
         let clips = self.service.clips();
         let mut pinned = Vec::new();
@@ -132,8 +140,11 @@ impl ClipboardView {
                     .iter()
                     .all(|word| clip.haystack.contains(word.as_str()))
             })
-            .take(MAX_ROWS)
+            .take(shown + 1)
         {
+            if pinned.len() + recent.len() == shown {
+                return (pinned, recent, true);
+            }
             let row = row(clip, now);
             if clip.meta.is_pinned() {
                 pinned.push(row);
@@ -141,7 +152,7 @@ impl ClipboardView {
                 recent.push(row);
             }
         }
-        (pinned, recent)
+        (pinned, recent, false)
     }
 
     fn empty(&self, query: &str) -> EmptyView {
@@ -177,7 +188,11 @@ impl ViewController for ClipboardView {
     }
 
     fn render(&mut self, query: &str) -> View {
-        let (pinned, recent) = self.rows(query, now_ms());
+        if query != self.query {
+            query.clone_into(&mut self.query);
+            self.pages = 1;
+        }
+        let (pinned, recent, more) = self.rows(query, now_ms());
         let sequence = self
             .service
             .sequence_status()
@@ -219,6 +234,7 @@ impl ViewController for ClipboardView {
             show_detail: true,
             loading: false,
             selected: None,
+            pagination: Some(Pagination { has_more: more }),
         }
         .into()
     }
@@ -322,6 +338,11 @@ impl ViewController for ClipboardView {
 
     fn set_dropdown(&mut self, value: &str) {
         self.filter = Filter::from_value(value);
+        self.pages = 1;
+    }
+
+    fn load_more(&mut self) {
+        self.pages += 1;
     }
 }
 

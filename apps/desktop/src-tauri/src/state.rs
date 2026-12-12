@@ -21,7 +21,7 @@ use tauri_specta::Event as _;
 use crate::clipboard::{self, DesktopOutput};
 use crate::customize::{CustomizeRuntime, Hotkeys};
 use crate::files::FilesRuntime;
-use crate::ipc::ViewChanged;
+use crate::ipc::{ToastMessage, ViewChanged, ViewToast};
 use crate::output::Output;
 use crate::quicklinks::{self, QuicklinksRuntime};
 use crate::scripts::{self, ScriptsRuntime};
@@ -341,11 +341,32 @@ fn load_recent_files_in_background(app: AppHandle, recent: Arc<RecentFiles>) {
 
 /// Tells the bar when an open view changes on its own, such as a running script's output.
 fn notify_view_changes(app: &AppHandle, engine: &SearchEngine) {
-    let app = app.clone();
+    let changes = app.clone();
     engine.views().set_change_listener(move |view_id| {
-        if let Err(error) = (ViewChanged { view_id }).emit_to(&app, crate::bar::LABEL) {
+        if let Err(error) = (ViewChanged { view_id }).emit_to(&changes, crate::bar::LABEL) {
             log::warn!("could not notify the bar: {error}");
         }
+    });
+    let app = app.clone();
+    engine.views().set_toast_listener(move |view_id, toast| {
+        // A view the bar no longer shows, or a hidden bar: the caller shows a HUD instead.
+        let open = app
+            .try_state::<AppState>()
+            .is_some_and(|state| state.engine.views().is_open(view_id));
+        if !open || !crate::bar::is_visible(&app) {
+            return false;
+        }
+        let event = ViewToast {
+            view_id,
+            toast: toast.map(|(style, message)| ToastMessage {
+                style,
+                message: message.to_owned(),
+            }),
+        };
+        event
+            .emit_to(&app, crate::bar::LABEL)
+            .inspect_err(|error| log::warn!("could not show the toast in the bar: {error}"))
+            .is_ok()
     });
 }
 
@@ -396,6 +417,7 @@ fn register_basics(app: &AppHandle, engine: &SearchEngine) {
     )));
     engine.register(Arc::new(glinto_builtins::glinto_commands_with([
         crate::settings::ipc::open_settings_command(app),
+        crate::privacy::dashboard_command(app),
     ])));
     engine.register(Arc::new(glinto_builtins::system::commands()));
     engine.register(Arc::new(glinto_builtins::settings::commands()));

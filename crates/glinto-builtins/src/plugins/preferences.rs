@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use glinto_core::protocol::{
-    Checkbox, Dropdown, FormField, FormValue, FormValues, FormView, TextField,
+    Checkbox, Dropdown, FilePicker, FormField, FormValue, FormValues, FormView, TextField,
 };
 use glinto_core::{
     ActionContext, ActionError, ActionOutcome, ActionSpec, DropdownOption, FormErrors, Outcome,
@@ -318,6 +318,20 @@ pub fn field(id: &str, scoped: &Scoped<'_>, value: &Value, has_secret: bool) -> 
             dropdown.required = preference.required;
             dropdown.into()
         }
+        PreferenceType::File | PreferenceType::Directory => {
+            let mut picker = FilePicker::new(id, &preference.title).with_value(
+                Some(text())
+                    .filter(|path| !path.is_empty())
+                    .into_iter()
+                    .collect(),
+            );
+            if preference.kind == PreferenceType::Directory {
+                picker = picker.directories();
+            }
+            picker.info = info;
+            picker.required = preference.required;
+            picker.into()
+        }
         _ => {
             text_field.default_value = text();
             FormField::TextField(text_field)
@@ -347,6 +361,10 @@ pub fn save_form(
         let value = match values.get(&id) {
             Some(FormValue::Bool(flag)) => Value::Bool(*flag),
             Some(FormValue::Text(text)) => Value::String(text.clone()),
+            // A file or folder preference holds one path.
+            Some(FormValue::List(paths)) if paths.len() <= 1 => {
+                Value::String(paths.first().cloned().unwrap_or_default())
+            }
             _ => continue,
         };
         let has_secret = scoped.preference.kind == PreferenceType::Password
@@ -548,13 +566,22 @@ mod tests {
                 "commands": [{
                     "name": "search", "title": "Search", "mode": "view",
                     "preferences": [{ "name": "closed", "type": "checkbox", "title": "Closed", "label": "Show closed" }]
+                }, {
+                    "name": "export", "title": "Export", "mode": "no-view",
+                    "preferences": [{ "name": "folder", "type": "directory", "title": "Folder" }]
                 }]
             })
             .to_string(),
         )
         .expect("write");
         fs::create_dir_all(dir.join("dist")).expect("mkdir");
-        fs::write(dir.join("dist/search.js"), "export default () => null;").expect("write");
+        for command in ["search", "export"] {
+            fs::write(
+                dir.join(format!("dist/{command}.js")),
+                "export default () => null;",
+            )
+            .expect("write");
+        }
         Package::load(dir).expect("package")
     }
 
@@ -635,5 +662,32 @@ mod tests {
         let ids: Vec<&str> = form.inputs().filter_map(FormField::id).collect();
         assert_eq!(ids, ["token", "owner", "limit", "sort", "search:closed"]);
         assert!(matches!(form.fields[0], FormField::PasswordField(ref f) if f.required));
+    }
+
+    #[test]
+    fn folder_preferences_are_picked_with_the_file_picker() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let package = package(dir.path());
+        let store = PreferenceStore::open(
+            dir.path().join("p.json"),
+            Arc::new(MemorySecrets::default()),
+        );
+        let form = settings_form(&store, &package, Some("export"));
+        let Some(FormField::FilePicker(picker)) = form.inputs().next() else {
+            panic!("a file picker: {form:?}")
+        };
+        assert!(picker.directories && !picker.multiple);
+        assert!(picker.default_value.is_empty());
+        let values = FormValues::new().with("export:folder", vec!["/home/ada/Exports".to_owned()]);
+        save_form(&store, &package, Some("export"), &values).expect("saved");
+        assert_eq!(
+            store.values(&package, Some("export"))["folder"],
+            "/home/ada/Exports"
+        );
+        let form = settings_form(&store, &package, Some("export"));
+        let Some(FormField::FilePicker(picker)) = form.inputs().next() else {
+            panic!("a file picker")
+        };
+        assert_eq!(picker.default_value, ["/home/ada/Exports"]);
     }
 }

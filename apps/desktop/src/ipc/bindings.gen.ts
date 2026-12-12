@@ -44,6 +44,21 @@ export const commands = {
 	viewAction: (request: ViewAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ActionOutcome_Serialize>("view_action", { request }, options),
 	/** Chooses a value in an open view's search bar dropdown and renders the view again. */
 	viewDropdown: (viewId: ViewId, value: string, options?: InvokeOptions) => __TAURI_INVOKE<View_Serialize>("view_dropdown", { viewId, value }, options),
+	/**
+	 * Tells an open view which row is selected (`null` when none), so a plugin's
+	 * `onSelectionChange` runs. The bar throttles these; repeats of the same row are dropped.
+	 */
+	viewSelect: (viewId: ViewId, itemId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("view_select", { viewId, itemId }, options),
+	/**
+	 * Loads the next page of a paginated list or grid (`pagination.hasMore`) and renders the
+	 * view again.
+	 */
+	viewLoadMore: (viewId: ViewId, options?: InvokeOptions) => __TAURI_INVOKE<View_Serialize>("view_load_more", { viewId }, options),
+	/**
+	 * Asks for files or folders with the system's dialog, for a form's file picker. Empty
+	 * when the user cancelled.
+	 */
+	pickFiles: (title: string, multiple: boolean, directories: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("pick_files", { title, multiple, directories }, options),
 	/** Closes a view the user navigated away from. Unknown IDs are ignored. */
 	closeView: (viewId: ViewId, options?: InvokeOptions) => __TAURI_INVOKE<void>("close_view", { viewId }, options),
 	/** Closes every view, when the bar returns to root search. */
@@ -194,6 +209,26 @@ export const commands = {
 	saveExtensionPreferences: (plugin: string, command: string | null, values: FormValues, options?: InvokeOptions) => __TAURI_INVOKE<FormErrors_Serialize | null>("save_extension_preferences", { plugin, command, values }, options),
 	/** Changes what a plugin may do with a capability its manifest declares. */
 	setExtensionCapability: (plugin: string, key: string, decision: CapabilityDecision, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_extension_capability", { plugin, key, decision }, options),
+	/** Plugins, their capabilities, data and schedules, and Glinto's own data. */
+	privacyOverview: (options?: InvokeOptions) => __TAURI_INVOKE<PrivacyOverview_Serialize>("privacy_overview", undefined, options),
+	/**
+	 * A page of the audit log, newest first: at most `limit` entries (500 at most) that
+	 * `query` accepts. The next page asks for entries before the last one's time.
+	 */
+	privacyAudit: (query: AuditQuery_Deserialize, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<AuditRow_Serialize[]>("privacy_audit", { query, limit }, options),
+	/**
+	 * Saves the audit entries `query` accepts as a JSON array, oldest first, where the user
+	 * picks in the save dialog. Returns how many were saved; `null` when they cancelled.
+	 */
+	exportPrivacyAudit: (query: AuditQuery_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("export_privacy_audit", { query }, options),
+	/** Deletes a plugin's `LocalStorage` and cache. Its preferences and approvals stay. */
+	clearPluginData: (plugin: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_plugin_data", { plugin }, options),
+	/** Forgets the approvals of a plugin that is no longer loaded. */
+	forgetPluginApprovals: (plugin: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("forget_plugin_approvals", { plugin }, options),
+	/** Turns a plugin off or back on, in `[plugins] disabled` of the settings file. */
+	setPluginEnabled: (plugin: string, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_plugin_enabled", { plugin, enabled }, options),
+	/** Clears one kind of Glinto's own data. The file index is read again from scratch. */
+	clearDataStore: (kind: DataStoreKind, options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_data_store", { kind }, options),
 };
 
 /** Events */
@@ -210,6 +245,7 @@ export const events = {
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	showSettingsPage: makeEvent<ShowSettingsPage, ShowSettingsPage>("show-settings-page"),
 	viewChanged: makeEvent<ViewChanged, ViewChanged>("view-changed"),
+	viewToast: makeEvent<ViewToast_Serialize, ViewToast_Deserialize>("view-toast"),
 	viewsClosed: makeEvent<ViewsClosed, ViewsClosed>("views-closed"),
 };
 
@@ -551,6 +587,93 @@ export type ArgumentSpec = {
 	required: boolean,
 };
 
+/**  Which audit entries to read. */
+export type AuditQuery = AuditQuery_Serialize | AuditQuery_Deserialize;
+
+/**  Which audit entries to read. */
+export type AuditQuery_Deserialize = {
+	/**  Only this plugin's. */
+	plugin?: string | null,
+	/**  Only this capability's, by key. */
+	capability?: string | null,
+	/**  Only entries at or after this time, in milliseconds since the Unix epoch. */
+	since?: number | null,
+	/**  Only entries before this time: the time of the last entry of the previous page. */
+	before?: number | null,
+};
+
+/**  Which audit entries to read. */
+export type AuditQuery_Serialize = {
+	/**  Only this plugin's. */
+	plugin: string | null,
+	/**  Only this capability's, by key. */
+	capability: string | null,
+	/**  Only entries at or after this time, in milliseconds since the Unix epoch. */
+	since: number | null,
+	/**  Only entries before this time: the time of the last entry of the previous page. */
+	before: number | null,
+};
+
+/**
+ *  One decision of the broker. Web requests show their method, status and size; their
+ *  bodies are never kept.
+ */
+export type AuditRow = AuditRow_Serialize | AuditRow_Deserialize;
+
+/**
+ *  One decision of the broker. Web requests show their method, status and size; their
+ *  bodies are never kept.
+ */
+export type AuditRow_Deserialize = {
+	/**  When, in milliseconds since the Unix epoch. */
+	time: number | null,
+	/**  The plugin. */
+	plugin: string,
+	/**  The capability key. */
+	capability: string,
+	/**  What exactly: a host, a path, `write`. */
+	detail: string,
+	/**  It was allowed. */
+	allowed: boolean,
+	/**  Why it was denied. */
+	reason?: string | null,
+	/**  A web request's method. */
+	method?: string | null,
+	/**  A web request's status. */
+	status?: number | null,
+	/**  The size of a web request's answer, in bytes. */
+	bytes?: number | null,
+	/**  Why an allowed request failed. */
+	error?: string | null,
+};
+
+/**
+ *  One decision of the broker. Web requests show their method, status and size; their
+ *  bodies are never kept.
+ */
+export type AuditRow_Serialize = {
+	/**  When, in milliseconds since the Unix epoch. */
+	time: number | null,
+	/**  The plugin. */
+	plugin: string,
+	/**  The capability key. */
+	capability: string,
+	/**  What exactly: a host, a path, `write`. */
+	detail: string,
+	/**  It was allowed. */
+	allowed: boolean,
+	/**  Why it was denied. */
+	reason: string | null,
+	/**  A web request's method. */
+	method: string | null,
+	/**  A web request's status. */
+	status: number | null,
+	/**  The size of a web request's answer, in bytes. */
+	bytes: number | null,
+	/**  Why an allowed request failed. */
+	error: string | null,
+};
+
 /**  Automations (SYS-3). */
 export type AutomationsSettings = {
 	/**  Shortcuts from the macOS Shortcuts app show up in root search. */
@@ -707,6 +830,45 @@ export type CapabilityDecision =
 "ask" | 
 /**  Refused. */
 "deny";
+
+/**  A capability of a plugin. */
+export type CapabilityUseRow = CapabilityUseRow_Serialize | CapabilityUseRow_Deserialize;
+
+/**  A capability of a plugin. */
+export type CapabilityUseRow_Deserialize = {
+	/**  The manifest key. */
+	key: string,
+	/**  What the manifest declares; `null` when it no longer declares it. */
+	declared?: string | null,
+	/**  What the user granted; `null` when nothing is. */
+	granted?: string | null,
+	/**  Worth a warning. */
+	warning: boolean,
+	/**  The user's decision. */
+	state: CapabilityDecision,
+	/**  When it was last asked for, in milliseconds since the Unix epoch. */
+	lastUsed?: number | null,
+	/**  When it was last allowed. */
+	lastAllowed?: number | null,
+};
+
+/**  A capability of a plugin. */
+export type CapabilityUseRow_Serialize = {
+	/**  The manifest key. */
+	key: string,
+	/**  What the manifest declares; `null` when it no longer declares it. */
+	declared: string | null,
+	/**  What the user granted; `null` when nothing is. */
+	granted: string | null,
+	/**  Worth a warning. */
+	warning: boolean,
+	/**  The user's decision. */
+	state: CapabilityDecision,
+	/**  When it was last asked for, in milliseconds since the Unix epoch. */
+	lastUsed: number | null,
+	/**  When it was last allowed. */
+	lastAllowed: number | null,
+};
 
 /**  An on/off choice with a label of its own. */
 export type Checkbox = Checkbox_Serialize | Checkbox_Deserialize;
@@ -949,6 +1111,73 @@ export type ContentIndexStatus_Serialize = {
 	available: boolean,
 	/**  Why it cannot, when it cannot. */
 	problem: string | null,
+};
+
+/**  One kind of data and how much of it there is. */
+export type DataStore = {
+	/**  Which. */
+	kind: DataStoreKind,
+	/**  The feature is on and its data can be read. */
+	available: boolean,
+	/**  Entries: clips, files, learned picks, searches, values. */
+	entries: number | null,
+	/**  Their size, in bytes. */
+	bytes: number | null,
+};
+
+/**  Data Glinto keeps itself. */
+export type DataStoreKind = 
+/**  Copied text, images and files. */
+"clipboard" | 
+/**  The names and paths of indexed files. */
+"fileIndex" | 
+/**  What ranking learned from the results picked. */
+"ranking" | 
+/**  Searches typed in root search. */
+"searchHistory" | 
+/**  Values typed into commands' arguments. */
+"arguments";
+
+/**  Whether a [`DatePicker`] asks for a time too. */
+export type DateKind = 
+/**  A day: `YYYY-MM-DD`. */
+"date" | 
+/**  A day and a time of day: `YYYY-MM-DDTHH:MM`. */
+"dateTime";
+
+/**  A date field. */
+export type DatePicker = DatePicker_Serialize | DatePicker_Deserialize;
+
+/**  A date field. */
+export type DatePicker_Deserialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label. */
+	title: string,
+	/**  A hint shown under the field. */
+	info?: string | null,
+	/**  A date alone, or with a time. */
+	kind: DateKind,
+	/**  The value the field starts with, in the format of its kind; empty for none. */
+	defaultValue: string,
+	/**  Whether the form can only be submitted once a date is chosen. */
+	required: boolean,
+};
+
+/**  A date field. */
+export type DatePicker_Serialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label. */
+	title: string,
+	/**  A hint shown under the field. */
+	info: string | null,
+	/**  A date alone, or with a time. */
+	kind: DateKind,
+	/**  The value the field starts with, in the format of its kind; empty for none. */
+	defaultValue: string,
+	/**  Whether the form can only be submitted once a date is chosen. */
+	required: boolean,
 };
 
 /**  A full-screen Markdown document. */
@@ -1332,6 +1561,45 @@ export type FileIndexStatus_Serialize = {
 	contentIndex: ContentIndexStatus_Serialize | null,
 };
 
+/**  A field for files or folders, picked with the system's dialog. */
+export type FilePicker = FilePicker_Serialize | FilePicker_Deserialize;
+
+/**  A field for files or folders, picked with the system's dialog. */
+export type FilePicker_Deserialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label. */
+	title: string,
+	/**  A hint shown under the field. */
+	info?: string | null,
+	/**  Whether several can be picked. */
+	multiple: boolean,
+	/**  Pick folders instead of files. */
+	directories: boolean,
+	/**  The paths the field starts with. */
+	defaultValue: string[],
+	/**  Whether the form can only be submitted once something is picked. */
+	required: boolean,
+};
+
+/**  A field for files or folders, picked with the system's dialog. */
+export type FilePicker_Serialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label. */
+	title: string,
+	/**  A hint shown under the field. */
+	info: string | null,
+	/**  Whether several can be picked. */
+	multiple: boolean,
+	/**  Pick folders instead of files. */
+	directories: boolean,
+	/**  The paths the field starts with. */
+	defaultValue: string[],
+	/**  Whether the form can only be submitted once something is picked. */
+	required: boolean,
+};
+
 /**  File search (FILE-1). */
 export type Files = {
 	/**  Folders to index, as written (`~` for the home folder); empty for the default roots. */
@@ -1411,6 +1679,24 @@ export type FormField_Deserialize =
 {
 	type: "hotkeyField",
 } & HotkeyField_Deserialize | 
+/**
+ *  A date, or a date and time. Its value is `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM` in local
+ *  time, or empty.
+ */
+{
+	type: "datePicker",
+} & DatePicker_Deserialize | 
+/**  Any number of tags from a list of options. Its value is a list of option values. */
+{
+	type: "tagPicker",
+} & TagPicker_Deserialize | 
+/**
+ *  Files or folders, picked with the system's dialog. Its value is a list of absolute
+ *  paths.
+ */
+{
+	type: "filePicker",
+} & FilePicker_Deserialize | 
 /**  Read-only text between the fields, such as a hint about the fields below. */
 { type: "description"; 
 /**  Label in the label column, if any. */
@@ -1449,6 +1735,24 @@ export type FormField_Serialize =
 {
 	type: "hotkeyField",
 } & HotkeyField_Serialize | 
+/**
+ *  A date, or a date and time. Its value is `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM` in local
+ *  time, or empty.
+ */
+{
+	type: "datePicker",
+} & DatePicker_Serialize | 
+/**  Any number of tags from a list of options. Its value is a list of option values. */
+{
+	type: "tagPicker",
+} & TagPicker_Serialize | 
+/**
+ *  Files or folders, picked with the system's dialog. Its value is a list of absolute
+ *  paths.
+ */
+{
+	type: "filePicker",
+} & FilePicker_Serialize | 
 /**  Read-only text between the fields, such as a hint about the fields below. */
 { type: "description"; 
 /**  Label in the label column, if any. */
@@ -1459,16 +1763,19 @@ text: string } |
 ({ type: "separator" }) & { text?: never; title?: never };
 
 /**
- *  The value of one field: text for text fields, text areas and dropdowns (the chosen
- *  option's value), a boolean for checkboxes.
+ *  The value of one field: text for text fields, text areas, dropdowns (the chosen option's
+ *  value), hotkeys and dates, a boolean for checkboxes, a list for tags and files.
  * 
- *  Serialised as a plain JSON string or boolean, so values read naturally on both sides.
+ *  Serialised as a plain JSON string, boolean or array of strings, so values read naturally
+ *  on both sides.
  */
 export type FormValue = 
 /**  Text. */
 string | 
 /**  On or off. */
-boolean;
+boolean | 
+/**  Several texts: tags or paths. */
+string[];
 
 /**  The values of a form's fields, by field ID. */
 export type FormValues = { [key in string]: FormValue };
@@ -1605,6 +1912,11 @@ export type GridView_Deserialize = {
 	loading: boolean,
 	/**  The tile to select, by ID. The first tile when absent or unknown. */
 	selected?: string | null,
+	/**
+	 *  Set when the tiles come in pages: the bar asks for the next one as the user scrolls
+	 *  near the end.
+	 */
+	pagination?: Pagination | null,
 };
 
 /**  A grid of tiles in sections. */
@@ -1624,6 +1936,11 @@ export type GridView_Serialize = {
 	loading: boolean,
 	/**  The tile to select, by ID. The first tile when absent or unknown. */
 	selected: string | null,
+	/**
+	 *  Set when the tiles come in pages: the bar asks for the next one as the user scrolls
+	 *  near the end.
+	 */
+	pagination: Pagination | null,
 };
 
 /**
@@ -1987,6 +2304,11 @@ export type ListView_Deserialize = {
 	loading: boolean,
 	/**  The row to select, by ID. The first row when absent or unknown. */
 	selected?: string | null,
+	/**
+	 *  Set when the rows come in pages: the bar asks for the next one as the user scrolls
+	 *  near the end.
+	 */
+	pagination?: Pagination | null,
 };
 
 /**  A list of rows in sections. */
@@ -2006,6 +2328,11 @@ export type ListView_Serialize = {
 	loading: boolean,
 	/**  The row to select, by ID. The first row when absent or unknown. */
 	selected: string | null,
+	/**
+	 *  Set when the rows come in pages: the bar asks for the next one as the user scrolls
+	 *  near the end.
+	 */
+	pagination: Pagination | null,
 };
 
 /**  How much the app logs. */
@@ -2065,6 +2392,15 @@ export type OpenMode =
 "reveal" | 
 /**  Open it in the default editor (folders in the file manager). */
 "edit";
+
+/**  How a list or grid that loads in pages stands. */
+export type Pagination = {
+	/**
+	 *  Whether there is another page. While the view is `loading`, the bar does not ask for
+	 *  it again.
+	 */
+	hasMore: boolean,
+};
 
 /**  A question asked before running an item that a link or the command line opened. */
 export type PendingConfirmation = PendingConfirmation_Serialize | PendingConfirmation_Deserialize;
@@ -2219,6 +2555,65 @@ export type PimStatus_Serialize = {
 	defaultCalendarFolders: string[],
 };
 
+/**  A plugin on the dashboard. */
+export type PluginPrivacyRow = PluginPrivacyRow_Serialize | PluginPrivacyRow_Deserialize;
+
+/**  A plugin on the dashboard. */
+export type PluginPrivacyRow_Deserialize = {
+	/**  Its ID. */
+	id: string,
+	/**  Its name; the ID once it is no longer loaded. */
+	name: string,
+	/**  Its version, if it is loaded. */
+	version?: string | null,
+	/**  Its icon. */
+	icon: Icon,
+	/**  Where it was loaded from, if it is loaded. */
+	folder?: string | null,
+	/**  It is loaded now. */
+	loaded: boolean,
+	/**  The user turned it off. */
+	userDisabled: boolean,
+	/**  Why the plugin host turned it off, if it did. */
+	hostDisabled?: string | null,
+	/**  What it declares, was granted and used. */
+	capabilities: CapabilityUseRow_Deserialize[],
+	/**  Bytes of its `LocalStorage`. */
+	storageBytes: number | null,
+	/**  Bytes of its cache. */
+	cacheBytes: number | null,
+	/**  Its background and tray commands. */
+	scheduled: ScheduledRow_Deserialize[],
+};
+
+/**  A plugin on the dashboard. */
+export type PluginPrivacyRow_Serialize = {
+	/**  Its ID. */
+	id: string,
+	/**  Its name; the ID once it is no longer loaded. */
+	name: string,
+	/**  Its version, if it is loaded. */
+	version: string | null,
+	/**  Its icon. */
+	icon: Icon,
+	/**  Where it was loaded from, if it is loaded. */
+	folder: string | null,
+	/**  It is loaded now. */
+	loaded: boolean,
+	/**  The user turned it off. */
+	userDisabled: boolean,
+	/**  Why the plugin host turned it off, if it did. */
+	hostDisabled: string | null,
+	/**  What it declares, was granted and used. */
+	capabilities: CapabilityUseRow_Serialize[],
+	/**  Bytes of its `LocalStorage`. */
+	storageBytes: number | null,
+	/**  Bytes of its cache. */
+	cacheBytes: number | null,
+	/**  Its background and tray commands. */
+	scheduled: ScheduledRow_Serialize[],
+};
+
 /**
  *  A plugin asks the user something in the bar, such as whether it may use a capability.
  *  The bar answers with `answer_plugin_question`.
@@ -2272,6 +2667,8 @@ export type PluginSettings = {
 	 *  with `glinto.json`, or a folder whose subfolders hold plugins.
 	 */
 	devFolders: string[],
+	/**  IDs of plugins the user turned off: their commands neither show nor run. */
+	disabled: string[],
 };
 
 /**  An item shown alone at root search, selected, with its arguments filled in. */
@@ -2345,6 +2742,33 @@ export type PresentedView_Serialize = {
 	icon: Icon,
 };
 
+/**  Everything the dashboard shows but the audit log itself. */
+export type PrivacyOverview = PrivacyOverview_Serialize | PrivacyOverview_Deserialize;
+
+/**  Everything the dashboard shows but the audit log itself. */
+export type PrivacyOverview_Deserialize = {
+	/**  Plugins can run on this system. */
+	pluginsAvailable: boolean,
+	/**  Every plugin that is loaded, has approvals or appears in the audit log. */
+	plugins: PluginPrivacyRow_Deserialize[],
+	/**  The audit log's size on disk, rotated files included, in bytes. */
+	auditBytes: number | null,
+	/**  The data Glinto keeps itself. */
+	stores: DataStore[],
+};
+
+/**  Everything the dashboard shows but the audit log itself. */
+export type PrivacyOverview_Serialize = {
+	/**  Plugins can run on this system. */
+	pluginsAvailable: boolean,
+	/**  Every plugin that is loaded, has approvals or appears in the audit log. */
+	plugins: PluginPrivacyRow_Serialize[],
+	/**  The audit log's size on disk, rotated files included, in bytes. */
+	auditBytes: number | null,
+	/**  The data Glinto keeps itself. */
+	stores: DataStore[],
+};
+
 /**  A setting the file has a problem with: it keeps its default until the user fixes it. */
 export type Problem = {
 	/**
@@ -2379,6 +2803,64 @@ export type RunAction = {
 	arguments: string[],
 	/**  The user agreed to the confirmation the action asked for. */
 	confirmed: boolean,
+};
+
+/**  A run of a background or tray command. */
+export type RunRow = RunRow_Serialize | RunRow_Deserialize;
+
+/**  A run of a background or tray command. */
+export type RunRow_Deserialize = {
+	/**  When it finished, in milliseconds since the Unix epoch. */
+	time: number | null,
+	/**  How long it took, in milliseconds. */
+	durationMs: number | null,
+	/**  Why it failed, if it did. */
+	error?: string | null,
+};
+
+/**  A run of a background or tray command. */
+export type RunRow_Serialize = {
+	/**  When it finished, in milliseconds since the Unix epoch. */
+	time: number | null,
+	/**  How long it took, in milliseconds. */
+	durationMs: number | null,
+	/**  Why it failed, if it did. */
+	error: string | null,
+};
+
+/**  A command that runs on its own. */
+export type ScheduledRow = ScheduledRow_Serialize | ScheduledRow_Deserialize;
+
+/**  A command that runs on its own. */
+export type ScheduledRow_Deserialize = {
+	/**  Its name. */
+	name: string,
+	/**  Its title. */
+	title: string,
+	/**  `background` or `tray`. */
+	mode: string,
+	/**  How often it runs, in seconds. */
+	intervalSecs?: number | null,
+	/**  Seconds until it runs next. */
+	nextRunSecs?: number | null,
+	/**  Its latest run since the app started. */
+	lastRun?: RunRow_Deserialize | null,
+};
+
+/**  A command that runs on its own. */
+export type ScheduledRow_Serialize = {
+	/**  Its name. */
+	name: string,
+	/**  Its title. */
+	title: string,
+	/**  `background` or `tray`. */
+	mode: string,
+	/**  How often it runs, in seconds. */
+	intervalSecs: number | null,
+	/**  Seconds until it runs next. */
+	nextRunSecs: number | null,
+	/**  Its latest run since the app started. */
+	lastRun: RunRow_Serialize | null,
 };
 
 /**  A scope as the bar shows it. */
@@ -2743,7 +3225,9 @@ export type SettingChange =
 /**  Download the on-device model when it is available. */
 { setting: "downloadModel"; value: boolean } | 
 /**  How much the app logs. */
-{ setting: "logLevel"; value: LogLevel };
+{ setting: "logLevel"; value: LogLevel } | 
+/**  IDs of plugins turned off. */
+{ setting: "disabledPlugins"; value: string[] };
 
 /**  Everything in the settings file, with defaults for what it leaves out. */
 export type Settings = {
@@ -2842,6 +3326,45 @@ export type SystemAccess = {
 	session: SessionKind,
 	/**  The permissions to grant, in order; empty where there are none. */
 	permissions: PermissionStatus[],
+};
+
+/**  A field for several tags, each one of the options. */
+export type TagPicker = TagPicker_Serialize | TagPicker_Deserialize;
+
+/**  A field for several tags, each one of the options. */
+export type TagPicker_Deserialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label. */
+	title: string,
+	/**  Shown while no tag is chosen. */
+	placeholder?: string | null,
+	/**  A hint shown under the field. */
+	info?: string | null,
+	/**  The tags that can be chosen. */
+	options: DropdownOption[],
+	/**  Values of the tags chosen at first; unknown ones are left out. */
+	defaultValue: string[],
+	/**  Whether the form can only be submitted once a tag is chosen. */
+	required: boolean,
+};
+
+/**  A field for several tags, each one of the options. */
+export type TagPicker_Serialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label. */
+	title: string,
+	/**  Shown while no tag is chosen. */
+	placeholder: string | null,
+	/**  A hint shown under the field. */
+	info: string | null,
+	/**  The tags that can be chosen. */
+	options: DropdownOption[],
+	/**  Values of the tags chosen at first; unknown ones are left out. */
+	defaultValue: string[],
+	/**  Whether the form can only be submitted once a tag is chosen. */
+	required: boolean,
 };
 
 /**  A multi-line text field. */
@@ -2947,6 +3470,14 @@ export type Theme =
 /**  Always dark. */
 "dark";
 
+/**  A toast's look and text. */
+export type ToastMessage = {
+	/**  Success or failure. */
+	style: ToastStyle,
+	/**  The message. */
+	message: string,
+};
+
 /**  The look of a toast. */
 export type ToastStyle = 
 /**  Something worked. */
@@ -3026,6 +3557,37 @@ export type ViewHandle_Serialize = {
 
 /**  Identifies an open view. */
 export type ViewId = number;
+
+/**
+ *  An open view shows a toast, or hides it (`toast` `null`), after the action that started it
+ *  returned, such as a plugin's `toast.style = Success` at the end of a slow request. The
+ *  bar shows it if the view is on its stack.
+ */
+export type ViewToast = ViewToast_Serialize | ViewToast_Deserialize;
+
+/**
+ *  An open view shows a toast, or hides it (`toast` `null`), after the action that started it
+ *  returned, such as a plugin's `toast.style = Success` at the end of a slow request. The
+ *  bar shows it if the view is on its stack.
+ */
+export type ViewToast_Deserialize = {
+	/**  The view. */
+	viewId: ViewId,
+	/**  What to show. */
+	toast?: ToastMessage | null,
+};
+
+/**
+ *  An open view shows a toast, or hides it (`toast` `null`), after the action that started it
+ *  returned, such as a plugin's `toast.style = Success` at the end of a slow request. The
+ *  bar shows it if the view is on its stack.
+ */
+export type ViewToast_Serialize = {
+	/**  The view. */
+	viewId: ViewId,
+	/**  What to show. */
+	toast: ToastMessage | null,
+};
 
 /**  A screen of the bar. */
 export type View_Deserialize = 

@@ -316,6 +316,7 @@ function PreferencesForm({
           onKeyDown={onKeyDown}
           onFocusField={() => {}}
           platform={platform}
+          onPickFiles={backend.pickFiles}
         />
         <div className={styles.buttonRow}>
           <Button variant="primary" onClick={() => void save()}>

@@ -17,7 +17,7 @@ use crate::bar;
 /// The user's own ignore file in the config folder, in `.gitignore` syntax.
 const IGNORE_FILE: &str = "file-index.ignore";
 /// The saved index in the data folder.
-const INDEX_FILE: &str = "file-index.bin";
+pub const INDEX_FILE: &str = "file-index.bin";
 
 /// What a new ignore file says, so that it explains itself.
 const IGNORE_TEMPLATE: &str = "\

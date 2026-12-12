@@ -1,5 +1,5 @@
 import { HotkeyRecorder, type Platform } from "@glinto/ui";
-import { ChevronDown, CircleAlert } from "lucide-react";
+import { ChevronDown, CircleAlert, FolderOpen, X } from "lucide-react";
 import { forwardRef, type KeyboardEvent, type ReactNode, useId } from "react";
 import type { FormValue, FormValues, FormView } from "../../ipc/types";
 import type { FormInput } from "../model";
@@ -20,6 +20,17 @@ export interface FormPaneProps {
   onFocusField(id: string): void;
   /** Decides how hotkeys are recorded and drawn. */
   platform: Platform;
+  /**
+   * Opens the system's dialog for a file picker field; resolves with the chosen paths, empty
+   * when the user cancelled.
+   */
+  onPickFiles(title: string, multiple: boolean, directories: boolean): Promise<string[]>;
+}
+
+/** The last part of a path, for a file picker's list. */
+export function baseName(path: string): string {
+  const parts = path.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] ?? path;
 }
 
 /** Attribute that marks the focusable control of each input field, holding the field's ID. */
@@ -32,7 +43,7 @@ export function fieldControls(form: HTMLFormElement | null): HTMLElement[] {
 
 /** A form view: labelled fields in two columns, with hints and errors under the fields. */
 export const FormPane = forwardRef<HTMLFormElement, FormPaneProps>(function FormPane(
-  { view, label, values, errors, onChange, onKeyDown, onFocusField, platform },
+  { view, label, values, errors, onChange, onKeyDown, onFocusField, platform, onPickFiles },
   ref,
 ) {
   const base = useId();
@@ -46,6 +57,7 @@ export const FormPane = forwardRef<HTMLFormElement, FormPaneProps>(function Form
       [error ? errorId : null, input.info ? infoId : null].filter(Boolean).join(" ") || undefined;
     const value = values[input.id];
     const text = typeof value === "string" ? value : "";
+    const list = Array.isArray(value) ? value : [];
     const required = input.type !== "checkbox" && input.required;
     const common = {
       id: controlId,
@@ -146,6 +158,142 @@ export const FormPane = forwardRef<HTMLFormElement, FormPaneProps>(function Form
           </span>
         );
         break;
+      case "datePicker":
+        control = (
+          <input
+            {...common}
+            className={styles.input}
+            type={input.kind === "dateTime" ? "datetime-local" : "date"}
+            value={text}
+            data-empty={!text || undefined}
+            aria-required={required || undefined}
+            onChange={(event) => onChange(input.id, event.target.value)}
+          />
+        );
+        break;
+      case "tagPicker": {
+        const chosen = input.options.filter((option) => list.includes(option.value));
+        const rest = input.options.filter((option) => !list.includes(option.value));
+        control = (
+          <div className={styles.tags}>
+            {chosen.length > 0 ? (
+              <ul className={styles.chips} aria-label={`${input.title}: chosen`}>
+                {chosen.map((option) => (
+                  <li key={option.value} className={styles.chip}>
+                    {option.title}
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      className={styles.chipRemove}
+                      aria-label={`Remove ${option.title}`}
+                      onClick={() =>
+                        onChange(
+                          input.id,
+                          list.filter((value) => value !== option.value),
+                        )
+                      }
+                    >
+                      <X size={12} strokeWidth={2.25} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <span className={styles.selectWrap}>
+              <select
+                {...common}
+                className={styles.select}
+                value=""
+                data-empty
+                aria-required={required || undefined}
+                disabled={rest.length === 0 && chosen.length === 0}
+                onChange={(event) => {
+                  if (event.target.value) onChange(input.id, [...list, event.target.value]);
+                }}
+                onKeyDown={(event) => {
+                  // ⌫ takes back the tag chosen last.
+                  if (event.key === "Backspace" && list.length > 0) {
+                    event.preventDefault();
+                    onChange(input.id, list.slice(0, -1));
+                  }
+                }}
+              >
+                <option value="">
+                  {rest.length === 0
+                    ? "All tags chosen"
+                    : (input.placeholder ?? (chosen.length ? "Add another…" : "Choose tags…"))}
+                </option>
+                {rest.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.title}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
+            </span>
+          </div>
+        );
+        break;
+      }
+      case "filePicker": {
+        const pick = async () => {
+          const picked = await onPickFiles(input.title, input.multiple, input.directories);
+          if (picked.length === 0) return;
+          const next = input.multiple
+            ? [...list, ...picked.filter((p) => !list.includes(p))]
+            : picked.slice(0, 1);
+          onChange(input.id, next);
+        };
+        const noun = input.directories ? "Folder" : "File";
+        control = (
+          <div className={styles.files}>
+            {list.length > 0 ? (
+              <ul className={styles.fileList} aria-label={`${input.title}: chosen`}>
+                {list.map((path) => (
+                  <li key={path} className={styles.file} title={path}>
+                    <span className={styles.fileName}>{baseName(path)}</span>
+                    <span className={styles.filePath}>{path}</span>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      className={styles.chipRemove}
+                      aria-label={`Remove ${baseName(path)}`}
+                      onClick={() =>
+                        onChange(
+                          input.id,
+                          list.filter((other) => other !== path),
+                        )
+                      }
+                    >
+                      <X size={12} strokeWidth={2.25} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <button
+              {...common}
+              type="button"
+              className={styles.pickButton}
+              onClick={() => void pick()}
+              onKeyDown={(event) => {
+                // ↵ opens the dialog here; ⌘↵ still submits the form.
+                if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  void pick();
+                }
+              }}
+            >
+              <FolderOpen size={14} strokeWidth={2} aria-hidden="true" />
+              {list.length > 0 && !input.multiple
+                ? `Choose Another ${noun}…`
+                : `Choose ${noun}${input.multiple ? "s" : ""}…`}
+            </button>
+          </div>
+        );
+        break;
+      }
     }
 
     return (

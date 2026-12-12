@@ -185,6 +185,7 @@ impl ViewController for EmojiPicker {
             }),
             loading: false,
             selected: None,
+            pagination: None,
         }
         .into()
     }

@@ -146,6 +146,7 @@ impl ViewController for TransformView {
             show_detail: true,
             loading: false,
             selected: None,
+            pagination: None,
         }
         .into()
     }

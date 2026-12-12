@@ -204,6 +204,7 @@ impl ViewController for ProjectsView {
             show_detail: true,
             loading: !scanned,
             selected: None,
+            pagination: None,
         }
         .into()
     }
@@ -350,6 +351,7 @@ impl ViewController for SshHostsView {
             show_detail: false,
             loading: false,
             selected: None,
+            pagination: None,
         }
         .into()
     }

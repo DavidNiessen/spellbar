@@ -15,6 +15,8 @@ struct FakeUi {
     /// Answers to give to questions, the next first.
     answers: Mutex<Vec<Option<&'static str>>>,
     questions: Mutex<Vec<String>>,
+    /// Web requests, by method and URL.
+    requests: Mutex<Vec<String>>,
 }
 
 impl PluginUi for FakeUi {
@@ -36,6 +38,19 @@ impl PluginUi for FakeUi {
     }
     fn plugins_changed(&self) {
         *lock(&self.changes) += 1;
+    }
+    fn fetch(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+        lock(&self.requests).push(format!("{} {}", request.method, request.url));
+        if request.url.contains("offline") {
+            return Err("no route to host".into());
+        }
+        Ok(HttpResponse {
+            url: request.url.clone(),
+            status: 201,
+            status_text: "Created".into(),
+            headers: Vec::new(),
+            body: b"hello".to_vec(),
+        })
     }
     fn ask(&self, question: &Question) -> Option<String> {
         lock(&self.questions).push(question.title.clone());
@@ -573,4 +588,268 @@ fn reload_reports_what_loaded() {
             message: "1 plugin loaded, 1 with problems".into()
         })
     );
+}
+
+#[test]
+fn web_requests_are_audited_with_method_status_and_size_but_no_body() {
+    let fixture = fixture(&json!({ "network": ["api.example.com", "offline.example.com"] }));
+    let api = &fixture.plugins.inner.api;
+    let plugin = hello_id();
+    fixture
+        .plugins
+        .set_capability(&plugin, "network", CapabilityState::Allowed)
+        .expect("allow");
+    api.begin(&plugin, "say-hello", false);
+    let fetch = |url: &str, method: &str| {
+        api.call(
+            &plugin,
+            "fetch",
+            json!({ "url": url, "method": method, "body": "c2VjcmV0" }),
+        )
+    };
+    let answer = fetch("https://api.example.com/items?q=1", "post").expect("fetch");
+    assert_eq!(answer["status"], 201);
+    assert!(fetch("https://offline.example.com/", "GET").is_err());
+    assert_eq!(
+        fetch("https://other.example.com/", "GET")
+            .expect_err("not declared")
+            .code,
+        ApiErrorCode::PermissionDenied
+    );
+    assert!(fetch("https://api.example.com/", "GET\r\nX").is_err());
+    api.end(&plugin);
+    assert_eq!(
+        *lock(&fixture.ui.requests),
+        [
+            "POST https://api.example.com/items?q=1",
+            "GET https://offline.example.com/"
+        ]
+    );
+    let page = fixture
+        .plugins
+        .audit(&glinto_broker::AuditFilter::default(), 10)
+        .expect("audit");
+    // Newest first: the refused host, the failed request, the answered one.
+    assert_eq!(page.len(), 3);
+    assert_eq!(page[0].detail, "other.example.com");
+    assert!(!page[0].allowed);
+    assert_eq!(page[0].method.as_deref(), Some("GET"));
+    assert_eq!(page[1].error.as_deref(), Some("no route to host"));
+    assert_eq!(page[1].status, None);
+    let answered = &page[2];
+    assert_eq!(
+        (
+            answered.detail.as_str(),
+            answered.method.as_deref(),
+            answered.status,
+            answered.bytes
+        ),
+        ("api.example.com", Some("POST"), Some(201), Some(5))
+    );
+    let json = serde_json::to_string(answered).expect("json");
+    assert!(!json.contains("c2VjcmV0") && !json.contains("aGVsbG8") && !json.contains("q=1"));
+}
+
+#[test]
+fn the_privacy_report_shows_grants_uses_data_and_schedules() {
+    let fixture = fixture(&json!({ "clipboard": ["write"], "network": ["api.example.com"] }));
+    let api = &fixture.plugins.inner.api;
+    let plugin = hello_id();
+    fixture
+        .plugins
+        .set_capability(&plugin, "clipboard", CapabilityState::Allowed)
+        .expect("allow");
+    api.begin(&plugin, "say-hello", false);
+    api.call(&plugin, "clipboard.copy", json!({ "text": "Hi" }))
+        .expect("copy");
+    api.call(
+        &plugin,
+        "storage.set",
+        json!({ "key": "greeting", "value": "Hello" }),
+    )
+    .expect("store");
+    api.call(&plugin, "cache.set", json!({ "key": "k", "value": "v" }))
+        .expect("cache");
+    api.end(&plugin);
+
+    let report = fixture.plugins.privacy();
+    let hello = report
+        .iter()
+        .find(|entry| entry.id == plugin)
+        .expect("hello");
+    assert!(hello.loaded && !hello.user_disabled);
+    let capability = |key: &str| {
+        hello
+            .capabilities
+            .iter()
+            .find(|capability| capability.key == key)
+            .expect("declared")
+    };
+    let clipboard = capability("clipboard");
+    assert_eq!(clipboard.state, CapabilityState::Allowed);
+    assert_eq!(
+        clipboard.granted.as_deref(),
+        Some("Copy text to the clipboard")
+    );
+    assert!(clipboard.last_used.is_some() && clipboard.last_allowed.is_some());
+    let network = capability("network");
+    assert_eq!(network.state, CapabilityState::Ask);
+    assert_eq!(
+        network.declared.as_deref(),
+        Some("Connect to api.example.com")
+    );
+    assert_eq!(network.granted, None);
+    assert_eq!(network.last_used, None);
+    assert!(hello.storage_bytes > 0 && hello.cache_bytes > 0);
+    let sync = &hello.scheduled[0];
+    assert_eq!(
+        (sync.name.as_str(), sync.mode, sync.interval_secs),
+        ("sync", "background", Some(3600))
+    );
+    assert!(sync.next_run_secs.is_some_and(|secs| secs <= 10));
+    assert_eq!(sync.last_run, None);
+
+    // A scheduled run is recorded, failed or not.
+    fixture.plugins.run_scheduled(&Job {
+        plugin: plugin.clone(),
+        command: "sync".into(),
+    });
+    let report = fixture.plugins.privacy();
+    let run = report[0].scheduled[0].last_run.clone().expect("ran");
+    assert!(run.error.is_some(), "there is no plugin host in tests");
+
+    fixture.plugins.clear_data(&plugin).expect("clear");
+    let report = fixture.plugins.privacy();
+    assert_eq!((report[0].storage_bytes, report[0].cache_bytes), (0, 0));
+    assert_eq!(
+        api.call(&plugin, "storage.get", json!({ "key": "greeting" })),
+        Ok(Value::Null)
+    );
+    // The approval stays.
+    assert!(
+        report[0]
+            .capabilities
+            .iter()
+            .any(|capability| capability.key == "clipboard"
+                && capability.state == CapabilityState::Allowed)
+    );
+
+    // A plugin that is gone still shows with what the log and the approvals know.
+    fixture.plugins.load(&[]);
+    let report = fixture.plugins.privacy();
+    assert_eq!(report.len(), 1);
+    assert!(!report[0].loaded);
+    assert_eq!(report[0].name, "acme.hello");
+    assert_eq!(report[0].capabilities[0].state, CapabilityState::Allowed);
+    let mut exported = Vec::new();
+    assert!(
+        fixture
+            .plugins
+            .export_audit(&glinto_broker::AuditFilter::default(), &mut exported)
+            .expect("export")
+            >= 1
+    );
+    assert!(fixture.plugins.audit_size() > 0);
+
+    // Forgetting its approvals leaves only what the log knows: nothing granted.
+    fixture.plugins.forget_approvals(&plugin).expect("forget");
+    let report = fixture.plugins.privacy();
+    assert!(
+        report[0]
+            .capabilities
+            .iter()
+            .all(|capability| capability.granted.is_none())
+    );
+}
+
+#[test]
+fn turned_off_plugins_leave_root_search_and_do_not_run() {
+    let fixture = fixture(&json!({}));
+    let plugin = hello_id();
+    let titles = |plugins: &Plugins| -> Vec<String> {
+        plugins
+            .provider()
+            .items()
+            .iter()
+            .map(|item| item.title.clone())
+            .collect()
+    };
+    assert!(titles(&fixture.plugins).contains(&"Say Hello".to_owned()));
+    let changes = *lock(&fixture.ui.changes);
+    fixture.plugins.set_disabled(&["acme.hello".to_owned()]);
+    assert!(fixture.plugins.is_disabled(&plugin));
+    assert!(!titles(&fixture.plugins).contains(&"Say Hello".to_owned()));
+    assert!(*lock(&fixture.ui.changes) > changes);
+    let Outcome::Action(ActionOutcome::Toast { message, .. }) =
+        fixture.plugins.start(&plugin, "say-hello", Map::new())
+    else {
+        panic!("refused")
+    };
+    assert!(message.contains("turned off"), "{message}");
+    assert!(fixture.plugins.privacy()[0].user_disabled);
+    assert!(fixture.plugins.extensions()[0].user_disabled);
+    // Not on the timetable any more.
+    assert!(
+        fixture.plugins.privacy()[0].scheduled[0]
+            .next_run_secs
+            .is_none()
+    );
+    fixture.plugins.set_disabled(&[]);
+    assert!(titles(&fixture.plugins).contains(&"Say Hello".to_owned()));
+    assert!(
+        fixture.plugins.privacy()[0].scheduled[0]
+            .next_run_secs
+            .is_some()
+    );
+}
+
+#[test]
+fn toasts_after_an_action_returned_show_with_the_view_while_it_is_open() {
+    let fixture = fixture(&json!({}));
+    let api = &fixture.plugins.inner.api;
+    let plugin = hello_id();
+    let root = fixture.folder.join("hello");
+    let state = Arc::new(ViewState::new(
+        json!({ "type": "list", "props": {}, "children": [] }),
+        ViewKind::Bar,
+        root,
+    ));
+    lock(&api.views).insert((plugin.clone(), 7), Arc::clone(&state));
+    let host = glinto_core::ViewHost::default();
+    let shown = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&shown);
+    host.set_toast_listener(move |_, toast| {
+        lock(&seen).push(toast.map(|(style, text)| (style, text.to_owned())));
+        true
+    });
+    let live = Arc::new(LiveView::new(plugin.clone(), "greetings", None, 7, state));
+    let handle = host.open(Box::new(PluginViewController::new(
+        fixture.plugins.clone(),
+        live,
+        "Greetings",
+    )));
+    api.call(
+        &plugin,
+        "showToast",
+        json!({ "title": "Saved", "message": "3 items", "style": "success" }),
+    )
+    .expect("toast");
+    api.call(&plugin, "hideToast", json!({})).expect("hide");
+    assert_eq!(
+        *lock(&shown),
+        [
+            Some((ToastStyle::Success, "Saved: 3 items".to_owned())),
+            None
+        ]
+    );
+    assert!(lock(&fixture.ui.huds).is_empty());
+    // Once the view closed, the HUD shows it.
+    host.close(handle.id);
+    api.call(
+        &plugin,
+        "showToast",
+        json!({ "title": "Late", "style": "failure" }),
+    )
+    .expect("toast");
+    assert_eq!(*lock(&fixture.ui.huds), ["failure: Late"]);
 }

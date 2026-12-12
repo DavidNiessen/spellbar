@@ -121,6 +121,9 @@ pub struct ListView {
     pub loading: bool,
     /// The row to select, by ID. The first row when absent or unknown.
     pub selected: Option<String>,
+    /// Set when the rows come in pages: the bar asks for the next one as the user scrolls
+    /// near the end.
+    pub pagination: Option<Pagination>,
 }
 
 /// A titled group of rows.
@@ -300,6 +303,19 @@ pub struct GridView {
     pub loading: bool,
     /// The tile to select, by ID. The first tile when absent or unknown.
     pub selected: Option<String>,
+    /// Set when the tiles come in pages: the bar asks for the next one as the user scrolls
+    /// near the end.
+    pub pagination: Option<Pagination>,
+}
+
+/// How a list or grid that loads in pages stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Pagination {
+    /// Whether there is another page. While the view is `loading`, the bar does not ask for
+    /// it again.
+    pub has_more: bool,
 }
 
 /// A titled group of tiles.

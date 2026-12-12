@@ -137,6 +137,7 @@ impl ViewController for RecentFilesView {
             show_detail: true,
             loading: false,
             selected: None,
+            pagination: None,
         }
         .into()
     }

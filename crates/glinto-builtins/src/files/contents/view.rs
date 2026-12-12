@@ -217,6 +217,7 @@ impl ViewController for SearchContentsView {
             show_detail: true,
             loading,
             selected: None,
+            pagination: None,
         }
         .into()
     }

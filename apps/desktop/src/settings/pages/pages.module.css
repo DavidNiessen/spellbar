@@ -614,3 +614,102 @@
 .problemLine[data-tone="quiet"] {
   color: var(--g-text-tertiary);
 }
+
+/* Privacy dashboard. */
+
+.privacyHeader {
+  display: flex;
+  gap: var(--g-space-2);
+  align-items: center;
+  min-width: 0;
+  padding: var(--g-space-3) var(--g-space-4);
+  border-bottom: 1px solid var(--g-separator);
+}
+
+.privacyId {
+  flex: none;
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+  font-weight: var(--g-weight-medium);
+}
+
+.privacyHeader code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.privacyFacts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.auditFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-2);
+  align-items: center;
+  padding: var(--g-space-3) var(--g-space-4);
+  border-bottom: 1px solid var(--g-separator);
+}
+
+.auditExport {
+  margin-left: auto;
+}
+
+.auditTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--g-text-sm);
+  table-layout: fixed;
+}
+
+.auditWhen {
+  width: 18%;
+}
+
+.auditPlugin {
+  width: 16%;
+}
+
+.auditCapability {
+  width: 13%;
+}
+
+.auditResult {
+  width: 24%;
+}
+
+.auditHead {
+  padding: var(--g-space-2) var(--g-space-3);
+  border-bottom: 1px solid var(--g-separator);
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-xs);
+  font-weight: var(--g-weight-medium);
+  text-align: left;
+}
+
+.auditCell {
+  padding: 6px var(--g-space-3);
+  border-bottom: 1px solid var(--g-separator);
+  overflow: hidden;
+  color: var(--g-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auditDetail {
+  font-family: var(--g-font-mono);
+  font-size: var(--g-text-xs);
+}
+
+.auditCell[data-tone="denied"],
+.auditCell[data-tone="failed"] {
+  color: var(--g-danger);
+}
+
+.auditCell[data-tone="ok"] {
+  color: var(--g-text-secondary);
+}

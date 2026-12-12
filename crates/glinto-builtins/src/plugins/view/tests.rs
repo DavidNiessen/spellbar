@@ -25,7 +25,7 @@ fn a_list_with_sections_detail_dropdown_and_actions() {
     let tree = el(
         "list",
         json!({ "navigationTitle": "Fruit", "searchBarPlaceholder": "Search", "isShowingDetail": true,
-                "onSearchTextChange": 7, "onSelectionChange": 8 }),
+                "onSearchTextChange": 7, "onSelectionChange": 8, "hasMore": true, "onLoadMore": 10 }),
         vec![
             slot(
                 "searchBarAccessory",
@@ -131,12 +131,14 @@ fn a_list_with_sections_detail_dropdown_and_actions() {
         Callbacks {
             search_text: Some(7),
             selection: Some(8),
-            dropdown: Some(9)
+            dropdown: Some(9),
+            load_more: Some(10),
         }
     );
     let View::List(list) = &parsed.view else {
         panic!("a list")
     };
+    assert_eq!(list.pagination, Some(Pagination { has_more: true }));
     assert!(
         !list.search.filtering,
         "a list that searches itself does not filter"
@@ -266,6 +268,80 @@ fn forms_details_and_grids() {
     assert_eq!(grid.columns, 4);
     assert!(grid.search.filtering);
     assert_eq!(grid.sections[0].items.len(), 2);
+}
+
+#[test]
+fn pickers_and_pages() {
+    let form = el(
+        "form",
+        json!({}),
+        vec![
+            el(
+                "date-picker",
+                json!({ "id": "due", "title": "Due", "type": "dateTime", "defaultValue": "2026-12-24T18:00" }),
+                vec![],
+            ),
+            el(
+                "tag-picker",
+                json!({ "id": "labels", "title": "Labels", "defaultValue": ["ui"], "placeholder": "None" }),
+                vec![
+                    el(
+                        "dropdown-item",
+                        json!({ "value": "bug", "title": "Bug" }),
+                        vec![],
+                    ),
+                    el(
+                        "dropdown-item",
+                        json!({ "value": "ui", "title": "UI" }),
+                        vec![],
+                    ),
+                ],
+            ),
+            el(
+                "file-picker",
+                json!({ "id": "files", "title": "Files", "allowMultipleSelection": true,
+                        "canChooseDirectories": true, "required": true }),
+                vec![],
+            ),
+        ],
+    );
+    let View::Form(parsed) = parse(&form).expect("valid").view else {
+        panic!("a form")
+    };
+    let FormField::DatePicker(date) = &parsed.fields[0] else {
+        panic!("a date picker")
+    };
+    assert_eq!(date.kind, DateKind::DateTime);
+    assert_eq!(date.default_value, "2026-12-24T18:00");
+    let FormField::TagPicker(tags) = &parsed.fields[1] else {
+        panic!("a tag picker")
+    };
+    assert_eq!(tags.options.len(), 2);
+    assert_eq!(tags.default_value, ["ui"]);
+    assert_eq!(tags.placeholder.as_deref(), Some("None"));
+    let FormField::FilePicker(files) = &parsed.fields[2] else {
+        panic!("a file picker")
+    };
+    assert!(files.multiple && files.directories && files.required);
+    let bad = el(
+        "form",
+        json!({}),
+        vec![el(
+            "date-picker",
+            json!({ "id": "d", "type": "week" }),
+            vec![],
+        )],
+    );
+    assert_eq!(
+        parse(&bad).expect_err("bad").to_string(),
+        "form > date-picker[0].type: must be \"date\" or \"dateTime\""
+    );
+    // Without a handler there are no pages, whatever hasMore says.
+    let grid = el("grid", json!({ "hasMore": true }), vec![]);
+    let View::Grid(grid) = parse(&grid).expect("valid").view else {
+        panic!("a grid")
+    };
+    assert_eq!(grid.pagination, None);
 }
 
 #[test]

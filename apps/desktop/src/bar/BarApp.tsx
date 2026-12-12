@@ -495,6 +495,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         onKeyDown={onFormKeyDown}
         onFocusField={(id) => formFocus.current.set(formView.id, id)}
         platform={platform}
+        onPickFiles={backend.pickFiles}
       />
     );
   } else if (bar.count === 0) {
@@ -512,6 +513,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         iconUrl={backend.iconUrl}
         onSelect={bar.select}
         onRun={runIndex}
+        onEndReached={bar.loadMore}
       />
     );
   } else {
@@ -526,6 +528,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         iconUrl={backend.iconUrl}
         onSelect={bar.select}
         onRun={runIndex}
+        onEndReached={bar.loadMore}
       />
     );
     const detail = view.showDetail ? listItems(view)[bar.selected]?.detail : null;

@@ -247,6 +247,59 @@ pub async fn view_dropdown(
     Ok(state.engine.views().set_dropdown(view_id, &value)?)
 }
 
+/// Tells an open view which row is selected (`null` when none), so a plugin's
+/// `onSelectionChange` runs. The bar throttles these; repeats of the same row are dropped.
+#[tauri::command]
+pub async fn view_select(
+    state: State<'_, AppState>,
+    view_id: ViewId,
+    item_id: Option<String>,
+) -> Result<(), CommandError> {
+    Ok(state.engine.views().select(view_id, item_id.as_deref())?)
+}
+
+/// Loads the next page of a paginated list or grid (`pagination.hasMore`) and renders the
+/// view again.
+#[tauri::command]
+pub async fn view_load_more(
+    state: State<'_, AppState>,
+    view_id: ViewId,
+) -> Result<View, CommandError> {
+    Ok(state.engine.views().load_more(view_id)?)
+}
+
+/// Asks for files or folders with the system's dialog, for a form's file picker. Empty
+/// when the user cancelled.
+#[tauri::command]
+pub async fn pick_files(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    title: String,
+    multiple: bool,
+    directories: bool,
+) -> Result<Vec<String>, CommandError> {
+    use tauri::Manager as _;
+    use tauri_plugin_dialog::DialogExt as _;
+    let mut dialog = app.dialog().file().set_title(title).set_parent(&window);
+    if let Ok(home) = app.path().home_dir() {
+        dialog = dialog.set_directory(home);
+    }
+    // The bar hides when it loses focus; the dialog takes the focus while it is open.
+    let held = bar::hold_open(&app);
+    let picked = match (directories, multiple) {
+        (true, true) => dialog.blocking_pick_folders().unwrap_or_default(),
+        (true, false) => dialog.blocking_pick_folder().into_iter().collect(),
+        (false, true) => dialog.blocking_pick_files().unwrap_or_default(),
+        (false, false) => dialog.blocking_pick_file().into_iter().collect(),
+    };
+    drop(held);
+    Ok(picked
+        .into_iter()
+        .filter_map(|path| path.into_path().ok())
+        .map(|path| path.display().to_string())
+        .collect())
+}
+
 /// Closes a view the user navigated away from. Unknown IDs are ignored.
 #[tauri::command]
 #[allow(

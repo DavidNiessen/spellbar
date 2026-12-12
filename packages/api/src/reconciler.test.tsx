@@ -1,7 +1,17 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Bridge, installBridge } from "./bridge";
-import { Action, ActionPanel, Detail, Form, List } from "./components";
+import {
+  Action,
+  ActionPanel,
+  Detail,
+  dateValue,
+  Form,
+  type FormValues,
+  Grid,
+  List,
+  parseDateValue,
+} from "./components";
 import { usePromise } from "./hooks";
 import { openViews, renderer, useNavigation } from "./runtime";
 
@@ -344,5 +354,93 @@ describe("the renderer", () => {
     } finally {
       console.error = original;
     }
+  });
+});
+
+describe("pages and pickers", () => {
+  it("lists that load in pages send hasMore and a load handler", async () => {
+    const loads: number[] = [];
+    const { view, tree } = mount(() => (
+      <List
+        onSelectionChange={() => {}}
+        pagination={{ hasMore: true, onLoadMore: () => loads.push(1), pageSize: 20 }}
+      >
+        <List.Item title="One" />
+      </List>
+    ));
+    const props = tree().props;
+    expect(props.hasMore).toBe(true);
+    expect(props.pagination).toBeUndefined();
+    expect(props.pageSize).toBeUndefined();
+    expect(typeof props.onSelectionChange).toBe("number");
+    await renderer.invoke(view, props.onLoadMore as number, []);
+    expect(loads).toEqual([1]);
+
+    const grid = mount(() => <Grid pagination={{ hasMore: false, onLoadMore: () => {} }} />);
+    expect(grid.tree().props.hasMore).toBe(false);
+    expect(typeof grid.tree().props.onLoadMore).toBe("number");
+    expect(mount(() => <List />).tree().props.hasMore).toBeUndefined();
+  });
+
+  it("date, tag and file pickers serialise and submit typed values", async () => {
+    const submitted: FormValues[] = [];
+    const due = new Date(2026, 11, 24, 9, 30);
+    const { view, tree } = mount(() => (
+      <Form
+        actions={
+          <ActionPanel>
+            <Action.SubmitForm onSubmit={(values) => void submitted.push(values)} />
+          </ActionPanel>
+        }
+      >
+        <Form.DatePicker id="due" title="Due" defaultValue={due} />
+        <Form.DatePicker
+          id="at"
+          title="At"
+          type={Form.DatePicker.Type.DateTime}
+          defaultValue={due}
+        />
+        <Form.TagPicker id="labels" title="Labels" defaultValue={["bug"]}>
+          <Form.TagPicker.Item value="bug" title="Bug" />
+          <Form.TagPicker.Item value="docs" title="Docs" />
+        </Form.TagPicker>
+        <Form.FilePicker id="files" title="Files" allowMultipleSelection canChooseDirectories />
+      </Form>
+    ));
+    const form = tree();
+    const [day, time] = find(form, "date-picker");
+    expect(day?.props).toEqual({
+      id: "due",
+      title: "Due",
+      type: "date",
+      defaultValue: "2026-12-24",
+    });
+    expect(time?.props.defaultValue).toBe("2026-12-24T09:30");
+    const [tags] = find(form, "tag-picker");
+    expect(tags?.props.defaultValue).toEqual(["bug"]);
+    expect(find(form, "dropdown-item").map((item) => item.props.value)).toEqual(["bug", "docs"]);
+    expect(find(form, "file-picker")[0]?.props).toEqual({
+      id: "files",
+      title: "Files",
+      allowMultipleSelection: true,
+      canChooseDirectories: true,
+    });
+
+    const submit = find(form, "action")[0]?.props.onAction as number;
+    await renderer.invoke(view, submit, [
+      { due: "2027-01-02", at: "", labels: ["docs"], files: ["/home/ada/notes.md"] },
+    ]);
+    const values = submitted[0] ?? {};
+    expect(values.due).toEqual(new Date(2027, 0, 2));
+    expect(values.at).toBeNull();
+    expect(values.labels).toEqual(["docs"]);
+    expect(values.files).toEqual(["/home/ada/notes.md"]);
+  });
+
+  it("formats and parses date values in local time", () => {
+    expect(dateValue(null, "date")).toBe("");
+    expect(dateValue(new Date(2026, 0, 5, 7, 4), "dateTime")).toBe("2026-01-05T07:04");
+    expect(parseDateValue("2026-01-05T07:04")).toEqual(new Date(2026, 0, 5, 7, 4));
+    expect(parseDateValue("tomorrow")).toBeNull();
   });
 });

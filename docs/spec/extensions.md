@@ -145,6 +145,32 @@ Rules:
 - `shell` and broad `fs` grants are shown with a warning and need maintainer sign-off in the
   marketplace.
 
+### 3.1 Privacy dashboard (EXT-11)
+
+Settings › Privacy, also opened by "Privacy Dashboard" in root search, shows what plugins may
+do, what they did and what they keep, and the data Glinto keeps itself. Nothing on it leaves
+the computer.
+
+- **Per plugin**: each capability with what the manifest declares beside what the user
+  granted, its state (allowed, asks first, revoked) and when it was last used and last
+  allowed. Plugins that are no longer installed stay listed while the audit log or the
+  approvals know them.
+- **Storage**: the bytes of the plugin's `LocalStorage` and cache.
+- **Schedule**: each background and tray command with its interval, its next run and its last
+  run since the app started (when, how long, and why it failed).
+- **Audit log**: the broker's decisions, newest first, filtered by plugin, capability and
+  period, 100 at a time with older pages on request. Web requests show method, host, status
+  and the size of the answer; bodies are never logged. The log can be exported as a JSON
+  array, oldest first.
+- **Actions**: revoke a capability (or ask again), clear a plugin's data (its `LocalStorage`
+  and cache; preferences and approvals stay, and a running plugin starts with a fresh
+  runtime), turn a plugin off or on (`[plugins] disabled` in `settings.toml`: its commands
+  leave root search, background and tray commands stop and its tray icon goes), and forget
+  the approvals of a plugin that is gone.
+- **Glinto's data**: clipboard history, the file index, ranking (what Glinto learned from
+  picks), search history and remembered argument values, each with its entry count and size
+  and a way to clear it after a confirmation (the file index is read again from scratch).
+
 ## 4. SDK (`@glinto/api`)
 
 ### 4.1 Components
@@ -171,12 +197,21 @@ Snippet" use:
   titled sections; with a `placeholder` it may stay empty), `Description` (read-only text)
   and `Separator`. Input fields have a stable `id`, a `title` (the label), optional `info`
   (a hint under the field) and `placeholder`, a default value and `required`.
-  `DatePicker`, `TagPicker` and `FilePicker` come later; they are not part of the protocol
-  yet.
+- **Pickers.** `DatePicker` asks for a day (`type="date"`, the default) or a day and a time
+  (`type="dateTime"`, also `Form.DatePicker.Type.DateTime`) with the system's date input.
+  `TagPicker` chooses any number of `Form.TagPicker.Item`s, shown as removable chips with a
+  menu of the rest (⌫ takes back the last one). `FilePicker` opens the system's file dialog:
+  files, or folders with `canChooseDirectories`, one or several with
+  `allowMultipleSelection`; ↵ on its button opens the dialog. Plugin preferences of type
+  `file` and `directory` show as file pickers in Settings.
 - **Values.** The bar keeps what the user enters, so re-rendering the form (for example when
   data loads) never loses input; fields the user has not touched take the new defaults.
   Values are passed to actions as an object keyed by field ID: strings for text fields,
-  text areas and dropdowns, booleans for checkboxes.
+  text areas and dropdowns, booleans for checkboxes, a `Date` (or `null`) for date pickers,
+  and lists of strings for tag pickers (option values) and file pickers (absolute paths). In
+  the protocol a date is local time text, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`; the SDK turns it
+  into a `Date` before `onSubmit` runs. The host checks that dates exist, that tags are
+  options and that paths are absolute and came from the picker.
 - **Submitting.** The first action submits: ⌘↵ in any field, ↵ in a single-line field. The
   bar and then the host check required fields before the plugin's handler runs. Other actions
   are listed in the action panel and receive the values unchecked, so "Discard" or "Delete"
@@ -200,10 +235,27 @@ Snippet" use:
 Available now:
 
 - Components: `List` (sections, items with accessories and detail, `EmptyView`, `Dropdown`
-  as search bar accessory, `onSearchTextChange`), `Grid`, `Detail` with
-  `Metadata`, `Form` with `TextField`, `PasswordField`, `TextArea`, `Checkbox`, `Dropdown`,
-  `Description` and `Separator`, `ActionPanel` with sections, `Action` and the presets
-  `Copy`, `Paste`, `OpenUrl`, `Open`, `Reveal`, `Push`, `Pop` and `SubmitForm`, and `Tray`.
+  as search bar accessory, `onSearchTextChange`, `onSelectionChange`, `pagination`), `Grid`
+  (the same, without the detail pane), `Detail` with `Metadata`, `Form` with `TextField`,
+  `PasswordField`, `TextArea`, `Checkbox`, `Dropdown`, `DatePicker`, `TagPicker`,
+  `FilePicker`, `Description` and `Separator`, `ActionPanel` with sections, `Action` and the
+  presets `Copy`, `Paste`, `OpenUrl`, `Open`, `Reveal`, `Push`, `Pop` and `SubmitForm`, and
+  `Tray`.
+- **Selection.** `onSelectionChange(id)` runs with the selected row's ID (`null` when the
+  list is empty) when a list or grid opens and whenever the selection moves. The bar reports
+  at most every 100 ms while the user holds an arrow key and always sends the row it stopped
+  on; the app drops repeats of the same row.
+- **Pagination.** `pagination={{ hasMore, onLoadMore, pageSize }}` on a `List` or `Grid`
+  loads rows in pages: the bar calls `onLoadMore` when the user scrolls within a few rows of
+  the end, or moves the selection there, while `hasMore` is true and no page is on its way.
+  Render the new rows after the old ones (the selection stays on its row) and set
+  `isLoading` while a page loads. A page that adds no rows stops the loading until the search
+  text changes, so a wrong `hasMore` cannot loop. Filtering lists filter the rows loaded so
+  far. Built-in clipboard history loads its clips 100 at a time the same way.
+- **Late toasts.** A `Toast` changed after the action that showed it returned (for example
+  `toast.style = Toast.Style.Success` when a slow request ends) updates the bar's toast while
+  the bar shows one of the plugin's views; when the bar is hidden or the view closed it shows
+  as a HUD instead. `hideToast` clears it.
 - APIs: `showHud`, `showToast` (returns a `Toast` whose `style`, `title` and `message` can be
   changed), `hideToast`, `confirmAlert`, `closeBar`, `popToRoot`, `Clipboard.copy`,
   `Clipboard.paste`, `Clipboard.readText`, `getSelectedText`, `open`, `reveal`, `fetch`,

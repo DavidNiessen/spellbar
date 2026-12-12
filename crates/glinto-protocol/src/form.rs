@@ -5,7 +5,9 @@
 //! ID. The command either accepts them or rejects them with [`FormErrors`], which the bar
 //! shows next to the fields while the form stays open.
 //!
-//! Date, tag and file pickers are planned and not part of the protocol yet.
+//! Besides text, checkboxes, dropdowns and hotkeys, a form can ask for a date (with or
+//! without a time), several tags from a list of options, or files and folders the user picks
+//! with the system's dialog.
 
 use std::collections::BTreeMap;
 
@@ -81,6 +83,14 @@ pub enum FormField {
     /// A key chord, recorded by pressing it. Its value is the chord's text (see
     /// [`Hotkey`](crate::Hotkey)), or empty.
     HotkeyField(HotkeyField),
+    /// A date, or a date and time. Its value is `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM` in local
+    /// time, or empty.
+    DatePicker(DatePicker),
+    /// Any number of tags from a list of options. Its value is a list of option values.
+    TagPicker(TagPicker),
+    /// Files or folders, picked with the system's dialog. Its value is a list of absolute
+    /// paths.
+    FilePicker(FilePicker),
     /// Read-only text between the fields, such as a hint about the fields below.
     Description {
         /// Label in the label column, if any.
@@ -101,6 +111,9 @@ impl FormField {
             Self::Checkbox(field) => Some(&field.id),
             Self::Dropdown(field) => Some(&field.id),
             Self::HotkeyField(field) => Some(&field.id),
+            Self::DatePicker(field) => Some(&field.id),
+            Self::TagPicker(field) => Some(&field.id),
+            Self::FilePicker(field) => Some(&field.id),
             Self::Description { .. } | Self::Separator => None,
         }
     }
@@ -113,6 +126,9 @@ impl FormField {
             Self::Checkbox(field) => &field.title,
             Self::Dropdown(field) => &field.title,
             Self::HotkeyField(field) => &field.title,
+            Self::DatePicker(field) => &field.title,
+            Self::TagPicker(field) => &field.title,
+            Self::FilePicker(field) => &field.title,
             Self::Description { .. } | Self::Separator => "",
         }
     }
@@ -124,6 +140,9 @@ impl FormField {
             Self::TextArea(field) => field.required,
             Self::Dropdown(field) => field.required,
             Self::HotkeyField(field) => field.required,
+            Self::DatePicker(field) => field.required,
+            Self::TagPicker(field) => field.required,
+            Self::FilePicker(field) => field.required,
             Self::Checkbox(_) | Self::Description { .. } | Self::Separator => false,
         }
     }
@@ -139,6 +158,9 @@ impl FormField {
             Self::Checkbox(field) => Some(FormValue::Bool(field.default_value)),
             Self::Dropdown(field) => Some(FormValue::Text(field.initial_value().to_owned())),
             Self::HotkeyField(field) => Some(FormValue::Text(field.default_value.clone())),
+            Self::DatePicker(field) => Some(FormValue::Text(field.default_value.clone())),
+            Self::TagPicker(field) => Some(FormValue::List(field.default_value.clone())),
+            Self::FilePicker(field) => Some(FormValue::List(field.default_value.clone())),
             Self::Description { .. } | Self::Separator => None,
         }
     }
@@ -165,6 +187,24 @@ impl From<Dropdown> for FormField {
 impl From<HotkeyField> for FormField {
     fn from(field: HotkeyField) -> Self {
         Self::HotkeyField(field)
+    }
+}
+
+impl From<DatePicker> for FormField {
+    fn from(field: DatePicker) -> Self {
+        Self::DatePicker(field)
+    }
+}
+
+impl From<TagPicker> for FormField {
+    fn from(field: TagPicker) -> Self {
+        Self::TagPicker(field)
+    }
+}
+
+impl From<FilePicker> for FormField {
+    fn from(field: FilePicker) -> Self {
+        Self::FilePicker(field)
     }
 }
 
@@ -521,6 +561,202 @@ impl HotkeyField {
     }
 }
 
+/// Whether a [`DatePicker`] asks for a time too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum DateKind {
+    /// A day: `YYYY-MM-DD`.
+    #[default]
+    Date,
+    /// A day and a time of day: `YYYY-MM-DDTHH:MM`.
+    DateTime,
+}
+
+/// A date field.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct DatePicker {
+    /// Identifies the field within its form; values are keyed by it.
+    pub id: String,
+    /// Label.
+    pub title: String,
+    /// A hint shown under the field.
+    pub info: Option<String>,
+    /// A date alone, or with a time.
+    pub kind: DateKind,
+    /// The value the field starts with, in the format of its kind; empty for none.
+    pub default_value: String,
+    /// Whether the form can only be submitted once a date is chosen.
+    pub required: bool,
+}
+
+impl DatePicker {
+    /// An empty, optional date field.
+    pub fn new(id: impl Into<String>, title: impl Into<String>, kind: DateKind) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            info: None,
+            kind,
+            default_value: String::new(),
+            required: false,
+        }
+    }
+
+    /// Sets the value the field starts with.
+    #[must_use]
+    pub fn with_value(mut self, value: impl Into<String>) -> Self {
+        self.default_value = value.into();
+        self
+    }
+
+    /// Sets the hint under the field.
+    #[must_use]
+    pub fn with_info(mut self, info: impl Into<String>) -> Self {
+        self.info = Some(info.into());
+        self
+    }
+
+    /// Makes the field required.
+    #[must_use]
+    pub fn required(mut self) -> Self {
+        self.required = true;
+        self
+    }
+}
+
+/// A field for several tags, each one of the options.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct TagPicker {
+    /// Identifies the field within its form; values are keyed by it.
+    pub id: String,
+    /// Label.
+    pub title: String,
+    /// Shown while no tag is chosen.
+    pub placeholder: Option<String>,
+    /// A hint shown under the field.
+    pub info: Option<String>,
+    /// The tags that can be chosen.
+    pub options: Vec<DropdownOption>,
+    /// Values of the tags chosen at first; unknown ones are left out.
+    pub default_value: Vec<String>,
+    /// Whether the form can only be submitted once a tag is chosen.
+    pub required: bool,
+}
+
+impl TagPicker {
+    /// A tag field with these options and none chosen.
+    pub fn new(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        options: Vec<DropdownOption>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            placeholder: None,
+            info: None,
+            options,
+            default_value: Vec::new(),
+            required: false,
+        }
+    }
+
+    /// Chooses tags at first, by value.
+    #[must_use]
+    pub fn with_value(mut self, values: Vec<String>) -> Self {
+        self.default_value = values;
+        self
+    }
+
+    /// Sets the placeholder.
+    #[must_use]
+    pub fn with_placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = Some(placeholder.into());
+        self
+    }
+
+    /// Whether `value` is one of the options.
+    pub fn has_option(&self, value: &str) -> bool {
+        self.options.iter().any(|option| option.value == value)
+    }
+}
+
+/// A field for files or folders, picked with the system's dialog.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct FilePicker {
+    /// Identifies the field within its form; values are keyed by it.
+    pub id: String,
+    /// Label.
+    pub title: String,
+    /// A hint shown under the field.
+    pub info: Option<String>,
+    /// Whether several can be picked.
+    pub multiple: bool,
+    /// Pick folders instead of files.
+    pub directories: bool,
+    /// The paths the field starts with.
+    pub default_value: Vec<String>,
+    /// Whether the form can only be submitted once something is picked.
+    pub required: bool,
+}
+
+impl FilePicker {
+    /// A field for one file, empty.
+    pub fn new(id: impl Into<String>, title: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            info: None,
+            multiple: false,
+            directories: false,
+            default_value: Vec::new(),
+            required: false,
+        }
+    }
+
+    /// Lets the user pick several.
+    #[must_use]
+    pub fn multiple(mut self) -> Self {
+        self.multiple = true;
+        self
+    }
+
+    /// Picks folders instead of files.
+    #[must_use]
+    pub fn directories(mut self) -> Self {
+        self.directories = true;
+        self
+    }
+
+    /// Sets the paths the field starts with.
+    #[must_use]
+    pub fn with_value(mut self, paths: Vec<String>) -> Self {
+        self.default_value = paths;
+        self
+    }
+
+    /// Sets the hint under the field.
+    #[must_use]
+    pub fn with_info(mut self, info: impl Into<String>) -> Self {
+        self.info = Some(info.into());
+        self
+    }
+
+    /// Makes the field required.
+    #[must_use]
+    pub fn required(mut self) -> Self {
+        self.required = true;
+        self
+    }
+}
+
 /// A group of dropdown options.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -532,10 +768,11 @@ pub struct DropdownSection {
     pub options: Vec<DropdownOption>,
 }
 
-/// The value of one field: text for text fields, text areas and dropdowns (the chosen
-/// option's value), a boolean for checkboxes.
+/// The value of one field: text for text fields, text areas, dropdowns (the chosen option's
+/// value), hotkeys and dates, a boolean for checkboxes, a list for tags and files.
 ///
-/// Serialised as a plain JSON string or boolean, so values read naturally on both sides.
+/// Serialised as a plain JSON string, boolean or array of strings, so values read naturally
+/// on both sides.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -545,6 +782,8 @@ pub enum FormValue {
     Text(String),
     /// On or off.
     Bool(bool),
+    /// Several texts: tags or paths.
+    List(Vec<String>),
 }
 
 impl FormValue {
@@ -552,7 +791,7 @@ impl FormValue {
     pub fn as_text(&self) -> Option<&str> {
         match self {
             Self::Text(text) => Some(text),
-            Self::Bool(_) => None,
+            Self::Bool(_) | Self::List(_) => None,
         }
     }
 
@@ -560,7 +799,15 @@ impl FormValue {
     pub fn as_bool(&self) -> Option<bool> {
         match self {
             Self::Bool(value) => Some(*value),
-            Self::Text(_) => None,
+            Self::Text(_) | Self::List(_) => None,
+        }
+    }
+
+    /// The texts, if this is a list.
+    pub fn as_list(&self) -> Option<&[String]> {
+        match self {
+            Self::List(list) => Some(list),
+            Self::Text(_) | Self::Bool(_) => None,
         }
     }
 }
@@ -580,6 +827,12 @@ impl From<&str> for FormValue {
 impl From<bool> for FormValue {
     fn from(value: bool) -> Self {
         Self::Bool(value)
+    }
+}
+
+impl From<Vec<String>> for FormValue {
+    fn from(list: Vec<String>) -> Self {
+        Self::List(list)
     }
 }
 
@@ -609,6 +862,11 @@ impl FormValues {
     /// Whether a checkbox is checked.
     pub fn bool(&self, id: &str) -> Option<bool> {
         self.get(id).and_then(FormValue::as_bool)
+    }
+
+    /// The tags or paths of a tag or file picker.
+    pub fn list(&self, id: &str) -> Option<&[String]> {
+        self.get(id).and_then(FormValue::as_list)
     }
 
     /// Sets the value of a field, returning the previous one.

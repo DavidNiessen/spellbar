@@ -13,6 +13,7 @@ use crate::color_picker::PickerStarted;
 use crate::commands;
 use crate::onboarding::{BarHotkeyPressed, ipc as onboarding};
 use crate::plugins::{self, PluginQuestion};
+use crate::privacy;
 use crate::settings::{CommandsChanged, SettingsChanged, ShowSettingsPage, ipc as settings};
 
 /// The bar became visible. The UI plays the show animation.
@@ -97,6 +98,28 @@ pub struct ViewChanged {
     pub view_id: ViewId,
 }
 
+/// An open view shows a toast, or hides it (`toast` `null`), after the action that started it
+/// returned, such as a plugin's `toast.style = Success` at the end of a slow request. The
+/// bar shows it if the view is on its stack.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewToast {
+    /// The view.
+    pub view_id: ViewId,
+    /// What to show.
+    pub toast: Option<ToastMessage>,
+}
+
+/// A toast's look and text.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ToastMessage {
+    /// Success or failure.
+    pub style: ToastStyle,
+    /// The message.
+    pub message: String,
+}
+
 /// Open views that cannot be shown any more, because the plugin that rendered them was
 /// reloaded during development. The bar goes back to the view below the first of them, or to
 /// root search, and shows the toast.
@@ -133,6 +156,9 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::view_search,
             commands::view_action,
             commands::view_dropdown,
+            commands::view_select,
+            commands::view_load_more,
+            commands::pick_files,
             commands::close_view,
             commands::close_all_views,
             commands::open_url,
@@ -183,12 +209,20 @@ pub fn builder() -> Builder<tauri::Wry> {
             plugins::extension_list,
             plugins::save_extension_preferences,
             plugins::set_extension_capability,
+            privacy::privacy_overview,
+            privacy::privacy_audit,
+            privacy::export_privacy_audit,
+            privacy::clear_plugin_data,
+            privacy::forget_plugin_approvals,
+            privacy::set_plugin_enabled,
+            privacy::clear_data_store,
         ])
         .events(collect_events![
             BarShown,
             BarHidden,
             HudMessage,
             ViewChanged,
+            ViewToast,
             ViewsClosed,
             ResultsChanged,
             SettingsChanged,

@@ -574,6 +574,7 @@ impl ViewController for ProcessesView {
             show_detail: self.details,
             loading: !snapshot.measured,
             selected: None,
+            pagination: None,
         }
         .into()
     }

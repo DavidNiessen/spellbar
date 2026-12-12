@@ -1,0 +1,556 @@
+import { useCallback, useEffect, useState } from "react";
+import { ItemIcon } from "../../bar/ItemIcon";
+import { errorMessage } from "../../ipc/backend";
+import { useSettings } from "../context";
+import {
+  Banner,
+  Button,
+  ConfirmDialog,
+  Path,
+  rowAnchor,
+  Section,
+  Select,
+  SettingRow,
+  Switch,
+} from "../controls";
+import {
+  auditDetail,
+  auditOutcome,
+  capabilityTitle,
+  formatBytes,
+  formatDuration,
+  PERIODS,
+  type Period,
+  STORE_TEXT,
+  storeSummary,
+  timeAgo,
+  timeUntil,
+} from "../privacy";
+import type {
+  AuditQuery,
+  AuditRow,
+  CapabilityUseRow,
+  DataStore,
+  PluginPrivacyRow,
+  PrivacyOverview,
+  ScheduledRow,
+} from "../types";
+import styles from "./pages.module.css";
+
+/** Audit entries per page. */
+export const AUDIT_PAGE = 100;
+/** How often times like "2 minutes ago" are brought up to date. */
+const CLOCK_MS = 30_000;
+
+/** Something that asks first: what to ask and what to do. */
+interface Confirmation {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  run(): Promise<void>;
+}
+
+/** The current time, brought up to date every half minute. */
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), CLOCK_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+/**
+ * Settings › Privacy (EXT-11): what each plugin may do and did, the log of its requests, the
+ * data it keeps and when it runs on its own; and the data Glinto keeps itself. Every part has
+ * a way to take it back: revoke, clear, turn off.
+ */
+export function PrivacyPage() {
+  const { backend } = useSettings();
+  const now = useNow();
+  const [overview, setOverview] = useState<PrivacyOverview | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  /** Bumped after every change, so the audit log reads again too. */
+  const [generation, setGeneration] = useState(0);
+
+  const load = useCallback(() => {
+    backend
+      .privacyOverview()
+      .then((next) => {
+        setOverview(next);
+        setGeneration((current) => current + 1);
+      })
+      .catch((error: unknown) => setProblem(errorMessage(error)));
+  }, [backend]);
+  useEffect(load, [load]);
+  useEffect(() => backend.onCommandsChanged(load), [backend, load]);
+
+  /** Runs a change, then reads everything again; a failure shows across the top. */
+  const change = (step: () => Promise<unknown>) => {
+    step()
+      .then(() => {
+        setProblem(null);
+        load();
+      })
+      .catch((error: unknown) => setProblem(errorMessage(error)));
+  };
+
+  if (!overview) return problem ? <Banner tone="danger">{problem}</Banner> : null;
+
+  return (
+    <>
+      <p className={styles.intro}>
+        What plugins may do, what they did and what they keep, and the data Glinto keeps on this
+        computer. Nothing here leaves the computer.
+      </p>
+      {problem ? <Banner tone="danger">{problem}</Banner> : null}
+      {!overview.pluginsAvailable ? (
+        <Banner tone="info">Plugins are not available on this system.</Banner>
+      ) : overview.plugins.length === 0 ? (
+        <Section title="Extensions">
+          <p className={styles.problemLine} data-tone="quiet">
+            No plugin is installed or has asked for anything yet.
+          </p>
+        </Section>
+      ) : (
+        overview.plugins.map((plugin) => (
+          <PluginSection
+            key={plugin.id}
+            plugin={plugin}
+            now={now}
+            onChange={change}
+            onConfirm={setConfirming}
+          />
+        ))
+      )}
+      {overview.pluginsAvailable ? (
+        <AuditLog
+          plugins={overview.plugins}
+          bytes={overview.auditBytes}
+          now={now}
+          generation={generation}
+          onProblem={setProblem}
+        />
+      ) : null}
+      <Section
+        title="Glinto's Data"
+        description="What Glinto keeps on this computer to search and rank. It never leaves it."
+      >
+        {overview.stores.map((store) => (
+          <StoreRow
+            key={store.kind}
+            store={store}
+            onConfirm={(confirmation) =>
+              setConfirming({
+                ...confirmation,
+                run: () => backend.clearDataStore(store.kind),
+              })
+            }
+          />
+        ))}
+      </Section>
+      {confirming ? (
+        <ConfirmDialog
+          title={confirming.title}
+          message={confirming.message}
+          confirmLabel={confirming.confirmLabel}
+          destructive
+          onConfirm={() => {
+            const { run } = confirming;
+            setConfirming(null);
+            change(run);
+          }}
+          onCancel={() => setConfirming(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function PluginSection({
+  plugin,
+  now,
+  onChange,
+  onConfirm,
+}: {
+  plugin: PluginPrivacyRow;
+  now: number;
+  onChange(step: () => Promise<unknown>): void;
+  onConfirm(confirmation: Confirmation): void;
+}) {
+  const { backend } = useSettings();
+  const anchor = `privacy-${plugin.id}`;
+  const title = plugin.loaded ? `${plugin.name} ${plugin.version ?? ""}`.trim() : plugin.name;
+  return (
+    <Section
+      title={title}
+      description={
+        plugin.loaded ? undefined : "No longer installed. Its approvals and log entries remain."
+      }
+    >
+      <div className={styles.privacyHeader} id={rowAnchor(anchor)}>
+        <ItemIcon icon={plugin.icon} kind="command" iconUrl={backend.iconUrl} size={20} />
+        <span className={styles.privacyId}>{plugin.id}</span>
+        {plugin.folder ? <Path>{plugin.folder}</Path> : null}
+      </div>
+      {plugin.hostDisabled ? <p className={styles.problemLine}>{plugin.hostDisabled}</p> : null}
+      {plugin.loaded ? (
+        <SettingRow
+          id={`${anchor}-enabled`}
+          label="Turned On"
+          description={
+            plugin.userDisabled
+              ? "Its commands are hidden and nothing of it runs."
+              : "Its commands show in root search and its background commands run."
+          }
+        >
+          <Switch
+            checked={!plugin.userDisabled}
+            label={`${plugin.name} turned on`}
+            onChange={(enabled) => onChange(() => backend.setPluginEnabled(plugin.id, enabled))}
+          />
+        </SettingRow>
+      ) : (
+        <SettingRow
+          id={`${anchor}-forget`}
+          label="Approvals"
+          description="Forget what you allowed it, so a reinstall asks again."
+        >
+          <Button onClick={() => onChange(() => backend.forgetPluginApprovals(plugin.id))}>
+            Forget Approvals
+          </Button>
+        </SettingRow>
+      )}
+      {plugin.capabilities.map((capability) => (
+        <CapabilityRow
+          key={capability.key}
+          plugin={plugin}
+          capability={capability}
+          now={now}
+          onChange={onChange}
+        />
+      ))}
+      <SettingRow
+        id={`${anchor}-data`}
+        label="Stored Data"
+        description={`Storage ${formatBytes(plugin.storageBytes)} · Cache ${formatBytes(plugin.cacheBytes)}`}
+      >
+        <Button
+          variant="danger"
+          disabled={(plugin.storageBytes ?? 0) + (plugin.cacheBytes ?? 0) === 0}
+          onClick={() =>
+            onConfirm({
+              title: `Clear the data of ${plugin.name}?`,
+              message:
+                "What it stored and cached is deleted. Its preferences and what you allowed it stay.",
+              confirmLabel: "Clear Data",
+              run: () => backend.clearPluginData(plugin.id),
+            })
+          }
+        >
+          Clear Data…
+        </Button>
+      </SettingRow>
+      {plugin.scheduled.map((command) => (
+        <ScheduleRow key={command.name} plugin={plugin} command={command} now={now} />
+      ))}
+    </Section>
+  );
+}
+
+function CapabilityRow({
+  plugin,
+  capability,
+  now,
+  onChange,
+}: {
+  plugin: PluginPrivacyRow;
+  capability: CapabilityUseRow;
+  now: number;
+  onChange(step: () => Promise<unknown>): void;
+}) {
+  const { backend } = useSettings();
+  const used =
+    capability.lastUsed == null
+      ? "Never used"
+      : capability.lastAllowed === capability.lastUsed
+        ? `Last used ${timeAgo(capability.lastUsed, now)}`
+        : `Last asked ${timeAgo(capability.lastUsed, now)}, refused`;
+  const state =
+    capability.state === "allow"
+      ? "Allowed"
+      : capability.state === "ask"
+        ? "Asks first"
+        : "Revoked";
+  return (
+    <SettingRow
+      id={`privacy-${plugin.id}-${capability.key}`}
+      label={capabilityTitle(capability.key)}
+      description={
+        <>
+          <span className={styles.privacyFacts}>
+            <span>Declares: {capability.declared ?? "no longer declared"}</span>
+            <span>Granted: {capability.granted ?? "nothing"}</span>
+            <span>
+              {used} · {state}
+            </span>
+          </span>
+          {capability.warning ? <span> Broad access.</span> : null}
+        </>
+      }
+    >
+      {capability.state === "deny" ? (
+        plugin.loaded && capability.declared ? (
+          <Button
+            onClick={() =>
+              onChange(() => backend.setExtensionCapability(plugin.id, capability.key, "ask"))
+            }
+          >
+            Ask Again
+          </Button>
+        ) : null
+      ) : plugin.loaded && capability.declared ? (
+        <Button
+          variant="danger"
+          aria-label={`Revoke ${capabilityTitle(capability.key)}`}
+          onClick={() =>
+            onChange(() => backend.setExtensionCapability(plugin.id, capability.key, "deny"))
+          }
+        >
+          Revoke
+        </Button>
+      ) : null}
+    </SettingRow>
+  );
+}
+
+function ScheduleRow({
+  plugin,
+  command,
+  now,
+}: {
+  plugin: PluginPrivacyRow;
+  command: ScheduledRow;
+  now: number;
+}) {
+  const every = command.intervalSecs ? `Runs every ${intervalWords(command.intervalSecs)}` : "";
+  const kind = command.mode === "tray" ? "Menu bar or tray" : "Background";
+  const next = plugin.userDisabled ? "turned off" : `next ${timeUntil(command.nextRunSecs)}`;
+  const last = command.lastRun
+    ? `last ran ${timeAgo(command.lastRun.time, now)}, took ${formatDuration(command.lastRun.durationMs)}`
+    : "has not run since Glinto started";
+  return (
+    <SettingRow
+      id={`privacy-${plugin.id}-run-${command.name}`}
+      label={command.title}
+      description={[kind, every, next, last].filter(Boolean).join(" · ")}
+      problem={command.lastRun?.error ? `Last run failed: ${command.lastRun.error}` : null}
+    />
+  );
+}
+
+function intervalWords(seconds: number): string {
+  if (seconds % 3600 === 0) return seconds === 3600 ? "hour" : `${seconds / 3600} hours`;
+  if (seconds % 60 === 0) return seconds === 60 ? "minute" : `${seconds / 60} minutes`;
+  return `${seconds} seconds`;
+}
+
+function StoreRow({
+  store,
+  onConfirm,
+}: {
+  store: DataStore;
+  onConfirm(confirmation: Omit<Confirmation, "run">): void;
+}) {
+  const text = STORE_TEXT[store.kind];
+  return (
+    <SettingRow
+      id={`privacy-store-${store.kind}`}
+      label={text.title}
+      description={store.available ? storeSummary(store.kind, store.entries, store.bytes) : "Off"}
+    >
+      <Button
+        variant="danger"
+        disabled={!store.available}
+        aria-label={`${text.clear.replace("…", "")} ${text.title}`}
+        onClick={() =>
+          onConfirm({
+            title: `${text.confirm}?`,
+            message: text.message,
+            confirmLabel: text.confirm,
+          })
+        }
+      >
+        {text.clear}
+      </Button>
+    </SettingRow>
+  );
+}
+
+function AuditLog({
+  plugins,
+  bytes,
+  now,
+  generation,
+  onProblem,
+}: {
+  plugins: PluginPrivacyRow[];
+  bytes: number | null;
+  now: number;
+  generation: number;
+  onProblem(problem: string | null): void;
+}) {
+  const { backend } = useSettings();
+  const [plugin, setPlugin] = useState("");
+  const [capability, setCapability] = useState("");
+  const [period, setPeriod] = useState<Period>("all");
+  const [rows, setRows] = useState<AuditRow[] | null>(null);
+  const [more, setMore] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+
+  // The period counts back from when the filter was chosen, not from every clock tick.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `generation` reads the log again after a change.
+  const query = useCallback((): AuditQuery => {
+    const ms = PERIODS.find((entry) => entry.value === period)?.ms ?? null;
+    return {
+      plugin: plugin || null,
+      capability: capability || null,
+      since: ms == null ? null : Date.now() - ms,
+      before: null,
+    };
+  }, [plugin, capability, period, generation]);
+
+  useEffect(() => {
+    let current = true;
+    backend
+      .privacyAudit(query(), AUDIT_PAGE)
+      .then((page) => {
+        if (!current) return;
+        setRows(page);
+        setMore(page.length === AUDIT_PAGE);
+      })
+      .catch((error: unknown) => onProblem(errorMessage(error)));
+    return () => {
+      current = false;
+    };
+  }, [backend, query, onProblem]);
+
+  const loadMore = () => {
+    const last = rows?.at(-1);
+    if (!last) return;
+    backend
+      .privacyAudit({ ...query(), before: last.time }, AUDIT_PAGE)
+      .then((page) => {
+        setRows((current) => [...(current ?? []), ...page]);
+        setMore(page.length === AUDIT_PAGE);
+      })
+      .catch((error: unknown) => onProblem(errorMessage(error)));
+  };
+
+  const exportLog = () => {
+    backend
+      .exportPrivacyAudit(query())
+      .then((count) => {
+        if (count != null) setStatus(`Exported ${count} ${count === 1 ? "entry" : "entries"}.`);
+      })
+      .catch((error: unknown) => onProblem(errorMessage(error)));
+  };
+
+  const keys = [...new Set(plugins.flatMap((entry) => entry.capabilities.map((c) => c.key)))];
+  return (
+    <Section
+      title="Audit Log"
+      description={`Every request a plugin made, allowed or not, newest first. Web requests show the method, host, status and size, never what was sent or received. ${formatBytes(bytes)} on disk.`}
+    >
+      <div className={styles.auditFilters} id={rowAnchor("privacy-audit")}>
+        <Select
+          label="Plugin"
+          value={plugin}
+          options={[
+            { value: "", label: "All Plugins" },
+            ...plugins.map((entry) => ({ value: entry.id, label: entry.name })),
+          ]}
+          onChange={setPlugin}
+        />
+        <Select
+          label="Capability"
+          value={capability}
+          options={[
+            { value: "", label: "All Capabilities" },
+            ...keys.map((key) => ({ value: key, label: capabilityTitle(key) })),
+          ]}
+          onChange={setCapability}
+        />
+        <Select<Period>
+          label="Period"
+          value={period}
+          options={PERIODS.map((entry) => ({ value: entry.value as Period, label: entry.label }))}
+          onChange={setPeriod}
+        />
+        <Button className={styles.auditExport} onClick={exportLog}>
+          Export JSON…
+        </Button>
+      </div>
+      {status ? (
+        <p className={styles.hint} role="status">
+          {status}
+        </p>
+      ) : null}
+      {rows && rows.length === 0 ? (
+        <p className={styles.problemLine} data-tone="quiet">
+          Nothing in the log for this filter.
+        </p>
+      ) : null}
+      {rows && rows.length > 0 ? (
+        <table className={styles.auditTable} aria-label="Audit log">
+          <colgroup>
+            <col className={styles.auditWhen} />
+            <col className={styles.auditPlugin} />
+            <col className={styles.auditCapability} />
+            <col />
+            <col className={styles.auditResult} />
+          </colgroup>
+          <thead>
+            <tr>
+              {["When", "Plugin", "Capability", "Request", "Result"].map((title) => (
+                <th key={title} scope="col" className={styles.auditHead}>
+                  {title}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => {
+              const outcome = auditOutcome(row);
+              return (
+                // biome-ignore lint/suspicious/noArrayIndexKey: entries have no IDs and several can share a millisecond.
+                <tr key={`${row.time}-${index}`}>
+                  <td className={styles.auditCell} title={new Date(row.time ?? 0).toLocaleString()}>
+                    {timeAgo(row.time, now)}
+                  </td>
+                  <td className={styles.auditCell}>{row.plugin}</td>
+                  <td className={styles.auditCell}>{capabilityTitle(row.capability)}</td>
+                  <td
+                    className={`${styles.auditCell} ${styles.auditDetail}`}
+                    title={auditDetail(row)}
+                  >
+                    {auditDetail(row)}
+                  </td>
+                  <td className={styles.auditCell} data-tone={outcome.tone} title={outcome.text}>
+                    {outcome.text}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : null}
+      {more ? (
+        <div className={styles.buttonRow}>
+          <Button onClick={loadMore}>Show Older Entries</Button>
+        </div>
+      ) : null}
+    </Section>
+  );
+}

@@ -16,6 +16,7 @@ import type {
   Settings,
   SettingsState,
 } from "../settings/types";
+import { createMockPrivacy } from "./mockPrivacy";
 
 /** Rejects like a command does: `{ kind, message }`. */
 function invalid(message: string): never {
@@ -126,7 +127,7 @@ const DEFAULT_SETTINGS: Settings = {
   calendar: { enabled: true, folders: [], hidden: [] },
   windowManagement: { gap: 0 },
   ai: { downloadModel: false },
-  plugins: { devFolders: [] },
+  plugins: { devFolders: [], disabled: [] },
   advanced: { logLevel: "info" },
 };
 
@@ -160,6 +161,7 @@ const KEYS: Record<SettingChange["setting"], string> = {
   hiddenCalendars: "calendar.hidden",
   windowGap: "window-management.gap",
   downloadModel: "ai.download-model",
+  disabledPlugins: "plugins.disabled",
   logLevel: "advanced.log-level",
 };
 
@@ -236,6 +238,9 @@ function apply(settings: Settings, change: SettingChange): Settings {
       break;
     case "disabledFallbacks":
       next.fallbacks.disabled = change.value;
+      break;
+    case "disabledPlugins":
+      next.plugins.disabled = change.value;
       break;
     case "clipboardHistory":
       next.clipboard.history = change.value;
@@ -504,6 +509,13 @@ export function createMockSettingsBackend({
   };
   const groups = initialGroups();
   const extensions = mockExtensions();
+  const privacy = createMockPrivacy((ids) => {
+    state = {
+      ...state,
+      settings: { ...state.settings, plugins: { ...state.settings.plugins, disabled: ids } },
+    };
+    announce();
+  });
   let clips = 42;
   let pinned = 3;
   let ignoreRules = "# Files and folders that file search leaves out.\n*.log\n/Downloads/\n";
@@ -758,6 +770,40 @@ export function createMockSettingsBackend({
         .find((candidate) => candidate.id === plugin)
         ?.capabilities.find((candidate) => candidate.key === key);
       if (capability) capability.state = decision;
+      privacy.setCapability(plugin, key, decision);
+    },
+    async pickFiles(_title, multiple, directories) {
+      await wait();
+      if (directories) return ["/home/ada/Projects"];
+      return multiple ? ["/home/ada/notes.md", "/home/ada/todo.txt"] : ["/home/ada/notes.md"];
+    },
+    async privacyOverview() {
+      await wait();
+      return privacy.overview();
+    },
+    async privacyAudit(query, limit) {
+      await wait();
+      return privacy.audit(query, limit);
+    },
+    async exportPrivacyAudit(query) {
+      await wait();
+      return privacy.exportCount(query);
+    },
+    async clearPluginData(plugin) {
+      await wait();
+      privacy.clearData(plugin);
+    },
+    async forgetPluginApprovals(plugin) {
+      await wait();
+      privacy.forget(plugin);
+    },
+    async setPluginEnabled(plugin, enabled) {
+      await wait();
+      privacy.setEnabled(plugin, enabled);
+    },
+    async clearDataStore(kind) {
+      await wait();
+      privacy.clearStore(kind);
     },
     async appInfo() {
       await wait();

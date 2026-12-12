@@ -166,6 +166,7 @@ impl ViewController for OpenWithView {
             show_detail: false,
             loading: false,
             selected: None,
+            pagination: None,
         }
         .into()
     }

@@ -10,6 +10,8 @@ export interface Issue {
   state: "open" | "closed";
   priority: "low" | "normal" | "high";
   created: string;
+  /** When it should be fixed, as an ISO date. */
+  due?: string;
 }
 
 const KEY = "issues";

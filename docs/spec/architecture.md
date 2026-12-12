@@ -993,6 +993,28 @@ a timer) reaches the bar through the view's notifier, like a running script's ou
 `SubmitForm`'s handler may answer `{ errors, message }`; the SDK sends it as `form.reject`
 and the form stays open with the messages under their fields.
 
+Pickers are `date-picker` (`type` `date` or `dateTime`, `defaultValue` as local time text),
+`tag-picker` (`dropdown-item` children, `defaultValue` a list of values) and `file-picker`
+(`allowMultipleSelection`, `canChooseDirectories`, `defaultValue` a list of paths). Their
+values are `FormValue::Text` for dates and `FormValue::List` for tags and paths;
+`glinto_core::form` checks that dates exist, that tags are options and appear once, and that
+paths are absolute without `..`. The bar draws a date input, chips with a menu, and a button
+that calls `pick_files`, which opens tauri-plugin-dialog's file dialog while the bar is held
+open.
+
+A list or grid with an `onLoadMore` handler gets `pagination: { hasMore }` in the protocol.
+The bar calls `view_load_more` near the end (scrolling, or the selection within five rows of
+it); `ViewHost::load_more` runs the controller's `load_more` (the plugin's handler, or the
+clipboard history's next 100 clips) and renders the view again for its query. The bar also
+reports the selected row with `view_select`, throttled to one call per 100 ms with the latest
+row last; `ViewHost::select` drops repeats and calls the controller's `set_selection`, which
+runs `onSelectionChange` for plugins. Built-in views can use both through `ViewController`.
+
+A toast a plugin changes after its action returned goes to `ViewNotifier::toast` of the
+plugin's newest open view; the desktop app emits `ViewToast` to the bar when the bar is
+visible and the view is still open (the bar shows it if the view is on its stack), and
+otherwise answers `false` so the plugin shows a HUD.
+
 ### 6.5 Background and tray commands
 
 The app keeps a timetable (`plugins::scheduler`) of `background` commands with an
@@ -1031,7 +1053,9 @@ Every privileged request from a plugin or the AI runtime goes through `glinto-br
    manifest declares under that key; Don't Allow revokes it until the user changes it in
    Settings › Extensions; Allow Once and a dismissed question decide nothing. One question is
    asked at a time; background runs are refused instead of asking.
-5. Append an entry to the audit log that powers the privacy dashboard (EXT-11).
+5. Append an entry to the audit log that powers the privacy dashboard (EXT-11). `check`
+   is `decide` and `record`; a web request decides first and records after it was carried
+   out, with its method, status and the size of the answer (or why it failed).
 
 **Approvals** live in `plugin-grants.json` in the data folder: per plugin the approved
 capabilities, revoked keys, how they were approved and when. Writes go to a temporary file
@@ -1043,9 +1067,21 @@ beyond the approval (narrowing never asks).
 
 **The audit log** is `plugin-audit.log` in the data folder: one JSON line per decision with
 the time, plugin, capability, what was reached (host, path, program, `read`/`write`; never
-contents), the decision and the reason. It is append-only and rotates at 1 MB, keeping three
-older files (`plugin-audit.log.1` newest). A line cut short by a crash is skipped when read
-and ended before the next entry.
+contents), the decision and the reason, and for web requests `method`, `status`, `bytes` (of
+the answer) or `error`; bodies are never logged. It is append-only and rotates at 1 MB,
+keeping three older files (`plugin-audit.log.1` newest). A line cut short by a crash is
+skipped when read and ended before the next entry.
+
+The privacy dashboard reads it without loading it whole: `AuditLog::query` walks the files
+newest first and each file backwards in 64 KiB chunks, stops once it has a page or passes
+the filter's `since`, and pages on with `before` (the time of the last entry shown).
+`AuditLog::last_uses` builds an index of the last use (and last allowed use) per plugin and
+capability on first request by reading every file once, then keeps it up to date on append.
+`export` writes the entries a filter accepts as a JSON array, oldest first. The dashboard's
+other numbers come from `Plugins::privacy` (grants, declared capabilities, storage and cache
+sizes on disk, the timetable and the last run of each scheduled command, kept in memory
+since the app started) and `Store::data_usage` (rows and bytes of clipboard history, ranking,
+search history and remembered arguments).
 
 ## 8. Data and configuration
 
@@ -1160,6 +1196,7 @@ unknown keys survive, and the file is created with a commented header. Keys, all
 | `[window-management] gap` | pixels around windows Glinto moves (0–64) |
 | `[ai] download-model` | `false`; download the on-device model once Glinto offers one (asked during onboarding; the model manager comes with M6) |
 | `[plugins] dev-folders` | plugins in development: a folder with `glinto.json`, or a folder whose subfolders hold plugins (absolute or `~`); loaded again when the list changes or with Reload Plugins |
+| `[plugins] disabled` | IDs of plugins the user turned off (Settings › Privacy): their commands leave root search, background and tray commands stop and they refuse to start |
 | `[advanced] log-level` | `"error"`, `"warn"`, `"info"` (default), `"debug"`, `"trace"` |
 
 A value that is wrong (wrong type, out of range, a hotkey that does not parse) is reported by

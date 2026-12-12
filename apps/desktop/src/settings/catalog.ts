@@ -18,6 +18,7 @@ export type PageId =
   | "quicklinks"
   | "scripts"
   | "extensions"
+  | "privacy"
   | "advanced"
   | "about";
 
@@ -43,6 +44,7 @@ export const PAGES: readonly Page[] = [
   { id: "quicklinks", title: "Quicklinks", glyph: "globe" },
   { id: "scripts", title: "Scripts & Automations", glyph: "script" },
   { id: "extensions", title: "Extensions", glyph: "blocks" },
+  { id: "privacy", title: "Privacy", glyph: "shield" },
   { id: "advanced", title: "Advanced", glyph: "wrench" },
   { id: "about", title: "About", glyph: "info" },
 ];
@@ -206,6 +208,21 @@ export const SETTINGS: readonly SettingEntry[] = [
     "capabilities",
     "preferences",
     "api token",
+  ]),
+  entry("privacy", "privacy-audit", "Audit Log", [
+    "privacy",
+    "dashboard",
+    "log",
+    "requests",
+    "network",
+    "export",
+    "plugins",
+  ]),
+  entry("privacy", "privacy-store-clipboard", "Clear Clipboard History", ["privacy", "data"]),
+  entry("privacy", "privacy-store-searchHistory", "Clear Search History", [
+    "privacy",
+    "data",
+    "history",
   ]),
   entry("advanced", "config-folder", "Configuration Folder", ["toml", "sync", "files", "path"]),
   entry("advanced", "log-level", "Log Level", ["logs", "debug", "trace", "verbose"]),

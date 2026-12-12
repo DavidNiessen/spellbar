@@ -12,6 +12,7 @@ import type {
   PendingConfirmation as LinkConfirmation,
   ScopeInfo,
   SearchResponse,
+  ToastMessage,
   View,
   ViewHandle,
   ViewId,
@@ -42,6 +43,13 @@ const LOADING_DELAY_MS = 150;
 export const HIDE_ANIMATION_MS = 90;
 /** How long a success toast stays. Failures stay until the next input. */
 const SUCCESS_TOAST_MS = 3_000;
+/**
+ * Selections reach a view at most this often while the user moves through rows; the latest
+ * one always arrives.
+ */
+export const SELECTION_REPORT_MS = 100;
+/** A paginated view loads its next page once the selection is this close to its end. */
+const LOAD_MORE_ROWS = 5;
 
 /** Visibility phase of the bar, driving the show and hide animations. */
 export type Phase = "hidden" | "shown" | "hiding";
@@ -147,6 +155,11 @@ export interface BarModel {
   pop(): void;
   popToRoot(): void;
   setDropdown(value: string): void;
+  /**
+   * Loads the next page of the list or grid on top if it has one and none is on its way;
+   * `undefined` while there is nothing more to load.
+   */
+  loadMore: (() => void) | undefined;
   /** The values of the form on top, by field ID; empty for other screens. */
   formValues: FormValues;
   /** Messages under the fields of the form on top, by field ID. */
@@ -501,6 +514,12 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       .catch(() => {});
   });
 
+  /** A view shows a toast after its action returned: show it while the view is on the stack. */
+  const onViewToast = useEffectEvent((id: ViewId, next: ToastMessage | null) => {
+    if (!stack.some((entry) => entry.id === id)) return;
+    setToast(next ? { style: next.style, message: next.message } : null);
+  });
+
   /**
    * A plugin was reloaded during development and some of its views cannot be shown again:
    * go back to the view below the first of them (root search if none) and say so.
@@ -542,12 +561,14 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       setLinkQuestion(null);
     });
     const unlistenView = backend.onViewChanged((id) => onViewChanged(id));
+    const unlistenToast = backend.onViewToast((id, next) => onViewToast(id, next));
     const unlistenClosed = backend.onViewsClosed((closed) => onViewsClosed(closed));
     const unlistenResults = backend.onResultsChanged(() => onResultsChanged());
     return () => {
       unlistenShown();
       unlistenHidden();
       unlistenView();
+      unlistenToast();
       unlistenClosed();
       unlistenResults();
     };
@@ -914,6 +935,64 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     [backend, replaceTop, top, track],
   );
 
+  /** The view and size a page was last loaded for, so a page that adds nothing stops the loading. */
+  const lastPage = useRef<{ id: ViewId; query: string; count: number } | null>(null);
+  const pageLoading = useRef<ViewId | null>(null);
+  const topPaged =
+    top && (top.view.type === "list" || top.view.type === "grid") && top.view.pagination?.hasMore
+      ? top
+      : null;
+  const pagedCount = topPaged ? viewIds(topPaged.view).length : 0;
+  const exhausted =
+    topPaged !== null &&
+    lastPage.current?.id === topPaged.id &&
+    lastPage.current.query === topPaged.query &&
+    lastPage.current.count >= pagedCount;
+  const loadMore = useMemo(() => {
+    if (!topPaged || exhausted) return undefined;
+    const { id, query: pageQuery } = topPaged;
+    return () => {
+      if (pageLoading.current === id) return;
+      pageLoading.current = id;
+      lastPage.current = { id, query: pageQuery, count: pagedCount };
+      track(
+        () =>
+          backend.viewLoadMore(id).finally(() => {
+            if (pageLoading.current === id) pageLoading.current = null;
+          }),
+        (view) => replaceTop(id, view, true),
+      );
+    };
+  }, [backend, exhausted, pagedCount, replaceTop, topPaged, track]);
+
+  // Moving the selection near the end of a paginated view loads the next page.
+  useEffect(() => {
+    if (loadMore && selected >= count - LOAD_MORE_ROWS) loadMore();
+  }, [loadMore, selected, count]);
+
+  // Report the selected row of the view on top (BAR → plugin `onSelectionChange`), at most
+  // every SELECTION_REPORT_MS; the main process drops repeats.
+  const reportView = top && (top.view.type === "list" || top.view.type === "grid") ? top.id : null;
+  const reportItem = reportView !== null && top ? (viewIds(top.view)[top.selected] ?? null) : null;
+  const latestReport = useRef<{ id: ViewId; itemId: string | null } | null>(null);
+  const reportTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (reportView === null) return;
+    latestReport.current = { id: reportView, itemId: reportItem };
+    if (reportTimer.current) return;
+    reportTimer.current = setTimeout(() => {
+      reportTimer.current = null;
+      const latest = latestReport.current;
+      if (latest) backend.viewSelect(latest.id, latest.itemId).catch(() => {});
+    }, SELECTION_REPORT_MS);
+  }, [backend, reportView, reportItem]);
+  useEffect(
+    () => () => {
+      if (reportTimer.current) clearTimeout(reportTimer.current);
+    },
+    [],
+  );
+
   const currentForm = top?.view.type === "form" ? top.view : null;
   const currentEdits = top?.form.edited;
   const values = useMemo(
@@ -1078,6 +1157,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     pop,
     popToRoot,
     setDropdown,
+    loadMore,
     formValues: values,
     formErrors: top?.form.errors ?? EMPTY_FORM.errors,
     formRejections: top?.form.rejections ?? 0,

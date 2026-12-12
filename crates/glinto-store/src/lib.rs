@@ -84,6 +84,7 @@ mod error;
 mod frecency;
 mod history;
 pub mod schema;
+mod usage;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -102,6 +103,7 @@ pub use frecency::{
     FrecencyEntry, ItemUsage, MAX_PREFIX_CHARS, decay, normalize_query, query_prefixes,
 };
 pub use history::HistoryEntry;
+pub use usage::{DataUsage, Usage};
 
 /// Tunables of the store.
 #[derive(Debug, Clone, PartialEq)]

@@ -105,8 +105,10 @@ pub fn start(
     Ok(plugins)
 }
 
-/// Loads the plugins of the development folders, after a change of the settings too.
+/// Loads the plugins of the development folders and turns off the ones the user turned
+/// off, after a change of the settings too.
 pub fn apply(plugins: &Plugins, settings: &PluginSettings) {
+    plugins.set_disabled(&settings.disabled);
     let home = std::env::home_dir();
     let folders: Vec<PathBuf> = settings
         .dev_folders

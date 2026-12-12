@@ -62,6 +62,12 @@ impl Store {
             .execute("DELETE FROM argument_values WHERE item_id = ?1", [item_id])?;
         Ok(())
     }
+
+    /// Forgets the remembered argument values of every item.
+    pub fn forget_all_arguments(&self) -> Result<()> {
+        self.conn().execute("DELETE FROM argument_values", [])?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

@@ -6,12 +6,16 @@
 //! [`ActionContext::form`](crate::ActionContext::form) and only check what is specific to
 //! them.
 
-use glinto_protocol::{FormErrors, FormField, FormValue, FormValues, FormView, Hotkey};
+use std::path::{Component, Path};
+
+use glinto_protocol::{DateKind, FormErrors, FormField, FormValue, FormValues, FormView, Hotkey};
 
 /// Shown for a value of the wrong kind, which only a faulty client sends.
 const INVALID_VALUE: &str = "This value is not valid";
 /// Shown for a dropdown value that is not one of its options.
 const UNKNOWN_OPTION: &str = "Choose one of the options";
+/// Shown for a tag that is not one of the options.
+const UNKNOWN_TAG: &str = "Choose tags from the list";
 
 /// Checks the values submitted with `action_id` against `form`.
 ///
@@ -53,8 +57,35 @@ pub(crate) fn check(
 fn problem(field: &FormField, value: &FormValue, submit: bool) -> Option<String> {
     match (field, value) {
         (FormField::Checkbox(_), FormValue::Bool(_)) => None,
-        (FormField::Checkbox(_), _) => Some(INVALID_VALUE.to_owned()),
-        (_, FormValue::Text(text)) => {
+        (FormField::TagPicker(picker), FormValue::List(tags)) => {
+            if submit && picker.required && tags.is_empty() {
+                return Some(required_message(&picker.title));
+            }
+            let unknown = tags.iter().any(|tag| !picker.has_option(tag));
+            let repeated = tags
+                .iter()
+                .enumerate()
+                .any(|(index, tag)| tags[..index].contains(tag));
+            (unknown || repeated).then(|| UNKNOWN_TAG.to_owned())
+        }
+        (FormField::FilePicker(picker), FormValue::List(paths)) => {
+            if submit && picker.required && paths.is_empty() {
+                return Some(required_message(&picker.title));
+            }
+            if paths.len() > 1 && !picker.multiple {
+                return Some("Choose one only".to_owned());
+            }
+            paths
+                .iter()
+                .any(|path| !is_plain_absolute(path))
+                .then(|| "Choose files with the file picker".to_owned())
+        }
+        (field, FormValue::Text(text))
+            if !matches!(
+                field,
+                FormField::Checkbox(_) | FormField::TagPicker(_) | FormField::FilePicker(_)
+            ) =>
+        {
             if submit && field.is_required() && text.trim().is_empty() {
                 return Some(required_message(field.title()));
             }
@@ -68,11 +99,67 @@ fn problem(field: &FormField, value: &FormValue, submit: bool) -> Option<String>
                 FormField::HotkeyField(_) if !text.is_empty() => {
                     text.parse::<Hotkey>().err().map(|error| error.to_string())
                 }
+                FormField::DatePicker(picker) if !text.is_empty() => (!is_date(text, picker.kind))
+                    .then(|| match picker.kind {
+                        DateKind::Date => "Enter a date such as 2026-12-24".to_owned(),
+                        DateKind::DateTime => {
+                            "Enter a date and time such as 2026-12-24T18:30".to_owned()
+                        }
+                    }),
                 _ => None,
             }
         }
         _ => Some(INVALID_VALUE.to_owned()),
     }
+}
+
+/// An absolute path without `..`.
+fn is_plain_absolute(path: &str) -> bool {
+    let path = Path::new(path);
+    path.is_absolute()
+        && !path
+            .components()
+            .any(|component| matches!(component, Component::ParentDir))
+}
+
+/// `YYYY-MM-DD` for a date, `YYYY-MM-DDTHH:MM` for a date and time, with a day that exists.
+fn is_date(text: &str, kind: DateKind) -> bool {
+    let (date, time) = match (kind, text.split_once('T')) {
+        (DateKind::Date, None) => (text, None),
+        (DateKind::DateTime, Some((date, time))) => (date, Some(time)),
+        _ => return false,
+    };
+    let number = |part: &str, digits: usize| -> Option<u32> {
+        (part.len() == digits && part.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| part.parse().ok())
+            .flatten()
+    };
+    let mut parts = date.split('-');
+    let (Some(year), Some(month), Some(day), None) = (
+        parts.next().and_then(|p| number(p, 4)),
+        parts.next().and_then(|p| number(p, 2)),
+        parts.next().and_then(|p| number(p, 2)),
+        parts.next(),
+    ) else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    if !(1..=days).contains(&day) {
+        return false;
+    }
+    time.is_none_or(|time| {
+        let Some((hours, minutes)) = time.split_once(':') else {
+            return false;
+        };
+        number(hours, 2).is_some_and(|h| h < 24) && number(minutes, 2).is_some_and(|m| m < 60)
+    })
 }
 
 /// The message for an empty required field. The bar words its own check the same way.
@@ -202,5 +289,74 @@ mod tests {
         );
         let errors = check(&form, None, "go").expect_err("required");
         assert_eq!(errors.field("q"), Some("This field is required"));
+    }
+    #[test]
+    fn pickers_take_lists_and_dates() {
+        use glinto_protocol::{DatePicker, FilePicker, TagPicker};
+        let form = FormView::new(
+            vec![
+                DatePicker::new("day", "Day", DateKind::Date)
+                    .required()
+                    .into(),
+                DatePicker::new("at", "At", DateKind::DateTime).into(),
+                TagPicker::new(
+                    "tags",
+                    "Tags",
+                    vec![DropdownOption::new("a", "A"), DropdownOption::new("b", "B")],
+                )
+                .into(),
+                FilePicker::new("file", "File").required().into(),
+            ],
+            vec![ActionSpec::new("save", "Save")],
+        );
+        let good = FormValues::new()
+            .with("day", "2028-02-29")
+            .with("at", "2026-12-24T18:30")
+            .with("tags", vec!["b".to_owned(), "a".to_owned()])
+            .with("file", vec!["/home/ada/notes.md".to_owned()]);
+        let values = check(&form, Some(&good), "save").expect("valid");
+        assert_eq!(
+            values.list("tags"),
+            Some(&["b".to_owned(), "a".to_owned()][..])
+        );
+
+        let bad = FormValues::new()
+            .with("day", "2026-02-29")
+            .with("at", "2026-12-24")
+            .with("tags", vec!["a".to_owned(), "a".to_owned()])
+            .with("file", vec!["/a".to_owned(), "/b".to_owned()]);
+        let errors = check(&form, Some(&bad), "save").expect_err("invalid");
+        assert_eq!(errors.field("day"), Some("Enter a date such as 2026-12-24"));
+        assert_eq!(
+            errors.field("at"),
+            Some("Enter a date and time such as 2026-12-24T18:30")
+        );
+        assert_eq!(errors.field("tags"), Some(UNKNOWN_TAG));
+        assert_eq!(errors.field("file"), Some("Choose one only"));
+
+        let empty = check(&form, None, "save").expect_err("required");
+        assert_eq!(empty.field("day"), Some("Day is required"));
+        assert_eq!(empty.field("file"), Some("File is required"));
+        assert_eq!(empty.field("tags"), None);
+        let relative = FormValues::new()
+            .with("day", "2026-01-31")
+            .with("file", vec!["../secret".to_owned()]);
+        assert_eq!(
+            check(&form, Some(&relative), "save")
+                .expect_err("relative")
+                .field("file"),
+            Some("Choose files with the file picker")
+        );
+        let wrong_kind = FormValues::new().with("tags", "a");
+        assert_eq!(
+            check(&form, Some(&wrong_kind), "other")
+                .expect_err("kind")
+                .field("tags"),
+            Some(INVALID_VALUE)
+        );
+        assert!(!is_date("2026-13-01", DateKind::Date));
+        assert!(!is_date("2026-12-24T24:00", DateKind::DateTime));
+        assert!(is_date("2000-02-29", DateKind::Date));
+        assert!(!is_date("1900-02-29", DateKind::Date));
     }
 }

@@ -25,8 +25,11 @@ export function IssueForm({ onCreate }: { onCreate?: () => void }) {
       title,
       body: String(values.body ?? ""),
       author,
-      labels: [values.label, values.urgent ? "urgent" : ""].map(String).filter(Boolean),
+      labels: [...((values.labels as string[]) ?? []), values.urgent ? "urgent" : ""].filter(
+        Boolean,
+      ),
       priority: values.urgent ? "high" : ((values.priority as "low" | "normal") ?? "normal"),
+      ...(values.due instanceof Date ? { due: values.due.toISOString() } : {}),
     });
     toast.style = Toast.Style.Success;
     toast.title = `Created issue #${issue.number}`;
@@ -48,18 +51,12 @@ export function IssueForm({ onCreate }: { onCreate?: () => void }) {
       <Form.TextField id="title" title="Title" placeholder="What is wrong?" required />
       <Form.TextArea id="body" title="Description" placeholder="Steps, expected, actual" />
       <Form.Separator />
-      <Form.Dropdown id="label" title="Label" defaultValue="bug">
-        <Form.Dropdown.Section title="Kind">
-          {LABELS.slice(0, 3).map((label) => (
-            <Form.Dropdown.Item key={label} value={label} title={label} />
-          ))}
-        </Form.Dropdown.Section>
-        <Form.Dropdown.Section title="Area">
-          {LABELS.slice(3).map((label) => (
-            <Form.Dropdown.Item key={label} value={label} title={label} />
-          ))}
-        </Form.Dropdown.Section>
-      </Form.Dropdown>
+      <Form.TagPicker id="labels" title="Labels" defaultValue={["bug"]}>
+        {LABELS.map((label) => (
+          <Form.TagPicker.Item key={label} value={label} title={label} />
+        ))}
+      </Form.TagPicker>
+      <Form.DatePicker id="due" title="Due" info="Optional: when it should be fixed." />
       <Form.Dropdown id="priority" title="Priority" defaultValue="normal">
         <Form.Dropdown.Item value="low" title="Low" />
         <Form.Dropdown.Item value="normal" title="Normal" />

@@ -18,8 +18,10 @@ import type {
   ScoredItem,
   SearchResponse,
   Section,
+  ToastMessage,
   View,
   ViewHandle,
+  ViewId,
   ViewsClosed,
 } from "./types";
 
@@ -445,6 +447,10 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
    * picked choice, or `null` when it was dismissed.
    */
   ask(question: Omit<PluginQuestion, "id">): Promise<string | null>;
+  /** Simulates an open view showing a toast (or hiding it) after its action returned. */
+  toast(viewId: ViewId, toast: ToastMessage | null): void;
+  /** The selections the bar reported, in order. */
+  selections(): { viewId: ViewId; itemId: string | null }[];
   /** Simulates a plugin reload that closes open views, as `glinto-plugin dev` causes. */
   closeViews(closed: ViewsClosed): void;
 } {
@@ -465,6 +471,8 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
     for (const listener of alertListeners) listener(alerts);
   };
   const viewListeners = new Set<(viewId: number) => void>();
+  const toastListeners = new Set<(viewId: ViewId, toast: ToastMessage | null) => void>();
+  const selections: { viewId: ViewId; itemId: string | null }[] = [];
   const closedListeners = new Set<(closed: ViewsClosed) => void>();
   const resultListeners = new Set<() => void>();
   const questionListeners = new Set<(question: PluginQuestion) => void>();
@@ -748,6 +756,20 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
       view.setDropdown?.(value);
       return view.render(view.query);
     },
+    async viewSelect(viewId, itemId) {
+      selections.push({ viewId, itemId });
+      views.get(viewId)?.select?.(itemId);
+    },
+    async viewLoadMore(viewId) {
+      await delay();
+      const view = viewOf(viewId);
+      view.loadMore?.();
+      return view.render(view.query);
+    },
+    async pickFiles(_title, multiple, directories) {
+      if (directories) return ["/home/ada/Projects"];
+      return multiple ? ["/home/ada/notes.md", "/home/ada/todo.txt"] : ["/home/ada/notes.md"];
+    },
     async closeView(viewId) {
       views.delete(viewId);
     },
@@ -803,6 +825,11 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
     onBarHidden: (listener) => listen(hidden, listener),
     onHudMessage: (listener) => listen(hudListeners, listener),
     onViewChanged: (listener) => listen(viewListeners, listener),
+    onViewToast: (listener) => listen(toastListeners, listener),
+    toast(viewId, toast) {
+      for (const listener of toastListeners) listener(viewId, toast);
+    },
+    selections: () => [...selections],
     onViewsClosed: (listener) => listen(closedListeners, listener),
     closeViews(closed) {
       for (const listener of closedListeners) listener(closed);

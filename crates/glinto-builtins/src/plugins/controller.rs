@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex};
 
 use glinto_core::protocol::DetailView;
 use glinto_core::{
-    ActionContext, ActionError, ActionOutcome, Outcome, View, ViewController, ViewId, ViewNotifier,
+    ActionContext, ActionError, ActionOutcome, Outcome, ToastStyle, View, ViewController, ViewId,
+    ViewNotifier,
 };
 use glinto_plugin::PluginId;
 use serde_json::{Map, Value};
@@ -65,6 +66,13 @@ impl ViewState {
 
     fn attach(&self, notifier: ViewNotifier) {
         *lock(&self.notifier) = Some(notifier);
+    }
+
+    /// Shows a toast with the view, if the bar shows it; see [`ViewNotifier::toast`].
+    pub fn toast(&self, toast: Option<(ToastStyle, &str)>) -> bool {
+        lock(&self.notifier)
+            .clone()
+            .is_some_and(|notifier| notifier.toast(toast))
     }
 }
 
@@ -298,6 +306,30 @@ impl ViewController for PluginViewController {
             .and_then(|view| view.callbacks.dropdown);
         if let Some(handler) = on_change {
             let _ = self.run_handler(handler, vec![Value::String(value.to_owned())]);
+            self.refresh();
+        }
+    }
+
+    fn set_selection(&mut self, item_id: Option<&str>) {
+        let on_selection = self
+            .parsed
+            .as_ref()
+            .ok()
+            .and_then(|view| view.callbacks.selection);
+        if let Some(handler) = on_selection {
+            let id = item_id.map_or(Value::Null, |id| Value::String(id.to_owned()));
+            let _ = self.run_handler(handler, vec![id]);
+        }
+    }
+
+    fn load_more(&mut self) {
+        let on_load_more = self
+            .parsed
+            .as_ref()
+            .ok()
+            .and_then(|view| view.callbacks.load_more);
+        if let Some(handler) = on_load_more {
+            let _ = self.run_handler(handler, Vec::new());
             self.refresh();
         }
     }

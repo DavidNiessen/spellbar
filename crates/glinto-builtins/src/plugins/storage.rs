@@ -168,6 +168,23 @@ impl KeyValues {
         })
     }
 
+    /// The size of the plugin's file, in bytes; 0 when it has none.
+    pub fn disk_size(&self, plugin: &PluginId) -> u64 {
+        // Hold the lock so a write in progress is not measured half-way.
+        let _plugins = lock(&self.plugins);
+        fs::metadata(self.path(plugin)).map_or(0, |meta| meta.len())
+    }
+
+    /// Deletes everything the plugin keeps here, file included.
+    pub fn forget(&self, plugin: &PluginId) -> io::Result<()> {
+        let mut plugins = lock(&self.plugins);
+        plugins.remove(plugin);
+        match fs::remove_file(self.path(plugin)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+
     /// Removes every key that starts with `prefix` (all of them for an empty prefix).
     pub fn clear(&self, plugin: &PluginId, prefix: &str) -> io::Result<()> {
         let path = self.path(plugin);
