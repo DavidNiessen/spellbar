@@ -83,6 +83,7 @@ mod clock;
 mod error;
 mod frecency;
 mod history;
+mod rename;
 pub mod schema;
 mod usage;
 
