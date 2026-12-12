@@ -142,6 +142,18 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
     return true;
   }, []);
 
+  // A command the main process opened the bar on: focus the argument it needs first.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: argumentFocus is the trigger.
+  useEffect(() => {
+    if (!bar.argumentFocus) return;
+    const specs = selection?.arguments ?? [];
+    const first = Math.max(
+      0,
+      specs.findIndex((spec) => spec.required),
+    );
+    requestAnimationFrame(() => focusArgument(first));
+  }, [bar.argumentFocus]);
+
   /** Runs an action; when the command still needs input, points at the field instead. */
   const runAction = useCallback(
     async (action: ActionSpec, index?: number) => {
@@ -427,6 +439,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         onChange={bar.setFormValue}
         onKeyDown={onFormKeyDown}
         onFocusField={(id) => formFocus.current.set(formView.id, id)}
+        platform={platform}
       />
     );
   } else if (bar.count === 0) {

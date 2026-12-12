@@ -7,6 +7,7 @@
 mod bar;
 mod clipboard;
 mod commands;
+mod customize;
 mod dialogs;
 mod error;
 mod files;

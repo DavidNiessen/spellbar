@@ -4,18 +4,24 @@
 //! bindings in `src/ipc/bindings.gen.ts`. Debug builds regenerate the file on start; the
 //! `bindings_are_up_to_date` test fails when it is stale.
 
-use glinto_core::{Icon, ViewHandle, ViewId};
+use glinto_core::{Icon, SearchResponse, ViewHandle, ViewId};
 use serde::{Deserialize, Serialize};
 use tauri_specta::{Builder, Event, collect_commands, collect_events};
 
 use crate::commands;
 
-/// The bar became visible. The UI resets its state and plays the show animation.
+/// The bar became visible. The UI plays the show animation.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, Event)]
 pub struct BarShown {
     /// A view the bar opens with instead of root search, such as the arguments of a snippet
     /// whose keyword was typed in another application.
     pub view: Option<PresentedView>,
+    /// Root search results to show instead of the empty state, the first one selected and
+    /// its arguments focused: a command whose hotkey was pressed but that needs input.
+    pub results: Option<SearchResponse>,
+    /// The bar was hidden longer than the pop-to-root delay: start over at root search with
+    /// an empty query (BAR-10).
+    pub reset: bool,
 }
 
 /// A view the main process opened for the bar to show on its own.

@@ -1,6 +1,8 @@
 //! Commands the UI can invoke. Every command is typed end to end through `tauri-specta`.
 
-use glinto_core::{ActionContext, ActionOutcome, FormValues, ItemId, SearchResponse, View, ViewId};
+use glinto_core::{
+    ActionContext, ActionOutcome, FormValues, ItemId, SearchResponse, UserAction, View, ViewId,
+};
 use serde::Deserialize;
 use tauri::{AppHandle, State};
 
@@ -63,10 +65,12 @@ pub async fn run_action(
         .perform(&item_id, &request.action_id, &context)?;
 
     // A question or rejected input is not a choice yet; learn once the action went through.
+    // Changing an item's favorite, alias or hotkey is not using it.
     if !matches!(
         outcome,
         ActionOutcome::Confirm { .. } | ActionOutcome::Invalid { .. }
-    ) && let Err(error) = state.engine.record_selection(&context.query, &item_id)
+    ) && UserAction::from_id(&request.action_id).is_none()
+        && let Err(error) = state.engine.record_selection(&context.query, &item_id)
     {
         // Learning is best effort; the action itself succeeded.
         log::warn!("could not record the selection of {item_id}: {error}");
@@ -168,7 +172,7 @@ pub fn close_all_views(state: State<'_, AppState>) {
 
 /// Does what an outcome asks of the app: hide the bar, copy or paste. Outcomes that change
 /// what the bar shows (views, toasts, questions) are left to the UI.
-fn carry_out(
+pub(crate) fn carry_out(
     app: &AppHandle,
     state: &AppState,
     outcome: &ActionOutcome,

@@ -109,6 +109,15 @@ export function matchesShortcut(
   return code === `key${shortcut.key}` || code === `digit${shortcut.key}`;
 }
 
+/** Names of keys that are words, shared by every platform. */
+const KEY_NAMES: Record<string, string> = {
+  pageup: "PgUp",
+  pagedown: "PgDn",
+  home: "Home",
+  end: "End",
+  insert: "Ins",
+};
+
 const MAC_SYMBOLS: Record<string, string> = {
   enter: "↵",
   escape: "esc",
@@ -138,7 +147,10 @@ const OTHER_NAMES: Record<string, string> = {
 /** The key caps to draw for a shortcut, in platform order (⌃⌥⇧⌘ on macOS, Ctrl+Alt+Shift elsewhere). */
 export function shortcutKeys(shortcut: Shortcut, platform: Platform): string[] {
   const keys: string[] = [];
-  const key = shortcut.key.length === 1 ? shortcut.key.toUpperCase() : shortcut.key;
+  const key =
+    shortcut.key.length === 1 || /^f\d+$/.test(shortcut.key)
+      ? shortcut.key.toUpperCase()
+      : (KEY_NAMES[shortcut.key] ?? shortcut.key);
   if (platform === "macos") {
     if (shortcut.ctrl) keys.push("⌃");
     if (shortcut.alt) keys.push("⌥");

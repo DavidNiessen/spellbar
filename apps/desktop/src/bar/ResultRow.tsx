@@ -2,6 +2,7 @@ import { Kbd, type Platform, Tag } from "@glinto/ui";
 import { memo } from "react";
 import type { Icon } from "../ipc/types";
 import { Highlight } from "./Highlight";
+import { hotkeyShortcut } from "./hotkey";
 import { ItemIcon } from "./ItemIcon";
 import type { Entry } from "./model";
 import styles from "./ResultRow.module.css";
@@ -68,6 +69,11 @@ export const ResultRow = memo(function ResultRow({
       </span>
       <span className={styles.accessories}>
         {item.alias ? <Tag color="purple">{item.alias}</Tag> : null}
+        {item.hotkey ? (
+          <span className={styles.hotkey}>
+            <Kbd shortcut={hotkeyShortcut(item.hotkey)} platform={platform} />
+          </span>
+        ) : null}
         {item.accessories.map((accessory) =>
           accessory.type === "tag" ? (
             <Tag key={`tag:${accessory.text}`}>{accessory.text}</Tag>

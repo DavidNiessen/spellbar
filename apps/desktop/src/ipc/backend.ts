@@ -13,6 +13,19 @@ import type {
 /** Stops listening. */
 export type Unlisten = () => void;
 
+/** How the main process showed the bar. */
+export interface BarShownState {
+  /** A view it opened for the bar to show instead of root search, or `null`. */
+  view: PresentedView | null;
+  /**
+   * Root results to show instead of the empty state, the first selected with its arguments
+   * focused (a command whose hotkey was pressed but that needs input), or `null`.
+   */
+  results: SearchResponse | null;
+  /** The bar was hidden longer than the pop-to-root delay: start over at root search. */
+  reset: boolean;
+}
+
 /**
  * Everything the UI asks of the main process. The app uses the Tauri implementation; the
  * browser development server, tests and screenshots use the in-memory mock.
@@ -45,10 +58,9 @@ export interface Backend {
   hudDone(): Promise<void>;
   /**
    * Calls `listener` whenever the bar is shown, and once as soon as listening starts if the
-   * bar is already showing: it can be shown before the page has loaded. `view` is a view the
-   * main process opened for the bar to show instead of root search, or `null`.
+   * bar is already showing: it can be shown before the page has loaded.
    */
-  onBarShown(listener: (view: PresentedView | null) => void): Unlisten;
+  onBarShown(listener: (shown: BarShownState) => void): Unlisten;
   onBarHidden(listener: () => void): Unlisten;
   /** Calls `listener` with a HUD message, and whether it reports a failure. */
   onHudMessage(listener: (message: string, failed: boolean) => void): Unlisten;

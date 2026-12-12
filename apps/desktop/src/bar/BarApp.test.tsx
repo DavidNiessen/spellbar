@@ -120,6 +120,9 @@ describe("BarApp", () => {
       "Open Application↵",
       expect.stringMatching(/^Show in File Manager/),
       expect.stringMatching(/^Copy Path/),
+      expect.stringMatching(/^Add to Favorites/),
+      "Set Alias…",
+      "Set Hotkey…",
     ]);
 
     await user.keyboard("{Escape}");

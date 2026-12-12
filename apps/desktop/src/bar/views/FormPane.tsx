@@ -1,8 +1,10 @@
+import type { Platform } from "@glinto/ui";
 import { ChevronDown, CircleAlert } from "lucide-react";
 import { forwardRef, type KeyboardEvent, type ReactNode, useId } from "react";
 import type { FormValue, FormValues, FormView } from "../../ipc/types";
 import type { FormInput } from "../model";
 import styles from "./FormPane.module.css";
+import { HotkeyRecorder } from "./HotkeyRecorder";
 
 export interface FormPaneProps {
   view: FormView;
@@ -17,6 +19,8 @@ export interface FormPaneProps {
   onKeyDown(event: KeyboardEvent<HTMLFormElement>): void;
   /** A field received focus, so the bar can return to it later. */
   onFocusField(id: string): void;
+  /** Decides how hotkeys are recorded and drawn. */
+  platform: Platform;
 }
 
 /** Attribute that marks the focusable control of each input field, holding the field's ID. */
@@ -29,7 +33,7 @@ export function fieldControls(form: HTMLFormElement | null): HTMLElement[] {
 
 /** A form view: labelled fields in two columns, with hints and errors under the fields. */
 export const FormPane = forwardRef<HTMLFormElement, FormPaneProps>(function FormPane(
-  { view, label, values, errors, onChange, onKeyDown, onFocusField },
+  { view, label, values, errors, onChange, onKeyDown, onFocusField, platform },
   ref,
 ) {
   const base = useId();
@@ -96,6 +100,19 @@ export const FormPane = forwardRef<HTMLFormElement, FormPaneProps>(function Form
             />
             <label htmlFor={controlId}>{input.label}</label>
           </span>
+        );
+        break;
+      case "hotkeyField":
+        control = (
+          <HotkeyRecorder
+            control={common}
+            label={input.title}
+            value={text}
+            placeholder={input.placeholder}
+            required={required}
+            platform={platform}
+            onChange={(chord) => onChange(input.id, chord)}
+          />
         );
         break;
       case "dropdown":
