@@ -105,7 +105,7 @@ impl Sampler {
             .map(|process| ProcessInfo {
                 pid: process.pid().as_u32(),
                 parent: process.parent().map(sysinfo::Pid::as_u32),
-                name: process.name().to_string_lossy().into_owned(),
+                name: full_name(&process.name().to_string_lossy(), process.exe()),
                 exe: process.exe().map(std::path::Path::to_path_buf),
                 command: process
                     .cmd()
@@ -117,6 +117,22 @@ impl Sampler {
                 started: process.start_time(),
             })
             .collect())
+    }
+}
+
+/// The longest name Linux keeps for a process; longer names are cut to it.
+const LINUX_NAME_LENGTH: usize = 15;
+
+/// `name`, or the executable's file name where Linux cut the name short.
+fn full_name(name: &str, exe: Option<&std::path::Path>) -> String {
+    let file_name = exe
+        .and_then(std::path::Path::file_name)
+        .map(|file| file.to_string_lossy());
+    match file_name {
+        Some(file) if name.len() == LINUX_NAME_LENGTH && file.starts_with(name) => {
+            file.into_owned()
+        }
+        _ => name.to_owned(),
     }
 }
 
@@ -168,4 +184,21 @@ fn check(pid: u32) -> Result<()> {
 /// Fails when the system's socket table cannot be read.
 pub fn listening_ports() -> Result<BTreeMap<u32, Vec<Listener>>> {
     ports::listening()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::full_name;
+
+    #[test]
+    fn restores_names_linux_cut_short() {
+        let exe = Path::new("/usr/lib/webkit/WebKitWebProcess");
+        assert_eq!(full_name("WebKitWebProces", Some(exe)), "WebKitWebProcess");
+        assert_eq!(full_name("bash", Some(Path::new("/usr/bin/bash"))), "bash");
+        // A process may rename itself; then its name stands.
+        assert_eq!(full_name("WebKitNetworkPr", Some(exe)), "WebKitNetworkPr");
+        assert_eq!(full_name("kworker/0:1", None), "kworker/0:1");
+    }
 }
