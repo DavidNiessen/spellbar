@@ -20,15 +20,18 @@ const KIND_GLYPHS: Record<ItemKind, string> = {
 export interface ItemIconProps {
   icon: Icon;
   kind: ItemKind;
-  /** URL of an app or file icon image; `null` when there is none. */
+  /** URL of an app, file or image icon; `null` when there is none. */
   iconUrl(icon: Icon, size: number): string | null;
   size?: number;
 }
 
-/** Draws an item's icon: the real app or file icon, a glyph tile, or an emoji. */
+/** Draws an item's icon: the real app or file icon, an image, a glyph tile, or an emoji. */
 export function ItemIcon({ icon, kind, iconUrl, size = 24 }: ItemIconProps) {
   const [failed, setFailed] = useState<string | null>(null);
-  const url = icon.type === "app" || icon.type === "file" ? iconUrl(icon, size) : null;
+  const url =
+    icon.type === "app" || icon.type === "file" || icon.type === "image"
+      ? iconUrl(icon, size)
+      : null;
 
   if (url !== null && failed !== url) {
     return (

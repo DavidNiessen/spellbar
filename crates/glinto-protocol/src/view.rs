@@ -112,7 +112,8 @@ pub struct ListView {
     pub search: SearchBar,
     /// The rows, in sections. Sections without a title are shown without a header.
     pub sections: Vec<ListSection>,
-    /// Shown when there are no rows (or none match).
+    /// Shown when there are no rows. When the host filters the view and nothing matches,
+    /// the bar shows its own "no results" state instead.
     pub empty: Option<EmptyView>,
     /// Show the selected row's [`ListItem::detail`] in a pane beside the list.
     pub show_detail: bool,
@@ -292,7 +293,8 @@ pub struct GridView {
     pub columns: u8,
     /// The tiles, in sections.
     pub sections: Vec<GridSection>,
-    /// Shown when there are no tiles (or none match).
+    /// Shown when there are no tiles. When the host filters the view and nothing matches,
+    /// the bar shows its own "no results" state instead.
     pub empty: Option<EmptyView>,
     /// Whether more content is on its way; shows the progress indicator.
     pub loading: bool,

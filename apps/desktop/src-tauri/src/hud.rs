@@ -11,7 +11,8 @@ use crate::ipc::HudMessage;
 
 /// Window label of the HUD.
 pub const LABEL: &str = "hud";
-const WIDTH: f64 = 260.0;
+/// Wide enough for a line of script output; the pill inside is only as wide as its text.
+const WIDTH: f64 = 560.0;
 const HEIGHT: f64 = 56.0;
 /// Distance from the bottom of the screen, as a share of its height.
 const BOTTOM_OFFSET: f64 = 0.12;
@@ -43,6 +44,15 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
 /// Shows `message` near the bottom of the screen with the mouse. The UI animates it in, waits
 /// and animates it out, then calls `hud_done`.
 pub fn show(app: &AppHandle, message: &str) {
+    show_message(app, message, false);
+}
+
+/// Shows `message` like [`show`], marked as a failure.
+pub fn show_failure(app: &AppHandle, message: &str) {
+    show_message(app, message, true);
+}
+
+fn show_message(app: &AppHandle, message: &str, failed: bool) {
     let Some(window) = app.get_webview_window(LABEL) else {
         return;
     };
@@ -60,6 +70,7 @@ pub fn show(app: &AppHandle, message: &str) {
     let _ = window.show();
     if let Err(error) = (HudMessage {
         message: message.to_owned(),
+        failed,
     })
     .emit_to(app, LABEL)
     {

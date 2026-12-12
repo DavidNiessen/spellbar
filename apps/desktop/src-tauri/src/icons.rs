@@ -2,7 +2,9 @@
 //!
 //! URLs look like `icon://localhost/app/<url-encoded app id>?size=64` for applications and
 //! `icon://localhost/file/<url-encoded absolute path>?size=64` for the file manager icon of
-//! a file or folder (on Windows the webview maps custom schemes to
+//! a file or folder, and `icon://localhost/image/<url-encoded absolute path>?size=64` for an
+//! image file drawn as an icon, such as a script command's (on Windows the webview maps
+//! custom schemes to
 //! `http://icon.localhost/...`). Icons are loaded on a worker thread and cached in memory, so
 //! scrolling a list never blocks the UI or the main thread.
 
@@ -30,6 +32,9 @@ enum Target {
     App(String),
     /// A file or folder, by absolute path.
     File(PathBuf),
+    /// An image file shown as the icon itself. It is decoded and encoded again as PNG, so
+    /// whatever the path holds, only a picture comes back.
+    Image(PathBuf),
 }
 
 type Cache = Mutex<LruCache<(Target, u32), Arc<Vec<u8>>>>;
@@ -76,6 +81,10 @@ pub fn handle(
                 glinto_platform::apps::load_icon(&entry.icon, key.1)
             }
             Target::File(path) => glinto_platform::files::load_icon(path, None, key.1),
+            Target::Image(path) => glinto_platform::apps::load_icon(
+                &glinto_platform::apps::IconRef::File(path.clone()),
+                key.1,
+            ),
         };
         match loaded {
             Ok(Some(png)) => {
@@ -95,16 +104,18 @@ pub fn handle(
     });
 }
 
-/// Parses `/app/<id>` or `/file/<absolute path>`, and `size=<n>`.
+/// Parses `/app/<id>`, `/file/<absolute path>` or `/image/<absolute path>`, and `size=<n>`.
 fn parse(path: &str, query: Option<&str>) -> Option<(Target, u32)> {
+    let absolute = |encoded: &str| {
+        let path = PathBuf::from(percent_decode(encoded)?);
+        Path::is_absolute(&path).then_some(path)
+    };
     let target = if let Some(encoded) = path.strip_prefix("/app/") {
         Target::App(percent_decode(encoded).filter(|id| !id.is_empty())?)
+    } else if let Some(encoded) = path.strip_prefix("/image/") {
+        Target::Image(absolute(encoded)?)
     } else {
-        let path = PathBuf::from(percent_decode(path.strip_prefix("/file/")?)?);
-        if !Path::is_absolute(&path) {
-            return None;
-        }
-        Target::File(path)
+        Target::File(absolute(path.strip_prefix("/file/")?)?)
     };
     let requested = query
         .into_iter()
@@ -178,6 +189,10 @@ mod tests {
             parse("/file/%2Fhome%2Fme%2Fa%20b.pdf", Some("size=32")),
             Some((Target::File("/home/me/a b.pdf".into()), 32))
         );
+        assert_eq!(
+            parse("/image/%2Fhome%2Fme%2Ficon.png", None),
+            Some((Target::Image("/home/me/icon.png".into()), 64))
+        );
     }
 
     #[test]
@@ -188,5 +203,6 @@ mod tests {
         assert_eq!(parse("/app/%e2%82", None), None);
         assert_eq!(parse("/file/relative.txt", None), None);
         assert_eq!(parse("/file/", None), None);
+        assert_eq!(parse("/image/icon.png", None), None);
     }
 }

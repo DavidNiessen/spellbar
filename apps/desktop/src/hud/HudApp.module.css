@@ -9,6 +9,7 @@
   display: inline-flex;
   gap: var(--g-space-2);
   align-items: center;
+  max-width: calc(100% - 2 * var(--g-space-4));
   height: 40px;
   padding: 0 var(--g-space-4);
   border-radius: 20px;
@@ -22,7 +23,17 @@
 }
 
 .pill svg {
+  flex: none;
   color: var(--g-success);
+}
+
+.pill[data-failed] svg {
+  color: var(--g-danger);
+}
+
+.text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pill[data-leaving] {

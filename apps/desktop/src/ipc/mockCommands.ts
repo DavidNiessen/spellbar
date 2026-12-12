@@ -26,6 +26,19 @@ export type MockRun = (context: {
   openView(view: MockView): ViewHandle;
 }) => ActionOutcome;
 
+/**
+ * The scripts of the mock: a full-mode script whose output view grows with every `advance`,
+ * and an inline script whose subtitle changes with it, like the real ones as they run.
+ */
+export interface MockScripts {
+  /** Lines the running script printed so far. */
+  output: string[];
+  /** Whether the script is still running. */
+  running: boolean;
+  /** The inline script's first line of output. */
+  inline: string;
+}
+
 /** A view of the mock: renders for a query and runs actions on its rows or its form. */
 export interface MockView {
   title: string;
@@ -467,9 +480,71 @@ export function snippetFormView(): MockView {
   };
 }
 
+/** The output view of the mock's full-mode script. */
+function scriptOutputView(scripts: MockScripts): MockView {
+  return {
+    title: "Build Project",
+    render: (): View => ({
+      type: "detail",
+      markdown: scripts.output.length
+        ? `\`\`\`text\n${scripts.output.join("\n")}\n\`\`\``
+        : "_Waiting for output…_",
+      metadata: [
+        { type: "label", title: "Status", text: scripts.running ? "Running" : "Finished" },
+        { type: "label", title: "Script", text: "build.sh" },
+      ],
+      actions: [
+        { id: "copy", title: "Copy Output", shortcut: "Enter", style: "regular" },
+        scripts.running
+          ? { id: "stop", title: "Stop Script", shortcut: "mod+.", style: "regular" }
+          : { id: "run-again", title: "Run Again", shortcut: "mod+r", style: "regular" },
+      ],
+      loading: scripts.running,
+    }),
+    perform: (_itemId, actionId) => {
+      if (actionId === "copy") return { type: "copyText", text: scripts.output.join("\n") };
+      if (actionId === "stop") scripts.running = false;
+      if (actionId === "run-again") {
+        scripts.output = [];
+        scripts.running = true;
+      }
+      return { type: "keepOpen" };
+    },
+  };
+}
+
 /** Built-in commands of the mock, in registration order. */
-export function mockCommands(): MockCommand[] {
+export function mockCommands(scripts?: MockScripts): MockCommand[] {
+  const scriptCommands: MockCommand[] = scripts
+    ? [
+        {
+          item: commandItem("scripts:/home/me/scripts/build.sh", "Build Project", {
+            glyph: "script",
+            subtitle: "Developer Tools",
+            keywords: ["script"],
+            actions: [{ id: "run", title: "Run Script", shortcut: "Enter", style: "regular" }],
+          }),
+          section: "commands",
+          run: ({ openView }) => {
+            scripts.output = [];
+            scripts.running = true;
+            return { type: "push", view: openView(scriptOutputView(scripts)) };
+          },
+        },
+        {
+          item: commandItem("scripts:/home/me/scripts/weather.sh", "Weather", {
+            icon: { type: "emoji", emoji: "🌤️" },
+            subtitle: scripts.inline,
+            keywords: ["script"],
+            actions: [{ id: "run", title: "Run Script", shortcut: "Enter", style: "regular" }],
+          }),
+          section: "commands",
+          run: () => ({ type: "keepOpen" }),
+        },
+      ]
+    : [];
   return [
+    ...scriptCommands,
     {
       item: commandItem("glinto:emoji", "Search Emoji & Symbols", {
         glyph: "smile",

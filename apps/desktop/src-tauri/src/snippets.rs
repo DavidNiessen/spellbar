@@ -5,15 +5,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use glinto_builtins::clipboard::ClipboardService;
-use glinto_builtins::snippets::{Expander, FileDialogs, SnippetHost, SnippetStore, Snippets};
+use glinto_builtins::snippets::{Expander, SnippetHost, SnippetStore, Snippets};
 use glinto_config::{FileWatch, UserFile};
 use glinto_core::{Icon, SearchEngine, ViewController};
 use glinto_platform::insert::{InsertOptions, insert_text};
 use glinto_platform::keyboard::Injector;
 use glinto_platform::selection::{Fallback, selected_text};
 use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 
+use crate::dialogs::DesktopDialogs;
 use crate::ipc::PresentedView;
 use crate::output::Output;
 use crate::state::AppState;
@@ -53,7 +53,7 @@ pub fn start(
     )));
     engine.register(Arc::new(glinto_builtins::snippets::commands(
         &snippets,
-        Arc::new(DesktopDialogs { app: app.clone() }),
+        Arc::new(DesktopDialogs::new(app)),
     )));
     Ok(SnippetsRuntime {
         expander: Arc::new(Expander::new(snippets)),
@@ -123,43 +123,5 @@ impl SnippetHost for DesktopHost {
 
     fn has_focus(&self) -> bool {
         bar::app_has_focus(&self.app)
-    }
-}
-
-/// Native open and save dialogs, attached to the bar. The bar stays open while one shows.
-struct DesktopDialogs {
-    app: AppHandle,
-}
-
-impl DesktopDialogs {
-    /// A file dialog attached to the bar that starts in the user's documents folder.
-    fn dialog(&self, title: &str) -> FileDialogBuilder<tauri::Wry> {
-        let mut dialog = self.app.dialog().file().set_title(title);
-        if let Some(window) = self.app.get_webview_window(bar::LABEL) {
-            dialog = dialog.set_parent(&window);
-        }
-        let paths = self.app.path();
-        if let Ok(folder) = paths.document_dir().or_else(|_| paths.home_dir()) {
-            dialog = dialog.set_directory(folder);
-        }
-        dialog
-    }
-}
-
-impl FileDialogs for DesktopDialogs {
-    fn pick_file(&self, title: &str, extensions: &[&str]) -> Option<PathBuf> {
-        let _open = bar::hold_open(&self.app);
-        self.dialog(title)
-            .add_filter("Snippets", extensions)
-            .blocking_pick_file()
-            .and_then(|path| path.into_path().ok())
-    }
-
-    fn save_file(&self, title: &str, default_name: &str) -> Option<PathBuf> {
-        let _open = bar::hold_open(&self.app);
-        self.dialog(title)
-            .set_file_name(default_name)
-            .blocking_save_file()
-            .and_then(|path| path.into_path().ok())
     }
 }

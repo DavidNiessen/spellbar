@@ -340,3 +340,32 @@ describe("clipboard history", () => {
     expect(screen.getByAltText("fine").getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
   });
 });
+
+describe("views and results that change on their own", () => {
+  it("shows a running script's output as it arrives", async () => {
+    const { user, backend } = setup();
+    await search(user, "build project", /^Build Project/);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByText("Waiting for output…")).toBeTruthy());
+
+    act(() => backend.advanceScripts({ line: "Compiling glinto" }));
+    await waitFor(() => expect(screen.getByText(/Compiling glinto/)).toBeTruthy());
+    act(() => backend.advanceScripts({ line: "Finished in 2.1 s", finish: true }));
+    await waitFor(() => expect(screen.getByText(/Finished in 2\.1 s/)).toBeTruthy());
+    expect(screen.getByText("Finished")).toBeTruthy();
+  });
+
+  it("refreshes root search in place and keeps the selection", async () => {
+    const { user, backend } = setup();
+    await user.type(field(), "script");
+    // Build Project, Weather and the web search fallback.
+    await waitFor(() => expect(options().length).toBe(3));
+    await user.keyboard("{ArrowDown}");
+    expect(selected()?.textContent).toMatch(/Weather/);
+    expect(selected()?.textContent).toMatch(/Sunny, 21°/);
+
+    act(() => backend.advanceScripts({ inline: "Rain, 14°" }));
+    await waitFor(() => expect(selected()?.textContent).toMatch(/Rain, 14°/));
+    expect(selected()?.textContent).toMatch(/Weather/);
+  });
+});

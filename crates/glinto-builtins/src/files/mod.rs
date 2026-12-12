@@ -29,7 +29,7 @@ use glinto_index::{FileIndex, FileMatch, Query};
 
 #[cfg(test)]
 pub(crate) use actions::{COPY_FILE, COPY_NAME, COPY_PATH, OPEN, PREVIEW, REVEAL};
-pub(crate) use actions::{FileHost, Place, TRASH, Target, actions, perform};
+pub(crate) use actions::{FileHost, Place, TRASH, Target, actions, perform, reveal_title};
 pub(crate) use filter::KindFilter;
 pub use preview::{MAX_IMAGE_BYTES, preview_image};
 pub use view::SearchFilesView;
