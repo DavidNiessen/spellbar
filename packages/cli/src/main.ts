@@ -7,6 +7,7 @@
  *   lint              manifest, Biome and the marketplace's checks
  *   test              the plugin's tests with Vitest
  *   pack              the .spellbar package for release assets and direct installs
+ *   marketplace       run a marketplace: check it, build and sign its catalogue
  */
 
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
@@ -15,6 +16,16 @@ import { buildCommand } from "./build";
 import { createCommand } from "./create";
 import { devCommand } from "./dev";
 import { lintCommand } from "./lint";
+import {
+  buildMarketplaceCommand,
+  checkCommand,
+  diffCommand,
+  initCommand,
+  keygenCommand,
+  loadKey,
+  signCommand,
+  verifyCommand,
+} from "./marketplace";
 import { bold, dim, red, say, UsageError, warn } from "./output";
 import { packCommand } from "./pack";
 import { TEMPLATES } from "./templates";
@@ -40,6 +51,18 @@ Commands:
       --watch             run again on changes        --update     update snapshots
   pack [folder]     Build and write <id>-<version>.spellbar with its SHA-256
       --out <file>        where to write it           --no-build   pack dist/ as it is
+  marketplace <command> [folder]   Run a marketplace (spellbar-marketplace.json)
+    init                  write spellbar-marketplace.json (--name, --title, --owner)
+    check                 check it and the plugins it lists
+    build                 build and pack every plugin, write index.json with SHA-256s
+      --out <dir>         output folder (default: marketplace-dist)
+      --package-url <url> URL prefix of the packages (default: packages/ beside index.json)
+      --key <file>        sign the catalogue and attest each package (or ${"$"}SPELLBAR_MARKETPLACE_KEY)
+      --repository <url>  --commit <sha>  --builder <url>  --generated <time>  --no-build
+    keygen <prefix>       write <prefix>.key and <prefix>.pub (minisign)
+    sign <file>           write <file>.minisig      --key <file>  --comment <text>
+    verify <file>         check <file>.minisig      --pub <file>  --signature <file>
+    diff <old> <new>      versions and widened capabilities between two catalogues  --json
 
 Options: --help, --version
 `;
@@ -142,6 +165,8 @@ export async function main(argv: string[]): Promise<number> {
           build: v.build !== false,
         });
       }
+      case "marketplace":
+        return await marketplace(rest);
       default:
         warn(`${red("error")} unknown command "${command}"; see ${CLI_COMMAND} --help`);
         return 2;
@@ -155,5 +180,92 @@ export async function main(argv: string[]): Promise<number> {
       return 2;
     }
     throw error;
+  }
+}
+
+/** `marketplace <command>`. */
+async function marketplace(args: string[]): Promise<number> {
+  const [sub, ...rest] = args;
+  switch (sub) {
+    case "init": {
+      const { values, positionals } = parse(rest, {
+        name: { type: "string" },
+        title: { type: "string" },
+        owner: { type: "string" },
+      });
+      const v = values as Values;
+      return initCommand(positionals[0] ?? ".", {
+        name: v.name as string | undefined,
+        title: v.title as string | undefined,
+        owner: v.owner as string | undefined,
+      });
+    }
+    case "check": {
+      const { positionals } = parse(rest, {});
+      return checkCommand(positionals[0] ?? ".");
+    }
+    case "build": {
+      const { values, positionals } = parse(rest, {
+        out: { type: "string", short: "o" },
+        "package-url": { type: "string" },
+        key: { type: "string" },
+        repository: { type: "string" },
+        commit: { type: "string" },
+        builder: { type: "string" },
+        generated: { type: "string" },
+        build: { type: "boolean", default: true },
+      });
+      const v = values as Values;
+      return await buildMarketplaceCommand(positionals[0] ?? ".", {
+        out: (v.out as string | undefined) ?? "marketplace-dist",
+        build: v.build !== false,
+        packageUrl: v["package-url"] as string | undefined,
+        key: loadKey(v.key as string | undefined),
+        repository: v.repository as string | undefined,
+        commit: v.commit as string | undefined,
+        builder: v.builder as string | undefined,
+        generated: v.generated as string | undefined,
+      });
+    }
+    case "keygen": {
+      const { positionals } = parse(rest, {});
+      if (!positionals[0]) throw new UsageError("keygen needs a file prefix");
+      return keygenCommand(positionals[0]);
+    }
+    case "sign": {
+      const { values, positionals } = parse(rest, {
+        key: { type: "string" },
+        comment: { type: "string" },
+      });
+      const v = values as Values;
+      if (!positionals[0]) throw new UsageError("sign needs a file");
+      return signCommand(positionals[0], {
+        key: v.key as string | undefined,
+        ...(v.comment ? { comment: v.comment as string } : {}),
+      });
+    }
+    case "verify": {
+      const { values, positionals } = parse(rest, {
+        pub: { type: "string" },
+        signature: { type: "string" },
+      });
+      const v = values as Values;
+      if (!positionals[0] || !v.pub) throw new UsageError("verify needs a file and --pub");
+      return verifyCommand(positionals[0], {
+        pub: v.pub as string,
+        signature: v.signature as string | undefined,
+      });
+    }
+    case "diff": {
+      const { values, positionals } = parse(rest, { json: { type: "boolean" } });
+      if (positionals.length !== 2) throw new UsageError("diff needs two catalogues");
+      return diffCommand(positionals[0] as string, positionals[1] as string, {
+        json: (values as Values).json === true,
+      });
+    }
+    default:
+      throw new UsageError(
+        `unknown marketplace command "${sub ?? ""}": init, check, build, keygen, sign, verify or diff`,
+      );
   }
 }
