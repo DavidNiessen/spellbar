@@ -1,6 +1,6 @@
 //! Recent files and folders (FILE-8): what the user opened lately, from the operating
-//! system's list and from Glinto's own history, with the cheap file actions of FILE-2 (open,
-//! reveal, copy the path, copy the file).
+//! system's list and from Glinto's own history, with the file actions of FILE-2 (see
+//! [`crate::files`]).
 //!
 //! [`RecentFiles`] merges two sources:
 //!
@@ -10,7 +10,7 @@
 //!   search is learned like any other result (frecency, global usage, the empty state's
 //!   "Recent" section), and opening one from the "Recent Files" view records the same usage
 //!   through the store. The view then lists it even when the operating system did not
-//!   record it. File search will add its own items to this history the same way.
+//!   record it. File search adds the files opened through it to this history.
 //!
 //! Each entry's last use is the newest of the two. Entries whose file is gone are left out.
 //!
@@ -18,26 +18,27 @@
 //! "Files" section, but only for queries of two or more characters that match a name well
 //! ([`RecentFiles::min_score`]), so recent files never crowd out applications and commands.
 
-mod kind;
 mod view;
 
 use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, Weak};
 
 use glinto_core::protocol::{ActionSpec as Action, Icon};
 use glinto_core::providers::{Command, CommandsProvider};
 use glinto_core::{
-    ActionContext, ActionError, ActionOutcome, Item, ItemId, ItemKind, Outcome, Provider,
-    SectionKind,
+    ActionContext, ActionError, Item, ItemId, ItemKind, Outcome, Provider, SectionKind,
 };
+use glinto_platform::files::FileKind;
 use glinto_platform::files::recent::{RecentFile, RecentWatcher};
 use glinto_store::Store;
 
-pub(crate) use kind::FileKind;
 pub use view::RecentFilesView;
+
+pub use crate::files::FileClipboard;
+use crate::files::{FileHost, Place, Target, display_folder};
 
 /// Provider ID; items are `recent:<path>`.
 pub const PROVIDER: &str = "recent";
@@ -51,17 +52,6 @@ const ROOT_ENTRIES: usize = 60;
 /// Lowest score of a root search match, see [`glinto_core::ranking`]: a good title match,
 /// not a subtitle (folder) or scattered one.
 const MIN_SCORE: f64 = 60.0;
-
-const OPEN: &str = "open";
-const REVEAL: &str = "reveal";
-const COPY_PATH: &str = "copy-path";
-const COPY_FILE: &str = "copy-file";
-
-/// Puts files on the clipboard. The app implements it with its clipboard.
-pub trait FileClipboard: Send + Sync {
-    /// Puts `paths` on the clipboard as files, as a file manager's Copy does.
-    fn copy_files(&self, paths: &[PathBuf]) -> Result<(), String>;
-}
 
 /// Reads the operating system's list; replaced in tests.
 type Source = dyn Fn() -> glinto_platform::Result<Vec<RecentFile>> + Send + Sync;
@@ -103,6 +93,8 @@ pub(crate) struct State {
 /// Recent files and folders, for root search and the "Recent Files" view. Share it with an
 /// `Arc`.
 pub struct RecentFiles {
+    /// Itself, so that actions can hand the service to the views they open.
+    this: Weak<RecentFiles>,
     store: Store,
     clipboard: Arc<dyn FileClipboard>,
     source: Box<Source>,
@@ -135,13 +127,14 @@ impl RecentFiles {
         )
     }
 
-    fn with_source(
+    pub(crate) fn with_source(
         store: Store,
         clipboard: Arc<dyn FileClipboard>,
         source: Box<Source>,
         home: Option<PathBuf>,
     ) -> Arc<Self> {
-        let service = Arc::new(Self {
+        let service = Arc::new_cyclic(|this| Self {
+            this: this.clone(),
             store,
             clipboard,
             source,
@@ -258,7 +251,7 @@ impl RecentFiles {
         let folder = file
             .path
             .parent()
-            .map(|parent| self.display_folder(parent))
+            .map(|parent| display_folder(parent, self.home.as_deref()))
             .unwrap_or_default();
         let modified = metadata
             .modified()
@@ -281,21 +274,6 @@ impl RecentFiles {
         })
     }
 
-    /// `folder` with the home folder shown as `~`.
-    fn display_folder(&self, folder: &Path) -> String {
-        if let Some(home) = &self.home
-            && let Ok(rest) = folder.strip_prefix(home)
-        {
-            let rest = rest.to_string_lossy();
-            return if rest.is_empty() {
-                "~".to_owned()
-            } else {
-                format!("~{}{rest}", std::path::MAIN_SEPARATOR)
-            };
-        }
-        folder.to_string_lossy().into_owned()
-    }
-
     pub(crate) fn state(&self) -> Arc<State> {
         Arc::clone(&self.state.read().unwrap_or_else(PoisonError::into_inner))
     }
@@ -304,47 +282,60 @@ impl RecentFiles {
         self.available.load(Ordering::Relaxed)
     }
 
-    /// Learns that the user opened `entry` through Glinto, outside root search (which learns
-    /// by itself).
-    pub(crate) fn record_open(&self, entry: &Entry) {
-        let id = ItemId::new(PROVIDER, &entry.key);
-        if let Err(err) = self.store.record_selection("", id.as_str()) {
-            log::warn!("could not record opening {}: {err}", entry.path.display());
+    /// Learns that the user opened `path` through Glinto, outside root search's own learning
+    /// of `recent:` items: from a view, or from another feature such as file search. `query`
+    /// is what they typed.
+    pub fn record_opened(&self, path: &Path, query: &str) {
+        let id = ItemId::new(PROVIDER, &path.to_string_lossy());
+        if let Err(err) = self.store.record_selection(query.trim(), id.as_str()) {
+            log::warn!("could not record opening {}: {err}", path.display());
         }
         self.rebuild();
     }
 
+    /// Whether root search shows `path` among recent files (for a good enough match).
+    pub(crate) fn offers(&self, path: &Path) -> bool {
+        let state = self.state();
+        state
+            .by_key
+            .get(path.to_string_lossy().as_ref())
+            .is_some_and(|&index| index < ROOT_ENTRIES || state.entries[index].opened_in_glinto > 0)
+    }
+
     /// Runs one of the file actions on `entry`.
-    pub(crate) fn act(&self, entry: &Entry, action_id: &str) -> Result<ActionOutcome, ActionError> {
-        match action_id {
-            OPEN => {
-                glinto_platform::shell::open_path(&entry.path)?;
-                Ok(ActionOutcome::Close)
-            }
-            REVEAL => {
-                glinto_platform::shell::reveal(&entry.path)?;
-                Ok(ActionOutcome::Close)
-            }
-            COPY_PATH => Ok(ActionOutcome::CopyText {
-                text: entry.path.to_string_lossy().into_owned(),
-            }),
-            COPY_FILE => {
-                self.clipboard
-                    .copy_files(std::slice::from_ref(&entry.path))
-                    .map_err(ActionError::Failed)?;
-                Ok(ActionOutcome::Hud {
-                    message: if entry.kind == FileKind::Folder {
-                        "Folder Copied".into()
-                    } else {
-                        "File Copied".into()
-                    },
-                })
-            }
-            _ => Err(ActionError::Unsupported {
-                item: entry.key.clone(),
-                action: action_id.to_owned(),
-            }),
+    pub(crate) fn act(
+        &self,
+        entry: &Entry,
+        action_id: &str,
+        context: &ActionContext,
+        place: Place,
+    ) -> Result<Outcome, ActionError> {
+        let host: Arc<dyn FileHost> = self
+            .this
+            .upgrade()
+            .ok_or_else(|| ActionError::Failed("recent files have shut down".into()))?;
+        let target = Target {
+            path: entry.path.clone(),
+            is_dir: entry.kind == FileKind::Folder,
+        };
+        crate::files::perform(&host, &target, action_id, context, place)
+    }
+}
+
+impl FileHost for RecentFiles {
+    fn copy_files(&self, paths: &[PathBuf]) -> Result<(), String> {
+        self.clipboard.copy_files(paths)
+    }
+
+    fn opened(&self, path: &Path, query: &str, place: Place) {
+        // Root search learns `recent:<path>` by itself.
+        if place == Place::View {
+            self.record_opened(path, query);
         }
+    }
+
+    fn trashed(&self, _path: &Path) {
+        self.rebuild();
     }
 }
 
@@ -358,27 +349,9 @@ impl State {
     }
 }
 
-/// "Show in Finder", "Show in Explorer" or "Show in File Manager".
-fn reveal_title() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "Show in Finder"
-    } else if cfg!(windows) {
-        "Show in Explorer"
-    } else {
-        "Show in File Manager"
-    }
-}
-
 /// The actions of an entry, in root search and in the view.
 pub(crate) fn actions(entry: &Entry) -> Vec<Action> {
-    let folder = entry.kind == FileKind::Folder;
-    vec![
-        Action::new(OPEN, if folder { "Open Folder" } else { "Open File" }).with_shortcut("Enter"),
-        Action::new(REVEAL, reveal_title()).with_shortcut("mod+shift+f"),
-        Action::new(COPY_PATH, "Copy Path").with_shortcut("mod+shift+c"),
-        Action::new(COPY_FILE, if folder { "Copy Folder" } else { "Copy File" })
-            .with_shortcut("mod+alt+c"),
-    ]
+    crate::files::actions(entry.kind == FileKind::Folder, true)
 }
 
 /// The file manager icon of an entry, which the bar loads through the `icon:` scheme.
@@ -426,13 +399,13 @@ impl Provider for RecentFiles {
         &self,
         item: &Item,
         action_id: &str,
-        _context: &ActionContext,
+        context: &ActionContext,
     ) -> Result<Outcome, ActionError> {
         let state = self.state();
         let entry = state
             .get(item.id.key())
             .ok_or_else(|| ActionError::ItemNotFound(item.id.to_string()))?;
-        Ok(self.act(entry, action_id)?.into())
+        self.act(entry, action_id, context, Place::Root)
     }
 }
 

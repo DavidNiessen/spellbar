@@ -8,6 +8,7 @@
 //! | Provider ID | Section | Commands |
 //! | --- | --- | --- |
 //! | `clipboard` | Commands | Clipboard History, Clear Clipboard History ([`clipboard`]) |
+//! | `files`, `search-files` | Files, Commands | The file index in root search, Search Files ([`files`]) |
 //! | `recent`, `recent-files` | Files, Commands | Recent files and folders, Recent Files ([`recent`]) |
 //! | `snippets`, `snippet-commands` | Snippets, Commands | Saved snippets, search, create, import, export ([`snippets`]) |
 //! | `glinto` | Commands | Search Emoji & Symbols ([`emoji`]) |
@@ -18,6 +19,7 @@
 
 pub mod clipboard;
 pub mod emoji;
+pub mod files;
 mod format;
 pub mod keyboard;
 pub mod recent;

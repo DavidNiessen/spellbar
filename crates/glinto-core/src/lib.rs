@@ -56,8 +56,9 @@
 //! 0.2–2.5 ms (worst for one- to three-letter queries, which match most items), and indexing
 //! 10,000 items takes about 15 ms.
 //!
-//! Asynchronous providers (files, plugins) are not part of this crate yet; the app merges
-//! their results into later responses.
+//! Providers with too many items for a snapshot, such as the file index, answer each query
+//! themselves ([`Provider::query_items`]) with a few candidates, which the engine then ranks
+//! like every other item. Asynchronous providers (plugins) are not part of this crate yet.
 
 mod engine;
 mod form;

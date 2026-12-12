@@ -6,7 +6,10 @@ use std::path::Path;
 use crate::Result;
 use crate::apps::IconRef;
 
+mod kind;
 pub mod recent;
+
+pub use kind::FileKind;
 
 /// The MIME type of folders, as the freedesktop shared MIME database names it.
 pub const FOLDER_MIME_TYPE: &str = "inode/directory";

@@ -41,6 +41,9 @@ glinto-protocol = { path = "crates/glinto-protocol" }
 glinto-emoji = { path = "crates/glinto-emoji" }
 glinto-builtins = { path = "crates/glinto-builtins" }
 glinto-placeholders = { path = "crates/glinto-placeholders" }
+glinto-index = { path = "crates/glinto-index" }
+ignore = "0.4.35"
+memchr = "2.8"
 notify = "8.2"
 toml_edit = "0.25"
 image = { version = "0.25", default-features = false, features = ["png"] }

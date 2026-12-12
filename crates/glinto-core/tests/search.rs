@@ -1034,3 +1034,108 @@ fn providers_can_ask_for_good_matches_only() {
         "a subtitle match alone is not good enough"
     );
 }
+
+/// A provider that finds its items per query, like the file index.
+struct Queried;
+
+impl Provider for Queried {
+    fn id(&self) -> &'static str {
+        "found"
+    }
+
+    fn section(&self) -> SectionKind {
+        SectionKind::Files
+    }
+
+    fn items(&self) -> Arc<[Item]> {
+        Arc::new([])
+    }
+
+    fn min_score(&self) -> f64 {
+        60.0
+    }
+
+    fn min_query_chars(&self) -> usize {
+        3
+    }
+
+    fn query_items(&self, query: &str) -> Vec<Item> {
+        let file = |key: &str, title: &str| {
+            Item::new(ItemId::new("found", key), title)
+                .with_kind(ItemKind::File)
+                .with_subtitle("~/Documents")
+                .with_action(glinto_core::ActionSpec::new("open", "Open"))
+        };
+        let mut items = vec![
+            file(&format!("{query}-match"), &format!("{query} plan.md")),
+            file("unrelated", "zzz.txt"),
+        ];
+        // Items of other providers are dropped.
+        items.push(Item::new(ItemId::new("apps", "spoof"), query));
+        items
+    }
+
+    fn perform(
+        &self,
+        item: &Item,
+        _action_id: &str,
+        _context: &ActionContext,
+    ) -> Result<glinto_core::Outcome, ActionError> {
+        Ok(ActionOutcome::CopyText {
+            text: item.title.clone(),
+        }
+        .into())
+    }
+}
+
+#[test]
+fn query_providers_are_ranked_like_snapshots() {
+    let fixture = fixture();
+    fixture.engine.register(Arc::new(Queried));
+    let response = fixture.engine.search("budget", 10);
+    let files: Vec<&str> = response
+        .sections
+        .iter()
+        .filter(|section| section.kind == SectionKind::Files)
+        .flat_map(|section| section.items.iter().map(|r| r.item.title.as_str()))
+        .collect();
+    assert_eq!(
+        files,
+        ["budget plan.md"],
+        "non-matching candidates are dropped"
+    );
+    assert!(
+        response.items().all(|r| r.item.id.as_str() != "apps:spoof"),
+        "providers only answer for their own IDs"
+    );
+    let outcome = fixture
+        .engine
+        .perform(
+            &ItemId::new("found", "budget-match"),
+            "open",
+            &ActionContext::with_query("budget"),
+        )
+        .expect("the latest candidates can run");
+    assert_eq!(
+        outcome,
+        ActionOutcome::CopyText {
+            text: "budget plan.md".into()
+        }
+    );
+    assert!(
+        fixture
+            .engine
+            .search("bu", 10)
+            .sections
+            .iter()
+            .all(|section| section.kind != SectionKind::Files),
+        "too short for this provider"
+    );
+    assert!(
+        fixture
+            .engine
+            .item(&ItemId::new("found", "budget-match"))
+            .is_none(),
+        "candidates are forgotten once a search no longer finds them"
+    );
+}

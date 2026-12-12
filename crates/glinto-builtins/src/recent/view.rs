@@ -5,77 +5,16 @@ use std::sync::Arc;
 
 use glinto_core::protocol::{
     Accessory, EmptyView, Icon, ItemDetail, ListItem, ListSection, ListView, Metadata, SearchBar,
-    SearchDropdown, View,
+    View,
 };
-use glinto_core::{ActionContext, ActionError, DropdownOption, Outcome, ViewController};
+use glinto_core::{ActionContext, ActionError, Outcome, ViewController};
 
-use super::{Entry, FileKind, OPEN, RecentFiles, actions, icon};
+use super::{Entry, FileKind, RecentFiles, actions, icon};
+use crate::files::{KindFilter as Filter, Place};
 use crate::format::{absolute_time, format_bytes, local, now_ms, relative_time};
 
 /// Most rows rendered at once. Searching finds the others.
 const MAX_ROWS: usize = 250;
-
-/// Dropdown value for every kind.
-const ALL_KINDS: &str = "all";
-
-/// The kinds the dropdown filters by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Filter {
-    Documents,
-    Images,
-    Media,
-    Code,
-    Archives,
-    Folders,
-}
-
-impl Filter {
-    const ALL: [Self; 6] = [
-        Self::Documents,
-        Self::Images,
-        Self::Media,
-        Self::Code,
-        Self::Archives,
-        Self::Folders,
-    ];
-
-    fn value(self) -> &'static str {
-        match self {
-            Self::Documents => "documents",
-            Self::Images => "images",
-            Self::Media => "media",
-            Self::Code => "code",
-            Self::Archives => "archives",
-            Self::Folders => "folders",
-        }
-    }
-
-    fn title(self) -> &'static str {
-        match self {
-            Self::Documents => "Documents",
-            Self::Images => "Images",
-            Self::Media => "Audio & Video",
-            Self::Code => "Code",
-            Self::Archives => "Archives",
-            Self::Folders => "Folders",
-        }
-    }
-
-    fn from_value(value: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|filter| filter.value() == value)
-    }
-
-    fn accepts(self, kind: FileKind) -> bool {
-        match self {
-            Self::Documents => kind == FileKind::Document,
-            Self::Images => kind == FileKind::Image,
-            Self::Media => matches!(kind, FileKind::Audio | FileKind::Video),
-            Self::Code => kind == FileKind::Code,
-            Self::Archives => kind == FileKind::Archive,
-            Self::Folders => kind == FileKind::Folder,
-        }
-    }
-}
 
 /// The day groups of the list, newest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -185,17 +124,7 @@ impl ViewController for RecentFilesView {
             search: SearchBar {
                 placeholder: Some("Search recent files…".into()),
                 filtering: false,
-                dropdown: Some(SearchDropdown {
-                    tooltip: "Kind".into(),
-                    options: std::iter::once(DropdownOption::new(ALL_KINDS, "All Kinds"))
-                        .chain(
-                            Filter::ALL
-                                .into_iter()
-                                .map(|filter| DropdownOption::new(filter.value(), filter.title())),
-                        )
-                        .collect(),
-                    value: self.filter.map_or(ALL_KINDS, Filter::value).into(),
-                }),
+                dropdown: Some(Filter::dropdown(self.filter)),
             },
             sections: sections
                 .into_iter()
@@ -216,17 +145,18 @@ impl ViewController for RecentFilesView {
         &mut self,
         item_id: &str,
         action_id: &str,
-        _context: &ActionContext,
+        context: &ActionContext,
     ) -> Result<Outcome, ActionError> {
         let state = self.service.state();
         let entry = state
             .get(item_id)
             .ok_or_else(|| ActionError::ItemNotFound(item_id.to_owned()))?;
-        let outcome = self.service.act(entry, action_id)?;
-        if action_id == OPEN {
-            self.service.record_open(entry);
+        let outcome = self.service.act(entry, action_id, context, Place::View)?;
+        if action_id == crate::files::TRASH && context.confirmed {
+            // Stay in the list, without the file.
+            return Ok(Outcome::Refresh);
         }
-        Ok(outcome.into())
+        Ok(outcome)
     }
 
     fn set_dropdown(&mut self, value: &str) {
@@ -309,16 +239,5 @@ mod tests {
             Day::of(now - day, now),
             Day::Yesterday | Day::ThisWeek
         ));
-    }
-
-    #[test]
-    fn filters_group_kinds() {
-        assert!(Filter::Media.accepts(FileKind::Audio));
-        assert!(Filter::Media.accepts(FileKind::Video));
-        assert!(!Filter::Documents.accepts(FileKind::Code));
-        for filter in Filter::ALL {
-            assert_eq!(Filter::from_value(filter.value()), Some(filter));
-        }
-        assert_eq!(Filter::from_value(ALL_KINDS), None);
     }
 }

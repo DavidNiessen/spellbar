@@ -1,5 +1,5 @@
 //! The `media:` URL scheme serves images that views show in their Markdown: previews of
-//! clipboard images and color swatches.
+//! clipboard images, color swatches and image files.
 //!
 //! A view writes `![](media:clipboard/42)`; the UI turns it into `media://localhost/clipboard/42`
 //! (on Windows `http://media.localhost/clipboard/42`). Responses are not cached: clips are
@@ -9,6 +9,7 @@
 //! | --- | --- |
 //! | `/clipboard/<id>` | The preview of clipboard image clip `id`, as PNG |
 //! | `/color/<rrggbb[aa]>` | A swatch of the color, as SVG |
+//! | `/file/<token>` | An image file a file view showed, by the token it registered; never a path |
 
 use tauri::http::{Request, Response, StatusCode, header};
 use tauri::{Manager, UriSchemeContext, UriSchemeResponder};
@@ -23,6 +24,7 @@ pub const SCHEME: &str = "media";
 enum Resource {
     ClipboardImage(i64),
     Color(String),
+    File(String),
 }
 
 /// Handles one `media:` request.
@@ -51,7 +53,45 @@ pub fn handle(
                 });
             });
         }
+        Some(Resource::File(token)) => {
+            // Images can be large; read them off the scheme handler's thread.
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(file_image(&token));
+            });
+        }
         None => responder.respond(status(StatusCode::NOT_FOUND)),
+    }
+}
+
+/// The image file behind a token from file previews.
+fn file_image(token: &str) -> Response<Vec<u8>> {
+    let Some((path, content_type)) = glinto_builtins::files::preview_image(token) else {
+        return status(StatusCode::NOT_FOUND);
+    };
+    let too_large = std::fs::metadata(&path).map_or(true, |meta| {
+        meta.len() > glinto_builtins::files::MAX_IMAGE_BYTES
+    });
+    if too_large {
+        return status(StatusCode::NOT_FOUND);
+    }
+    match std::fs::read(&path) {
+        Ok(bytes) => {
+            let mut response = response(content_type, bytes);
+            // SVG files are documents: never let one run scripts or load anything.
+            response.headers_mut().insert(
+                header::CONTENT_SECURITY_POLICY,
+                header::HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'"),
+            );
+            response.headers_mut().insert(
+                header::X_CONTENT_TYPE_OPTIONS,
+                header::HeaderValue::from_static("nosniff"),
+            );
+            response
+        }
+        Err(error) => {
+            log::debug!("cannot read {} for a preview: {error}", path.display());
+            status(StatusCode::NOT_FOUND)
+        }
     }
 }
 
@@ -59,6 +99,11 @@ fn parse(path: &str) -> Option<Resource> {
     let path = path.strip_prefix('/')?;
     if let Some(id) = path.strip_prefix("clipboard/") {
         return id.parse().ok().map(Resource::ClipboardImage);
+    }
+    if let Some(token) = path.strip_prefix("file/") {
+        let valid =
+            !token.is_empty() && token.len() <= 16 && token.bytes().all(|b| b.is_ascii_hexdigit());
+        return valid.then(|| Resource::File(token.to_owned()));
     }
     let hex = path.strip_prefix("color/")?;
     let valid = matches!(hex.len(), 6 | 8) && hex.bytes().all(|b| b.is_ascii_hexdigit());
@@ -103,6 +148,7 @@ mod tests {
             parse("/color/ff880080"),
             Some(Resource::Color("ff880080".into()))
         );
+        assert_eq!(parse("/file/1a"), Some(Resource::File("1a".into())));
     }
 
     #[test]
@@ -115,6 +161,9 @@ mod tests {
             "/color/ff8800\"/><script>",
             "/other/1",
             "clipboard/1",
+            "/file/",
+            "/file/../etc",
+            "/file/%2Fetc%2Fpasswd",
         ] {
             assert_eq!(parse(path), None, "{path}");
         }

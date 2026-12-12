@@ -52,6 +52,10 @@ pub(super) fn trash_info() -> Result<TrashInfo> {
     Ok(Trash::current().info())
 }
 
+pub(super) fn move_to_trash(path: &std::path::Path) -> Result<()> {
+    trash::put(path).map(drop)
+}
+
 pub(super) fn appearance() -> Result<Appearance> {
     appearance::read()
 }
