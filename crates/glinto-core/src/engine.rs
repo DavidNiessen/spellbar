@@ -10,12 +10,13 @@ use glinto_store::{FrecencyEntry, Store, decay, normalize_query};
 use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
 
 use crate::Result;
+use crate::customize::{self, Customizations, Customizer, ItemState, UserAction};
 use crate::item::{Item, ItemId, ItemKind};
 use crate::matching::{Candidate, Ctx, Entry, Index, SCRATCH, Scratch, self_score};
 use crate::provider::{ActionContext, ActionError, ActionOutcome, Provider, SectionKind};
 use crate::ranking::{RankingSettings, ScoreBreakdown};
 use crate::response::{ScoredItem, SearchResponse, Section};
-use crate::text::PreparedQuery;
+use crate::text::{PreparedQuery, fold};
 use crate::views::ViewHost;
 
 /// Score given to inline answers, which always come first.
@@ -39,6 +40,8 @@ pub struct SearchEngine {
     fallbacks: Mutex<Vec<Item>>,
     /// Views opened by actions.
     views: ViewHost,
+    /// Carries out the actions that change favorites, aliases and hotkeys.
+    customizer: RwLock<Option<Arc<dyn Customizer>>>,
 }
 
 impl fmt::Debug for SearchEngine {
@@ -51,11 +54,14 @@ impl fmt::Debug for SearchEngine {
     }
 }
 
-/// Favorites and aliases: configuration owned by the app, applied to every index.
+/// Favorites, aliases, hotkeys and hidden items: configuration owned by the app, applied to
+/// every index.
 #[derive(Debug, Default)]
 pub(crate) struct UserState {
     pub(crate) favorites: Vec<ItemId>,
     pub(crate) aliases: HashMap<ItemId, String>,
+    pub(crate) hotkeys: HashMap<ItemId, String>,
+    pub(crate) disabled: HashSet<ItemId>,
     /// Which fallback commands to offer, in order; `None` offers every provider's.
     fallback_order: Option<Vec<ItemId>>,
     /// Bumped on every change, so indexes built for older settings are rebuilt.
@@ -96,6 +102,7 @@ impl SearchEngine {
             answers: Mutex::new(Vec::new()),
             fallbacks: Mutex::new(Vec::new()),
             views,
+            customizer: RwLock::new(None),
         }
     }
 
@@ -136,6 +143,59 @@ impl SearchEngine {
         let before = providers.len();
         providers.retain(|p| p.id != provider_id);
         providers.len() != before
+    }
+
+    /// Replaces the user's favorites, aliases, hotkeys and hidden items at once, for loading
+    /// configuration (BAR-5, BAR-8).
+    pub fn set_customizations(&self, customizations: Customizations) {
+        let Customizations {
+            favorites,
+            aliases,
+            hotkeys,
+            disabled,
+        } = customizations;
+        let mut user = write(&self.user);
+        user.favorites = favorites;
+        user.aliases = aliases
+            .into_iter()
+            .filter_map(|(id, alias)| {
+                let alias = alias.trim().to_owned();
+                (!alias.is_empty()).then_some((id, alias))
+            })
+            .collect();
+        user.hotkeys = hotkeys;
+        user.disabled = disabled;
+        user.generation += 1;
+    }
+
+    /// Installs what carries out the actions that change favorites, aliases and hotkeys.
+    /// From then on every item in root search and the empty state offers them (see
+    /// [`UserAction`]), except answers, fallbacks and items found per query.
+    pub fn set_customizer(&self, customizer: Arc<dyn Customizer>) {
+        *write(&self.customizer) = Some(customizer);
+    }
+
+    /// The item, other than `except`, whose alias (the user's, or its own) is `alias`,
+    /// compared like search compares them (case and accents folded).
+    pub fn alias_owner(&self, alias: &str, except: &ItemId) -> Option<Item> {
+        let wanted = fold(alias.trim());
+        if wanted.is_empty() {
+            return None;
+        }
+        let providers = read(&self.providers).clone();
+        providers.iter().find_map(|registered| {
+            let index = self.index(registered);
+            index
+                .items
+                .iter()
+                .zip(&*index.entries)
+                .find(|(item, entry)| {
+                    item.id != *except && entry.alias_fold.as_deref() == Some(wanted.as_str())
+                })
+                .map(|(item, entry)| {
+                    result(item, entry, ScoreBreakdown::default(), Vec::new(), None).item
+                })
+        })
     }
 
     /// Sets the favorites, in display order (BAR-5).
@@ -213,13 +273,7 @@ impl SearchEngine {
             return SearchResponse { sections };
         }
 
-        let learned = self
-            .store
-            .frecency_for_query(&query.text)
-            .unwrap_or_else(|err| {
-                log::warn!("cannot read frecency: {err}");
-                Vec::new()
-            });
+        let learned = self.learned_for_query(&query.text);
         let frecency: HashMap<&str, f64> = learned
             .iter()
             .map(|e: &FrecencyEntry| (e.item_id.as_str(), e.score))
@@ -232,12 +286,16 @@ impl SearchEngine {
             AtomKind::Fuzzy,
         );
         let mut indexes: Vec<Arc<Index>> = providers.iter().map(|p| self.index(p)).collect();
+        // Only snapshot items get user actions: items found per query can't be favorites.
+        let snapshots = providers.len();
         // Items found for this query are matched as if a provider of their own had them.
         for (registered, index) in self.query_items(&providers, &query.text) {
             providers.push(registered);
             indexes.push(index);
         }
 
+        let user = read(&self.user);
+        let customize = read(&self.customizer).is_some().then_some(&*user);
         SCRATCH.with_borrow_mut(|scratch| {
             let self_score = self_score(&pattern, &query, &mut scratch.matcher);
             let ctx = Ctx {
@@ -269,7 +327,9 @@ impl SearchEngine {
                 );
                 let explanation = ctx.evaluate(item, entry, scratch).unwrap_or_default();
                 let indices = ctx.title_indices(entry, &explanation, scratch);
-                result(item, entry, explanation, entry.title.ranges(&indices))
+                let ranges = entry.title.ranges(&indices);
+                let decor = customize.filter(|_| (c.provider as usize) < snapshots);
+                result(item, entry, explanation, ranges, decor)
             };
             if let Some((slot, _)) = top {
                 let best = by_section[slot].1.remove(0);
@@ -294,6 +354,7 @@ impl SearchEngine {
                 }
             }
         });
+        drop(user);
 
         let fallbacks = self.fallbacks();
         if !fallbacks.is_empty() {
@@ -301,6 +362,14 @@ impl SearchEngine {
         }
         *lock(&self.fallbacks) = fallbacks;
         SearchResponse { sections }
+    }
+
+    /// What was learned for this query: frecency by item ID.
+    fn learned_for_query(&self, query: &str) -> Vec<FrecencyEntry> {
+        self.store.frecency_for_query(query).unwrap_or_else(|err| {
+            log::warn!("cannot read frecency: {err}");
+            Vec::new()
+        })
     }
 
     /// Asks the providers for items of this query, and keeps them for [`Self::item`].
@@ -347,13 +416,20 @@ impl SearchEngine {
                 .filter(|(p, _)| p.id == id.provider())
                 .find_map(|(_, index)| index.get(id))
         };
-        let favorites = self.favorites();
+        let customizable = read(&self.customizer).is_some();
+        let user = read(&self.user);
+        let decor = customizable.then_some(&*user);
+        let present = |(item, entry): (&Item, &Entry)| {
+            result(item, entry, ScoreBreakdown::default(), Vec::new(), decor)
+        };
+        let favorites = &user.favorites;
         let mut sections = Vec::new();
 
         let favorite_items: Vec<ScoredItem> = favorites
             .iter()
             .filter_map(&lookup)
-            .map(|(item, entry)| result(item, entry, ScoreBreakdown::default(), Vec::new()))
+            .filter(|(_, entry)| !entry.disabled)
+            .map(present)
             .collect();
         if !favorite_items.is_empty() {
             sections.push(Section {
@@ -377,8 +453,9 @@ impl SearchEngine {
                 .map(|usage| ItemId::from(usage.item_id))
                 .filter(|id| !favorites.contains(id))
                 .filter_map(|id| lookup(&id))
+                .filter(|(_, entry)| !entry.disabled)
                 .take(limit)
-                .map(|(item, entry)| result(item, entry, ScoreBreakdown::default(), Vec::new()))
+                .map(present)
                 .collect();
             if !recent_items.is_empty() {
                 sections.push(Section {
@@ -446,11 +523,19 @@ impl SearchEngine {
         }
         let provider = self.provider_for(item_id)?;
         let index = self.index(&provider);
+        if let Some((item, entry)) = index.get(item_id) {
+            let customizable = read(&self.customizer).is_some();
+            let user = read(&self.user);
+            let decor = customizable.then_some(&*user);
+            return Some(result(item, entry, ScoreBreakdown::default(), Vec::new(), decor).item);
+        }
         let queried = lock(&provider.queried).clone();
-        index
-            .get(item_id)
-            .or_else(|| queried.as_deref().and_then(|index| index.get(item_id)))
-            .map(|(item, entry)| result(item, entry, ScoreBreakdown::default(), Vec::new()).item)
+        queried
+            .as_deref()
+            .and_then(|index| index.get(item_id))
+            .map(|(item, entry)| {
+                result(item, entry, ScoreBreakdown::default(), Vec::new(), None).item
+            })
     }
 
     /// Runs an action of an item through its provider, opening the view it pushes, if any.
@@ -473,6 +558,19 @@ impl SearchEngine {
                 item: item_id.to_string(),
                 action: action_id.to_owned(),
             });
+        }
+        // Changing favorites, aliases or hotkeys does not run the item: no arguments needed.
+        if let Some(action) = UserAction::from_id(action_id) {
+            let customizer =
+                read(&self.customizer)
+                    .clone()
+                    .ok_or_else(|| ActionError::Unsupported {
+                        item: item_id.to_string(),
+                        action: action_id.to_owned(),
+                    })?;
+            return Ok(self
+                .views
+                .resolve(customizer.perform(&item, action, context)?));
         }
         check_arguments(&item, context)?;
         let provider = self
@@ -658,6 +756,9 @@ fn match_all(
         let candidates = &mut by_section[slot].1;
         let provider = u32::try_from(p).unwrap_or(u32::MAX);
         for (i, (item, entry)) in index.items.iter().zip(&*index.entries).enumerate() {
+            if entry.disabled {
+                continue;
+            }
             if let Some(b) = ctx.evaluate(item, entry, scratch)
                 && b.total() >= registered.min_score
             {
@@ -730,11 +831,14 @@ fn top_result(
     (best.score - first.score >= margin).then_some((slot, best))
 }
 
+/// An item as search shows it: with the user's alias and hotkey, and with `user` (when the
+/// item may be customized) the actions that change them.
 fn result(
     item: &Item,
     entry: &Entry,
     explanation: ScoreBreakdown,
     ranges: Vec<std::ops::Range<u32>>,
+    user: Option<&UserState>,
 ) -> ScoredItem {
     let mut item = item.clone();
     if let Some(title) = &entry.title.nfc {
@@ -742,6 +846,21 @@ fn result(
     }
     if let Some(alias) = &entry.alias_override {
         item.alias = Some(alias.clone());
+    }
+    item.hotkey.clone_from(&entry.hotkey);
+    if let Some(user) = user
+        && item.kind != ItemKind::Answer
+    {
+        let state = ItemState {
+            favorite: user
+                .favorites
+                .iter()
+                .position(|id| *id == item.id)
+                .map(|position| (position, user.favorites.len())),
+            alias: entry.alias_override.is_some(),
+            hotkey: entry.hotkey.is_some(),
+        };
+        item.actions.extend(customize::actions(&state));
     }
     ScoredItem {
         score: explanation.total(),

@@ -6,7 +6,7 @@
 //! [`ActionContext::form`](crate::ActionContext::form) and only check what is specific to
 //! them.
 
-use glinto_protocol::{FormErrors, FormField, FormValue, FormValues, FormView};
+use glinto_protocol::{FormErrors, FormField, FormValue, FormValues, FormView, Hotkey};
 
 /// Shown for a value of the wrong kind, which only a faulty client sends.
 const INVALID_VALUE: &str = "This value is not valid";
@@ -65,6 +65,9 @@ fn problem(field: &FormField, value: &FormValue, submit: bool) -> Option<String>
                     let allowed = dropdown.has_option(text) || (text.is_empty() && may_be_empty);
                     (!allowed).then(|| UNKNOWN_OPTION.to_owned())
                 }
+                FormField::HotkeyField(_) if !text.is_empty() => {
+                    text.parse::<Hotkey>().err().map(|error| error.to_string())
+                }
                 _ => None,
             }
         }
@@ -83,7 +86,10 @@ fn required_message(title: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use glinto_protocol::{ActionSpec, Checkbox, Dropdown, DropdownOption, TextArea, TextField};
+    use glinto_protocol::{
+        ActionSpec, Checkbox, Dropdown, DropdownOption, HotkeyError, HotkeyField, TextArea,
+        TextField,
+    };
 
     use super::*;
 
@@ -170,6 +176,22 @@ mod tests {
         let submitted = FormValues::new().with("folder", "");
         let errors = check(&form(), Some(&submitted), "discard").expect_err("empty");
         assert_eq!(errors.field("folder"), Some(UNKNOWN_OPTION));
+    }
+
+    #[test]
+    fn hotkeys_must_parse() {
+        let form = FormView::new(
+            vec![HotkeyField::new("hotkey", "Hotkey").into()],
+            vec![ActionSpec::new("save", "Save")],
+        );
+        let values = |text: &str| FormValues::new().with("hotkey", text);
+        assert!(check(&form, Some(&values("")), "save").is_ok());
+        assert!(check(&form, Some(&values("Ctrl+Alt+T")), "save").is_ok());
+        let errors = check(&form, Some(&values("T")), "save").expect_err("no modifier");
+        assert_eq!(
+            errors.field("hotkey"),
+            Some(HotkeyError::NeedsModifier.to_string().as_str())
+        );
     }
 
     #[test]

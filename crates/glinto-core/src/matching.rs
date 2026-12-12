@@ -83,6 +83,10 @@ pub(crate) struct Entry {
     /// The user's alias, when it replaces the item's own.
     pub(crate) alias_override: Option<String>,
     pub(crate) favorite: bool,
+    /// The user's global hotkey, as text.
+    pub(crate) hotkey: Option<String>,
+    /// Left out of root search and the empty state.
+    pub(crate) disabled: bool,
 }
 
 impl Index {
@@ -112,6 +116,8 @@ impl Index {
                         .map(String::into_boxed_str),
                     alias_override,
                     favorite: favorites.contains(&item.id),
+                    hotkey: user.hotkeys.get(&item.id).cloned(),
+                    disabled: user.disabled.contains(&item.id),
                 }
             })
             .collect();

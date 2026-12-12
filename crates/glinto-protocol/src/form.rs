@@ -78,6 +78,9 @@ pub enum FormField {
     Checkbox(Checkbox),
     /// One of a fixed list of options.
     Dropdown(Dropdown),
+    /// A key chord, recorded by pressing it. Its value is the chord's text (see
+    /// [`Hotkey`](crate::Hotkey)), or empty.
+    HotkeyField(HotkeyField),
     /// Read-only text between the fields, such as a hint about the fields below.
     Description {
         /// Label in the label column, if any.
@@ -97,6 +100,7 @@ impl FormField {
             Self::TextArea(field) => Some(&field.id),
             Self::Checkbox(field) => Some(&field.id),
             Self::Dropdown(field) => Some(&field.id),
+            Self::HotkeyField(field) => Some(&field.id),
             Self::Description { .. } | Self::Separator => None,
         }
     }
@@ -108,6 +112,7 @@ impl FormField {
             Self::TextArea(field) => &field.title,
             Self::Checkbox(field) => &field.title,
             Self::Dropdown(field) => &field.title,
+            Self::HotkeyField(field) => &field.title,
             Self::Description { .. } | Self::Separator => "",
         }
     }
@@ -118,6 +123,7 @@ impl FormField {
             Self::TextField(field) | Self::PasswordField(field) => field.required,
             Self::TextArea(field) => field.required,
             Self::Dropdown(field) => field.required,
+            Self::HotkeyField(field) => field.required,
             Self::Checkbox(_) | Self::Description { .. } | Self::Separator => false,
         }
     }
@@ -132,6 +138,7 @@ impl FormField {
             Self::TextArea(field) => Some(FormValue::Text(field.default_value.clone())),
             Self::Checkbox(field) => Some(FormValue::Bool(field.default_value)),
             Self::Dropdown(field) => Some(FormValue::Text(field.initial_value().to_owned())),
+            Self::HotkeyField(field) => Some(FormValue::Text(field.default_value.clone())),
             Self::Description { .. } | Self::Separator => None,
         }
     }
@@ -152,6 +159,12 @@ impl From<Checkbox> for FormField {
 impl From<Dropdown> for FormField {
     fn from(field: Dropdown) -> Self {
         Self::Dropdown(field)
+    }
+}
+
+impl From<HotkeyField> for FormField {
+    fn from(field: HotkeyField) -> Self {
+        Self::HotkeyField(field)
     }
 }
 
@@ -441,6 +454,70 @@ impl Dropdown {
             _ if self.placeholder.is_some() => "",
             _ => self.options().next().map_or("", |option| &option.value),
         }
+    }
+}
+
+/// A key chord recorder: the user focuses it and presses the chord, Backspace clears it.
+///
+/// The value is the chord's canonical text, such as `Ctrl+Alt+T` (see
+/// [`Hotkey`](crate::Hotkey)), or empty. The host checks that a submitted value parses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct HotkeyField {
+    /// Identifies the field within its form; values are keyed by it.
+    pub id: String,
+    /// Label.
+    pub title: String,
+    /// Shown while the field is empty, such as "Press a key combination".
+    pub placeholder: Option<String>,
+    /// A hint shown under the field.
+    pub info: Option<String>,
+    /// The chord the field starts with; empty for none.
+    pub default_value: String,
+    /// Whether the form can only be submitted once a chord is recorded.
+    pub required: bool,
+}
+
+impl HotkeyField {
+    /// An empty, optional recorder.
+    pub fn new(id: impl Into<String>, title: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            placeholder: None,
+            info: None,
+            default_value: String::new(),
+            required: false,
+        }
+    }
+
+    /// Sets the placeholder.
+    #[must_use]
+    pub fn with_placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = Some(placeholder.into());
+        self
+    }
+
+    /// Sets the hint under the field.
+    #[must_use]
+    pub fn with_info(mut self, info: impl Into<String>) -> Self {
+        self.info = Some(info.into());
+        self
+    }
+
+    /// Sets the chord the field starts with.
+    #[must_use]
+    pub fn with_value(mut self, value: impl Into<String>) -> Self {
+        self.default_value = value.into();
+        self
+    }
+
+    /// Makes the field required.
+    #[must_use]
+    pub fn required(mut self) -> Self {
+        self.required = true;
+        self
     }
 }
 
