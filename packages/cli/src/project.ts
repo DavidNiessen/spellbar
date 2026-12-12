@@ -45,7 +45,15 @@ export function commandSource(root: string, name: string): string | null {
   return null;
 }
 
-/** The entry points of every command, or a problem per command without a source. */
+/** The source file of a template widget: `src/widgets/<name>.tsx` and so on. */
+export function widgetSource(root: string, name: string): string | null {
+  return commandSource(root, `widgets/${name}`);
+}
+
+/**
+ * The entry points of every command (`<name>`) and template widget (`widgets/<name>`), or a
+ * problem per one without a source.
+ */
 export function entryPoints(project: Project): {
   entries: Record<string, string>;
   problems: Problem[];
@@ -63,6 +71,20 @@ export function entryPoints(project: Project): {
         path: `commands[${index}]`,
         rule: "source",
         message: `no src/${command.name}.tsx or src/${command.name}.ts for this command`,
+      });
+    }
+  });
+  (project.manifest?.widgets ?? []).forEach((widget, index) => {
+    if (typeof widget?.name !== "string" || widget.kind === "canvas") return;
+    const source = widgetSource(project.root, widget.name);
+    if (source) entries[`widgets/${widget.name}`] = source;
+    else {
+      problems.push({
+        severity: "error",
+        file: join(project.root, MANIFEST_FILE),
+        path: `widgets[${index}]`,
+        rule: "source",
+        message: `no src/widgets/${widget.name}.tsx or src/widgets/${widget.name}.ts for this widget`,
       });
     }
   });

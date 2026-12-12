@@ -11,6 +11,7 @@ import { checkManifest } from "./manifest";
 import { bold, cyan, dim, green, say, UsageError } from "./output";
 import {
   commandName,
+  isWidgetTemplate,
   type PluginSpec,
   pluginFiles,
   pluginId,
@@ -43,6 +44,8 @@ const DEFAULT_TITLES: Record<Template, string> = {
   "no-view": "Say Hello",
   background: "Count Runs",
   tray: "Counter",
+  widget: "Fruit Basket",
+  "canvas-widget": "Bouncing Ball",
 };
 
 /** Asks questions on the terminal. */
@@ -107,7 +110,7 @@ export async function resolveSpec(
   }
   const commandTitle = await ask(
     options.title,
-    "Title of its first command:",
+    isWidgetTemplate(template) ? "Title of its widget:" : "Title of its first command:",
     DEFAULT_TITLES[template],
   );
   const id = options.id ?? pluginId(author, name);
@@ -131,8 +134,11 @@ export function writePlugin(folder: string, spec: PluginSpec): string[] {
   const files = pluginFiles(spec);
   const manifest = files.get(MANIFEST_FILE);
   const check = checkManifest(String(manifest), folder);
-  // The icon is written below; everything else must be a valid manifest already.
-  const problems = check.problems.filter((problem) => problem.path !== "icon");
+  // The icon and a canvas widget's page are written below; everything else must be a valid
+  // manifest already.
+  const problems = check.problems.filter(
+    (problem) => problem.path !== "icon" && !problem.path?.endsWith(".entry"),
+  );
   if (problems.length > 0) {
     throw new UsageError(
       problems.map((problem) => `${problem.path}: ${problem.message}`).join("\n"),
@@ -195,13 +201,23 @@ export async function createCommand(options: CreateOptions): Promise<number> {
   say("Next:");
   say(`  cd ${shown}`);
   say(workspace ? "  pnpm install" : "  npm install");
-  say(
-    `  ${workspace ? "pnpm" : "npm run"} dev     ${dim(`# then run “${spec.commandTitle}” in ${PRODUCT}`)}`,
-  );
+  const widget = isWidgetTemplate(spec.template);
+  const next = widget
+    ? `# then add “${spec.commandTitle}” with Customize Widgets in ${PRODUCT}`
+    : `# then run “${spec.commandTitle}” in ${PRODUCT}`;
+  say(`  ${workspace ? "pnpm" : "npm run"} dev     ${dim(next)}`);
+  const prefix =
+    spec.template === "canvas-widget"
+      ? `assets/${commandName(spec)}/index`
+      : `src/${widget ? "widgets/" : ""}${commandName(spec)}.`;
   const source =
-    written.find(
-      (path) => path.startsWith(`src/${commandName(spec)}.`) && !path.includes(".test."),
-    ) ?? `src/${commandName(spec)}`;
-  say(dim(`Its command lives in ${source}; edit it and the bar updates.`));
+    written.find((path) => path.startsWith(prefix) && !path.includes(".test.")) ?? prefix;
+  say(
+    dim(
+      `Its ${widget ? "widget" : "command"} lives in ${source}; edit it and ${
+        widget ? "the widget" : "the bar"
+      } updates.`,
+    ),
+  );
   return 0;
 }

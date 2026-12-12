@@ -44,6 +44,19 @@ export interface ManifestCommand {
   preferences?: ManifestPreference[];
 }
 
+/** A widget (EXT-5): a template rendered from `src/widgets/<name>.tsx`, or a canvas page. */
+export interface ManifestWidget {
+  name: string;
+  title: string;
+  description?: string;
+  kind?: "template" | "canvas";
+  /** The canvas widget's HTML page, relative to the plugin folder. */
+  entry?: string;
+  sizes: ("small" | "medium" | "large")[];
+  interval?: string;
+  preferences?: ManifestPreference[];
+}
+
 export interface Capabilities {
   network?: string[];
   "fs.read"?: string[];
@@ -74,6 +87,7 @@ export interface Manifest {
   capabilities?: Capabilities;
   preferences?: ManifestPreference[];
   commands?: ManifestCommand[];
+  widgets?: ManifestWidget[];
 }
 
 /** A manifest as read, with every problem found in it. */
@@ -295,6 +309,43 @@ function ruleProblems(manifest: Manifest, root: string, file: string): Problem[]
       }
     });
     const own = Array.isArray(command.preferences) ? command.preferences : [];
+    unique(
+      `${path}.preferences`,
+      "preference",
+      own.map((preference) => preference?.name),
+    );
+    own.forEach((preference, at) => {
+      if (pluginPreferences.has(preference?.name)) {
+        add(
+          `${path}.preferences[${at}].name`,
+          `${quote(preference.name)} is already a preference of the plugin`,
+        );
+      }
+    });
+  });
+  const widgets = Array.isArray(manifest.widgets) ? manifest.widgets : [];
+  unique(
+    "widgets",
+    "widget",
+    widgets.map((widget) => widget?.name),
+  );
+  widgets.forEach((widget, index) => {
+    if (!widget || typeof widget !== "object") return;
+    const path = `widgets[${index}]`;
+    const sizes = Array.isArray(widget.sizes) ? widget.sizes : [];
+    if (new Set(sizes).size !== sizes.length) add(`${path}.sizes`, "a size is listed twice");
+    if (widget.interval !== undefined) {
+      const seconds = intervalSeconds(widget.interval);
+      if (seconds !== null && seconds < 60) {
+        add(`${path}.interval`, `interval ${quote(widget.interval)} is shorter than one minute`);
+      }
+    }
+    if (widget.kind === "canvas" && typeof widget.entry === "string") {
+      if (!existsSync(join(root, widget.entry))) {
+        add(`${path}.entry`, `${quote(widget.entry)} does not exist`);
+      }
+    }
+    const own = Array.isArray(widget.preferences) ? widget.preferences : [];
     unique(
       `${path}.preferences`,
       "preference",
