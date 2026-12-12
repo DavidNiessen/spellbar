@@ -53,6 +53,7 @@ spellbar-index = { path = "crates/spellbar-index" }
 spellbar-plugin = { path = "crates/spellbar-plugin" }
 spellbar-broker = { path = "crates/spellbar-broker" }
 spellbar-market = { path = "crates/spellbar-market" }
+spellbar-ai = { path = "crates/spellbar-ai" }
 ignore = "0.4.35"
 memchr = "2.8"
 notify = "8.2"
@@ -110,6 +111,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 minisign-verify = "0.3"
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 blake2 = "0.10"
+llama-cpp-2 = { version = "0.1.161", default-features = false, features = ["common"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [workspace.lints.rust]

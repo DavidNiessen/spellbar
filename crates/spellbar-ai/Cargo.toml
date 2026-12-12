@@ -1,0 +1,24 @@
+[package]
+name = "spellbar-ai"
+description = "Spellbar's on-device AI: models, the sidecar protocol and its supervisor, prompts and chats"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[features]
+## Derive `specta::Type` for the types the app shows, for generated TypeScript bindings.
+specta = ["dep:specta"]
+
+[dependencies]
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+specta = { workspace = true, optional = true }
+
+[lints]
+workspace = true
