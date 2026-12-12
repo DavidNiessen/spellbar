@@ -329,7 +329,7 @@ fn scripts_without_the_executable_bit_offer_to_fix_it() {
     else {
         panic!("offers to fix it");
     };
-    assert_eq!(confirmation.confirm_title, "Make Executable and Run");
+    assert_eq!(confirmation.confirm_title, "Make Executable");
     fixture.perform("Plain", RUN, &[], true);
     assert_eq!(fixture.wait_for_hud(), "ran");
     assert!(glinto_platform::script::is_executable(&path));

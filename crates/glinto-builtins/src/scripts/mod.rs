@@ -417,10 +417,10 @@ impl Scripts {
                         title: format!("Make “{}” executable?", header.title),
                         message: Some(
                             "Glinto runs scripts directly, so the file needs permission to run \
-                             (chmod +x)."
+                             (chmod +x). The script runs right after."
                                 .into(),
                         ),
-                        confirm_title: "Make Executable and Run".into(),
+                        confirm_title: "Make Executable".into(),
                         destructive: false,
                     },
                 }

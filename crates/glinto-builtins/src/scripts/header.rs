@@ -295,6 +295,8 @@ struct Values {
     title: Option<String>,
     mode: Option<Mode>,
     mode_line: Option<usize>,
+    /// The mode was given but not understood, which is reported already.
+    mode_error: bool,
     package_name: Option<String>,
     icon: Option<IconSpec>,
     description: Option<String>,
@@ -325,16 +327,18 @@ impl Values {
         match key {
             "schemaversion" => self.schema = Some((entry.line, value.to_owned())),
             "title" => self.title = text(),
-            "mode" => match Mode::parse(value) {
-                Some(mode) => {
+            "mode" => {
+                if let Some(mode) = Mode::parse(value) {
                     self.mode = Some(mode);
                     self.mode_line = line;
+                } else {
+                    self.mode_error = true;
+                    problems.push(Problem::error(
+                        line,
+                        format!("Unknown mode “{value}”; use full, compact, silent or inline"),
+                    ));
                 }
-                None => problems.push(Problem::error(
-                    line,
-                    format!("Unknown mode “{value}”; use full, compact, silent or inline"),
-                )),
-            },
+            }
             "packagename" => self.package_name = text(),
             "icon" => self.icon = icon(value, entry.line, problems),
             "description" => self.description = text(),
@@ -360,13 +364,6 @@ impl Values {
                 }
             }
             "refreshtime" => match duration(value) {
-                Some(interval) if interval < MIN_REFRESH => {
-                    problems.push(Problem::warning(
-                        line,
-                        "Inline scripts refresh every 10 seconds at most; using 10s",
-                    ));
-                    self.refresh = Some((entry.line, MIN_REFRESH));
-                }
                 Some(interval) => self.refresh = Some((entry.line, interval)),
                 None => problems.push(Problem::warning(
                     line,
@@ -449,11 +446,20 @@ impl Values {
         }
         let refresh = match self.refresh {
             Some((line, _)) if mode != Mode::Inline => {
+                if !self.mode_error {
+                    problems.push(Problem::warning(
+                        Some(line),
+                        "@glinto.refreshTime only applies to inline scripts",
+                    ));
+                }
+                None
+            }
+            Some((line, interval)) if interval < MIN_REFRESH => {
                 problems.push(Problem::warning(
                     Some(line),
-                    "@glinto.refreshTime only applies to inline scripts",
+                    "Inline scripts refresh at most every 10 seconds; using 10s",
                 ));
-                None
+                Some(MIN_REFRESH)
             }
             other => other.map(|(_, interval)| interval),
         };
@@ -850,6 +856,24 @@ echo "Hello $1"
         assert_eq!(problems.len(), 1);
         assert_eq!(with("0s").0.refresh, None);
         assert_eq!(header(inline).0.refresh, None);
+    }
+
+    #[test]
+    fn refresh_times_of_other_modes_get_one_problem() {
+        let base = "# @glinto.schemaVersion 1\n# @glinto.title X\n# @glinto.refreshTime 1s\n";
+        let (compact, problems) = header(&format!("{base}# @glinto.mode compact\n"));
+        assert_eq!(compact.refresh, None);
+        let messages: Vec<_> = problems.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            messages,
+            ["Line 3: @glinto.refreshTime only applies to inline scripts"]
+        );
+        let unknown = parse(&format!("{base}# @glinto.mode turbo\n")).expect("a header");
+        let messages: Vec<_> = unknown.problems.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            messages,
+            ["Line 4: Unknown mode “turbo”; use full, compact, silent or inline"]
+        );
     }
 
     #[test]
