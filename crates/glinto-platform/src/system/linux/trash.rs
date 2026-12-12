@@ -9,13 +9,18 @@
 //! checks, are not symbolic links and belong to the user, so it cannot reach outside the trash.
 //! It deletes each item before its `.trashinfo` file, as the specification asks, and does not
 //! follow symbolic links inside the trash.
+//!
+//! Trashing ([`put`]) renames the item into the trash of its own volume, so nothing is copied:
+//! the home trash when the item is on the same file system as the home data folder, otherwise
+//! the volume's `.Trash/$uid` or `.Trash-$uid`. The `.trashinfo` file is created first with an
+//! exclusive create, which reserves the name, as the specification asks.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, Metadata};
-use std::io;
+use std::io::{self, Write as _};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt, OpenOptionsExt as _, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -213,6 +218,169 @@ impl Trash {
             }
         }
     }
+}
+
+/// Moves `path` (absolute, not followed if it is a symbolic link) into the trash of the volume
+/// it is on, and returns where it went.
+pub(crate) fn put(path: &Path) -> Result<PathBuf> {
+    let meta = fs::symlink_metadata(path).map_err(|err| Error::io(path, err))?;
+    // SAFETY: geteuid has no preconditions and cannot fail.
+    let uid = unsafe { libc::geteuid() };
+    let home = home_trash(|key| std::env::var_os(key))
+        .ok_or_else(|| Error::unsupported("the trash without a home folder"))?;
+    let target = if same_device(&home, meta.dev()) {
+        TrashTarget {
+            dir: home,
+            topdir: None,
+        }
+    } else {
+        let mounts = fs::read_to_string("/proc/self/mountinfo")
+            .map(|text| parse_mountinfo(&text))
+            .map_err(|err| Error::io("/proc/self/mountinfo", err))?;
+        let topdir = mount_point_of(path, &mounts)
+            .ok_or_else(|| Error::unsupported(format!("the trash for {}", path.display())))?;
+        volume_trash(&topdir, uid)
+    };
+    target.put(path, uid)
+}
+
+/// Where an item goes: a trash folder, and for volume trashes the volume's top folder, which
+/// the recorded path is relative to.
+struct TrashTarget {
+    dir: PathBuf,
+    topdir: Option<PathBuf>,
+}
+
+impl TrashTarget {
+    fn put(&self, path: &Path, uid: u32) -> Result<PathBuf> {
+        let files = self.dir.join("files");
+        let info = self.dir.join("info");
+        for dir in [&self.dir, &files, &info] {
+            fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(dir)
+                .map_err(|err| Error::io(dir, err))?;
+        }
+        if owned_dir(&self.dir, uid).is_none() {
+            return Err(Error::unsupported(format!(
+                "the trash folder {}, which is not a folder of this user",
+                self.dir.display()
+            )));
+        }
+        let name = path
+            .file_name()
+            .ok_or_else(|| Error::io(path, io::ErrorKind::InvalidInput.into()))?;
+        let recorded = match &self.topdir {
+            Some(topdir) => path.strip_prefix(topdir).unwrap_or(path),
+            None => path,
+        };
+        let description = format!(
+            "[Trash Info]\nPath={}\nDeletionDate={}\n",
+            percent_encode(recorded.as_os_str().as_bytes()),
+            jiff::Timestamp::now()
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .strftime("%Y-%m-%dT%H:%M:%S"),
+        );
+        for attempt in 1..=10_000u32 {
+            let candidate = trashed_name(name, attempt);
+            let item = files.join(&candidate);
+            if fs::symlink_metadata(&item).is_ok() {
+                continue;
+            }
+            let info_file = info.join(info_file_name(&candidate));
+            let created = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&info_file);
+            let mut file = match created {
+                Ok(file) => file,
+                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(err) => return Err(Error::io(&info_file, err)),
+            };
+            let written = file
+                .write_all(description.as_bytes())
+                .and_then(|()| file.sync_all())
+                .and_then(|()| fs::rename(path, &item));
+            return match written {
+                Ok(()) => Ok(item),
+                Err(err) => {
+                    let _ = fs::remove_file(&info_file);
+                    Err(Error::io(path, err))
+                }
+            };
+        }
+        Err(Error::io(path, io::ErrorKind::AlreadyExists.into()))
+    }
+}
+
+/// Whether the home trash (or the nearest folder of it that exists) is on device `dev`.
+fn same_device(home_trash: &Path, dev: u64) -> bool {
+    home_trash
+        .ancestors()
+        .find_map(|dir| fs::metadata(dir).ok())
+        .is_some_and(|meta| meta.dev() == dev)
+}
+
+/// The mount point that holds `path`: the longest mount point it starts with.
+fn mount_point_of(path: &Path, mounts: &[Mount]) -> Option<PathBuf> {
+    mounts
+        .iter()
+        .map(|mount| &mount.mount_point)
+        .filter(|point| path.starts_with(point) && path != point.as_path())
+        .max_by_key(|point| point.as_os_str().len())
+        .cloned()
+}
+
+/// The trash folder of `uid` on the volume at `topdir`: `.Trash/$uid` when the shared folder
+/// may be used, otherwise `.Trash-$uid`.
+fn volume_trash(topdir: &Path, uid: u32) -> TrashTarget {
+    let shared = topdir.join(".Trash");
+    let dir = if is_shared_trash_root(&shared) {
+        shared.join(uid.to_string())
+    } else {
+        topdir.join(format!(".Trash-{uid}"))
+    };
+    TrashTarget {
+        dir,
+        topdir: Some(topdir.to_path_buf()),
+    }
+}
+
+/// The name of an item in the trash: its own name, then `name.2.ext`, `name.3.ext`… when an
+/// item of that name is already there.
+fn trashed_name(name: &OsStr, attempt: u32) -> OsString {
+    if attempt == 1 {
+        return name.to_os_string();
+    }
+    let bytes = name.as_bytes();
+    let split = bytes
+        .iter()
+        .rposition(|&b| b == b'.')
+        .filter(|&dot| dot > 0)
+        .unwrap_or(bytes.len());
+    let mut out = bytes[..split].to_vec();
+    out.extend_from_slice(format!(".{attempt}").as_bytes());
+    out.extend_from_slice(&bytes[split..]);
+    OsString::from_vec(out)
+}
+
+/// Percent-encodes a path for a `.trashinfo` file, as URLs encode paths: everything but
+/// unreserved characters and `/`.
+fn percent_encode(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len());
+    for &byte in bytes {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~' | b'/') {
+            out.push(char::from(byte));
+        } else {
+            const HEX: &[u8; 16] = b"0123456789ABCDEF";
+            out.push('%');
+            out.push(char::from(HEX[usize::from(byte >> 4)]));
+            out.push(char::from(HEX[usize::from(byte & 0xf)]));
+        }
+    }
+    out
 }
 
 /// `$XDG_DATA_HOME/Trash`, defaulting to `~/.local/share/Trash`.
@@ -500,6 +668,74 @@ mod tests {
             fs::write(&item, b"some bytes").expect("write item");
         }
         item
+    }
+
+    #[test]
+    fn trashing_reserves_a_name_and_records_the_path() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let target = TrashTarget {
+            dir: root.path().join("Trash"),
+            topdir: None,
+        };
+        let first = root.path().join("my file.txt");
+        fs::write(&first, b"one").expect("write");
+        let trashed = target.put(&first, uid()).expect("trash");
+        assert_eq!(trashed, root.path().join("Trash/files/my file.txt"));
+        assert!(!first.exists());
+        let info =
+            fs::read_to_string(root.path().join("Trash/info/my file.txt.trashinfo")).expect("info");
+        let expected = format!(
+            "[Trash Info]\nPath={}/my%20file.txt\nDeletionDate=",
+            percent_encode(root.path().as_os_str().as_bytes())
+        );
+        assert!(info.starts_with(&expected), "{info}");
+
+        // A second item of the same name gets a numbered name; folders move whole.
+        fs::write(&first, b"two").expect("write");
+        let second = target.put(&first, uid()).expect("trash again");
+        assert_eq!(second, root.path().join("Trash/files/my file.2.txt"));
+        let folder = root.path().join("folder");
+        fs::create_dir_all(folder.join("inner")).expect("mkdir");
+        let trashed = target.put(&folder, uid()).expect("trash folder");
+        assert!(trashed.join("inner").is_dir());
+        assert!(root.path().join("Trash/info/folder.trashinfo").is_file());
+    }
+
+    #[test]
+    fn volume_trash_paths_are_relative_to_the_volume() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let target = volume_trash(root.path(), uid());
+        assert_eq!(target.dir, root.path().join(format!(".Trash-{}", uid())));
+        let file = root.path().join("docs/a.txt");
+        fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
+        fs::write(&file, b"x").expect("write");
+        target.put(&file, uid()).expect("trash");
+        let info = fs::read_to_string(target.dir.join("info/a.txt.trashinfo")).expect("info");
+        assert!(info.contains("\nPath=docs/a.txt\n"), "{info}");
+    }
+
+    #[test]
+    fn names_and_mount_points() {
+        assert_eq!(trashed_name(OsStr::new("a.tar.gz"), 3), "a.tar.3.gz");
+        assert_eq!(trashed_name(OsStr::new(".hidden"), 2), ".hidden.2");
+        assert_eq!(trashed_name(OsStr::new("plain"), 1), "plain");
+        assert_eq!(percent_encode("/a b/ü".as_bytes()), "/a%20b/%C3%BC");
+        let mounts = parse_mountinfo(
+            "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n\
+             2 1 8:2 / /media/usb rw - vfat /dev/sdb1 rw\n",
+        );
+        assert_eq!(
+            mount_point_of(Path::new("/media/usb/x/y"), &mounts),
+            Some(PathBuf::from("/media/usb"))
+        );
+        assert_eq!(
+            mount_point_of(Path::new("/home/u/x"), &mounts),
+            Some(PathBuf::from("/"))
+        );
+        assert_eq!(
+            mount_point_of(Path::new("/media/usb"), &mounts),
+            Some(PathBuf::from("/"))
+        );
     }
 
     #[test]
