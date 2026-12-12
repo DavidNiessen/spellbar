@@ -11,12 +11,22 @@
  *   diff      the capability changes between two catalogues, for review
  *
  * The formats are `schemas/marketplace.v1.json` and `schemas/catalogue.v1.json`; the app reads
- * both with the same rules.
+ * both with the same rules. Themes listed under `themes` are checked with the app's theme rules
+ * (`schemas/theme.v1.json` and contrast) and published as their `theme.json` with its SHA-256.
  */
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, relative, resolve } from "node:path";
 import type { ErrorObject } from "ajv";
@@ -40,6 +50,7 @@ import {
 import { bold, dim, green, type Problem, report, say, UsageError, warn } from "./output";
 import { packageEntries } from "./pack";
 import { findProject } from "./project";
+import { type checkThemeFile, checkThemeFolder, THEME_FILE, themeSwatches } from "./theme";
 import { readZip, writeZip } from "./zip";
 
 /** The file at a marketplace's root. */
@@ -113,6 +124,23 @@ export interface CatalogueEntry {
   updated?: string;
 }
 
+export interface CatalogueTheme {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  author: string;
+  license?: string;
+  highContrast?: boolean;
+  appearances: string[];
+  swatches: string[][];
+  file: { url: string; sha256: string; size?: number };
+  readme?: string;
+  screenshots?: string[];
+  source: CatalogueEntry["source"];
+  updated?: string;
+}
+
 export interface Catalogue {
   $schema?: string;
   format: 1;
@@ -127,6 +155,7 @@ export interface Catalogue {
   };
   generated: string;
   plugins: CatalogueEntry[];
+  themes?: CatalogueTheme[];
   revoked?: Revocation[];
 }
 
@@ -227,6 +256,33 @@ export function checkMarketplace(root: string): {
       });
     }
   });
+  (manifest.themes ?? []).forEach((entry, index) => {
+    const at = `themes[${index}]`;
+    if (seen.has(entry.id)) {
+      problems.push({
+        severity: "error",
+        file,
+        path: `${at}.id`,
+        rule: "marketplace",
+        message: `${entry.id} is listed twice`,
+      });
+    }
+    seen.add(entry.id);
+    if (typeof entry.source !== "string") return;
+    const path = repositoryPath(entry.source);
+    const folder = path === null ? null : join(root, path);
+    if (folder === null || !existsSync(join(folder, THEME_FILE))) {
+      problems.push({
+        severity: "error",
+        file,
+        path: `${at}.source`,
+        rule: "marketplace",
+        message: `no ${THEME_FILE} in ${entry.source}`,
+      });
+      return;
+    }
+    problems.push(...checkThemeFolder(folder, entry.id).problems);
+  });
   return { manifest, problems };
 }
 
@@ -265,7 +321,12 @@ export function checkCommand(folder: string): number {
   const { manifest, problems } = checkMarketplace(root);
   const errors = report(problems, root);
   if (errors > 0 || !manifest) return 1;
-  say(`${green("✓")} ${manifest.title}: ${(manifest.plugins ?? []).length} plugins`);
+  const themes = (manifest.themes ?? []).length;
+  say(
+    `${green("✓")} ${manifest.title}: ${(manifest.plugins ?? []).length} plugins${
+      themes ? `, ${themes} theme${themes === 1 ? "" : "s"}` : ""
+    }`,
+  );
   return 0;
 }
 
@@ -425,6 +486,109 @@ async function readBundle(
   return { archive, manifest: JSON.parse(text.toString("utf8")) as Manifest, files };
 }
 
+/**
+ * The catalogue entry of a theme: its `theme.json` copied to `themes/<id>-<version>.json` with
+ * its SHA-256, its README and screenshots to `assets/<id>/`.
+ */
+async function buildTheme(
+  entry: NonNullable<MarketplaceManifest["themes"]>[number],
+  root: string,
+  out: string,
+  work: string,
+  commit: string | undefined,
+): Promise<CatalogueTheme> {
+  const source = entry.source;
+  let folder: string | null = null;
+  let entrySource: CatalogueEntry["source"];
+  if (typeof source === "string") {
+    const path = repositoryPath(source) ?? "";
+    folder = join(root, path);
+    entrySource = { type: "path", path: path || ".", ...(commit ? { commit } : {}) };
+  } else if (source.type === "bundle") {
+    entrySource = { type: "bundle", url: source.url };
+  } else {
+    const url = source.type === "github" ? `https://github.com/${source.repo}.git` : source.url;
+    if (!source.commit)
+      throw new Error(`${entry.id}: themes from other repositories need a commit`);
+    const clone = cloneAt(url, source.ref, source.commit, work);
+    const path = repositoryPath(source.path ?? "") ?? "";
+    folder = join(clone, path);
+    entrySource = {
+      type: "git",
+      url,
+      ...(source.ref ? { ref: source.ref } : {}),
+      commit: source.commit,
+      ...(path ? { path } : {}),
+    };
+  }
+  let checked: ReturnType<typeof checkThemeFile>;
+  if (folder !== null) {
+    checked = checkThemeFolder(folder, entry.id);
+  } else {
+    const bundle = source as { url: string; sha256: string };
+    let bytes: Buffer;
+    if (bundle.url.startsWith("https://")) {
+      const response = await fetch(bundle.url, { redirect: "follow" });
+      if (!response.ok) throw new Error(`${bundle.url}: ${response.status} ${response.statusText}`);
+      bytes = Buffer.from(await response.arrayBuffer());
+    } else {
+      const path = repositoryPath(bundle.url);
+      if (path === null || path === "") throw new Error(`${bundle.url}: not a relative path`);
+      bytes = readFileSync(join(root, path));
+    }
+    if (sha256(bytes) !== bundle.sha256) {
+      throw new Error(
+        `${entry.id}: the theme file's SHA-256 is ${sha256(bytes)}, not ${bundle.sha256}`,
+      );
+    }
+    const scratch = mkdtempSync(join(work, "theme-"));
+    writeFileSync(join(scratch, THEME_FILE), bytes);
+    checked = checkThemeFolder(scratch, entry.id);
+  }
+  const { theme } = checked;
+  if (!theme || checked.text === null) {
+    report(checked.problems, root);
+    throw new Error(`${entry.id}: the theme has problems`);
+  }
+  const text = checked.text;
+  const name = `${theme.id}-${theme.version}.json`;
+  mkdirSync(join(out, "themes"), { recursive: true });
+  writeFileSync(join(out, "themes", name), text);
+  const files = new Map<string, Buffer>();
+  if (folder !== null) {
+    for (const file of ["README.md", ...listMetadata(folder)]) {
+      if (existsSync(join(folder, file))) files.set(file, readFileSync(join(folder, file)));
+    }
+  }
+  const assets = copyAssets(files, { id: theme.id } as Manifest, out);
+  const hash = sha256(Buffer.from(text));
+  say(`${green("✓")} ${theme.id} ${theme.version}  ${dim(hash)}  ${dim("theme")}`);
+  return {
+    id: theme.id,
+    name: theme.name,
+    version: theme.version,
+    description: theme.description ?? "",
+    author: theme.author,
+    ...(theme.license ? { license: theme.license } : {}),
+    ...(theme.highContrast ? { highContrast: true } : {}),
+    appearances: Object.keys(theme.colors),
+    swatches: themeSwatches(theme),
+    file: { url: `themes/${name}`, sha256: hash, size: Buffer.byteLength(text) },
+    ...(assets.readme ? { readme: assets.readme } : {}),
+    ...(assets.screenshots ? { screenshots: assets.screenshots } : {}),
+    source: entrySource,
+  };
+}
+
+/** `metadata/<name>` of every file in a folder's `metadata/`. */
+function listMetadata(folder: string): string[] {
+  const metadata = join(folder, "metadata");
+  if (!existsSync(metadata)) return [];
+  return readdirSync(metadata)
+    .filter((name) => statSync(join(metadata, name)).isFile())
+    .map((name) => `metadata/${name}`);
+}
+
 /** Builds the catalogue of the marketplace in `folder`. Returns it. */
 export async function buildCatalogue(folder: string, options: BuildOptions): Promise<Catalogue> {
   const root = resolve(folder);
@@ -439,6 +603,7 @@ export async function buildCatalogue(folder: string, options: BuildOptions): Pro
   const work = mkdtempSync(join(tmpdir(), "spellbar-marketplace-"));
   const commit = options.commit ?? gitHead(root);
   const plugins: CatalogueEntry[] = [];
+  const themes: CatalogueTheme[] = [];
   try {
     for (const entry of manifest.plugins ?? []) {
       const source = entry.source;
@@ -514,6 +679,9 @@ export async function buildCatalogue(folder: string, options: BuildOptions): Pro
       plugins.push(listed);
       say(`${green("✓")} ${packed.manifest.id} ${packed.manifest.version}  ${dim(hash)}`);
     }
+    for (const entry of manifest.themes ?? []) {
+      themes.push(await buildTheme(entry, root, out, work, commit));
+    }
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -531,6 +699,7 @@ export async function buildCatalogue(folder: string, options: BuildOptions): Pro
     },
     generated: options.generated ?? new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
     plugins,
+    ...(themes.length > 0 ? { themes } : {}),
     ...(manifest.revoked && manifest.revoked.length > 0 ? { revoked: manifest.revoked } : {}),
   };
   if (!validateCatalogue(catalogue)) {

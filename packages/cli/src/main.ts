@@ -8,6 +8,7 @@
  *   test              the plugin's tests with Vitest
  *   pack              the .spellbar package for release assets and direct installs
  *   marketplace       run a marketplace: check it, build and sign its catalogue
+ *   theme check       check a theme file with the app's rules
  */
 
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
@@ -30,6 +31,7 @@ import { bold, dim, red, say, UsageError, warn } from "./output";
 import { packCommand } from "./pack";
 import { TEMPLATES } from "./templates";
 import { testCommand } from "./test";
+import { themeCheckCommand } from "./theme";
 import { VERSION } from "./version";
 
 const HELP = `${bold(CLI_COMMAND)} ${dim(VERSION)}: build ${PRODUCT} plugins
@@ -63,6 +65,7 @@ Commands:
     sign <file>           write <file>.minisig      --key <file>  --comment <text>
     verify <file>         check <file>.minisig      --pub <file>  --signature <file>
     diff <old> <new>      versions and widened capabilities between two catalogues  --json
+  theme check [path]  Check a theme (theme.json, or its folder): schema, bounds and contrast
 
 Options: --help, --version
 `;
@@ -167,6 +170,15 @@ export async function main(argv: string[]): Promise<number> {
       }
       case "marketplace":
         return await marketplace(rest);
+      case "theme": {
+        const [sub, ...args] = rest;
+        if (sub !== "check") {
+          warn(`${red("error")} unknown theme command "${sub ?? ""}"; try theme check`);
+          return 2;
+        }
+        const { positionals } = parse(args, {});
+        return themeCheckCommand(positionals[0] ?? ".");
+      }
       default:
         warn(`${red("error")} unknown command "${command}"; see ${CLI_COMMAND} --help`);
         return 2;
