@@ -25,9 +25,9 @@ pub mod theme;
 mod schema_tests;
 
 pub use market::{
-    CapabilityDiff, Fetcher, HttpFetcher, InstallPlan, InstalledInfo, Listing, ListingDetail,
-    LocalFetcher, Market, MarketError, MarketPaths, MarketplaceInfo, OfficialSource, Trust,
-    capability_diff,
+    CapabilityDiff, Fetcher, HttpFetcher, InstallPlan, InstalledInfo, InstalledTheme, Listing,
+    ListingDetail, LocalFetcher, Market, MarketError, MarketPaths, MarketplaceInfo, OfficialSource,
+    ThemeDetail, ThemeListing, Trust, capability_diff,
 };
 
 /// The file at the root of a marketplace.
