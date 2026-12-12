@@ -70,6 +70,9 @@ pub enum Permission {
     /// Controlling the computer, which includes sending synthetic input (macOS:
     /// Accessibility).
     Accessibility,
+    /// Reading files in folders the system protects, such as other apps' data (macOS: Full
+    /// Disk Access).
+    FullDiskAccess,
 }
 
 impl Permission {
@@ -82,6 +85,9 @@ impl Permission {
             Self::Accessibility => {
                 "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
             }
+            Self::FullDiskAccess => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+            }
         }
     }
 }
@@ -91,6 +97,7 @@ impl std::fmt::Display for Permission {
         f.write_str(match self {
             Self::InputMonitoring => "Input Monitoring",
             Self::Accessibility => "Accessibility",
+            Self::FullDiskAccess => "Full Disk Access",
         })
     }
 }

@@ -281,6 +281,23 @@ export function AdvancedPage() {
           </Button>
         </SettingRow>
       </Section>
+      <Section title="Setup">
+        <SettingRow
+          id="run-setup"
+          label="Run Setup Again"
+          description="Walks through the hotkey, permissions, file search and clipboard history again, as on the first start."
+        >
+          <Button
+            onClick={() =>
+              void backend
+                .openOnboarding()
+                .catch((error: unknown) => setNotice(errorMessage(error)))
+            }
+          >
+            Run Setup Again
+          </Button>
+        </SettingRow>
+      </Section>
       {notice && (
         <p className={styles.notice} role="status">
           {notice}

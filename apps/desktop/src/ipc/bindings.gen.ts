@@ -96,8 +96,8 @@ export const commands = {
 	/** Saves `file-index.ignore`; the index follows its new rules. */
 	saveFileIgnoreRules: (rules: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_file_ignore_rules", { rules }, options),
 	/**
-	 * Asks for a folder with the system's dialog, attached to the settings window. `None` when
-	 * the user cancelled.
+	 * Asks for a folder with the system's dialog, attached to the window that asks. `None`
+	 * when the user cancelled.
 	 */
 	pickFolder: (title: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("pick_folder", { title }, options),
 	/** Counts of snippets, quicklinks and scripts, and the script folders. */
@@ -115,11 +115,36 @@ export const commands = {
 	resetAllRanking: (options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_all_ranking", undefined, options),
 	/** The app's version and folders. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/**
+	 * The session and the permissions with whether each is granted. The window asks again
+	 * every second or so, so a grant in the system settings shows without a click.
+	 */
+	systemAccess: (options?: InvokeOptions) => __TAURI_INVOKE<SystemAccess>("system_access", undefined, options),
+	/**
+	 * Asks for a permission: the system's prompt where there is one, then the page of the
+	 * system settings where the user grants it. Returns its status now.
+	 */
+	requestPermission: (permission: PermissionKind, options?: InvokeOptions) => __TAURI_INVOKE<PermissionStatus>("request_permission", { permission }, options),
+	/**
+	 * Why `hotkey` cannot be the bar's hotkey (another item or application has it, or it is not
+	 * a hotkey); `None` when it can. The bar's current hotkey is always fine.
+	 */
+	checkBarHotkey: (hotkey: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("check_bar_hotkey", { hotkey }, options),
+	/**
+	 * While `listening`, a press of the bar's hotkey is sent to the onboarding window as
+	 * `BarHotkeyPressed` instead of opening the bar, so the user can try it.
+	 */
+	listenForBarHotkey: (listening: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("listen_for_bar_hotkey", { listening }, options),
+	/** Opens onboarding at its first step, or brings the open window to the front. */
+	openOnboarding: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_onboarding", undefined, options),
+	/** Ends onboarding as finished: records it, closes the window, then does `then`. */
+	finishOnboarding: (then: FinishWith, options?: InvokeOptions) => __TAURI_INVOKE<null>("finish_onboarding", { then }, options),
 };
 
 /** Events */
 export const events = {
 	barHidden: makeEvent<BarHidden, BarHidden>("bar-hidden"),
+	barHotkeyPressed: makeEvent<BarHotkeyPressed, BarHotkeyPressed>("bar-hotkey-pressed"),
 	barShown: makeEvent<BarShown_Serialize, BarShown_Deserialize>("bar-shown"),
 	commandsChanged: makeEvent<CommandsChanged, CommandsChanged>("commands-changed"),
 	hudMessage: makeEvent<HudMessage, HudMessage>("hud-message"),
@@ -341,6 +366,15 @@ export type Advanced = {
 	logLevel: LogLevel,
 };
 
+/**  On-device AI (AI-1). */
+export type Ai = {
+	/**
+	 *  Download the recommended on-device model once the app offers one (asked during
+	 *  onboarding); the model manager acts on it when it arrives.
+	 */
+	downloadModel: boolean,
+};
+
 /**  An installed application, to pick for a list. */
 export type AppChoice = {
 	/**
@@ -414,6 +448,12 @@ export type Bar = {
 
 /**  The bar was hidden, by the user or because it lost focus. */
 export type BarHidden = null;
+
+/**  The bar's hotkey was pressed while the hotkey step waited for it; the bar stayed hidden. */
+export type BarHotkeyPressed = {
+	/**  The hotkey, as canonical text. */
+	hotkey: string,
+};
 
 /**  The bar became visible. The UI plays the show animation. */
 export type BarShown = BarShown_Serialize | BarShown_Deserialize;
@@ -927,6 +967,15 @@ export type Files = {
 	/**  Index hidden files and folders. */
 	includeHidden: boolean,
 };
+
+/**  What happens after the last step. */
+export type FinishWith = 
+/**  Only close the window. */
+"close" | 
+/**  Open the bar. */
+"openBar" | 
+/**  Start Glinto again, for a permission that applies only at start. */
+"restart";
 
 /**
  *  Why a form's values were not accepted. The bar shows each message under its field and
@@ -1666,6 +1715,28 @@ export type PendingConfirmation_Serialize = {
 	fromAction: boolean,
 };
 
+/**  A privacy permission the user grants in the system settings. */
+export type PermissionKind = 
+/**  Moving windows, typing and pasting for text expansion and snippets. */
+"accessibility" | 
+/**  Seeing what is typed, for text expansion and paste sequences. */
+"inputMonitoring" | 
+/**  File search in folders the system protects. Optional. */
+"fullDiskAccess";
+
+/**  Whether one permission is granted. */
+export type PermissionStatus = {
+	/**  The permission. */
+	permission: PermissionKind,
+	/**  The user granted it. */
+	granted: boolean,
+	/**
+	 *  Granted, but Glinto has to start again before it can use it: the keyboard monitor
+	 *  started without it.
+	 */
+	restartNeeded: boolean,
+};
+
 /**  An item shown alone at root search, selected, with its arguments filled in. */
 export type PresentedItem = PresentedItem_Serialize | PresentedItem_Deserialize;
 
@@ -1991,6 +2062,17 @@ export type Section_Serialize = {
 	items: ScoredItem_Serialize[],
 };
 
+/**  The kind of desktop session, which decides what the permissions step explains. */
+export type SessionKind = 
+/**  macOS: permissions to grant in System Settings. */
+"macos" | 
+/**  Windows: nothing to grant. */
+"windows" | 
+/**  Linux on X11: nothing to grant. */
+"x11" | 
+/**  Linux on Wayland: no permissions, but limits on what any app can do to others. */
+"wayland";
+
 /**  One change the settings window makes. */
 export type SettingChange = 
 /**  Start at login. */
@@ -2025,6 +2107,8 @@ export type SettingChange =
 { setting: "includeHiddenFiles"; value: boolean } | 
 /**  The gap around windows. */
 { setting: "windowGap"; value: number } | 
+/**  Download the on-device model when it is available. */
+{ setting: "downloadModel"; value: boolean } | 
 /**  How much the app logs. */
 { setting: "logLevel"; value: LogLevel };
 
@@ -2044,6 +2128,8 @@ export type Settings = {
 	files: Files,
 	/**  Window management. */
 	windowManagement: WindowManagement,
+	/**  On-device AI. */
+	ai: Ai,
 	/**  Finding problems. */
 	advanced: Advanced,
 };
@@ -2103,6 +2189,14 @@ export type SettingsState_Serialize = {
 export type ShowSettingsPage = {
 	/**  The page, one of [`PAGES`]. */
 	page: string,
+};
+
+/**  What the system lets Glinto do, for the permissions step. */
+export type SystemAccess = {
+	/**  The session. */
+	session: SessionKind,
+	/**  The permissions to grant, in order; empty where there are none. */
+	permissions: PermissionStatus[],
 };
 
 /**  A multi-line text field. */

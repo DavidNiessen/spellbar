@@ -414,7 +414,7 @@ impl Injector {
 
 /// Whether the user has granted `permission`. Always true outside macOS.
 pub fn permission_granted(permission: Permission) -> bool {
-    sys::permission_granted(permission)
+    crate::permissions::granted(permission)
 }
 
 /// Asks the user for `permission` and tells whether it is granted now. On macOS the system
@@ -422,7 +422,7 @@ pub fn permission_granted(permission: Permission) -> bool {
 /// (see [`Permission::settings_url`]), and a grant may only take effect after a restart of
 /// the app. Always true outside macOS.
 pub fn request_permission(permission: Permission) -> bool {
-    sys::request_permission(permission)
+    crate::permissions::request(permission)
 }
 
 #[cfg(test)]

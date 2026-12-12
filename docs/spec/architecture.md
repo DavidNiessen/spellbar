@@ -104,6 +104,7 @@ development builds and AppImages register it at start (`tauri-plugin-deep-link`)
 | `glinto://search?q=<text>` | Shows the bar searching for the text (`query=` also works). |
 | `glinto://commands/<provider>/<key>?<arguments>` | Runs the root item `<provider>:<key>` (app, command, quicklink, snippet, script command…). |
 | `glinto://settings` or `glinto://settings/<page>` | Opens the settings window, at a page (section 8.1). |
+| `glinto://onboarding` | Opens the onboarding window at its first step (section 8.1). |
 | `glinto://extensions/<publisher>/<plugin>/<command>` | Reserved for plugins (M3); fails with “Plugin commands are not available yet”. |
 
 Path parts and values are percent-encoded, `+` is a space in values, and the key is the rest
@@ -136,7 +137,7 @@ none, since they do not stay the same.
 **Command line.** `glinto` without arguments starts the app or shows the bar of the running
 one; `glinto <link>` is how the OS hands links over; `glinto toggle|show|hide`, `glinto run
 <item-id|link> [values…]` (values fill arguments in order), `glinto search <query…>` and
-`glinto choose` (alias `dmenu`) and `glinto settings [page]` are commands. `--toggle` keeps working.
+`glinto choose` (alias `dmenu`), `glinto settings [page]` and `glinto onboarding` are commands. `--toggle` keeps working.
 
 **Control socket.** The running app listens on a local socket of the current user: a Unix
 domain socket in `$XDG_RUNTIME_DIR/glinto/` (else a `0700` folder in the temporary folder) on
@@ -289,6 +290,16 @@ optional OS permissions request them lazily with a deep link to the right settin
 | System commands | Apple Events to loginwindow, Finder and System Events; `NSWorkspace` | Win32 power, session and shell APIs; registry for dark mode | logind and the desktop session manager over D-Bus, freedesktop trash, UDisks2; dark mode on GNOME and KDE Plasma only | same |
 | Script commands (SCRIPT-1) | The file runs itself (shebang) with the executable bit, own process group, login shell `PATH` | By extension (`powershell`, `cmd`, `py`, `node`, Git Bash), `CREATE_NO_WINDOW`, job object | as macOS | same |
 | Settings pages (SYS-2) | System Settings panes through `x-apple.systempreferences:` URLs (System Preferences panes before macOS 13) | `ms-settings:` pages; Control Panel items and `.msc` tools through the shell | The desktop's settings app: `gnome-control-center`, `systemsettings`, `cinnamon-settings`, the Xfce dialogs | same |
+
+**Permissions** (`glinto_platform::permissions`) are one place for the privacy permissions
+macOS asks the user for: Accessibility (moving windows, sending keys and pasting, reading the
+selection; checked with `CGPreflightPostEventAccess`), Input Monitoring (the keyboard monitor;
+`CGPreflightListenEventAccess`) and the optional Full Disk Access (file search in protected
+folders). macOS has no call that reports Full Disk Access, so Glinto tries to open the user's
+privacy database, which only apps with it can read. `request` shows the system's prompt where
+there is one; each permission has its `x-apple.systempreferences:` page. Elsewhere every
+permission counts as granted. The module also tells a Wayland session (a non-empty
+`WAYLAND_DISPLAY`) from X11, for what onboarding explains.
 
 Settings pages are a maintained table per platform and desktop in `glinto-platform`
 (`settings::table`): title, keywords, a glyph and how to open the page. Page IDs are shared
@@ -685,6 +696,7 @@ unknown keys survive, and the file is created with a commented header. Keys, all
 | `[clipboard] ignore-passwords` | `true`: skip concealed and transient copies and the built-in list of password managers |
 | `[files] roots`, `include-hidden` | folders file search indexes (absolute or `~`; empty: the home folder); `false` |
 | `[window-management] gap` | pixels around windows Glinto moves (0–64) |
+| `[ai] download-model` | `false`; download the on-device model once Glinto offers one (asked during onboarding; the model manager comes with M6) |
 | `[advanced] log-level` | `"error"`, `"warn"`, `"info"` (default), `"debug"`, `"trace"` |
 
 A value that is wrong (wrong type, out of range, a hotkey that does not parse) is reported by
@@ -717,6 +729,37 @@ then scrolls to it and focuses its control. Every control is labelled for screen
 the window is fully usable from the keyboard (arrows in the sidebar and in choices, Alt+↑/↓
 to reorder fallbacks, `mod+F` to search), focus rings are always visible, and animations stop
 when the OS or `reduce-motion` asks for it.
+
+**Onboarding** (SET-2) is a third webview window, label `onboarding`, from its own page
+(`onboarding.html`): 760×560 logical pixels, not resizable, in the settings window's style. It
+opens at the first start on a computer, and again from Run Setup Again on the Advanced
+settings page, `glinto://onboarding` and `glinto onboarding`. Its steps are Welcome, the bar's
+hotkey, permissions, file search folders, clipboard history, the on-device model and a last
+page of tips that opens the bar. The permissions step is left out where there is nothing to
+grant or explain (Windows, X11); on macOS it lists Accessibility, Input Monitoring and
+optional Full Disk Access with their status, checked again every 1.5 seconds so a grant in
+System Settings shows without a click, and a button that shows the system's prompt or opens
+the permission's page. A permission the keyboard monitor only picks up at start turns the
+last button into Restart Glinto. On Wayland the step explains binding `glinto toggle`, the
+clipboard read through Xwayland, and the features not available there. Every choice is a
+`settings.toml` change through `update_setting`, saved as it is made, so the settings window
+and onboarding never disagree and leaving early (Skip Setup, or closing the window) keeps
+what was chosen and the defaults for the rest. The hotkey step offers three suggestions per
+platform, each checked like the settings check a hotkey (`check_bar_hotkey`) and disabled with
+the reason when another item or application holds it; while the step is open the bar's
+hotkey is reported to the window (`listen_for_bar_hotkey`, the `barHotkeyPressed` event)
+instead of opening the bar, so the user can try it.
+
+Whether onboarding ran is recorded in `onboarding.json` in the **data folder** with a version
+and how it ended (finished, dismissed, or an existing install). The data folder rather than
+the config folder because the config folder is the one users sync: a new computer whose
+settings came along still needs its own permissions and hotkey check. Without a record,
+onboarding opens at start, unless the data folder already has the database from an earlier
+run (an install from before onboarding existed), which is then recorded instead. Closing the
+window counts as done, so it never nags; quitting before deciding shows it again at the next
+start. A record from an older onboarding version shows it once more (the version is raised
+only for a step everyone must see), and a damaged record counts as done.
+`GLINTO_SKIP_ONBOARDING` starts without it, for automated runs.
 
 **Script commands** read `scripts.toml` from the config folder: a `directories` list of
 folders, absolute, relative to the config folder or starting with `~`. A commented template
