@@ -24,6 +24,8 @@
 //! - **Eject.** `NSWorkspace unmountAndEjectDeviceAtURL:error:` for every local, ejectable or
 //!   removable volume other than the startup volume, disk images included.
 
+pub(super) mod automation;
+
 use std::ffi::{c_long, c_void};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};

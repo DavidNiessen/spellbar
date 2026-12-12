@@ -161,7 +161,7 @@ describe("BarApp", () => {
 
   it("shows a friendly empty state when not even a fallback is offered", async () => {
     const backend = createMockBackend();
-    vi.spyOn(backend, "search").mockResolvedValue({ sections: [] });
+    vi.spyOn(backend, "search").mockResolvedValue({ sections: [], scope: null });
     const { user, input } = setup(backend);
     await user.type(input, "xyzzy");
     expect(await screen.findByText("No results for “xyzzy”")).toBeTruthy();
@@ -192,8 +192,8 @@ describe("BarApp", () => {
     await user.type(input, "ab");
     // Answer with real responses for other queries so the winner is recognisable.
     const reference = createMockBackend();
-    const newer = await reference.search("notes");
-    const older = await reference.search("mail");
+    const newer = await reference.search("notes", null);
+    const older = await reference.search("mail", null);
 
     await act(async () => pending.get("ab")?.(newer));
     await act(async () => pending.get("a")?.(older));
@@ -226,7 +226,7 @@ describe("BarApp", () => {
 
   it("welcomes a first-time user instead of showing an empty list", async () => {
     const backend = createMockBackend();
-    vi.spyOn(backend, "emptyState").mockResolvedValue({ sections: [] });
+    vi.spyOn(backend, "emptyState").mockResolvedValue({ sections: [], scope: null });
     setup(backend);
     expect(await screen.findByText("Welcome to Glinto")).toBeTruthy();
   });

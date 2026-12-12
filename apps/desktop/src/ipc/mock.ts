@@ -13,12 +13,59 @@ import type {
   PickerFrame,
   PickerPoint,
   RunAction,
+  ScopeInfo,
   ScoredItem,
   SearchResponse,
   Section,
   View,
   ViewHandle,
 } from "./types";
+
+/** The scopes of the mock (BAR-17): apps and commands search root, emoji and clipboard open views. */
+const SCOPES: ScopeInfo[] = [
+  {
+    id: "apps",
+    title: "Applications",
+    keywords: ["a"],
+    icon: { type: "glyph", name: "app" },
+    command: null,
+  },
+  {
+    id: "clipboard",
+    title: "Clipboard History",
+    keywords: ["c"],
+    icon: { type: "glyph", name: "clipboard" },
+    command: "clipboard:history",
+  },
+  {
+    id: "emoji",
+    title: "Emoji & Symbols",
+    keywords: ["e"],
+    icon: { type: "glyph", name: "smile" },
+    command: "glinto:emoji",
+  },
+  {
+    id: "commands",
+    title: "Commands",
+    keywords: ["cmd"],
+    icon: { type: "glyph", name: "command" },
+    command: null,
+  },
+];
+
+/** The scope a query starts with: a keyword and a space, like the engine reads it. */
+function parseScope(query: string): { scope: ScopeInfo; rest: string } | null {
+  const text = query.trimStart();
+  for (const scope of SCOPES) {
+    for (const keyword of scope.keywords) {
+      const head = text.slice(0, keyword.length);
+      const after = text.slice(keyword.length);
+      if (head.toLowerCase() === keyword && /^\s/.test(after))
+        return { scope, rest: after.trimStart() };
+    }
+  }
+  return null;
+}
 
 /**
  * An in-memory backend for developing the UI in a browser, for tests and for screenshots.
@@ -229,6 +276,7 @@ function evaluate(input: string): number | null {
 /** Adds "Copy Deep Link" to the results a link can run, like the main process does. */
 function withLinkActions(response: SearchResponse): SearchResponse {
   return {
+    scope: response.scope,
     sections: response.sections.map((section) =>
       section.kind === "answer"
         ? section
@@ -472,9 +520,41 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
     };
   };
 
-  const searchMock = async (query: string): Promise<SearchResponse> => {
+  const searchMock = async (query: string, scope: string | null): Promise<SearchResponse> => {
     await delay();
     const sections: Section[] = [];
+    if (scope === null) {
+      const found = parseScope(query);
+      if (found) {
+        const scoped = found.scope.command
+          ? { sections: [], scope: null }
+          : await searchMock(found.rest, found.scope.id);
+        return { ...scoped, scope: found };
+      }
+    } else {
+      // Scoped: apps or commands only, every item for an empty query.
+      const items =
+        scope === "apps"
+          ? ITEMS.flatMap((item) =>
+              query.trim() ? (matchItem(query, item) ?? []) : [scored(item, 0, [])],
+            )
+          : scope === "commands"
+            ? commands.flatMap((command) =>
+                query.trim()
+                  ? (matchItem(query, command.item) ?? [])
+                  : [scored(command.item, 0, [])],
+              )
+            : [];
+      items.sort(byScore);
+      if (items.length) {
+        const [kind, title] =
+          scope === "apps"
+            ? (["applications", "Applications"] as const)
+            : (["commands", "Commands"] as const);
+        sections.push({ kind, title, items: items.slice(0, 40) });
+      }
+      return { sections, scope: null };
+    }
     const answer = answerSection(query);
     if (answer) sections.push(answer);
     const apps = ITEMS.flatMap((item) => matchItem(query, customized(item, settings)) ?? [])
@@ -500,7 +580,7 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
         items: fallbacks.map((command) => scored(command.item, 0, [])),
       });
     }
-    return { sections };
+    return { sections, scope: null };
   };
 
   const emptyStateMock = async (): Promise<SearchResponse> => {
@@ -523,7 +603,7 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
       .flatMap((id) => findItem(id) ?? [])
       .map((item) => scored(item, 0, []));
     if (items.length) sections.push({ kind: "recent", title: "Recent", items });
-    return { sections };
+    return { sections, scope: null };
   };
 
   const runActionMock = async ({
@@ -582,8 +662,38 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
   };
 
   return {
-    async search(query) {
-      return withLinkActions(await searchMock(query));
+    async search(query, scope) {
+      return withLinkActions(await searchMock(query, scope));
+    },
+    async scopes() {
+      return SCOPES;
+    },
+    async completeScope(text) {
+      const wanted = text.trim().toLowerCase();
+      if (!wanted) return null;
+      return (
+        SCOPES.find((scope) => scope.keywords.includes(wanted)) ??
+        SCOPES.find(
+          (scope) =>
+            scope.title.toLowerCase().startsWith(wanted) ||
+            scope.keywords.some((keyword) => keyword.startsWith(wanted)),
+        ) ??
+        null
+      );
+    },
+    async openScope(scopeId, query) {
+      await delay();
+      const command = commands.find(
+        (candidate) => candidate.item.id === SCOPES.find((s) => s.id === scopeId)?.command,
+      );
+      if (!command) notFound(scopeId);
+      const outcome = command.run({ arguments: [], confirmed: false, openView });
+      if (outcome.type === "push" && query) {
+        const view = viewOf(outcome.view.id);
+        view.query = query;
+        outcome.view.view = view.render(query);
+      }
+      return carryOut(outcome);
     },
     async emptyState() {
       return withLinkActions(await emptyStateMock());
@@ -709,6 +819,7 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
           item: shownItem
             ? {
                 results: withLinkActions({
+                  scope: null,
                   sections: [
                     {
                       kind,

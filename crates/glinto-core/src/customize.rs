@@ -24,6 +24,9 @@ pub struct Customizations {
     pub hotkeys: HashMap<ItemId, String>,
     /// Items left out of root search and the empty state. Their hotkeys still work.
     pub disabled: HashSet<ItemId>,
+    /// Keywords of scopes (BAR-17) by scope ID, replacing the defaults; an empty list turns
+    /// the scope off.
+    pub scopes: HashMap<String, Vec<String>>,
 }
 
 /// An action the engine adds to items so the user can change their [`Customizations`].

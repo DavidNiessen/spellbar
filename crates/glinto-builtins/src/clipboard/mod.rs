@@ -559,6 +559,17 @@ pub fn commands(service: &Arc<ClipboardService>) -> CommandsProvider {
         SectionKind::Commands,
         vec![history, clear, stop_sequence],
     )
+    .with_scope(
+        glinto_core::ScopeSpec::new(
+            "clipboard",
+            "Clipboard History",
+            &["c"],
+            glinto_core::ScopeTarget::Command(glinto_core::ItemId::new("clipboard", "history")),
+        )
+        .with_icon(Icon::Glyph {
+            name: "clipboard".into(),
+        }),
+    )
 }
 
 #[cfg(test)]

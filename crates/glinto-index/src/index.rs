@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use glinto_platform::files::FileKind;
 
@@ -83,6 +83,10 @@ pub struct SearchResults {
     /// How many files and folders matched in all.
     pub total: usize,
 }
+
+/// Name matches looked at on disk for filters on time and size, and for queries of filters
+/// alone, which list the newest first.
+pub const METADATA_CANDIDATES: usize = 2_000;
 
 /// Messages to the worker.
 enum Message {
@@ -172,24 +176,65 @@ impl FileIndex {
     }
 
     /// Searches names and paths. See [`Query`] for how words match.
+    ///
+    /// Filters on time and size (`modified:`, `size:`) look at the best
+    /// [`METADATA_CANDIDATES`] name matches on disk, so `total` then counts those that pass.
+    /// A query of filters alone lists the newest files first.
     pub fn search(&self, query: &Query, limit: usize) -> SearchResults {
-        let tree = read(&self.shared.tree);
-        let (hits, total) = query::search(&tree, query, limit);
-        let matches = hits
-            .into_iter()
-            .map(|hit| {
-                let node = tree.node(hit.node);
-                FileMatch {
-                    path: tree.path(hit.node),
-                    name: String::from_utf8_lossy(tree.name(hit.node)).into_owned(),
-                    is_dir: node.is(flags::DIR),
-                    kind: FileKind::from_index(node.kind),
-                    score: hit.score,
-                    highlights: query::match_ranges(&tree, hit.node, query),
-                }
+        let filters = query.filters();
+        let on_disk = filters.needs_metadata() || !query.has_words();
+        let fetch = if on_disk {
+            METADATA_CANDIDATES.max(limit)
+        } else {
+            limit
+        };
+        let (mut matches, total) = {
+            let tree = read(&self.shared.tree);
+            let (hits, total) = query::search(&tree, query, fetch);
+            let matches: Vec<FileMatch> = hits
+                .into_iter()
+                .map(|hit| {
+                    let node = tree.node(hit.node);
+                    FileMatch {
+                        path: tree.path(hit.node),
+                        name: String::from_utf8_lossy(tree.name(hit.node)).into_owned(),
+                        is_dir: node.is(flags::DIR),
+                        kind: FileKind::from_index(node.kind),
+                        score: hit.score,
+                        highlights: query::match_ranges(&tree, hit.node, query),
+                    }
+                })
+                .collect();
+            (matches, total)
+        };
+        if !on_disk {
+            return SearchResults { matches, total };
+        }
+        // Looked at without holding the index, which the worker may be waiting for.
+        let mut dated: Vec<(FileMatch, Option<SystemTime>)> = matches
+            .drain(..)
+            .filter_map(|found| {
+                let metadata = std::fs::metadata(&found.path).ok()?;
+                let modified = metadata.modified().ok();
+                let size = if metadata.is_dir() { 0 } else { metadata.len() };
+                filters
+                    .accepts_metadata(modified, size)
+                    .then_some((found, modified))
             })
             .collect();
-        SearchResults { matches, total }
+        let total = if filters.needs_metadata() {
+            dated.len()
+        } else {
+            total
+        };
+        if !query.has_words() {
+            dated.sort_by_key(|(_, modified)| std::cmp::Reverse(*modified));
+        }
+        dated.truncate(limit);
+        SearchResults {
+            matches: dated.into_iter().map(|(found, _)| found).collect(),
+            total,
+        }
     }
 
     /// The current state, for the user.

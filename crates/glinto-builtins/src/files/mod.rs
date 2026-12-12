@@ -7,6 +7,11 @@
 //! recent files already offers there are left to it, so nothing is listed twice. Opening a
 //! file from file search adds it to Glinto's own recent files history.
 //!
+//! Both understand search operators (FILE-7, [`glinto_index::operators`]): `kind:pdf`, `ext:`,
+//! `in:<folder>`, `modified:<7d`, `size:>10mb`, quoted phrases and `-exclusions`. A root query
+//! with operators is claimed for files alone ([`Provider::claim_query`]) and ranked by its
+//! words.
+//!
 //! The "Search Files" view searches names and folders with every word of the query (see
 //! [`glinto_index::Query`]), filtered by kind, and shows each file's details and a preview of
 //! images. The preview action opens a full preview of images, text and folders. "Open With…"
@@ -28,7 +33,7 @@ use glinto_core::providers::{Command, CommandsProvider};
 use glinto_core::{
     ActionContext, ActionError, Item, ItemId, ItemKind, Outcome, Provider, SectionKind,
 };
-use glinto_index::{FileIndex, FileMatch, Query};
+use glinto_index::{FileIndex, FileMatch, Query, operators};
 
 pub use actions::FileServices;
 #[cfg(test)]
@@ -51,6 +56,8 @@ const MIN_SCORE: f64 = 60.0;
 const MIN_QUERY_CHARS: usize = 3;
 /// Candidates handed to root search's ranking per query.
 const ROOT_CANDIDATES: usize = 24;
+/// Candidates in the files scope (BAR-17), where files fill the list.
+const SCOPED_CANDIDATES: usize = 60;
 
 /// Puts files on the clipboard. The app implements it with its clipboard.
 pub trait FileClipboard: Send + Sync {
@@ -201,18 +208,61 @@ impl Provider for FileSearch {
         MIN_SCORE
     }
 
+    fn scopes(&self) -> Vec<glinto_core::ScopeSpec> {
+        // Recent files come along: they are what an empty files scope shows.
+        vec![
+            glinto_core::ScopeSpec::new(
+                "files",
+                "Files",
+                &["f"],
+                glinto_core::ScopeTarget::Search {
+                    providers: vec![PROVIDER.to_owned(), crate::recent::PROVIDER.to_owned()],
+                    sections: Vec::new(),
+                },
+            )
+            .with_icon(Icon::Glyph {
+                name: "file-search".into(),
+            }),
+        ]
+    }
+
     fn min_query_chars(&self) -> usize {
         MIN_QUERY_CHARS
     }
 
     fn query_items(&self, query: &str) -> Vec<Item> {
-        let results = self.index.search(&Query::new(query), ROOT_CANDIDATES);
+        let results = self
+            .index
+            .search(&Query::with_operators(query), ROOT_CANDIDATES);
         results
             .matches
             .iter()
             .filter(|found| !self.recent.offers(&found.path))
             .map(|found| self.item(found))
             .collect()
+    }
+
+    fn scoped_query_items(&self, query: &str) -> Vec<Item> {
+        // Recent files are searched next to these in the files scope, so they are left to it
+        // as in root search.
+        let results = self
+            .index
+            .search(&Query::with_operators(query), SCOPED_CANDIDATES);
+        results
+            .matches
+            .iter()
+            .filter(|found| !self.recent.offers(&found.path))
+            .map(|found| self.item(found))
+            .collect()
+    }
+
+    fn claim_query(&self, query: &str) -> Option<String> {
+        // Only queries that name a filter: they mean files and nothing else.
+        if !query.contains([':', '"', '-']) {
+            return None;
+        }
+        let parsed = operators::parse(query);
+        parsed.has_operators().then(|| parsed.text())
     }
 
     fn perform(

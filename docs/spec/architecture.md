@@ -195,11 +195,31 @@ Frecency is stored per (query prefix, item) with exponential decay, so typing "t
    in that order; built-in fallbacks the list leaves out follow in their default order; any
    root item whose first argument is text can be listed; disabled ones are left out.
 
+7. **Scopes** (BAR-17) narrow root search to one source. Providers declare them
+   (`Provider::scopes`), the engine adds the ones that span providers (Commands, `cmd`), and
+   the user's `[scopes]` table in `commands.toml` replaces their keywords or turns them off. A
+   query that starts with a keyword and a space (`f invoice`), or a symbol keyword alone
+   (`>ls`), is searched in that scope and the response names it, so the bar turns the keyword
+   into a chip and keeps only the rest; from then on it searches with the scope's ID. A scope
+   either searches some providers or sections, without answers and fallbacks and with the
+   thresholds for short and weak matches lifted (one letter finds files), or opens a
+   command's view with the rest as its search text (clipboard history `c`, emoji `e`, the run
+   dialog `>`). An empty scope lists its recently used items, then its first items. Tab
+   enters the scope whose keyword or name the text starts with, or, with nothing typed, goes
+   through the scopes; Backspace on an empty query removes the chip and leaves the keyword,
+   Escape removes it. Default keywords: `a` applications, `f` files, `c` clipboard, `e` emoji,
+   `s` snippets, `q` quicklinks, `b` bookmarks, `os` system settings, `cmd` commands, `>` run.
+8. **Claimed queries**: a provider may claim a query meant for it alone
+   (`Provider::claim_query`), such as one with file search operators (`kind:pdf invoice`).
+   Root search then searches only that provider, hands it the whole query, and ranks its items
+   against the text it gives back (`invoice`); with no text left, the provider's order stands.
+
 ### 4.1 Actions, arguments and views
 
 Running an action returns an outcome: close the bar, copy or paste text, show a HUD message,
 show a toast, ask for confirmation (the bar asks, then runs the action again with
-`confirmed`), or open a **view**.
+`confirmed`), replace the current view's search text (completions, such as Tab in the run
+dialog), or open a **view**.
 
 Commands may declare up to three inline **arguments** (text, password or dropdown, BAR-6).
 The bar shows them as fields in the search bar, prefilled with the values the command last
@@ -288,6 +308,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Recent files | `kMDItemLastUsedDate` from the metadata index through `mdfind`, in the home folder; the shared file lists are watched for changes | Shortcuts in the Recent folder, resolved with `IShellLinkW`; their modification time is the last use | `recently-used.xbel` (freedesktop recent files), watched | Same as X11 |
 | Move to trash | `NSFileManager trashItemAtURL` | `IFileOperation` with undo (Recycle Bin), no dialogs | freedesktop trash: the home trash, or `.Trash/$uid` / `.Trash-$uid` on other volumes | same |
 | System commands | Apple Events to loginwindow, Finder and System Events; `NSWorkspace` | Win32 power, session and shell APIs; registry for dark mode | logind and the desktop session manager over D-Bus, freedesktop trash, UDisks2; dark mode on GNOME and KDE Plasma only | same |
+| OS toggles | Volume and mute through `set volume`, hiding apps and the brightness keys through System Events; Wi-Fi with `networksetup`; Bluetooth with `blueutil` when installed; hidden files through Finder's `AppleShowAllFiles`. No Focus or show desktop (no public API) | Volume and mute through the default output's `IAudioEndpointVolume`; Win+D and Win+M; Explorer's `Hidden` setting. No Focus assist, brightness or radios (no desktop API without administrator rights or Windows Runtime capabilities) | `wpctl`, else `pactl`; GNOME `show-banners` for Do Not Disturb and the GTK file chooser's `show-hidden`; `_NET_SHOWING_DESKTOP`; `brightnessctl`, else GNOME's `Power.Screen`; `bluetoothctl`; `nmcli` | same, without show desktop |
 | Script commands (SCRIPT-1) | The file runs itself (shebang) with the executable bit, own process group, login shell `PATH` | By extension (`powershell`, `cmd`, `py`, `node`, Git Bash), `CREATE_NO_WINDOW`, job object | as macOS | same |
 | Settings pages (SYS-2) | System Settings panes through `x-apple.systempreferences:` URLs (System Preferences panes before macOS 13) | `ms-settings:` pages; Control Panel items and `.msc` tools through the shell | The desktop's settings app: `gnome-control-center`, `systemsettings`, `cinnamon-settings`, the Xfce dialogs | same |
 | Color picker (COLOR-1) | `NSColorSampler` (the system loupe) | The display under the pointer captured with GDI (`BitBlt`); Glinto's own fullscreen loupe window | The monitor under the pointer captured with `GetImage`; Glinto's own fullscreen loupe window | Screenshot portal `PickColor`; not available without the portal |
@@ -579,6 +600,21 @@ prefix, start of a word, anywhere, in a folder), with shorter and shallower path
 only the best few are kept in a bounded heap. A kind filter (folders, documents, images,
 audio, video, archives, code) uses the kind stored in each node.
 
+**Operators** (FILE-7). `glinto_index::operators` parses a query into words and filters, as
+a pure function: `kind:` (a kind, or any other value as an extension: `kind:pdf|image`),
+`ext:md,txt`, `in:` (a folder name anywhere above the file, or a path, `~` for home),
+`modified:` (`today`, `yesterday`, `this-week`, `last-month`, `this-year`, `<7d`, `>2w`,
+`2026-01`, `2026-01..2026-03`, `>=2026-03-14`), `size:` (`>10mb`, `<100k`, `1mb..5mb`, powers
+of 1024), `"quoted phrases"` (one word with its spaces) and `-` before a word, phrase or
+operator to leave it out. Values that do not parse leave the token a word, so `c:` or
+`size:big` are still searched for. Times stay relative until the query is built, against the
+current time in the system's time zone. Name filters (kind, extension, exclusions, folders)
+are checked per node during the scan; a query of filters alone scans every node. Time and
+size need the disk: the best 2,000 name matches are looked at with `stat` after the lock is
+released, and a query of filters alone lists the newest first. In root search the Files
+provider claims a query with operators (section 4), so `invoice kind:pdf` lists only files,
+ranked by `invoice`; the files scope (`f`) and Search Files understand the same operators.
+
 **What is indexed.** The roots default to the home folder (plus iCloud Drive on macOS);
 the settings window will let the user choose roots and exclusions. Left out, in order of
 precedence: hidden files and folders unless they are a root or hidden files are turned on;
@@ -653,7 +689,25 @@ build, warm cache; `cargo bench -p glinto-index`): crawl 0.73 s, 10.7 MB in memo
 0.46 s. Query latency (p50): one letter 13 ms (153,000 matches), two letters 6 ms, three or
 more letters about 1.5 ms, two or three words 1.9–3.8 ms, no match 0.2 ms.
 
-### 5.2 Script commands
+### 5.2 Run dialog
+
+Run Command (RUN-1, `glinto_builtins::run`) is a List whose first row is the typed line, then
+its completions, then the commands that ran before (newest first, searched by substring, 200
+kept in `run-history.txt` in the data folder). `>` in root search opens it with the rest of
+the query (a scope, section 4). A line that is a link (`scheme://…`, `mailto:`, `tel:`,
+`ms-settings:…`, `x-apple.systempreferences:…`) opens with its application; an existing file
+or folder (after `~`, `$NAME`, `${NAME}` and, on Windows, `%NAME%`) opens with its default
+application unless it is a program; anything else runs in the user's shell (`$SHELL -l -c`,
+so the PATH of the login profile applies; `%ComSpec% /D /C` on Windows), detached and
+without a window, in the home folder. ⌘↵ runs it in a new window of the terminal the developer
+settings choose, with a shell that stays open afterwards (`exec $SHELL`, `cmd /K`,
+PowerShell `-NoExit`). The first word completes to programs on the `PATH` (executable files;
+`PATHEXT` extensions on Windows, read at most once a minute), and words that look like paths
+(`~`, `.`, a separator, a drive) to the entries of their folder, relative to home, hidden ones
+only after a dot, with spaces escaped. Tab fills in the completions' common start or the
+only one; on a completion or history row it takes that line.
+
+### 5.3 Script commands
 
 Script commands (SCRIPT-1) turn the user's scripts into commands; the header format and the
 modes are described for users in [the script commands guide](../guide/script-commands.md).
@@ -800,7 +854,9 @@ snapshot. These actions never record a selection and run without the item's argu
 Edits go through `toml_edit`: comments survive, and a favorite that moves takes the comments
 on its line and above it along. Problems in single settings (an alias with spaces or used
 twice, a hotkey that does not parse or is used twice, an unknown key) are logged and leave
-that setting out; unknown keys are kept. The alias form refuses an alias that any other item
+that setting out; unknown keys are kept. A `[scopes]` table sets the keywords of search
+scopes (section 4) by scope ID: a keyword, a list of keywords, or `false` to turn the scope
+off. The alias form refuses an alias that any other item
 has, its own or the user's, and names that item; the hotkey form refuses a chord another
 item has, Glinto's own hotkey, and one the OS will not register (Glinto registers and
 releases it to find out).

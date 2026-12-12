@@ -614,6 +614,23 @@ export function mockCommands(scripts?: MockScripts): MockCommand[] {
             },
     },
     {
+      item: commandItem("system:set-volume", "Set Volume", {
+        glyph: "volume",
+        kind: "systemCommand",
+        keywords: ["sound", "audio", "level"],
+        arguments: [
+          { name: "level", placeholder: "Percent", kind: { type: "text" }, required: true },
+        ],
+      }),
+      section: "systemCommands",
+      run: ({ arguments: [level] }) => {
+        const percent = Number((level ?? "").replace("%", "").trim());
+        return Number.isInteger(percent) && percent >= 0 && percent <= 100
+          ? { type: "hud", message: `Volume ${percent}%` }
+          : { type: "toast", style: "failure", message: "Enter a volume from 0 to 100" };
+      },
+    },
+    {
       item: commandItem("system:empty-trash", "Empty Trash", {
         glyph: "trash-2",
         kind: "systemCommand",

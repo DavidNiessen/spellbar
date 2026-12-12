@@ -1,8 +1,8 @@
 //! Commands the UI can invoke. Every command is typed end to end through `tauri-specta`.
 
 use glinto_core::{
-    ActionContext, ActionOutcome, ActionSpec, FormValues, ItemId, SearchResponse, UserAction, View,
-    ViewId,
+    ActionContext, ActionOutcome, ActionSpec, FormValues, ItemId, ScopeInfo, SearchResponse,
+    UserAction, View, ViewId,
 };
 use serde::Deserialize;
 use tauri::{AppHandle, State};
@@ -14,19 +14,69 @@ use crate::{bar, hud, links};
 
 /// Most results shown per section while typing.
 const RESULTS_PER_SECTION: usize = 8;
+/// Most results shown per section in a scope (BAR-17), where one source fills the list.
+const RESULTS_PER_SCOPED_SECTION: usize = 40;
 
 /// The action the app adds to root items that a link can run; see [`with_link_actions`].
 const COPY_DEEP_LINK: &str = "copy-deep-link";
 
-/// Searches every provider. Runs on a worker thread so typing never blocks the main thread.
+/// Searches every provider, or only the scope with ID `scope` (BAR-17). A query that starts
+/// with a scope keyword searches that scope and says so in the response. Runs on a worker
+/// thread so typing never blocks the main thread.
 #[tauri::command]
 pub async fn search(
     state: State<'_, AppState>,
     query: String,
+    scope: Option<String>,
 ) -> Result<SearchResponse, CommandError> {
-    Ok(with_link_actions(
-        state.engine.search(&query, RESULTS_PER_SECTION),
-    ))
+    let response = if let Some(scope) = scope {
+        state
+            .engine
+            .search_in(&scope, &query, RESULTS_PER_SCOPED_SECTION)
+    } else {
+        let limit = if state.engine.parse_scope(&query).is_some() {
+            RESULTS_PER_SCOPED_SECTION
+        } else {
+            RESULTS_PER_SECTION
+        };
+        state.engine.search(&query, limit)
+    };
+    Ok(with_link_actions(response))
+}
+
+/// The scopes root search can be narrowed to (BAR-17), in the order Tab goes through them.
+#[tauri::command]
+pub async fn scopes(state: State<'_, AppState>) -> Result<Vec<ScopeInfo>, CommandError> {
+    Ok(state.engine.scopes())
+}
+
+/// Opens a scope that searches a command's view (BAR-17), such as clipboard history, with
+/// `query` as the view's search text.
+#[tauri::command]
+pub async fn open_scope(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    scope: String,
+    query: String,
+) -> Result<ActionOutcome, CommandError> {
+    let mut outcome = state.engine.open_scope(&scope)?;
+    if let ActionOutcome::Push { view } = &mut outcome
+        && !query.is_empty()
+    {
+        view.view = state.engine.views().search(view.id, &query)?;
+    }
+    carry_out(&app, &state, &outcome)?;
+    Ok(outcome)
+}
+
+/// The scope Tab enters after `text`: the one with this keyword, else the first whose name
+/// starts with it.
+#[tauri::command]
+pub async fn complete_scope(
+    state: State<'_, AppState>,
+    text: String,
+) -> Result<Option<ScopeInfo>, CommandError> {
+    Ok(state.engine.complete_scope(&text))
 }
 
 /// What the bar shows before the user types: favorites, then recently used items.

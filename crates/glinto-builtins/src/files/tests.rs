@@ -486,3 +486,35 @@ fn save_as_quicklink_opens_a_filled_in_form() {
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].link, "~/Reports/old.txt");
 }
+
+#[test]
+fn operators_claim_root_search_and_filter_the_view() {
+    let fixture = fixture(&[]);
+    // Operators: only files, ranked by the words.
+    let response = fixture.engine.search("budget kind:pdf", 8);
+    let titles_found: Vec<&str> = response.items().map(|r| r.item.title.as_str()).collect();
+    assert_eq!(titles_found, ["budget review.pdf"]);
+    let mut found = files(&fixture.engine, "budget -in:reports -kind:image");
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            ("files".to_owned(), "Budget 2026.xlsx".to_owned()),
+            ("files".to_owned(), "budget-notes.md".to_owned())
+        ]
+    );
+    // Filters alone list what passes, newest first.
+    let found = files(&fixture.engine, "ext:pdf,txt size:<1k modified:today");
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(files(&fixture.engine, "ext:pdf size:>1mb").is_empty());
+    // The files scope finds short queries too.
+    let scoped = fixture.engine.search("f bu", 8);
+    assert!(scoped.items().any(|r| r.item.title == "budget.png"));
+
+    let mut view = SearchFilesView::new(Arc::clone(&fixture.service));
+    assert_eq!(
+        titles(&list(&mut view, r#""budget review""#)),
+        ["budget review.pdf"]
+    );
+    assert_eq!(titles(&list(&mut view, "in:photos")), ["budget.png"]);
+}

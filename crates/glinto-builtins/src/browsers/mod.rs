@@ -606,6 +606,20 @@ impl Provider for BrowsersProvider {
         SectionKind::Bookmarks
     }
 
+    fn scopes(&self) -> Vec<glinto_core::ScopeSpec> {
+        vec![
+            glinto_core::ScopeSpec::new(
+                "bookmarks",
+                "Bookmarks",
+                &["b"],
+                glinto_core::ScopeTarget::provider(PROVIDER),
+            )
+            .with_icon(Icon::Glyph {
+                name: "bookmark".into(),
+            }),
+        ]
+    }
+
     fn items(&self) -> Arc<[Item]> {
         Arc::clone(&lock(&self.browsers.state).items)
     }

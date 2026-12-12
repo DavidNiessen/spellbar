@@ -7,6 +7,7 @@ use glinto_platform::apps::{self, AppEntry, AppKind, AppWatcher, LaunchOptions};
 
 use crate::item::{Accessory, ActionSpec, Icon, Item, ItemId, ItemKind};
 use crate::provider::{ActionContext, ActionError, ActionOutcome, Outcome, Provider, SectionKind};
+use crate::scope::{ScopeSpec, ScopeTarget};
 
 /// Provider ID and item ID prefix.
 pub const PROVIDER_ID: &str = "apps";
@@ -183,6 +184,18 @@ impl Provider for ApplicationsProvider {
 
     fn section(&self) -> SectionKind {
         SectionKind::Applications
+    }
+
+    fn scopes(&self) -> Vec<ScopeSpec> {
+        vec![
+            ScopeSpec::new(
+                "apps",
+                "Applications",
+                &["a"],
+                ScopeTarget::provider(PROVIDER_ID),
+            )
+            .with_icon(Icon::Glyph { name: "app".into() }),
+        ]
     }
 
     fn items(&self) -> Arc<[Item]> {

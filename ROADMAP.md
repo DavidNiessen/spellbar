@@ -57,8 +57,11 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Processes with CPU, memory and ports (APP-5), developer projects and SSH hosts (DEV-1)
 - ✅ Browser bookmarks and history; open tabs on macOS (BROWSE-1)
 - ✅ Contacts from the address book and vCard folders (CONTACT-1); My Schedule and "join next meeting" from system calendars and iCalendar folders (CAL-1)
-- OS automations (SYS-3), run dialog (RUN-1)
-- Scoped search (BAR-17), search operators and OS index integration (FILE-7, FILE-6)
+- ✅ OS toggles: volume, Do Not Disturb, show desktop, hide apps, brightness, Bluetooth, Wi-Fi, empty clipboard, hidden files, each where the OS allows it
+- Run the user's own OS automations with parameters (SYS-3)
+- ✅ Run dialog with completion and history (RUN-1)
+- ✅ Scoped search with keyword chips (BAR-17) and file search operators (FILE-7)
+- File contents through the OS index (FILE-6)
 
 ## M3 · Plugin platform ⏳
 

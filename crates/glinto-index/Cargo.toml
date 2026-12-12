@@ -13,6 +13,7 @@ publish = false
 blake3.workspace = true
 glinto-platform.workspace = true
 ignore.workspace = true
+jiff.workspace = true
 log.workspace = true
 memchr.workspace = true
 notify.workspace = true

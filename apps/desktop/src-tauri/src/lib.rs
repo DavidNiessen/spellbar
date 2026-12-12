@@ -31,6 +31,7 @@ mod pim;
 mod processes;
 mod quicklinks;
 mod route;
+mod run;
 mod scripts;
 mod settings;
 mod snippets;

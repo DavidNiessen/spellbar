@@ -16,6 +16,7 @@ use crate::matching::{Candidate, Ctx, Entry, Index, SCRATCH, Scratch, self_score
 use crate::provider::{ActionContext, ActionError, ActionOutcome, Provider, SectionKind};
 use crate::ranking::{RankingSettings, ScoreBreakdown};
 use crate::response::{ScoredItem, SearchResponse, Section};
+use crate::scope::{self, ScopeInfo, ScopeMatch, ScopeSpec, ScopeTarget};
 use crate::text::{PreparedQuery, fold};
 use crate::views::ViewHost;
 
@@ -64,8 +65,20 @@ pub(crate) struct UserState {
     pub(crate) disabled: HashSet<ItemId>,
     /// The user's choice and order of fallback commands.
     fallback_order: FallbackOrder,
+    /// The user's keywords for scopes, by scope ID (BAR-17).
+    scopes: HashMap<String, Vec<String>>,
     /// Bumped on every change, so indexes built for older settings are rebuilt.
     pub(crate) generation: u64,
+}
+
+/// What one search ranks: the providers searched (with the ones whose items were found for
+/// the query appended), their indexes, and how many of them are snapshots.
+struct Ranked<'a> {
+    providers: &'a [Arc<Registered>],
+    indexes: &'a [Arc<Index>],
+    snapshots: usize,
+    /// Scoped or claimed: thresholds for short and weak matches do not apply.
+    lifted: bool,
 }
 
 struct Registered {
@@ -153,6 +166,7 @@ impl SearchEngine {
             aliases,
             hotkeys,
             disabled,
+            scopes,
         } = customizations;
         let mut user = write(&self.user);
         user.favorites = favorites;
@@ -165,6 +179,7 @@ impl SearchEngine {
             .collect();
         user.hotkeys = hotkeys;
         user.disabled = disabled;
+        user.scopes = scopes;
         user.generation += 1;
     }
 
@@ -290,31 +305,241 @@ impl SearchEngine {
         user.generation += 1;
     }
 
+    /// The scopes the user can search in (BAR-17), in order: those the providers declare, in
+    /// registration order, then the engine's own; with the user's keywords, and without the
+    /// ones the user turned off.
+    pub fn scopes(&self) -> Vec<ScopeInfo> {
+        self.scope_table()
+            .into_iter()
+            .map(|(_, info)| info)
+            .collect()
+    }
+
+    fn scope_table(&self) -> Vec<(ScopeSpec, ScopeInfo)> {
+        let mut specs: Vec<ScopeSpec> = read(&self.providers)
+            .iter()
+            .flat_map(|p| p.provider.scopes())
+            .collect();
+        specs.extend(scope::builtin_scopes());
+        scope::effective(specs, &read(&self.user).scopes)
+    }
+
+    /// The scope a query starts with (`f invoice` → Files and `invoice`), if any.
+    pub fn parse_scope(&self, query: &str) -> Option<ScopeMatch> {
+        scope::parse(query, &self.scope_table())
+    }
+
+    /// The scope Tab enters after `text`: the one with this keyword, else the first whose
+    /// title or keyword starts with it.
+    pub fn complete_scope(&self, text: &str) -> Option<ScopeInfo> {
+        scope::complete(text, &self.scope_table())
+    }
+
+    /// Opens a scope that searches a command's view (BAR-17): runs the command's primary
+    /// action, which opens the view.
+    ///
+    /// # Errors
+    ///
+    /// When there is no such scope, it searches root search, or its command failed.
+    pub fn open_scope(&self, scope_id: &str) -> Result<ActionOutcome, ActionError> {
+        let command = self
+            .scope_table()
+            .into_iter()
+            .find_map(|(spec, info)| match spec.target {
+                ScopeTarget::Command(command) if info.id == scope_id => Some(command),
+                _ => None,
+            })
+            .ok_or_else(|| ActionError::Failed(format!("no scope {scope_id} opens a view")))?;
+        let item = self
+            .item(&command)
+            .ok_or_else(|| ActionError::ItemNotFound(command.to_string()))?;
+        let action = item
+            .primary_action()
+            .ok_or_else(|| ActionError::Unsupported {
+                item: command.to_string(),
+                action: String::new(),
+            })?;
+        self.perform(&command, &action.id, &ActionContext::default())
+    }
+
     /// Searches every provider. An empty or blank query returns [`Self::empty_state`].
+    ///
+    /// A query that starts with a scope keyword (BAR-17) searches that scope with the rest of
+    /// the query, and says so in [`SearchResponse::scope`]; for a scope that searches a
+    /// command's view, the response has no sections and the bar opens the view.
     ///
     /// Sections come in [`SectionKind`] order with at most `limit_per_section` items each.
     /// The best result is lifted into a [`SectionKind::TopResult`] section when it would
     /// otherwise not be the first result and leads the first result by
     /// [`RankingSettings::top_result_margin`].
     pub fn search(&self, query: &str, limit_per_section: usize) -> SearchResponse {
-        let query = PreparedQuery::new(query);
-        if query.text.is_empty() {
+        let scopes = self.scope_table();
+        if let Some(found) = scope::parse(query, &scopes) {
+            let target = scopes
+                .iter()
+                .find(|(_, info)| info.id == found.scope.id)
+                .map(|(spec, _)| spec.target.clone());
+            let mut response = match target {
+                Some(target @ ScopeTarget::Search { .. }) => {
+                    self.search_scoped(&target, &found.rest, limit_per_section)
+                }
+                _ => SearchResponse::default(),
+            };
+            response.scope = Some(found);
+            return response;
+        }
+        self.search_with(None, query, limit_per_section)
+    }
+
+    /// Searches within one scope (BAR-17): only the providers the scope names, without
+    /// answers and fallbacks, and without the thresholds that keep weak or short matches of
+    /// some providers (files) out of root search. An empty query lists the scope's recently
+    /// used items, then its first items. An unknown scope, or one that searches a command's
+    /// view, finds nothing.
+    pub fn search_in(
+        &self,
+        scope_id: &str,
+        query: &str,
+        limit_per_section: usize,
+    ) -> SearchResponse {
+        let target = self
+            .scope_table()
+            .into_iter()
+            .find(|(_, info)| info.id == scope_id)
+            .map(|(spec, _)| spec.target);
+        match target {
+            Some(target @ ScopeTarget::Search { .. }) => {
+                self.search_scoped(&target, query, limit_per_section)
+            }
+            _ => SearchResponse::default(),
+        }
+    }
+
+    fn search_scoped(
+        &self,
+        target: &ScopeTarget,
+        query: &str,
+        limit_per_section: usize,
+    ) -> SearchResponse {
+        if query.trim().is_empty() {
+            return self.scope_empty_state(target, limit_per_section);
+        }
+        self.search_with(Some(target), query, limit_per_section)
+    }
+
+    fn search_with(
+        &self,
+        scope: Option<&ScopeTarget>,
+        query: &str,
+        limit_per_section: usize,
+    ) -> SearchResponse {
+        let raw = PreparedQuery::new(query);
+        if raw.text.is_empty() {
             return self.empty_state();
         }
         let settings = self.settings();
-        let mut providers = read(&self.providers).clone();
+        let mut providers: Vec<Arc<Registered>> = read(&self.providers)
+            .iter()
+            .filter(|p| scope.is_none_or(|target| target.includes(&p.id, p.section)))
+            .cloned()
+            .collect();
+        // A query meant for one provider alone (search operators) is matched against the
+        // text that provider gives back.
+        let claim = providers.iter().find_map(|p| {
+            p.provider
+                .claim_query(&raw.text)
+                .map(|text| (Arc::clone(p), text))
+        });
+        let (query, claimed) = match claim {
+            Some((registered, text)) => {
+                providers = vec![registered];
+                (PreparedQuery::new(&text), true)
+            }
+            None => (PreparedQuery::new(&raw.text), false),
+        };
+        let lifted = scope.is_some() || claimed;
 
         let mut sections = Vec::new();
-        let answers = answers(&providers, &query.text);
+        let answers = if lifted {
+            Vec::new()
+        } else {
+            answers(&providers, &query.text)
+        };
         if !answers.is_empty() {
             sections.push(answer_section(&answers));
         }
         *lock(&self.answers) = answers;
         if limit_per_section == 0 {
             lock(&self.fallbacks).clear();
-            return SearchResponse { sections };
+            return SearchResponse {
+                sections,
+                scope: None,
+            };
         }
 
+        // Items found for this query are matched as if a provider of their own had them.
+        let found = self.query_items(&providers, &raw.text, lifted);
+        if claimed && query.text.is_empty() {
+            // Only operators: the provider's own order is the ranking.
+            lock(&self.fallbacks).clear();
+            let items: Vec<ScoredItem> = found
+                .iter()
+                .flat_map(|(_, index)| index.items.iter().zip(&*index.entries))
+                .take(limit_per_section)
+                .map(|(item, entry)| {
+                    result(item, entry, ScoreBreakdown::default(), Vec::new(), None)
+                })
+                .collect();
+            if let (Some((registered, _)), false) = (found.first(), items.is_empty()) {
+                sections.push(Section {
+                    kind: registered.section,
+                    title: registered.section.title().to_owned(),
+                    items,
+                });
+            }
+            return SearchResponse {
+                sections,
+                scope: None,
+            };
+        }
+
+        let mut indexes: Vec<Arc<Index>> = providers.iter().map(|p| self.index(p)).collect();
+        // Only snapshot items get user actions: items found per query can't be favorites.
+        let snapshots = providers.len();
+        for (registered, index) in found {
+            providers.push(registered);
+            indexes.push(index);
+        }
+        let ranked = Ranked {
+            providers: &providers,
+            indexes: &indexes,
+            snapshots,
+            lifted,
+        };
+        sections.extend(self.rank(&ranked, &query, &settings, limit_per_section));
+
+        let fallbacks = if lifted { Vec::new() } else { self.fallbacks() };
+        if !fallbacks.is_empty() {
+            sections.push(fallback_section(&query.text, &fallbacks, limit_per_section));
+        }
+        *lock(&self.fallbacks) = fallbacks;
+        SearchResponse {
+            sections,
+            scope: None,
+        }
+    }
+
+    /// Matches and ranks the items of `ranked` against the query, into sections (the top
+    /// result first).
+    fn rank(
+        &self,
+        ranked: &Ranked<'_>,
+        query: &PreparedQuery,
+        settings: &RankingSettings,
+        limit_per_section: usize,
+    ) -> Vec<Section> {
+        let (providers, indexes) = (ranked.providers, ranked.indexes);
+        let mut sections = Vec::new();
         let learned = self.learned_for_query(&query.text);
         let frecency: HashMap<&str, f64> = learned
             .iter()
@@ -327,22 +552,14 @@ impl SearchEngine {
             Normalization::Smart,
             AtomKind::Fuzzy,
         );
-        let mut indexes: Vec<Arc<Index>> = providers.iter().map(|p| self.index(p)).collect();
-        // Only snapshot items get user actions: items found per query can't be favorites.
-        let snapshots = providers.len();
-        // Items found for this query are matched as if a provider of their own had them.
-        for (registered, index) in self.query_items(&providers, &query.text) {
-            providers.push(registered);
-            indexes.push(index);
-        }
 
         let user = read(&self.user);
         let customize = read(&self.customizer).is_some().then_some(&*user);
         SCRATCH.with_borrow_mut(|scratch| {
-            let self_score = self_score(&pattern, &query, &mut scratch.matcher);
+            let self_score = self_score(&pattern, query, &mut scratch.matcher);
             let ctx = Ctx {
                 weights: &settings.weights,
-                query: &query,
+                query,
                 pattern: &pattern,
                 self_score,
                 frecency: &frecency,
@@ -351,8 +568,8 @@ impl SearchEngine {
                 half_life_ms: half_life_ms(&self.store),
             };
 
-            let cmp = |a: &Candidate, b: &Candidate| compare(&indexes, a, b);
-            let mut by_section = match_all(&ctx, &providers, &indexes, scratch);
+            let cmp = |a: &Candidate, b: &Candidate| compare(indexes, a, b);
+            let mut by_section = match_all(&ctx, providers, indexes, scratch, ranked.lifted);
             // Keep one spare per section in case the top result is taken out.
             keep_best(&mut by_section, limit_per_section + 1, &cmp);
 
@@ -370,7 +587,7 @@ impl SearchEngine {
                 let explanation = ctx.evaluate(item, entry, scratch).unwrap_or_default();
                 let indices = ctx.title_indices(entry, &explanation, scratch);
                 let ranges = entry.title.ranges(&indices);
-                let decor = customize.filter(|_| (c.provider as usize) < snapshots);
+                let decor = customize.filter(|_| (c.provider as usize) < ranked.snapshots);
                 result(item, entry, explanation, ranges, decor)
             };
             if let Some((slot, _)) = top {
@@ -397,13 +614,83 @@ impl SearchEngine {
             }
         });
         drop(user);
+        sections
+    }
 
-        let fallbacks = self.fallbacks();
-        if !fallbacks.is_empty() {
-            sections.push(fallback_section(&query.text, &fallbacks, limit_per_section));
+    /// What a scope shows before anything is typed after its keyword: the scope's recently
+    /// used items, newest first, then its providers' first items, in one section per
+    /// section kind.
+    fn scope_empty_state(&self, target: &ScopeTarget, limit: usize) -> SearchResponse {
+        lock(&self.answers).clear();
+        lock(&self.fallbacks).clear();
+        let providers: Vec<Arc<Registered>> = read(&self.providers)
+            .iter()
+            .filter(|p| target.includes(&p.id, p.section))
+            .cloned()
+            .collect();
+        let indexes: Vec<Arc<Index>> = providers.iter().map(|p| self.index(p)).collect();
+        let customizable = read(&self.customizer).is_some();
+        let user = read(&self.user);
+        let decor = customizable.then_some(&*user);
+        let mut seen: HashSet<ItemId> = HashSet::new();
+        let mut by_section: Vec<(SectionKind, Vec<ScoredItem>)> = Vec::new();
+        let mut add =
+            |kind: SectionKind, item: &Item, entry: &Entry, seen: &mut HashSet<ItemId>| {
+                if entry.disabled || !seen.insert(item.id.clone()) {
+                    return;
+                }
+                let slot = if let Some(slot) = by_section.iter().position(|(k, _)| *k == kind) {
+                    slot
+                } else {
+                    by_section.push((kind, Vec::new()));
+                    by_section.len() - 1
+                };
+                if by_section[slot].1.len() < limit {
+                    by_section[slot].1.push(result(
+                        item,
+                        entry,
+                        ScoreBreakdown::default(),
+                        Vec::new(),
+                        decor,
+                    ));
+                }
+            };
+        let recent = self
+            .store
+            .recent_items(limit.saturating_mul(4).max(32))
+            .unwrap_or_else(|err| {
+                log::warn!("cannot read recent items: {err}");
+                Vec::new()
+            });
+        for usage in recent {
+            let id = ItemId::from(usage.item_id);
+            if let Some((registered, (item, entry))) = providers
+                .iter()
+                .zip(&indexes)
+                .filter(|(p, _)| p.id == id.provider())
+                .find_map(|(p, index)| index.get(&id).map(|found| (p, found)))
+            {
+                add(registered.section, item, entry, &mut seen);
+            }
         }
-        *lock(&self.fallbacks) = fallbacks;
-        SearchResponse { sections }
+        for (registered, index) in providers.iter().zip(&indexes) {
+            for (item, entry) in index.items.iter().zip(&*index.entries).take(limit * 2) {
+                add(registered.section, item, entry, &mut seen);
+            }
+        }
+        by_section.retain(|(_, items)| !items.is_empty());
+        by_section.sort_by_key(|(kind, _)| *kind);
+        SearchResponse {
+            sections: by_section
+                .into_iter()
+                .map(|(kind, items)| Section {
+                    kind,
+                    title: kind.title().to_owned(),
+                    items,
+                })
+                .collect(),
+            scope: None,
+        }
     }
 
     /// What was learned for this query: frecency by item ID.
@@ -419,11 +706,14 @@ impl SearchEngine {
         &self,
         providers: &[Arc<Registered>],
         query: &str,
+        scoped: bool,
     ) -> Vec<(Arc<Registered>, Arc<Index>)> {
         let query_chars = query.chars().count();
         let mut found = Vec::new();
         for registered in providers {
-            let items = if query_chars >= registered.min_query_chars {
+            let items = if scoped {
+                registered.provider.scoped_query_items(query)
+            } else if query_chars >= registered.min_query_chars {
                 registered.provider.query_items(query)
             } else {
                 Vec::new()
@@ -507,7 +797,10 @@ impl SearchEngine {
                 });
             }
         }
-        SearchResponse { sections }
+        SearchResponse {
+            sections,
+            scope: None,
+        }
     }
 
     /// Learns that the user picked `item_id` for `query`: frecency for the query's prefixes,
@@ -610,6 +903,7 @@ impl SearchEngine {
                     decor,
                 )],
             }],
+            scope: None,
         })
     }
 
@@ -828,13 +1122,15 @@ fn match_all(
     providers: &[Arc<Registered>],
     indexes: &[Arc<Index>],
     scratch: &mut Scratch,
+    scoped: bool,
 ) -> Vec<(SectionKind, Vec<Candidate>)> {
     let mut by_section: Vec<(SectionKind, Vec<Candidate>)> = Vec::new();
     let query_chars = ctx.query.text.chars().count();
     for (p, (registered, index)) in providers.iter().zip(indexes).enumerate() {
-        if query_chars < registered.min_query_chars {
+        if !scoped && query_chars < registered.min_query_chars {
             continue;
         }
+        let min_score = if scoped { 0.0 } else { registered.min_score };
         let slot = if let Some(slot) = by_section
             .iter()
             .position(|(k, _)| *k == registered.section)
@@ -851,7 +1147,7 @@ fn match_all(
                 continue;
             }
             if let Some(b) = ctx.evaluate(item, entry, scratch)
-                && b.total() >= registered.min_score
+                && b.total() >= min_score
             {
                 candidates.push(Candidate {
                     score: b.total(),

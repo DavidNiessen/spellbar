@@ -433,6 +433,20 @@ impl Provider for SnippetsProvider {
         SectionKind::Snippets
     }
 
+    fn scopes(&self) -> Vec<glinto_core::ScopeSpec> {
+        vec![
+            glinto_core::ScopeSpec::new(
+                "snippets",
+                "Snippets",
+                &["s"],
+                glinto_core::ScopeTarget::provider(PROVIDER),
+            )
+            .with_icon(Icon::Glyph {
+                name: "text".into(),
+            }),
+        ]
+    }
+
     fn items(&self) -> Arc<[Item]> {
         self.0.items()
     }

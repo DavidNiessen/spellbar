@@ -8,6 +8,7 @@ import type {
   PickerFrame,
   PickerPoint,
   RunAction,
+  ScopeInfo,
   SearchResponse,
   View,
   ViewAction,
@@ -22,7 +23,17 @@ export type Unlisten = () => void;
  * browser development server, tests and screenshots use the in-memory mock.
  */
 export interface Backend {
-  search(query: string): Promise<SearchResponse>;
+  /**
+   * Root search, or search within a scope (BAR-17). Without a scope, a query that starts with
+   * a scope keyword is searched in that scope and the response says so.
+   */
+  search(query: string, scope: string | null): Promise<SearchResponse>;
+  /** The scopes root search can be narrowed to, in the order Tab goes through them. */
+  scopes(): Promise<ScopeInfo[]>;
+  /** The scope Tab enters after `text`, if any. */
+  completeScope(text: string): Promise<ScopeInfo | null>;
+  /** Opens a scope that searches a command's view, with `query` as its search text. */
+  openScope(scope: string, query: string): Promise<ActionOutcome>;
   emptyState(): Promise<SearchResponse>;
   /** Runs an action of a root search result. */
   runAction(request: RunAction): Promise<ActionOutcome>;

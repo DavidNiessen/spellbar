@@ -57,7 +57,7 @@ pub struct AppState {
     /// Browser bookmarks, history and tabs.
     pub browsers: Arc<glinto_builtins::browsers::Browsers>,
     /// Projects and SSH hosts, with the editor and terminal of the settings.
-    pub developer: crate::developer::DeveloperRuntime,
+    pub developer: Arc<crate::developer::DeveloperRuntime>,
     /// Contacts and calendars.
     pub pim: crate::pim::PimRuntime,
     /// Timers and stopwatches, ticking; `None` when they could not start.
@@ -380,11 +380,16 @@ fn start_lookups(
     settings: &glinto_builtins::general::Settings,
     data_dir: &std::path::Path,
 ) -> (
-    crate::developer::DeveloperRuntime,
+    Arc<crate::developer::DeveloperRuntime>,
     Arc<glinto_builtins::browsers::Browsers>,
 ) {
     crate::processes::start(engine, Arc::clone(apps));
-    let developer = crate::developer::start(engine, Arc::clone(apps), &settings.developer);
+    let developer = Arc::new(crate::developer::start(
+        engine,
+        Arc::clone(apps),
+        &settings.developer,
+    ));
+    crate::run::start(engine, Arc::clone(&developer), data_dir);
     let browsers = crate::browsers::start(engine, Arc::clone(apps), &settings.browsers);
     crate::dictionary::start(engine, data_dir);
     (developer, browsers)

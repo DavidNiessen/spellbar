@@ -200,6 +200,7 @@ fn alone(item: &Item) -> SearchResponse {
                 match_ranges: Vec::new(),
             }],
         }],
+        scope: None,
     }
 }
 

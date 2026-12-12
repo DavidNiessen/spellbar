@@ -53,6 +53,7 @@ pub mod placeholders;
 pub mod processes;
 pub mod quicklinks;
 pub mod recent;
+pub mod run;
 pub mod scripts;
 pub mod settings;
 pub mod snippets;
@@ -79,5 +80,15 @@ pub fn glinto_commands_with(
 ) -> CommandsProvider {
     let mut commands = vec![emoji::command()];
     commands.extend(extra);
-    CommandsProvider::new("glinto", SectionKind::Commands, commands)
+    CommandsProvider::new("glinto", SectionKind::Commands, commands).with_scope(
+        glinto_core::ScopeSpec::new(
+            "emoji",
+            "Emoji & Symbols",
+            &["e"],
+            glinto_core::ScopeTarget::Command(glinto_core::ItemId::new("glinto", "emoji")),
+        )
+        .with_icon(glinto_core::Icon::Glyph {
+            name: "smile".into(),
+        }),
+    )
 }

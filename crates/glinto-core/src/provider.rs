@@ -7,6 +7,7 @@ use glinto_protocol::{FormErrors, FormValues, View};
 use serde::{Deserialize, Serialize};
 
 use crate::item::Item;
+use crate::scope::ScopeSpec;
 use crate::views::{ViewController, ViewHandle};
 
 /// Result sections, in display order (the derived `Ord` is the display order).
@@ -124,6 +125,12 @@ pub enum ActionOutcome {
     Confirm {
         /// What to ask.
         confirmation: Confirmation,
+    },
+    /// Replace the search text of the current view with `query` and search again, for
+    /// completions (the run dialog completes a program or path with Tab).
+    SetQuery {
+        /// The new search text.
+        query: String,
     },
     /// The values of a form were not accepted: keep the form open with what the user entered
     /// and show the messages under their fields. Outside a form, the bar shows the general
@@ -298,6 +305,28 @@ pub trait Provider: Send + Sync {
     /// [`min_score`](Self::min_score)), and keeps the latest ones so that their actions can
     /// run.
     fn query_items(&self, _query: &str) -> Vec<Item> {
+        Vec::new()
+    }
+
+    /// Items for one query inside this provider's scope (BAR-17), where the user asked for
+    /// this source alone and expects more of it: the same as
+    /// [`query_items`](Self::query_items) unless the provider has more candidates to give.
+    fn scoped_query_items(&self, query: &str) -> Vec<Item> {
+        self.query_items(query)
+    }
+
+    /// Claims a query that is meant for this provider alone, such as one with file search
+    /// operators (`kind:pdf invoice`, FILE-7): root search then searches only this provider,
+    /// hands it the whole query in [`query_items`](Self::query_items), and matches and ranks
+    /// its items against the returned text (`invoice`). When that text is empty, the items
+    /// keep the provider's order. Called on every root search; must be fast.
+    fn claim_query(&self, _query: &str) -> Option<String> {
+        None
+    }
+
+    /// The scopes this provider offers (BAR-17), with their default keywords: one that
+    /// narrows root search to its items, or ones that search the views of its commands.
+    fn scopes(&self) -> Vec<ScopeSpec> {
         Vec::new()
     }
 

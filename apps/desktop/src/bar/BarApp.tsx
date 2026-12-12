@@ -325,6 +325,12 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         if (selection?.arguments.length && !event.shiftKey) {
           event.preventDefault();
           focusArgument(0);
+          return;
+        }
+        if (!top) {
+          // Scopes (BAR-17): Tab enters the one the text names, or goes through them.
+          event.preventDefault();
+          void bar.tabScope(event.shiftKey);
         }
         return;
       case "Escape":
@@ -332,13 +338,20 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         if (top && (event.shiftKey || mod)) bar.popToRoot();
         else if (bar.query) bar.setQuery("");
         else if (top) bar.pop();
+        else if (bar.scope) bar.leaveScope(false);
         else bar.requestHide();
         return;
       case "Backspace":
-        // Backspace on an empty search goes back, like in a browser's history.
-        if (top && !bar.query && !event.repeat) {
-          event.preventDefault();
-          bar.pop();
+        // Backspace on an empty search goes back, like in a browser's history; at the root it
+        // removes the scope chip.
+        if (!bar.query && !event.repeat) {
+          if (top) {
+            event.preventDefault();
+            bar.pop();
+          } else if (bar.scope) {
+            event.preventDefault();
+            bar.leaveScope(true);
+          }
         }
         return;
     }
@@ -400,18 +413,21 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
   // Detail and form views have nothing to search; the field shows their title.
   const searchable = !view || searchBar !== null;
   const placeholder = !top
-    ? `${ROOT_LABEL}…`
+    ? bar.scope
+      ? `Search ${bar.scope.title}…`
+      : `${ROOT_LABEL}…`
     : searchable
       ? (searchBar?.placeholder ?? `Search ${top.title}…`)
       : top.title;
   const back = top ? (bar.stackTitles.at(-2) ?? "Search") : null;
-  const showRootEmpty = !top && !bar.loading && bar.count === 0 && bar.response !== null;
+  const showRootEmpty =
+    !top && !bar.loading && bar.count === 0 && bar.response !== null && !bar.response.scope;
   const activeDescendant = bar.count ? optionId(listId, bar.selected) : undefined;
 
   let body: React.ReactNode;
   if (!view) {
     body = showRootEmpty ? (
-      <EmptyResults query={bar.query} />
+      <EmptyResults query={bar.query} scope={bar.scope?.title ?? null} />
     ) : (
       <ResultList
         id={listId}
@@ -521,6 +537,11 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
           readOnly={!searchable}
           back={back}
           onBack={bar.pop}
+          scope={top ? null : bar.scope}
+          onLeaveScope={() => {
+            bar.leaveScope(false);
+            inputRef.current?.focus();
+          }}
           arguments={selection?.arguments ?? []}
           argumentValues={bar.argumentValues}
           invalidArgument={invalidArgument}

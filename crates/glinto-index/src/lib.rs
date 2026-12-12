@@ -4,7 +4,8 @@
 //! - [`FileIndex`] owns the index and a background worker that loads it from disk, checks it
 //!   against the roots, crawls what is new and follows changes with file system watchers.
 //! - [`IndexPreferences`] says what is indexed; [`rules`] lists what is left out.
-//! - [`Query`] parses what the user typed; [`FileIndex::search`] returns the best matches.
+//! - [`Query`] parses what the user typed, with search operators ([`operators`], FILE-7);
+//!   [`FileIndex::search`] returns the best matches.
 //!
 //! # Design
 //!
@@ -17,6 +18,7 @@
 
 mod crawl;
 mod index;
+pub mod operators;
 mod prefs;
 mod query;
 pub mod rules;
@@ -25,6 +27,8 @@ mod text;
 mod tree;
 mod watch;
 
-pub use index::{FileIndex, FileMatch, IndexPhase, IndexStatus, SearchResults};
+pub use index::{
+    FileIndex, FileMatch, IndexPhase, IndexStatus, METADATA_CANDIDATES, SearchResults,
+};
 pub use prefs::{DEFAULT_EXCLUDED_NAMES, DEFAULT_MAX_ENTRIES, IndexPreferences};
 pub use query::Query;

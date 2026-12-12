@@ -28,3 +28,16 @@ pub(super) fn appearance() -> Result<Appearance> {
 pub(super) fn set_appearance(_appearance: Appearance) -> Result<()> {
     Err(Error::unsupported("the system appearance on this platform"))
 }
+
+pub(super) mod automation {
+    use crate::system::automation::Automation;
+    use crate::{Error, Result};
+
+    pub(crate) fn available() -> Vec<Automation> {
+        Vec::new()
+    }
+
+    pub(crate) fn run(automation: Automation, _level: Option<u8>) -> Result<String> {
+        Err(Error::unsupported(format!("{automation} on this platform")))
+    }
+}

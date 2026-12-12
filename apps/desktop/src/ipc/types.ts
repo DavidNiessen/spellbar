@@ -40,6 +40,8 @@ export type {
   PresentedSearch_Serialize as PresentedSearch,
   PresentedView_Serialize as PresentedView,
   RunAction,
+  ScopeInfo_Serialize as ScopeInfo,
+  ScopeMatch_Serialize as ScopeMatch,
   ScoreBreakdown,
   ScoredItem_Serialize as ScoredItem,
   SearchBar_Serialize as SearchBar,

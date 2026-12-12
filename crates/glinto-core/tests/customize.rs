@@ -74,6 +74,7 @@ fn customizations_apply_to_search_and_the_empty_state() {
         aliases: HashMap::from([(id("apps:terminal"), " term ".to_owned())]),
         hotkeys: HashMap::from([(id("apps:terminal"), "Ctrl+Alt+T".to_owned())]),
         disabled: HashSet::from([id("apps:settings")]),
+        scopes: HashMap::new(),
     });
 
     let found = engine.search("term", 8);

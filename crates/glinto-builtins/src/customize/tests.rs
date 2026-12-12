@@ -474,3 +474,27 @@ fn the_hotkey_form_detects_conflicts() {
     s.run("apps:terminal", UserAction::RemoveHotkey);
     assert_eq!(s.settings.hotkeys().len(), 1);
 }
+
+#[test]
+fn reads_scope_keywords() {
+    let file = CommandsFile::parse(
+        r#"
+[scopes]
+files = ["ff", " fi "]
+apps = "x"
+clipboard = false
+emoji = []
+bad = 3
+spaced = "a b"
+"#,
+    )
+    .expect("parses");
+    let scopes = file.scopes();
+    assert_eq!(scopes["files"], ["ff", "fi"]);
+    assert_eq!(scopes["apps"], ["x"]);
+    assert!(scopes["clipboard"].is_empty());
+    assert!(scopes["emoji"].is_empty());
+    assert!(!scopes.contains_key("bad") && !scopes.contains_key("spaced"));
+    assert_eq!(file.problems().len(), 2, "{:?}", file.problems());
+    assert_eq!(file.customizations().scopes, *scopes);
+}
