@@ -21,6 +21,8 @@ import type { SystemAccess } from "./types";
 export interface OnboardingAppProps {
   backend: OnboardingBackend;
   platform: Platform;
+  /** The step to start at; the first one unless the browser preview asks for another. */
+  initialStep?: StepId;
 }
 
 /** What a step shows, and what it tells the window. */
@@ -45,11 +47,13 @@ const STEP_COMPONENTS: Record<StepId, (props: StepProps) => ReactNode> = {
  * Setup. Every choice is saved the moment it is made, through the settings window's
  * commands, so leaving early keeps what was chosen and the defaults for the rest.
  */
-export function OnboardingApp({ backend, platform }: OnboardingAppProps) {
+export function OnboardingApp({ backend, platform, initialStep }: OnboardingAppProps) {
   const [state, setState] = useState<SettingsState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [access, setAccess] = useState<SystemAccess | null>(null);
-  const [position, setPosition] = useState<FlowState>(INITIAL_FLOW);
+  const [position, setPosition] = useState<FlowState>(
+    initialStep ? { ...INITIAL_FLOW, step: initialStep } : INITIAL_FLOW,
+  );
   const [finishing, setFinishing] = useState(false);
   const headingRef = useRef<HTMLDivElement>(null);
   const firstRender = useRef(true);

@@ -129,14 +129,22 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
         WindowEvent::CloseRequested { .. } => record(&handle, first_run::Outcome::Dismissed),
         WindowEvent::Destroyed => {
             LISTENING.store(false, Ordering::SeqCst);
-            #[cfg(target_os = "macos")]
-            if handle.get_webview_window(crate::settings::LABEL).is_none() {
-                let _ = handle.set_activation_policy(tauri::ActivationPolicy::Accessory);
-            }
+            hide_from_dock_unless_open(&handle, crate::settings::LABEL);
         }
         _ => {}
     });
     Ok(())
+}
+
+/// On macOS, takes the app out of the Dock again when a window that put it there closed,
+/// unless the window `other` (the settings or onboarding window) is still open.
+pub fn hide_from_dock_unless_open(app: &AppHandle, other: &str) {
+    #[cfg(target_os = "macos")]
+    if app.get_webview_window(other).is_none() {
+        let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, other);
 }
 
 /// Ends onboarding: records it as finished, closes the window and, when asked, opens the bar.

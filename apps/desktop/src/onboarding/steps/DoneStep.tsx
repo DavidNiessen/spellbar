@@ -26,7 +26,7 @@ export function DoneStep({ access }: StepProps) {
     {
       keys: <Kbd shortcut="mod+k" platform={platform} />,
       title: "See every action",
-      text: "Each result has more: reveal, copy, open with, and more.",
+      text: "Press it on any result for everything it can do: reveal, copy, open with…",
     },
     {
       keys: <Kbd shortcut="mod+k" platform={platform} />,

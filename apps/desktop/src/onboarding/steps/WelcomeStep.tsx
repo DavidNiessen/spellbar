@@ -29,8 +29,7 @@ export function WelcomeStep() {
         Welcome to {PRODUCT_NAME}
       </h1>
       <p className={styles.lead}>
-        A few choices and {PRODUCT_NAME} is ready. Every one of them can be changed later in
-        Settings.
+        A few choices and {PRODUCT_NAME} is ready. You can change any of them later in Settings.
       </p>
       <ul className={styles.highlights}>
         {HIGHLIGHTS.map((item) => (

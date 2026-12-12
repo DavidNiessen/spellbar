@@ -3,6 +3,10 @@ import type { SessionKind } from "./types";
 /** The steps of onboarding, in order. */
 export type StepId = "welcome" | "hotkey" | "permissions" | "files" | "clipboard" | "ai" | "done";
 
+export function isStepId(value: string | null): value is StepId {
+  return ALL_STEPS.some((step) => step.id === value);
+}
+
 export interface StepInfo {
   id: StepId;
   /** Short name, for the progress indicator and screen readers. */

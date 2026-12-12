@@ -218,13 +218,7 @@ fn create(app: &AppHandle, page: Option<&str>) -> tauri::Result<()> {
     window.on_window_event(move |event| match event {
         WindowEvent::CloseRequested { .. } => placement::save(&handle, &tracked),
         WindowEvent::Destroyed => {
-            #[cfg(target_os = "macos")]
-            if handle
-                .get_webview_window(crate::onboarding::LABEL)
-                .is_none()
-            {
-                let _ = handle.set_activation_policy(tauri::ActivationPolicy::Accessory);
-            }
+            crate::onboarding::hide_from_dock_unless_open(&handle, crate::onboarding::LABEL);
         }
         _ => {}
     });
