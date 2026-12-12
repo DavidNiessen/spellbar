@@ -54,6 +54,12 @@ pub struct AppState {
     /// The script folders, followed, and inline scripts refreshing; `None` when script
     /// commands could not start.
     pub scripts: Option<ScriptsRuntime>,
+    /// Timers and stopwatches, ticking; `None` when they could not start.
+    #[expect(
+        dead_code,
+        reason = "only held, so the timers tick as long as the app runs"
+    )]
+    timers: Option<Arc<glinto_builtins::timers::Timers>>,
     /// The settings file (SET-3).
     settings: SettingsRuntime,
     /// Feeds typing to text expansion and paste sequences; `None` when the platform cannot
@@ -123,7 +129,7 @@ impl AppState {
         }
 
         let windows = window_management::start(app, &engine, Arc::clone(&apps));
-        crate::text::start(app, &engine, Arc::clone(&output));
+        let timers = start_tools(app, &engine, &output);
 
         let snippets = snippets::start(app, &engine, Arc::clone(&output), clipboard.clone())
             .inspect_err(|error| log::error!("snippets are unavailable: {error}"))
@@ -182,6 +188,7 @@ impl AppState {
             snippets,
             quicklinks,
             scripts,
+            timers,
             keyboard,
             customize,
             settings,
@@ -324,6 +331,19 @@ fn notify_view_changes(app: &AppHandle, engine: &SearchEngine) {
             log::warn!("could not notify the bar: {error}");
         }
     });
+}
+
+/// Registers the tools that need nothing but the app: text tools, timers. Returns the
+/// timers, which must be kept for them to tick.
+fn start_tools(
+    app: &AppHandle,
+    engine: &SearchEngine,
+    output: &Arc<Output>,
+) -> Option<Arc<glinto_builtins::timers::Timers>> {
+    crate::text::start(app, engine, Arc::clone(output));
+    crate::timers::start(app, engine)
+        .inspect_err(|error| log::error!("timers are unavailable: {error}"))
+        .ok()
 }
 
 /// Starts the one keyboard monitor that text expansion and paste sequences share.

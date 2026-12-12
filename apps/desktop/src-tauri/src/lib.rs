@@ -27,6 +27,7 @@ mod settings;
 mod snippets;
 mod state;
 mod text;
+mod timers;
 mod tray;
 mod window_management;
 
@@ -76,6 +77,7 @@ fn run(initial: Option<cli::Invocation>) {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         .plugin(bar::hotkey_plugin())
         .register_asynchronous_uri_scheme_protocol(icons::SCHEME, icons::handle)
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, media::handle)
