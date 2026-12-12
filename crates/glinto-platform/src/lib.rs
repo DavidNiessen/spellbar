@@ -12,6 +12,8 @@
 //! - [`color`]: picking a color from the screen, with the system's picker or a capture of
 //!   the screen (COLOR-1).
 //! - [`contacts`]: contacts from the system's address book and vCard files (CONTACT-1).
+//! - [`content_search`]: the contents of files, searched through the index the operating
+//!   system keeps: the macOS metadata index, Windows Search, LocalSearch (FILE-6).
 //! - [`dictionary`]: definitions from the operating system's dictionary, where it has one
 //!   (DICT-1).
 //! - [`files`]: file types and icons, and the files the user recently opened (FILE-8).
@@ -44,6 +46,7 @@ pub mod calendar;
 pub mod clipboard;
 pub mod color;
 pub mod contacts;
+pub mod content_search;
 pub mod dictionary;
 mod error;
 pub mod files;
