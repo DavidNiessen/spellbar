@@ -15,6 +15,8 @@ import type {
   Icon,
   LibrarySummary,
   OpenMode,
+  PimKind,
+  PimStatus,
   SettingChange,
   SettingsState,
 } from "./types";
@@ -42,6 +44,10 @@ export interface SettingsBackend {
   browserSources(): Promise<BrowserSource[]>;
   /** The editor and terminal developer commands use, and the usual project folders. */
   developerTools(): Promise<DeveloperTools>;
+  /** Where contacts and calendars come from, and every calendar. */
+  pimStatus(): Promise<PimStatus>;
+  /** Asks for access to the system's contacts or calendars, then reads them again. */
+  requestPimAccess(kind: PimKind): Promise<PimStatus>;
   rebuildFileIndex(): Promise<void>;
   ignoreRules(): Promise<string>;
   saveIgnoreRules(rules: string): Promise<void>;
@@ -88,6 +94,8 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     fileIndexStatus: () => commands.fileIndexStatus(),
     developerTools: () => commands.developerTools(),
     browserSources: () => commands.browserSources(),
+    pimStatus: () => commands.pimStatus(),
+    requestPimAccess: (kind) => commands.requestPimAccess(kind),
     rebuildFileIndex: async () => {
       await commands.rebuildFileIndex();
     },

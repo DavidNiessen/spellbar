@@ -14,7 +14,7 @@ import { ClipboardStep } from "./steps/ClipboardStep";
 import { DoneStep } from "./steps/DoneStep";
 import { FilesStep } from "./steps/FilesStep";
 import { HotkeyStep } from "./steps/HotkeyStep";
-import { PermissionsStep } from "./steps/PermissionsStep";
+import { isOptionalPermission, PermissionsStep } from "./steps/PermissionsStep";
 import { WelcomeStep } from "./steps/WelcomeStep";
 import type { SystemAccess } from "./types";
 
@@ -215,7 +215,7 @@ function primaryLabelFor(
       return "Get Started";
     case "permissions": {
       const missing = access?.permissions.some(
-        (permission) => !permission.granted && permission.permission !== "fullDiskAccess",
+        (permission) => !permission.granted && !isOptionalPermission(permission.permission),
       );
       return missing ? "Skip for Now" : "Continue";
     }

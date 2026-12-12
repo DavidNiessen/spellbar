@@ -12,6 +12,7 @@ export type PageId =
   | "files"
   | "browsers"
   | "developer"
+  | "contacts-calendar"
   | "window-management"
   | "snippets"
   | "quicklinks"
@@ -35,6 +36,7 @@ export const PAGES: readonly Page[] = [
   { id: "files", title: "Files", glyph: "folder" },
   { id: "browsers", title: "Browsers", glyph: "bookmark" },
   { id: "developer", title: "Developer", glyph: "git-branch" },
+  { id: "contacts-calendar", title: "Contacts & Calendar", glyph: "calendar" },
   { id: "window-management", title: "Window Management", glyph: "layout-grid" },
   { id: "snippets", title: "Snippets", glyph: "text" },
   { id: "quicklinks", title: "Quicklinks", glyph: "globe" },
@@ -139,6 +141,45 @@ export const SETTINGS: readonly SettingEntry[] = [
   ]),
   entry("developer", "editor", "Editor", ["ide", "code", "open projects"]),
   entry("developer", "terminal", "Terminal", ["ssh", "shell", "console"]),
+  entry("contacts-calendar", "contacts-enabled", "Contacts", [
+    "address book",
+    "people",
+    "email",
+    "phone",
+    "root search",
+  ]),
+  entry("contacts-calendar", "contact-folders", "vCard Folders", [
+    "vcf",
+    "carddav",
+    "vdirsyncer",
+    "sync",
+    "folders",
+  ]),
+  entry("contacts-calendar", "contact-sources", "Address Books", [
+    "access",
+    "permission",
+    "sources",
+  ]),
+  entry("contacts-calendar", "calendar-enabled", "Calendar", [
+    "schedule",
+    "agenda",
+    "meetings",
+    "join",
+    "events",
+  ]),
+  entry("contacts-calendar", "calendars", "Calendars Shown", [
+    "hide",
+    "hidden",
+    "choose",
+    "colors",
+  ]),
+  entry("contacts-calendar", "calendar-folders", "iCalendar Folders", [
+    "ics",
+    "caldav",
+    "vdirsyncer",
+    "sync",
+    "folders",
+  ]),
   entry("window-management", "gap", "Gap Between Windows", ["margin", "padding", "spacing"]),
   entry("snippets", "snippets-file", "Snippets File", ["text expansion", "keywords"]),
   entry("quicklinks", "quicklinks-file", "Quicklinks File", ["links", "urls", "bookmarks"]),

@@ -149,7 +149,8 @@ describe("the permissions step", () => {
   it("can be skipped until the needed permissions are granted, and follows grants live", async () => {
     const { backend, user } = await openPermissions();
     expect(button("Skip for Now")).toBeTruthy();
-    expect(screen.getByText("Optional")).toBeTruthy();
+    expect(screen.getAllByText("Optional")).toHaveLength(3);
+    expect(screen.getAllByRole("button", { name: "Allow Access" })).toHaveLength(2);
 
     const open = screen.getAllByRole("button", { name: "Open System Settings" });
     expect(open).toHaveLength(3);
@@ -161,7 +162,7 @@ describe("the permissions step", () => {
     await waitFor(() => expect(screen.getAllByText("Allowed")).toHaveLength(2), {
       timeout: PERMISSION_POLL_MS * 2,
     });
-    // Full Disk Access is optional, so the step can be left as done.
+    // Full Disk Access, Contacts and Calendars are optional, so the step can be left as done.
     expect(button("Continue")).toBeTruthy();
   });
 

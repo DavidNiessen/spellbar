@@ -2059,6 +2059,7 @@ dependencies = [
  "glinto-platform",
  "glinto-store",
  "interprocess",
+ "jiff 1.1.1",
  "libc",
  "log",
  "lru",

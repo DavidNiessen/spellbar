@@ -267,7 +267,7 @@ pub async fn open_url(app: AppHandle, url: String) -> Result<(), CommandError> {
 }
 
 /// Schemes a link in a view may use.
-const LINK_SCHEMES: &[&str] = &["http", "https", "mailto"];
+const LINK_SCHEMES: &[&str] = &["http", "https", "mailto", "tel"];
 
 /// An emoji to test the emoji font with, see [`emoji_probes`].
 #[derive(Debug, Clone, serde::Serialize, specta::Type)]

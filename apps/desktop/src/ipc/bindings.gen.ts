@@ -110,6 +110,13 @@ export const commands = {
 	developerTools: (options?: InvokeOptions) => __TAURI_INVOKE<DeveloperTools_Serialize>("developer_tools", undefined, options),
 	/** The browser profiles bookmarks were read from at the last reading. */
 	browserSources: (options?: InvokeOptions) => __TAURI_INVOKE<BrowserSource_Serialize[]>("browser_sources", undefined, options),
+	/** The sources of contacts and calendars as read last, and every calendar. */
+	pimStatus: (options?: InvokeOptions) => __TAURI_INVOKE<PimStatus_Serialize>("pim_status", undefined, options),
+	/**
+	 * Asks for access to the system's contacts or calendars where the system asks, and reads
+	 * them again. The window asks for the status again a moment later.
+	 */
+	requestPimAccess: (kind: PimKind, options?: InvokeOptions) => __TAURI_INVOKE<PimStatus_Serialize>("request_pim_access", { kind }, options),
 	/** Reads every indexed folder again from scratch. */
 	rebuildFileIndex: (options?: InvokeOptions) => __TAURI_INVOKE<null>("rebuild_file_index", undefined, options),
 	/** The text of `file-index.ignore`. */
@@ -602,6 +609,47 @@ export type Browsers = {
 	historyInRoot: boolean,
 };
 
+/**  A calendar the user can hide from the schedule. */
+export type CalendarChoice = CalendarChoice_Serialize | CalendarChoice_Deserialize;
+
+/**  A calendar the user can hide from the schedule. */
+export type CalendarChoice_Deserialize = {
+	/**  Its ID, as `[calendar] hidden` lists it. */
+	id: string,
+	/**  Its name. */
+	title: string,
+	/**  The account or folder it belongs to. */
+	account: string,
+	/**  Its color as `#rrggbb`, when it has one. */
+	color?: string | null,
+	/**  Left out of the schedule. */
+	hidden: boolean,
+};
+
+/**  A calendar the user can hide from the schedule. */
+export type CalendarChoice_Serialize = {
+	/**  Its ID, as `[calendar] hidden` lists it. */
+	id: string,
+	/**  Its name. */
+	title: string,
+	/**  The account or folder it belongs to. */
+	account: string,
+	/**  Its color as `#rrggbb`, when it has one. */
+	color: string | null,
+	/**  Left out of the schedule. */
+	hidden: boolean,
+};
+
+/**  Calendars (CAL-1). */
+export type CalendarSettings = {
+	/**  My Schedule and Join Next Meeting are offered. */
+	enabled: boolean,
+	/**  Folders of iCalendar files, as written; empty for the usual sync folders. */
+	folders: string[],
+	/**  IDs of calendars left out of the schedule. */
+	hidden: string[],
+};
+
 /**  An on/off choice with a label of its own. */
 export type Checkbox = Checkbox_Serialize | Checkbox_Deserialize;
 
@@ -812,6 +860,14 @@ export type Confirmation_Serialize = {
 	confirmTitle: string,
 	/**  Draw the confirming button as destructive. */
 	destructive: boolean,
+};
+
+/**  Contacts (CONTACT-1). */
+export type Contacts = {
+	/**  Contacts show up in root search, and Search Contacts is offered. */
+	enabled: boolean,
+	/**  Folders of vCard files, as written; empty for the usual sync folders. */
+	folders: string[],
 };
 
 /**  A full-screen Markdown document. */
@@ -1550,6 +1606,8 @@ export type ItemKind =
 "quicklink" | 
 /**  A browser bookmark. */
 "bookmark" | 
+/**  A person from the address book. */
+"contact" | 
 /**  A text snippet. */
 "snippet" | 
 /**  A settings page, Glinto's or the operating system's. */
@@ -1861,7 +1919,11 @@ export type PermissionKind =
 /**  Seeing what is typed, for text expansion and paste sequences. */
 "inputMonitoring" | 
 /**  File search in folders the system protects. Optional. */
-"fullDiskAccess";
+"fullDiskAccess" | 
+/**  Contacts in search. Optional. */
+"contacts" | 
+/**  My Schedule and Join Next Meeting. Optional. */
+"calendars";
 
 /**  Whether one permission is granted. */
 export type PermissionStatus = {
@@ -1898,6 +1960,82 @@ export type PickerPoint = {
 export type PickerStarted = {
 	/**  The capture. */
 	frame: PickerFrame,
+};
+
+/**  Whether Glinto may read a source of contacts or calendars. */
+export type PimAccess = 
+/**  It can be read. */
+"granted" | 
+/**  The user has not been asked yet. */
+"notDetermined" | 
+/**  The user said no; only the system settings can change that. */
+"denied" | 
+/**  This system or build cannot read it. */
+"unavailable";
+
+/**  Contacts or calendars. */
+export type PimKind = 
+/**  The address book. */
+"contacts" | 
+/**  The calendars. */
+"calendars";
+
+/**  A source of contacts or calendars, for the settings window. */
+export type PimSource = PimSource_Serialize | PimSource_Deserialize;
+
+/**  A source of contacts or calendars, for the settings window. */
+export type PimSource_Deserialize = {
+	/**  Its name: "Contacts", "vCard Files", "Evolution Data Server". */
+	name: string,
+	/**  Whether Glinto may read it. */
+	access: PimAccess,
+	/**  Contacts, or calendars, read from it. */
+	count: number,
+	/**  Why it cannot be read, if it cannot. */
+	problem?: string | null,
+};
+
+/**  A source of contacts or calendars, for the settings window. */
+export type PimSource_Serialize = {
+	/**  Its name: "Contacts", "vCard Files", "Evolution Data Server". */
+	name: string,
+	/**  Whether Glinto may read it. */
+	access: PimAccess,
+	/**  Contacts, or calendars, read from it. */
+	count: number,
+	/**  Why it cannot be read, if it cannot. */
+	problem: string | null,
+};
+
+/**  What contacts and calendars read, for their settings page. */
+export type PimStatus = PimStatus_Serialize | PimStatus_Deserialize;
+
+/**  What contacts and calendars read, for their settings page. */
+export type PimStatus_Deserialize = {
+	/**  Where contacts come from. */
+	contactSources: PimSource_Deserialize[],
+	/**  Where calendars come from. */
+	calendarSources: PimSource_Deserialize[],
+	/**  Every calendar read, hidden ones too. */
+	calendars: CalendarChoice_Deserialize[],
+	/**  The folders read for vCard files when the settings name none. */
+	defaultContactFolders: string[],
+	/**  The folders read for iCalendar files when the settings name none. */
+	defaultCalendarFolders: string[],
+};
+
+/**  What contacts and calendars read, for their settings page. */
+export type PimStatus_Serialize = {
+	/**  Where contacts come from. */
+	contactSources: PimSource_Serialize[],
+	/**  Where calendars come from. */
+	calendarSources: PimSource_Serialize[],
+	/**  Every calendar read, hidden ones too. */
+	calendars: CalendarChoice_Serialize[],
+	/**  The folders read for vCard files when the settings name none. */
+	defaultContactFolders: string[],
+	/**  The folders read for iCalendar files when the settings name none. */
+	defaultCalendarFolders: string[],
 };
 
 /**  An item shown alone at root search, selected, with its arguments filled in. */
@@ -2196,6 +2334,8 @@ export type SectionKind =
 "quicklinks" | 
 /**  Browser bookmarks and, when the user wants it, browser history. */
 "bookmarks" | 
+/**  People from the address book. */
+"contacts" | 
 /**  Snippets. */
 "snippets" | 
 /**  Settings pages. */
@@ -2280,6 +2420,16 @@ export type SettingChange =
 { setting: "editor"; value: string } | 
 /**  The terminal; empty for a known one. */
 { setting: "terminal"; value: string } | 
+/**  Contacts in search. */
+{ setting: "contactsEnabled"; value: boolean } | 
+/**  Folders of vCard files; empty for the usual ones. */
+{ setting: "contactFolders"; value: string[] } | 
+/**  The schedule and meetings. */
+{ setting: "calendarEnabled"; value: boolean } | 
+/**  Folders of iCalendar files; empty for the usual ones. */
+{ setting: "calendarFolders"; value: string[] } | 
+/**  Calendars left out of the schedule. */
+{ setting: "hiddenCalendars"; value: string[] } | 
 /**  The gap around windows. */
 { setting: "windowGap"; value: number } | 
 /**  Download the on-device model when it is available. */
@@ -2305,6 +2455,10 @@ export type Settings = {
 	browsers: Browsers,
 	/**  Developer projects and SSH hosts. */
 	developer: Developer,
+	/**  Contacts. */
+	contacts: Contacts,
+	/**  Calendars. */
+	calendar: CalendarSettings,
 	/**  Window management. */
 	windowManagement: WindowManagement,
 	/**  On-device AI. */

@@ -1,5 +1,5 @@
 //! The `media:` URL scheme serves images that views show in their Markdown: previews of
-//! clipboard images, color swatches and image files.
+//! clipboard images, color swatches, contact pictures and image files.
 //!
 //! A view writes `![](media:clipboard/42)`; the UI turns it into `media://localhost/clipboard/42`
 //! (on Windows `http://media.localhost/clipboard/42`). Responses are not cached: clips are
@@ -9,6 +9,7 @@
 //! | --- | --- |
 //! | `/clipboard/<id>` | The preview of clipboard image clip `id`, as PNG |
 //! | `/color/<rrggbb[aa]>` | A swatch of the color, as SVG |
+//! | `/contact/<token>` | The picture of a contact, else its initials as SVG |
 //! | `/file/<token>` | An image file a file view showed, by the token it registered; never a path |
 //! | `/picker/<generation>` | The screen capture the color picker shows, as raw RGBA, while it waits |
 
@@ -25,6 +26,7 @@ pub const SCHEME: &str = "media";
 enum Resource {
     ClipboardImage(i64),
     Color(String),
+    Contact(String),
     File(String),
     Picker(u32),
 }
@@ -53,6 +55,27 @@ pub fn handle(
                     Some(png) => response("image/png", png),
                     None => status(StatusCode::NOT_FOUND),
                 });
+            });
+        }
+        Some(Resource::Contact(token)) => {
+            let state = ctx.app_handle().state::<AppState>();
+            responder.respond(match state.pim.contacts.avatar(&token) {
+                Some((content_type, bytes)) => {
+                    let mut response = response(content_type, bytes);
+                    // Pictures come from address books: never let an SVG run anything.
+                    response.headers_mut().insert(
+                        header::CONTENT_SECURITY_POLICY,
+                        header::HeaderValue::from_static(
+                            "default-src 'none'; style-src 'unsafe-inline'",
+                        ),
+                    );
+                    response.headers_mut().insert(
+                        header::X_CONTENT_TYPE_OPTIONS,
+                        header::HeaderValue::from_static("nosniff"),
+                    );
+                    response
+                }
+                None => status(StatusCode::NOT_FOUND),
             });
         }
         Some(Resource::File(token)) => {
@@ -121,6 +144,10 @@ fn parse(path: &str) -> Option<Resource> {
             !token.is_empty() && token.len() <= 16 && token.bytes().all(|b| b.is_ascii_hexdigit());
         return valid.then(|| Resource::File(token.to_owned()));
     }
+    if let Some(token) = path.strip_prefix("contact/") {
+        let valid = token.len() == 16 && token.bytes().all(|b| b.is_ascii_hexdigit());
+        return valid.then(|| Resource::Contact(token.to_owned()));
+    }
     if let Some(generation) = path.strip_prefix("picker/") {
         return generation.parse().ok().map(Resource::Picker);
     }
@@ -169,6 +196,10 @@ mod tests {
         );
         assert_eq!(parse("/file/1a"), Some(Resource::File("1a".into())));
         assert_eq!(parse("/picker/7"), Some(Resource::Picker(7)));
+        assert_eq!(
+            parse("/contact/0123456789abcdef"),
+            Some(Resource::Contact("0123456789abcdef".into()))
+        );
     }
 
     #[test]
@@ -187,6 +218,10 @@ mod tests {
             "/picker/",
             "/picker/-1",
             "/picker/1/2",
+            "/contact/",
+            "/contact/12",
+            "/contact/0123456789abcdefg",
+            "/contact/../../etc/passwd",
         ] {
             assert_eq!(parse(path), None, "{path}");
         }
