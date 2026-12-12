@@ -30,8 +30,6 @@ import {
   sectionJump,
 } from "./model";
 
-/** After this long hidden, showing the bar starts from root search with an empty query. */
-export const POP_TO_ROOT_MS = 90_000;
 /** Show the loading indicator only for requests slower than this. */
 const LOADING_DELAY_MS = 150;
 /** Duration of the hide animation before the window is hidden. */
@@ -183,7 +181,8 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
   const sequence = useRef(0);
   /** A form submission is on its way; a second one would, for example, create twice. */
   const submitting = useRef(false);
-  const hiddenAt = useRef<number | null>(null);
+  /** Root search shows results the main process presented, until the user types. */
+  const presentedResults = useRef(false);
   const loadingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const top = stack.at(-1);
@@ -226,14 +225,16 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
   }, [toast]);
 
   const searchRoot = useCallback(
-    (text: string) =>
+    (text: string) => {
+      presentedResults.current = false;
       track(
         () => (text.trim() ? backend.search(text) : backend.emptyState()),
         (next) => {
           setResponse(next);
           setRootSelected(0);
         },
-      ),
+      );
+    },
     [backend, track],
   );
 
@@ -258,6 +259,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     (next: string) => {
       setToast(null);
       setPanelOpen(false);
+      presentedResults.current = false;
       setLinkQuestion(null);
       if (top) {
         const id = top.id;
@@ -294,20 +296,40 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     searchRoot(rootQuery);
   }, [backend, rootQuery, searchRoot]);
 
+  /**
+   * Searches root again in place, keeping the selected result where it still is: results may
+   * have changed while a view was open (an alias set in a form) or on their own.
+   */
+  const refreshRoot = useCallback(() => {
+    if (presentedResults.current) return;
+    const started = sequence.current;
+    const text = rootQuery;
+    const previous = results[rootSelected]?.result.item.id;
+    (text.trim() ? backend.search(text) : backend.emptyState())
+      .then((next) => {
+        // A search the user started meanwhile wins.
+        if (sequence.current !== started) return;
+        setResponse(next);
+        const ids = flatResults(next).map(({ result }) => result.item.id);
+        setRootSelected(previous === undefined ? 0 : indexOfId(ids, previous));
+      })
+      .catch(() => {});
+  }, [backend, results, rootQuery, rootSelected]);
+
   const pop = useCallback(() => {
     setPanelOpen(false);
     setPending(null);
     setToast(null);
+    if (stack.length === 1) refreshRoot();
     setStack((current) => {
       const leaving = current.at(-1);
       if (leaving) void backend.closeView(leaving.id);
       return current.slice(0, -1);
     });
-  }, [backend]);
+  }, [backend, refreshRoot, stack.length]);
 
   /** After the main process hid the window: the next session starts at the root, empty. */
   const finishSession = useCallback(() => {
-    hiddenAt.current = Date.now();
     setPhase("hidden");
     setPanelOpen(false);
     setPending(null);
@@ -320,23 +342,24 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     searchRoot("");
   }, [backend, searchRoot]);
 
-  const onShown = useEffectEvent(({ view: presented, search }: BarShown) => {
-    const stale = hiddenAt.current !== null && Date.now() - hiddenAt.current > POP_TO_ROOT_MS;
+  const onShown = useEffectEvent(({ view: presented, search, reset }: BarShown) => {
     setLinkQuestion(null);
     if (search) {
-      // A link or the command line opened the bar at root search; it replaces whatever was
-      // showing.
+      // A link, the command line or an item hotkey opened the bar at root search; it
+      // replaces whatever was showing.
       if (stack.length) void backend.closeAllViews();
       setStack([]);
       setRootQuery(search.query);
       const { item } = search;
       const first = item?.results.sections[0]?.items[0]?.item;
       if (item && first) {
-        // Drop answers of searches still on their way.
+        // One item to fill in or confirm: shown alone, selected, until the user types. Drop
+        // answers of searches still on their way.
         sequence.current++;
         setLoading(false);
         setResponse(item.results);
         setRootSelected(0);
+        presentedResults.current = true;
         const preset = { itemId: first.id, values: item.arguments };
         presetArguments.current = preset;
         setArgumentState(preset);
@@ -356,7 +379,8 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
         setRootQuery("");
         searchRoot("");
       }
-    } else if (stale) {
+    } else if (reset) {
+      // Hidden longer than the pop-to-root delay: start over.
       if (stack.length) void backend.closeAllViews();
       setStack([]);
       setRootQuery("");
@@ -399,28 +423,19 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       .catch(() => {});
   });
 
-  /** Root search results changed on their own (inline scripts): search again in place. */
+  /**
+   * Root search results changed on their own (inline scripts, favorites, aliases): search
+   * again in place.
+   */
   const onResultsChanged = useEffectEvent(() => {
     if (phase !== "shown" || stack.length) return;
-    const started = sequence.current;
-    const text = rootQuery;
-    const previous = results[rootSelected]?.result.item.id;
-    (text.trim() ? backend.search(text) : backend.emptyState())
-      .then((next) => {
-        // A search the user started meanwhile wins.
-        if (sequence.current !== started) return;
-        setResponse(next);
-        const ids = flatResults(next).map(({ result }) => result.item.id);
-        setRootSelected(previous === undefined ? 0 : indexOfId(ids, previous));
-      })
-      .catch(() => {});
+    refreshRoot();
   });
 
   // Subscribe once per backend: re-subscribing while typing could miss an event.
   useEffect(() => {
     const unlistenShown = backend.onBarShown((shown) => onShown(shown));
     const unlistenHidden = backend.onBarHidden(() => {
-      hiddenAt.current = Date.now();
       setPhase("hidden");
       setPanelOpen(false);
       setPending(null);

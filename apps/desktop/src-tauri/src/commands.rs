@@ -1,7 +1,8 @@
 //! Commands the UI can invoke. Every command is typed end to end through `tauri-specta`.
 
 use glinto_core::{
-    ActionContext, ActionOutcome, ActionSpec, FormValues, ItemId, SearchResponse, View, ViewId,
+    ActionContext, ActionOutcome, ActionSpec, FormValues, ItemId, SearchResponse, UserAction, View,
+    ViewId,
 };
 use serde::Deserialize;
 use tauri::{AppHandle, State};
@@ -96,10 +97,12 @@ pub async fn run_action(
         .perform(&item_id, &request.action_id, &context)?;
 
     // A question or rejected input is not a choice yet; learn once the action went through.
+    // Changing an item's favorite, alias or hotkey is not using it.
     if !matches!(
         outcome,
         ActionOutcome::Confirm { .. } | ActionOutcome::Invalid { .. }
-    ) && let Err(error) = state.engine.record_selection(&context.query, &item_id)
+    ) && UserAction::from_id(&request.action_id).is_none()
+        && let Err(error) = state.engine.record_selection(&context.query, &item_id)
     {
         // Learning is best effort; the action itself succeeded.
         log::warn!("could not record the selection of {item_id}: {error}");

@@ -19,6 +19,7 @@ use tauri::{AppHandle, Manager};
 use tauri_specta::Event as _;
 
 use crate::clipboard::{self, DesktopOutput};
+use crate::customize::{CustomizeRuntime, Hotkeys};
 use crate::files::FilesRuntime;
 use crate::ipc::ViewChanged;
 use crate::output::Output;
@@ -33,7 +34,7 @@ const DATABASE_FILE: &str = "glinto.db";
 /// State managed by Tauri and available to every command.
 pub struct AppState {
     /// The root search engine.
-    pub engine: SearchEngine,
+    pub engine: Arc<SearchEngine>,
     /// Installed applications; also used to resolve app icons.
     pub apps: Arc<ApplicationsProvider>,
     /// The clipboard and paste output, kept open for the app's lifetime.
@@ -75,6 +76,9 @@ pub struct AppState {
         reason = "only held, so the keyboard is watched as long as the app runs"
     )]
     keyboard: Option<KeyboardWatch>,
+    /// Favorites, aliases, item hotkeys and the general settings; `None` when the config
+    /// folder could not be opened.
+    customize: Option<CustomizeRuntime>,
     /// Keeps the application folder watcher alive.
     watcher: Mutex<Option<AppWatcher>>,
     /// Keeps the recent files watcher alive.
@@ -102,7 +106,7 @@ impl AppState {
         std::fs::create_dir_all(&data_dir)?;
         let store = Store::open(data_dir.join(DATABASE_FILE))?;
 
-        let engine = SearchEngine::new(store, RankingSettings::default());
+        let engine = Arc::new(SearchEngine::new(store, RankingSettings::default()));
         let apps = Arc::new(ApplicationsProvider::new());
         engine.register(apps.clone());
         engine.register(Arc::new(CalculatorProvider::new(
@@ -175,6 +179,11 @@ impl AppState {
             .inspect_err(|error| log::error!("script commands are unavailable: {error}"))
             .ok();
         notify_view_changes(app, &engine);
+        let customize = crate::customize::start(app, &engine)
+            .inspect_err(|error| {
+                log::error!("favorites, aliases and hotkeys are unavailable: {error}");
+            })
+            .ok();
 
         let state = Self {
             engine,
@@ -187,6 +196,7 @@ impl AppState {
             quicklinks,
             scripts,
             keyboard,
+            customize,
             watcher: Mutex::new(None),
             recent_watcher: Mutex::new(None),
             clipboard_watcher,
@@ -194,6 +204,19 @@ impl AppState {
         state.load_applications_in_background(app.clone());
         load_recent_files_in_background(app.clone(), recent);
         Ok(state)
+    }
+
+    /// The hotkeys that run items, once they could be set up.
+    pub fn hotkeys(&self) -> Option<&Arc<Hotkeys>> {
+        self.customize.as_ref().map(|runtime| &runtime.hotkeys)
+    }
+
+    /// How long the bar may stay hidden and still open where the user left it (BAR-10).
+    pub fn pop_to_root_after(&self) -> std::time::Duration {
+        self.customize.as_ref().map_or(
+            glinto_builtins::general::DEFAULT_POP_TO_ROOT_AFTER,
+            |runtime| runtime.general().pop_to_root_after,
+        )
     }
 
     /// Scans installed applications off the main thread, then watches for installs and

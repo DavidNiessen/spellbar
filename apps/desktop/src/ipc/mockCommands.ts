@@ -71,6 +71,7 @@ function commandItem(
     kind: "command",
     keywords: [],
     alias: null,
+    hotkey: null,
     accessories: [],
     actions: [run],
     arguments: [],

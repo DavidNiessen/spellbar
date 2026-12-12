@@ -153,3 +153,25 @@ describe("Copy Deep Link", () => {
     });
   });
 });
+
+describe("links with favorites and pop to root", () => {
+  it("keep a link's command shown when results change, until the bar starts over", async () => {
+    const { user, backend } = setup();
+    const runAction = vi.spyOn(backend, "runAction");
+    act(() => backend.presentSearch("", { id: "web:search", arguments: ["rust"] }));
+    await waitFor(() => expect(options()).toHaveLength(1));
+    // Adding the command to the favorites changes root results; the link's command stays.
+    await user.keyboard("{Control>}{Shift>}a{/Shift}{/Control}");
+    await waitFor(() =>
+      expect(runAction).toHaveBeenCalledWith(
+        expect.objectContaining({ itemId: "web:search", actionId: "user.add-favorite" }),
+      ),
+    );
+    expect(options()).toHaveLength(1);
+    expect(options()[0]).toMatch(/^Search the Web/);
+    // Shown again after the pop-to-root delay: the empty state, with the new favorite.
+    act(() => backend.show({ reset: true }));
+    await waitFor(() => expect(options().length).toBeGreaterThan(1));
+    expect(options()[0]).toMatch(/^Search the Web/);
+  });
+});

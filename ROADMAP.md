@@ -18,11 +18,11 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Window: pre-warmed translucent panel, show/hide animation, multi-display placement (BAR-13)
 - 🚧 Global hotkey on every platform (done: macOS, Windows, X11 and `glinto toggle`; to do: Wayland portal) (BAR-1, SET-7)
 - ✅ Search core in Rust: providers, fuzzy matching, ranking with explanations, frecency (BAR-2, BAR-3)
-- 🚧 Applications provider and actions (done: APP-1 open, reveal, copy path; to do: quit, APP-2)
+- 🚧 Applications provider and actions (done: APP-1 open, reveal, copy path; APP-2 alias and hotkey with open or toggle; to do: quit, APP-2 run as administrator, launch arguments and environment presets)
 - ✅ List UI: sections, selection animation, footer, action panel (BAR-9)
-- 🚧 Navigation stack and keyboard map (BAR-10)
-- Favorites, aliases, command hotkeys (BAR-5, BAR-8)
-- Settings window, first version (SET-1), TOML configuration with hot reload (SET-3)
+- ✅ Navigation stack and keyboard map: Esc pops, ⌘Esc / Shift+Esc pops to root, pop to root after a delay set in `settings.toml` (BAR-10)
+- ✅ Favorites, aliases, command hotkeys with a recorder and conflict detection, kept in `commands.toml` (BAR-5, BAR-8; the empty state's widget row comes with M4, item hotkeys share the bar hotkey's Wayland gap)
+- 🚧 Settings window, first version (SET-1), TOML configuration with hot reload (SET-3; done: snippets, quicklinks, scripts, `commands.toml`, `settings.toml`; to do: per-OS overrides, the settings window)
 - Onboarding (SET-2)
 - Performance harness and budgets in CI
 

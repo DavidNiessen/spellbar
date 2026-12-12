@@ -30,6 +30,8 @@ export interface Entry {
   /** Picks the default icon and the kind label; rows of views are `other`. */
   kind: ItemKind;
   alias: string | null;
+  /** The global hotkey the user gave a root result, such as `Ctrl+Alt+T`. */
+  hotkey: string | null;
   accessories: Accessory[];
   matchRanges: TextRange[];
   actions: ActionSpec[];
@@ -59,7 +61,7 @@ function resultEntry({ item, matchRanges }: ScoredItem): Entry {
 }
 
 function listEntry(item: ListItem): Entry {
-  return { ...item, kind: "other", alias: null };
+  return { ...item, kind: "other", alias: null, hotkey: null };
 }
 
 /** Root search rows: every section with its heading. */

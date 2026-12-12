@@ -53,3 +53,9 @@
   font-size: var(--g-text-sm);
   white-space: nowrap;
 }
+
+/* An item's global hotkey: a little quieter than the ⌘1…⌘9 hints. */
+.hotkey {
+  display: inline-flex;
+  opacity: 0.85;
+}

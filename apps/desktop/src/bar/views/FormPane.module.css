@@ -52,7 +52,8 @@
 
 .input,
 .textarea,
-.select {
+.select,
+.recorder {
   box-sizing: border-box;
   width: 100%;
   margin: 0;
@@ -98,6 +99,31 @@
   color: var(--g-text-placeholder);
 }
 
+/* The hotkey recorder: a box the chord is pressed into, drawn with key caps. */
+.recorder {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 var(--g-space-2);
+  cursor: default;
+  user-select: none;
+}
+
+.recorder[data-recording] {
+  border-color: var(--g-accent);
+}
+
+.recording {
+  color: var(--g-accent);
+  font-size: var(--g-text-sm);
+  font-weight: var(--g-weight-medium);
+}
+
+.recorderPlaceholder {
+  padding-left: var(--g-space-1);
+  color: var(--g-text-placeholder);
+}
+
 .input::placeholder,
 .textarea::placeholder {
   color: var(--g-text-placeholder);
@@ -105,14 +131,16 @@
 
 .input:focus,
 .textarea:focus,
-.select:focus {
+.select:focus,
+.recorder:focus {
   border-color: var(--g-accent);
   box-shadow: 0 0 0 3px var(--g-accent-soft);
 }
 
 .input[aria-invalid="true"],
 .textarea[aria-invalid="true"],
-.select[aria-invalid="true"] {
+.select[aria-invalid="true"],
+.recorder[aria-invalid="true"] {
   border-color: var(--g-danger);
 }
 

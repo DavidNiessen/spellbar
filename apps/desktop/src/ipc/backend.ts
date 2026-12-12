@@ -47,7 +47,8 @@ export interface Backend {
    * Calls `listener` whenever the bar is shown, and once as soon as listening starts if the
    * bar is already showing: it can be shown before the page has loaded. `shown.view` is a
    * view the main process opened for the bar to show instead of root search, and
-   * `shown.search` a root search it opened, from a link or the command line.
+   * `shown.search` a root search it opened, from a link, the command line or an item hotkey;
+   * `shown.reset` asks to start over at root search after the pop-to-root delay.
    */
   onBarShown(listener: (shown: BarShown) => void): Unlisten;
   onBarHidden(listener: () => void): Unlisten;

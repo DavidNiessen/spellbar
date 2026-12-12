@@ -208,15 +208,25 @@ commands produce views in Rust; plugins will produce the same types from the plu
 the bar has a single renderer and no command can inject markup. The core's view host keeps
 each open view's state behind a `ViewController`, renders it for the current search text and,
 for views that ask for it, filters and ranks rows with the root search scorer, so every list
-searches the same way. The bar keeps the navigation stack (BAR-10): Escape or Backspace on an
-empty search goes back, Shift+Escape returns to root search, and closing the bar after an
-action closes all views.
+searches the same way. The bar keeps the navigation stack (BAR-10): Escape clears the search
+text, then goes back one view (Backspace on an empty search too); ⌘Escape or Shift+Escape
+returns to root search, from any field of a form too; closing the bar after an action closes
+all views. Leaving the last view searches root again in place, keeping the selected item, so
+what the view changed (an alias) shows right away. When the bar was hidden for longer than
+the pop-to-root delay (`settings.toml`, 90 s by default) the main process marks the next
+`BarShown` as `reset` and the bar starts over at an empty root search; otherwise it opens
+where the user left it.
 
 The main process can also open a view on its own and show the bar with it, for work that
 starts outside the bar and needs input, such as a typed snippet keyword whose snippet has
 arguments. The `BarShown` event then carries the view, which replaces whatever the bar showed;
-leaving it returns to an empty root search. `bar_state` reports the same view to a page that
-loads after the bar was shown. Native dialogs a command opens (import and export file
+leaving it returns to an empty root search. `BarShown` can instead carry a root `search`: a
+query, or one item shown alone, selected, with its argument values, the field to focus and a
+question to ask first. Links, the command line and item hotkeys whose command needs input all
+open the bar this way, and the item stays shown (results changing meanwhile do not replace
+it) until the user types. A `BarShown` with a view or a search is never marked `reset`: it
+replaces what the bar showed anyway. `bar_state` reports the same to a page that loads after
+the bar was shown. Native dialogs a command opens (import and export file
 pickers) are attached to the bar, which stays open while they are in front.
 
 Most views change only when the user acts on them. A view that follows something going on
@@ -233,9 +243,12 @@ Markdown in views is rendered without raw HTML, links open in the default browse
 mail links only) and only embedded `data:` images load, so a view never makes network
 requests on its own.
 
-A **Form** lists text, password, text area (optionally monospace), checkbox and dropdown
-fields (options optionally in sections), with read-only descriptions and separators between
-them. Each input field has a stable ID, a label, an optional placeholder and hint, a default
+A **Form** lists text, password, text area (optionally monospace), checkbox, dropdown
+(options optionally in sections) and hotkey recorder fields, with read-only descriptions and
+separators between them. A hotkey recorder takes the chord the user presses (modifiers show
+while held; keys are named by their physical position, so the layout does not change them),
+Backspace clears it, and Tab, Escape and ↵ / ⌘↵ keep their meaning in the form; its value is
+the chord's canonical text (`Ctrl+Alt+T`), which the view host checks parses. Each input field has a stable ID, a label, an optional placeholder and hint, a default
 value and a required flag. The bar owns what the user types: edits are kept per field ID on
 the navigation stack, so they survive the command rendering the form again (untouched fields
 take the new defaults) and views pushed on top. The form's first action submits it (⌘↵ in any
@@ -623,6 +636,37 @@ folder; a link that starts with a placeholder is decided by what it renders to. 
 is filled in after the bar hides and focus returns. "Open with" hands the URL or path to the
 chosen app (section 5); when that app is gone the quicklink says so instead of falling back.
 Browse Quicklink Presets adds ready-made search engines and sites as ordinary entries.
+
+**Commands** (`commands.toml`) hold the user's settings for single items, keyed by item ID
+(BAR-5, BAR-8, APP-2): a top-level `favorites` list in display order, and per item a
+`[commands."<item ID>"]` table with `alias`, `hotkey` (such as `"Ctrl+Alt+T"`; modifiers
+Ctrl, Alt, Shift and Super, which is Cmd on macOS), `hotkey-mode` (`"toggle"` hides an app
+that is in front, `"open"` by default) and `enabled = false` (left out of root search and the
+empty state; its hotkey still works). Glinto adds actions for them to every root result and
+empty-state item: Add to / Remove from Favorites (⌘⇧A), Move Up / Down in Favorites (⌘⌥↑ /
+⌘⌥↓), Set / Edit Alias… and Remove Alias, Set / Change Hotkey… and Remove Hotkey. Answers,
+fallbacks and per-query items (file search) get none, since they have no stable place in a
+snapshot. These actions never record a selection and run without the item's arguments.
+Edits go through `toml_edit`: comments survive, and a favorite that moves takes the comments
+on its line and above it along. Problems in single settings (an alias with spaces or used
+twice, a hotkey that does not parse or is used twice, an unknown key) are logged and leave
+that setting out; unknown keys are kept. The alias form refuses an alias that any other item
+has, its own or the user's, and names that item; the hotkey form refuses a chord another
+item has, Glinto's own hotkey, and one the OS will not register (Glinto registers and
+releases it to find out).
+
+Item hotkeys are registered through the same global shortcut layer as the bar's hotkey, and
+re-registered whenever the commands file changes. A press runs the item's primary action like
+Enter in the bar (window commands act on the window in front); an item that needs arguments
+opens the bar on itself like a link without values (fields prefilled with the values it last
+ran with, the first missing one focused), and one whose action asks for confirmation opens it
+with that question; an
+application in toggle mode whose window is in front has its windows minimized instead. Hotkeys
+the OS refuses after a hand edit are named in the HUD.
+
+**General settings** live in `settings.toml`. For now it holds `[bar] pop-to-root-after`, the
+seconds the bar may stay hidden and still open where the user left it (default 90; 0 always
+starts over). The settings window (SET-1) will edit this file.
 
 **Script commands** read `scripts.toml` from the config folder: a `directories` list of
 folders, absolute, relative to the config folder or starting with `~`. A commented template

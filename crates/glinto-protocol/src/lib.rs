@@ -5,18 +5,21 @@
 //! - [`view`]: the List, Grid, Detail and Form screens a command pushes onto the bar.
 //! - [`form`]: the fields of a Form view, the values it submits and the errors a command
 //!   answers with.
+//! - [`hotkey`]: key chords for global hotkeys, as a hotkey recorder field records them.
 //!
 //! Everything here is plain data that serialises to camelCase JSON. With the `specta` feature
 //! every type also derives `specta::Type`, so the UI gets generated TypeScript bindings.
 
 pub mod form;
+pub mod hotkey;
 pub mod ui;
 pub mod view;
 
 pub use form::{
     Checkbox, Dropdown, DropdownSection, FieldError, FormErrors, FormField, FormValue, FormValues,
-    FormView, TextArea, TextField,
+    FormView, HotkeyField, TextArea, TextField,
 };
+pub use hotkey::{Hotkey, HotkeyError};
 pub use ui::{
     Accessory, ActionSpec, ActionStyle, ArgumentKind, ArgumentSpec, DropdownOption, Icon,
 };

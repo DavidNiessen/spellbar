@@ -307,29 +307,47 @@ export type ArgumentSpec = {
 /**  The bar was hidden, by the user or because it lost focus. */
 export type BarHidden = null;
 
-/**  The bar became visible. The UI resets its state and plays the show animation. */
+/**  The bar became visible. The UI plays the show animation. */
 export type BarShown = BarShown_Serialize | BarShown_Deserialize;
 
-/**  The bar became visible. The UI resets its state and plays the show animation. */
+/**  The bar became visible. The UI plays the show animation. */
 export type BarShown_Deserialize = {
 	/**
 	 *  A view the bar opens with instead of root search, such as the arguments of a snippet
 	 *  whose keyword was typed in another application.
 	 */
 	view?: PresentedView_Deserialize | null,
-	/**  A root search the bar opens with, from a link or the command line. */
+	/**
+	 *  A root search the bar opens with, from a link, the command line or an item hotkey
+	 *  whose command needs input.
+	 */
 	search?: PresentedSearch_Deserialize | null,
+	/**
+	 *  The bar was hidden longer than the pop-to-root delay: start over at root search with
+	 *  an empty query (BAR-10). Never set with `view` or `search`, which replace what the bar
+	 *  showed anyway.
+	 */
+	reset: boolean,
 };
 
-/**  The bar became visible. The UI resets its state and plays the show animation. */
+/**  The bar became visible. The UI plays the show animation. */
 export type BarShown_Serialize = {
 	/**
 	 *  A view the bar opens with instead of root search, such as the arguments of a snippet
 	 *  whose keyword was typed in another application.
 	 */
 	view: PresentedView_Serialize | null,
-	/**  A root search the bar opens with, from a link or the command line. */
+	/**
+	 *  A root search the bar opens with, from a link, the command line or an item hotkey
+	 *  whose command needs input.
+	 */
 	search: PresentedSearch_Serialize | null,
+	/**
+	 *  The bar was hidden longer than the pop-to-root delay: start over at root search with
+	 *  an empty query (BAR-10). Never set with `view` or `search`, which replace what the bar
+	 *  showed anyway.
+	 */
+	reset: boolean,
 };
 
 /**  An on/off choice with a label of its own. */
@@ -607,6 +625,13 @@ export type FormField_Deserialize =
 {
 	type: "dropdown",
 } & Dropdown_Deserialize | 
+/**
+ *  A key chord, recorded by pressing it. Its value is the chord's text (see
+ *  [`Hotkey`](crate::Hotkey)), or empty.
+ */
+{
+	type: "hotkeyField",
+} & HotkeyField_Deserialize | 
 /**  Read-only text between the fields, such as a hint about the fields below. */
 { type: "description"; 
 /**  Label in the label column, if any. */
@@ -638,6 +663,13 @@ export type FormField_Serialize =
 {
 	type: "dropdown",
 } & Dropdown_Serialize | 
+/**
+ *  A key chord, recorded by pressing it. Its value is the chord's text (see
+ *  [`Hotkey`](crate::Hotkey)), or empty.
+ */
+{
+	type: "hotkeyField",
+} & HotkeyField_Serialize | 
 /**  Read-only text between the fields, such as a hint about the fields below. */
 { type: "description"; 
 /**  Label in the label column, if any. */
@@ -807,6 +839,56 @@ export type GridView_Serialize = {
 	selected: string | null,
 };
 
+/**
+ *  A key chord recorder: the user focuses it and presses the chord, Backspace clears it.
+ * 
+ *  The value is the chord's canonical text, such as `Ctrl+Alt+T` (see
+ *  [`Hotkey`](crate::Hotkey)), or empty. The host checks that a submitted value parses.
+ */
+export type HotkeyField = HotkeyField_Serialize | HotkeyField_Deserialize;
+
+/**
+ *  A key chord recorder: the user focuses it and presses the chord, Backspace clears it.
+ * 
+ *  The value is the chord's canonical text, such as `Ctrl+Alt+T` (see
+ *  [`Hotkey`](crate::Hotkey)), or empty. The host checks that a submitted value parses.
+ */
+export type HotkeyField_Deserialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label. */
+	title: string,
+	/**  Shown while the field is empty, such as "Press a key combination". */
+	placeholder?: string | null,
+	/**  A hint shown under the field. */
+	info?: string | null,
+	/**  The chord the field starts with; empty for none. */
+	defaultValue: string,
+	/**  Whether the form can only be submitted once a chord is recorded. */
+	required: boolean,
+};
+
+/**
+ *  A key chord recorder: the user focuses it and presses the chord, Backspace clears it.
+ * 
+ *  The value is the chord's canonical text, such as `Ctrl+Alt+T` (see
+ *  [`Hotkey`](crate::Hotkey)), or empty. The host checks that a submitted value parses.
+ */
+export type HotkeyField_Serialize = {
+	/**  Identifies the field within its form; values are keyed by it. */
+	id: string,
+	/**  Label. */
+	title: string,
+	/**  Shown while the field is empty, such as "Press a key combination". */
+	placeholder: string | null,
+	/**  A hint shown under the field. */
+	info: string | null,
+	/**  The chord the field starts with; empty for none. */
+	defaultValue: string,
+	/**  Whether the form can only be submitted once a chord is recorded. */
+	required: boolean,
+};
+
 /**  Show a short confirmation in the HUD window. */
 export type HudMessage = {
 	/**  Text to show, such as "Copied to Clipboard". */
@@ -926,6 +1008,11 @@ export type Item_Deserialize = {
 	 *  this is the effective alias, including one set by the user.
 	 */
 	alias?: string | null,
+	/**
+	 *  The global hotkey the user gave the item (BAR-8), such as `Ctrl+Alt+T`. Set by the
+	 *  engine in search results; providers leave it `None`.
+	 */
+	hotkey?: string | null,
 	/**  Shown at the right edge. */
 	accessories: Accessory[],
 	/**  Available actions; the first is the primary action (↵). */
@@ -953,6 +1040,11 @@ export type Item_Serialize = {
 	 *  this is the effective alias, including one set by the user.
 	 */
 	alias: string | null,
+	/**
+	 *  The global hotkey the user gave the item (BAR-8), such as `Ctrl+Alt+T`. Set by the
+	 *  engine in search results; providers leave it `None`.
+	 */
+	hotkey: string | null,
 	/**  Shown at the right edge. */
 	accessories: Accessory[],
 	/**  Available actions; the first is the primary action (↵). */

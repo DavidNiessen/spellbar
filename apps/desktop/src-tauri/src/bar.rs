@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
 
 use tauri::{
     AppHandle, Manager, Monitor, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
@@ -30,6 +31,9 @@ static HELD_OPEN: AtomicUsize = AtomicUsize::new(0);
 
 /// What the bar was last shown with, until it hides; see [`present`] and [`present_search`].
 static PRESENTED: Mutex<Option<BarShown>> = Mutex::new(None);
+
+/// When the bar was last hidden, to start over at root search after a while (BAR-10).
+static HIDDEN_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// Facts the UI needs before its first paint, injected as `window.__GLINTO__`.
 pub fn initialization_script(view: &str) -> String {
@@ -146,9 +150,10 @@ pub fn is_visible(app: &AppHandle) -> bool {
         .unwrap_or(false)
 }
 
-/// Shows and focuses the bar at root search, or where the user left it.
+/// Shows and focuses the bar at root search, or where the user left it unless it was hidden
+/// for longer than the pop-to-root delay.
 pub fn show(app: &AppHandle) {
-    show_with(app, &BarShown::default());
+    show_with(app, BarShown::default());
 }
 
 /// Shows and focuses the bar with `view` open, replacing whatever the bar showed. Used when
@@ -156,26 +161,32 @@ pub fn show(app: &AppHandle) {
 pub fn present(app: &AppHandle, view: PresentedView) {
     show_with(
         app,
-        &BarShown {
+        BarShown {
             view: Some(view),
-            search: None,
+            ..BarShown::default()
         },
     );
 }
 
 /// Shows and focuses the bar at root search with `search`, replacing whatever the bar
-/// showed. Used for links and the command line.
+/// showed. Used for links, the command line, and item hotkeys whose command needs input.
 pub fn present_search(app: &AppHandle, search: PresentedSearch) {
     show_with(
         app,
-        &BarShown {
-            view: None,
+        BarShown {
             search: Some(search),
+            ..BarShown::default()
         },
     );
 }
 
-fn show_with(app: &AppHandle, shown: &BarShown) {
+/// Whether the bar, hidden since `hidden_at`, should start over at root search, after
+/// `delay`. A bar never hidden keeps its state.
+fn pops_to_root(hidden_at: Option<Instant>, now: Instant, delay: std::time::Duration) -> bool {
+    hidden_at.is_some_and(|hidden| now.saturating_duration_since(hidden) >= delay)
+}
+
+fn show_with(app: &AppHandle, mut shown: BarShown) {
     let Some(window) = app.get_webview_window(LABEL) else {
         return;
     };
@@ -187,8 +198,18 @@ fn show_with(app: &AppHandle, shown: &BarShown) {
         state.windows.note_front_window();
     }
     position(app, &window);
-    *PRESENTED.lock().unwrap_or_else(PoisonError::into_inner) =
-        (shown.view.is_some() || shown.search.is_some()).then(|| shown.clone());
+    let presented = shown.view.is_some() || shown.search.is_some();
+    // A presented view or search replaces whatever the bar showed anyway; only a plain show
+    // starts over after the delay.
+    if !presented && !window.is_visible().unwrap_or(false) {
+        let delay = app.try_state::<crate::state::AppState>().map_or(
+            glinto_builtins::general::DEFAULT_POP_TO_ROOT_AFTER,
+            |state| state.pop_to_root_after(),
+        );
+        let hidden_at = *HIDDEN_AT.lock().unwrap_or_else(PoisonError::into_inner);
+        shown.reset = pops_to_root(hidden_at, Instant::now(), delay);
+    }
+    *PRESENTED.lock().unwrap_or_else(PoisonError::into_inner) = presented.then(|| shown.clone());
     if let Err(error) = window.show().and_then(|()| window.set_focus()) {
         log::error!("could not show the bar: {error}");
         return;
@@ -242,6 +263,7 @@ pub fn hide(app: &AppHandle) {
         return;
     }
     let _ = window.hide();
+    *HIDDEN_AT.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
     // A program waiting for a choice learns that the user went elsewhere.
     crate::route::cancel_choices();
     PRESENTED
@@ -265,15 +287,30 @@ pub fn toggle(app: &AppHandle) {
     if in_front { hide(app) } else { show(app) }
 }
 
-/// The global shortcut plugin, wired to toggle the bar.
+/// The global shortcut plugin: the bar's hotkey toggles the bar, every other one runs the
+/// item it belongs to.
 pub fn hotkey_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri_plugin_global_shortcut::Builder::new()
-        .with_handler(|app, _shortcut, event| {
-            if event.state() == ShortcutState::Pressed {
+        .with_handler(|app, shortcut, event| {
+            if event.state() != ShortcutState::Pressed {
+                return;
+            }
+            if is_bar_shortcut(shortcut) {
                 toggle(app);
+            } else if let Some(state) = app.try_state::<crate::state::AppState>()
+                && let Some(hotkeys) = state.hotkeys()
+            {
+                hotkeys.pressed(shortcut);
             }
         })
         .build()
+}
+
+/// Whether `shortcut` is the bar's own hotkey.
+pub fn is_bar_shortcut(shortcut: &Shortcut) -> bool {
+    DEFAULT_HOTKEY
+        .parse::<Shortcut>()
+        .is_ok_and(|bar| bar.id() == shortcut.id())
 }
 
 /// Registers the default hotkey. Where global shortcuts aren't available (Wayland), the
@@ -290,5 +327,34 @@ pub fn register_default_hotkey(app: &AppHandle) {
         log::warn!(
             "could not register {DEFAULT_HOTKEY} ({error}); bind `glinto toggle` to a key instead"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[test]
+    fn pops_to_root_after_the_delay() {
+        let hidden = Instant::now();
+        let delay = Duration::from_secs(90);
+        assert!(!pops_to_root(None, hidden, delay));
+        assert!(!pops_to_root(
+            Some(hidden),
+            hidden + Duration::from_secs(89),
+            delay
+        ));
+        assert!(pops_to_root(Some(hidden), hidden + delay, delay));
+        assert!(pops_to_root(Some(hidden), hidden, Duration::ZERO));
+    }
+
+    #[test]
+    fn the_bar_hotkey_is_recognised() {
+        let bar: Shortcut = "alt+space".parse().expect("valid");
+        assert!(is_bar_shortcut(&bar));
+        let other: Shortcut = "ctrl+alt+t".parse().expect("valid");
+        assert!(!is_bar_shortcut(&other));
     }
 }

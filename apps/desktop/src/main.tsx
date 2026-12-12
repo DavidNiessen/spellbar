@@ -14,7 +14,9 @@ const env = readEnv();
 applyAppearance("system");
 
 const backend: Backend =
-  env.host === "tauri" ? createTauriBackend(env.platform) : createMockBackend({ latencyMs: 20 });
+  env.host === "tauri"
+    ? createTauriBackend(env.platform)
+    : createMockBackend({ latencyMs: 20, favorites: ["apps:terminal", "apps:web-browser"] });
 
 if (env.view !== "hud") {
   // After the first paint, so measuring fonts never delays the bar. Not every webview has

@@ -19,14 +19,20 @@
 //! | `system` | System | Lock, sleep, restart, shut down, log out, trash, appearance, eject ([`system`]) |
 //! | `web` | Commands | Search the Web, also a fallback ([`web`]) |
 //! | `window` | Commands | Window layouts, Restore, displays, Switch Windows ([`window`]) |
+//!
+//! Besides commands, [`customize`] keeps the user's favorites, aliases, hotkeys and hidden
+//! items in the commands file and applies them to the engine, and [`general`] reads the
+//! general settings file.
 
 mod arguments;
 pub mod choose;
 pub mod clipboard;
+pub mod customize;
 pub mod dialogs;
 pub mod emoji;
 pub mod files;
 mod format;
+pub mod general;
 pub mod keyboard;
 pub mod placeholders;
 pub mod quicklinks;

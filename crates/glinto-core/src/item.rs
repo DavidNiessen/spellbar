@@ -115,6 +115,9 @@ pub struct Item {
     /// Short name that ranks the item first when typed exactly (BAR-8). In search results
     /// this is the effective alias, including one set by the user.
     pub alias: Option<String>,
+    /// The global hotkey the user gave the item (BAR-8), such as `Ctrl+Alt+T`. Set by the
+    /// engine in search results; providers leave it `None`.
+    pub hotkey: Option<String>,
     /// Shown at the right edge.
     pub accessories: Vec<Accessory>,
     /// Available actions; the first is the primary action (↵).
@@ -139,6 +142,7 @@ impl Item {
             kind: ItemKind::Other,
             keywords: Vec::new(),
             alias: None,
+            hotkey: None,
             accessories: Vec::new(),
             actions: Vec::new(),
             arguments: Vec::new(),

@@ -60,6 +60,7 @@
 //! themselves ([`Provider::query_items`]) with a few candidates, which the engine then ranks
 //! like every other item. Asynchronous providers (plugins) are not part of this crate yet.
 
+mod customize;
 mod engine;
 mod form;
 mod item;
@@ -74,6 +75,7 @@ pub mod views;
 /// The serialisable view and argument types shared with plugins.
 pub use glinto_protocol as protocol;
 
+pub use customize::{Customizations, Customizer, UserAction};
 pub use engine::SearchEngine;
 pub use glinto_protocol::{
     ArgumentKind, ArgumentSpec, DropdownOption, FormErrors, FormValue, FormValues, View,

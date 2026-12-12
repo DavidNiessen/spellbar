@@ -10,6 +10,7 @@ mod client;
 mod clipboard;
 mod commands;
 mod control;
+mod customize;
 mod dialogs;
 mod error;
 mod files;

@@ -143,8 +143,8 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
     return true;
   }, []);
 
-  // A link or the command line opened a command whose field still needs a value: go there
-  // once the fields have rendered.
+  // A link, the command line or an item hotkey opened a command whose field still needs a
+  // value: go there once the fields have rendered.
   useEffect(() => {
     if (!bar.argumentFocus) return;
     const { index } = bar.argumentFocus;
@@ -437,6 +437,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         onChange={bar.setFormValue}
         onKeyDown={onFormKeyDown}
         onFocusField={(id) => formFocus.current.set(formView.id, id)}
+        platform={platform}
       />
     );
   } else if (bar.count === 0) {

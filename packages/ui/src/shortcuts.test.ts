@@ -85,4 +85,12 @@ describe("shortcutKeys", () => {
   it("uses names elsewhere", () => {
     expect(shortcutKeys(reveal, "windows")).toEqual(["Ctrl", "Shift", "F"]);
   });
+
+  it("spells function and navigation keys", () => {
+    const f5 = parseShortcut("alt+f5");
+    const pageUp = parseShortcut("meta+pageup");
+    if (!f5 || !pageUp) throw new Error("parse failed");
+    expect(shortcutKeys(f5, "linux")).toEqual(["Alt", "F5"]);
+    expect(shortcutKeys(pageUp, "linux")).toEqual(["Super", "PgUp"]);
+  });
 });

@@ -10,14 +10,19 @@ use tauri_specta::{Builder, Event, collect_commands, collect_events};
 
 use crate::commands;
 
-/// The bar became visible. The UI resets its state and plays the show animation.
+/// The bar became visible. The UI plays the show animation.
 #[derive(Debug, Clone, Default, Serialize, specta::Type, Event)]
 pub struct BarShown {
     /// A view the bar opens with instead of root search, such as the arguments of a snippet
     /// whose keyword was typed in another application.
     pub view: Option<PresentedView>,
-    /// A root search the bar opens with, from a link or the command line.
+    /// A root search the bar opens with, from a link, the command line or an item hotkey
+    /// whose command needs input.
     pub search: Option<PresentedSearch>,
+    /// The bar was hidden longer than the pop-to-root delay: start over at root search with
+    /// an empty query (BAR-10). Never set with `view` or `search`, which replace what the bar
+    /// showed anyway.
+    pub reset: bool,
 }
 
 /// A root search the main process opened the bar with. It replaces whatever the bar showed.

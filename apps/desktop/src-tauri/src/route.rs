@@ -119,7 +119,7 @@ fn run_item(
                 confirmation: links::confirmation(&item),
                 from_action: false,
             });
-            present(app, engine, &item, arguments, missing, confirmation);
+            present_item(app, engine, &item, arguments, missing, confirmation);
             Ok(())
         }
         Plan::Run { arguments } => {
@@ -151,8 +151,10 @@ fn find(engine: &SearchEngine, id: &ItemId) -> Option<Item> {
     }
 }
 
-/// Shows `item` alone at root search with its arguments, focus and question.
-fn present(
+/// Shows `item` alone at root search with its arguments, focus and question: for a link or
+/// the command line that runs an item needing input or confirmation, and for an item hotkey
+/// whose command does.
+pub fn present_item(
     app: &AppHandle,
     engine: &SearchEngine,
     item: &Item,
@@ -208,7 +210,7 @@ fn carry_out(
                 confirmation,
                 from_action: true,
             };
-            present(app, &state.engine, item, arguments, None, Some(pending));
+            present_item(app, &state.engine, item, arguments, None, Some(pending));
         }
         ActionOutcome::Push { view } => bar::present(
             app,

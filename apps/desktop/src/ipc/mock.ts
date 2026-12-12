@@ -2,6 +2,7 @@ import { COPY_DEEP_LINK } from "../bar/model";
 import type { Backend } from "./backend";
 import { isHexColor, isMediaPath } from "./media";
 import { type MockCommand, type MockScripts, type MockView, mockCommands } from "./mockCommands";
+import { customizeAction, customized, type MockCustomizations } from "./mockCustomize";
 import type {
   ActionOutcome,
   BarShown,
@@ -110,6 +111,7 @@ function appItem(app: MockApp): Item {
     kind: "application",
     keywords: app.keywords ?? [],
     alias: null,
+    hotkey: null,
     accessories: [],
     actions: [
       { id: "open", title: "Open Application", shortcut: "Enter", style: "regular" },
@@ -261,6 +263,7 @@ function answerSection(query: string): Section | null {
     kind: "answer",
     keywords: [],
     alias: null,
+    hotkey: null,
     accessories: [{ type: "tag", text: "Math" }],
     actions: [
       { id: "copy", title: "Copy Answer", shortcut: "Enter", style: "regular" },
@@ -297,8 +300,10 @@ function mediaDataUrl(path: string): string | null {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-/** Scores `item` for `query` by title, then keywords. */
+/** Scores `item` for `query`: its alias typed exactly first, then title, then keywords. */
 function matchItem(query: string, item: Item): ScoredItem | null {
+  if (item.alias && item.alias.toLowerCase() === query.trim().toLowerCase())
+    return scored(item, 1000, []);
   const result =
     match(query, item.title) ??
     (item.keywords.some((k) => match(query, k)) ? { score: 1, ranges: [] } : null);
@@ -316,22 +321,28 @@ function notFound(id: string | number): never {
 export interface MockOptions {
   /** Artificial latency per command, to exercise loading states. */
   latencyMs?: number;
+  /** Item IDs pinned to the empty state, in order. */
+  favorites?: string[];
 }
 
 /** Creates the in-memory backend. */
-export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend & {
+export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions = {}): Backend & {
   /** Number of views the UI has open, to check that it closes them. */
   openViews(): number;
-  /** Simulates the main process showing the bar (as the hotkey would). */
-  show(): void;
+  /**
+   * Simulates the main process showing the bar (as the hotkey would); with `reset`, after
+   * it was hidden longer than the pop-to-root delay.
+   */
+  show(options?: { reset?: boolean }): void;
   /**
    * Simulates the main process showing the bar with a view it opened, as a typed snippet
    * keyword with arguments does.
    */
   present(view: MockView, icon: Icon): void;
   /**
-   * Simulates the main process showing the bar with a root search, as a link or the command
-   * line does; `item` shows one command alone with its argument values and question.
+   * Simulates the main process showing the bar with a root search, as a link, the command
+   * line or an item hotkey whose command needs input does; `item` shows one item alone with
+   * its argument values and question.
    */
   presentSearch(
     query: string,
@@ -357,10 +368,25 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
   const views = new Map<number, MockView & { query: string }>();
   let nextViewId = 1;
   let visible = false;
-  let presented: BarShown = { view: null, search: null };
+  let presented: BarShown = { view: null, search: null, reset: false };
+  const settings: MockCustomizations = {
+    favorites: [...favorites],
+    aliases: new Map(),
+    hotkeys: new Map(),
+  };
+  /** Every item by ID, as root search shows it. */
+  const findItem = (id: string): Item | undefined => {
+    const item =
+      ITEMS.find((candidate) => candidate.id === id) ??
+      commands.find((command) => command.item.id === id)?.item;
+    return item && customized(item, settings);
+  };
+  const resultsChanged = () => {
+    for (const listener of resultListeners) listener();
+  };
   const hideWindow = () => {
     visible = false;
-    presented = { view: null, search: null };
+    presented = { view: null, search: null, reset: false };
     for (const listener of hidden) listener();
   };
   const delay = () => new Promise((resolve) => setTimeout(resolve, latencyMs));
@@ -403,7 +429,7 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
     const sections: Section[] = [];
     const answer = answerSection(query);
     if (answer) sections.push(answer);
-    const apps = ITEMS.flatMap((item) => matchItem(query, item) ?? [])
+    const apps = ITEMS.flatMap((item) => matchItem(query, customized(item, settings)) ?? [])
       .sort(byScore)
       .slice(0, 8);
     if (apps.length) sections.push({ kind: "applications", title: "Applications", items: apps });
@@ -413,7 +439,7 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
     ] as const) {
       const items = commands
         .filter((command) => command.section === kind)
-        .flatMap((command) => matchItem(query, command.item) ?? [])
+        .flatMap((command) => matchItem(query, customized(command.item, settings)) ?? [])
         .sort(byScore)
         .slice(0, 8);
       if (items.length) sections.push({ kind, title, items });
@@ -431,14 +457,25 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
 
   const emptyStateMock = async (): Promise<SearchResponse> => {
     await delay();
+    const sections: Section[] = [];
+    const pinned = settings.favorites.flatMap((id) => findItem(id) ?? []);
+    if (pinned.length) {
+      sections.push({
+        kind: "favorites",
+        title: "Favorites",
+        items: pinned.map((item) => scored(item, 0, [])),
+      });
+    }
     const items = (
       recent.length
         ? recent
         : ["apps:terminal", "apps:web-browser", "apps:notes", "apps:calendar", "apps:code-editor"]
     )
-      .flatMap((id) => ITEMS.filter((item) => item.id === id))
+      .filter((id) => !settings.favorites.includes(id))
+      .flatMap((id) => findItem(id) ?? [])
       .map((item) => scored(item, 0, []));
-    return { sections: [{ kind: "recent", title: "Recent", items }] };
+    if (items.length) sections.push({ kind: "recent", title: "Recent", items });
+    return { sections };
   };
 
   const runActionMock = async ({
@@ -456,6 +493,16 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
           ? { type: "pasteText", text: value }
           : { type: "copyText", text: value },
       );
+    }
+    if (actionId.startsWith("user.")) {
+      const item = findItem(itemId) ?? notFound(itemId);
+      const outcome = customizeAction(actionId, item, {
+        settings,
+        titleOf: (id) => findItem(id)?.title ?? id,
+        changed: resultsChanged,
+        push: (view) => ({ type: "push", view: openView(view) }),
+      });
+      return outcome ?? notFound(actionId);
     }
     const command = commands.find((c) => c.item.id === itemId);
     if (command) {
@@ -560,32 +607,34 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
     iconUrl: iconDataUrl,
     mediaUrl: mediaDataUrl,
     openViews: () => views.size,
-    show() {
+    show({ reset = false } = {}) {
       visible = true;
-      presented = { view: null, search: null };
+      presented = { view: null, search: null, reset };
       for (const listener of shown) listener(presented);
     },
     present(view, icon) {
       visible = true;
-      presented = { view: { view: openView(view), icon }, search: null };
+      presented = { view: { view: openView(view), icon }, search: null, reset: false };
       for (const listener of shown) listener(presented);
     },
     presentSearch(query, item) {
       const command = item && commands.find((candidate) => candidate.item.id === item.id);
       const kind = command?.section ?? "commands";
+      const shownItem = command && customized(command.item, settings);
       visible = true;
       presented = {
         view: null,
+        reset: false,
         search: {
           query,
-          item: command
+          item: shownItem
             ? {
                 results: withLinkActions({
                   sections: [
                     {
                       kind,
                       title: kind === "systemCommands" ? "System" : "Commands",
-                      items: [scored(command.item, 0, [])],
+                      items: [scored(shownItem, 0, [])],
                     },
                   ],
                 }),
