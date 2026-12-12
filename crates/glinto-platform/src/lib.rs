@@ -12,6 +12,8 @@
 //! - [`color`]: picking a color from the screen, with the system's picker or a capture of
 //!   the screen (COLOR-1).
 //! - [`contacts`]: contacts from the system's address book and vCard files (CONTACT-1).
+//! - [`content_search`]: the contents of files, searched through the index the operating
+//!   system keeps: the macOS metadata index, Windows Search, LocalSearch (FILE-6).
 //! - [`dictionary`]: definitions from the operating system's dictionary, where it has one
 //!   (DICT-1).
 //! - [`files`]: file types and icons, and the files the user recently opened (FILE-8).
@@ -33,6 +35,8 @@
 //!   placeholder and AI commands (AI-4).
 //! - [`settings`]: the operating system's settings pages, and opening them (SYS-2).
 //! - [`shell`]: opening URLs and files with their default application, revealing files.
+//! - [`shortcuts`]: the user's automations in the macOS Shortcuts app: listing and running
+//!   them with input (SYS-3).
 //! - [`system`]: system commands such as lock, sleep, empty trash and dark mode (SYS-1).
 //! - [`window`]: moving and sizing the windows of other applications, and switching between
 //!   them (WIN-1, WIN-2).
@@ -44,6 +48,7 @@ pub mod calendar;
 pub mod clipboard;
 pub mod color;
 pub mod contacts;
+pub mod content_search;
 pub mod dictionary;
 mod error;
 pub mod files;
@@ -62,6 +67,7 @@ pub mod secrets;
 pub mod selection;
 pub mod settings;
 pub mod shell;
+pub mod shortcuts;
 pub mod system;
 pub mod thread;
 pub mod window;

@@ -40,7 +40,7 @@ export const PAGES: readonly Page[] = [
   { id: "window-management", title: "Window Management", glyph: "layout-grid" },
   { id: "snippets", title: "Snippets", glyph: "text" },
   { id: "quicklinks", title: "Quicklinks", glyph: "globe" },
-  { id: "scripts", title: "Scripts", glyph: "script" },
+  { id: "scripts", title: "Scripts & Automations", glyph: "script" },
   { id: "advanced", title: "Advanced", glyph: "wrench" },
   { id: "about", title: "About", glyph: "info" },
 ];
@@ -123,6 +123,13 @@ export const SETTINGS: readonly SettingEntry[] = [
   entry("clipboard", "clear-history", "Clear Clipboard History", ["delete", "erase", "wipe"]),
   entry("files", "roots", "Indexed Folders", ["roots", "file search", "index", "folders"]),
   entry("files", "include-hidden", "Hidden Files", ["dotfiles", "hidden", "index"]),
+  entry("files", "contents-in-root", "File Contents in Root Search", [
+    "content",
+    "inside files",
+    "full text",
+    "index",
+    "root search",
+  ]),
   entry("files", "ignore-rules", "Excluded Files and Folders", [
     "ignore",
     "exclusions",
@@ -184,6 +191,13 @@ export const SETTINGS: readonly SettingEntry[] = [
   entry("snippets", "snippets-file", "Snippets File", ["text expansion", "keywords"]),
   entry("quicklinks", "quicklinks-file", "Quicklinks File", ["links", "urls", "bookmarks"]),
   entry("scripts", "script-folders", "Script Folders", ["scripts", "directories", "commands"]),
+  entry("scripts", "automations", "Automations", [
+    "shortcuts",
+    "workflows",
+    "automate",
+    "scripts",
+    "root search",
+  ]),
   entry("advanced", "config-folder", "Configuration Folder", ["toml", "sync", "files", "path"]),
   entry("advanced", "log-level", "Log Level", ["logs", "debug", "trace", "verbose"]),
   entry("advanced", "reset-ranking", "Reset Ranking", [

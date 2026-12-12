@@ -28,10 +28,14 @@
 //! [files]
 //! roots = ["~"]               # folders file search indexes; the home folder by default
 //! include-hidden = false
+//! contents-in-root = false    # also look inside files in root search (the system's index)
 //!
 //! [browsers]
 //! bookmarks-in-root = true    # browser bookmarks in root search
 //! history-in-root = false     # visited pages in root search; off for privacy
+//!
+//! [automations]
+//! shortcuts-in-root = true    # macOS: every shortcut is a command in root search
 //!
 //! [developer]
 //! project-roots = ["~/code"]  # folders searched for git repositories; usual ones by default
@@ -116,8 +120,10 @@ mod keys {
     pub const IGNORE_PASSWORDS: (&str, &str) = ("clipboard", "ignore-passwords");
     pub const ROOTS: (&str, &str) = ("files", "roots");
     pub const INCLUDE_HIDDEN: (&str, &str) = ("files", "include-hidden");
+    pub const CONTENTS_IN_ROOT: (&str, &str) = ("files", "contents-in-root");
     pub const BOOKMARKS_IN_ROOT: (&str, &str) = ("browsers", "bookmarks-in-root");
     pub const HISTORY_IN_ROOT: (&str, &str) = ("browsers", "history-in-root");
+    pub const SHORTCUTS_IN_ROOT: (&str, &str) = ("automations", "shortcuts-in-root");
     pub const PROJECT_ROOTS: (&str, &str) = ("developer", "project-roots");
     pub const EDITOR: (&str, &str) = ("developer", "editor");
     pub const TERMINAL: (&str, &str) = ("developer", "terminal");
@@ -148,8 +154,10 @@ mod keys {
         IGNORE_PASSWORDS,
         ROOTS,
         INCLUDE_HIDDEN,
+        CONTENTS_IN_ROOT,
         BOOKMARKS_IN_ROOT,
         HISTORY_IN_ROOT,
+        SHORTCUTS_IN_ROOT,
         PROJECT_ROOTS,
         EDITOR,
         TERMINAL,
@@ -344,6 +352,8 @@ pub struct Files {
     pub roots: Vec<String>,
     /// Index hidden files and folders.
     pub include_hidden: bool,
+    /// Root search also looks inside files, through the system's index (FILE-6).
+    pub contents_in_root: bool,
 }
 
 /// Browser bookmarks and history (BROWSE-1).
@@ -362,6 +372,23 @@ impl Default for Browsers {
         Self {
             bookmarks_in_root: true,
             history_in_root: false,
+        }
+    }
+}
+
+/// Automations (SYS-3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct AutomationsSettings {
+    /// Shortcuts from the macOS Shortcuts app show up in root search.
+    pub shortcuts_in_root: bool,
+}
+
+impl Default for AutomationsSettings {
+    fn default() -> Self {
+        Self {
+            shortcuts_in_root: true,
         }
     }
 }
@@ -479,6 +506,8 @@ pub struct Settings {
     pub files: Files,
     /// Browser bookmarks and history.
     pub browsers: Browsers,
+    /// Automations.
+    pub automations: AutomationsSettings,
     /// Developer projects and SSH hosts.
     pub developer: Developer,
     /// Contacts.
@@ -520,6 +549,7 @@ impl Default for Settings {
             },
             files: Files::default(),
             browsers: Browsers::default(),
+            automations: AutomationsSettings::default(),
             developer: Developer::default(),
             contacts: Contacts::default(),
             calendar: CalendarSettings::default(),
@@ -577,8 +607,12 @@ pub enum SettingChange {
     FileRoots(Vec<String>),
     /// Index hidden files.
     IncludeHiddenFiles(bool),
+    /// File contents in root search.
+    ContentsInRoot(bool),
     /// Bookmarks in root search.
     BookmarksInRoot(bool),
+    /// Shortcuts in root search.
+    ShortcutsInRoot(bool),
     /// Visited pages in root search.
     HistoryInRoot(bool),
     /// Folders searched for projects; empty for the usual ones.
@@ -629,8 +663,10 @@ impl SettingChange {
             Self::IgnorePasswords(_) => keys::IGNORE_PASSWORDS,
             Self::FileRoots(_) => keys::ROOTS,
             Self::IncludeHiddenFiles(_) => keys::INCLUDE_HIDDEN,
+            Self::ContentsInRoot(_) => keys::CONTENTS_IN_ROOT,
             Self::BookmarksInRoot(_) => keys::BOOKMARKS_IN_ROOT,
             Self::HistoryInRoot(_) => keys::HISTORY_IN_ROOT,
+            Self::ShortcutsInRoot(_) => keys::SHORTCUTS_IN_ROOT,
             Self::ProjectRoots(_) => keys::PROJECT_ROOTS,
             Self::Editor(_) => keys::EDITOR,
             Self::Terminal(_) => keys::TERMINAL,
@@ -654,8 +690,10 @@ impl SettingChange {
             | Self::ClipboardHistory(on)
             | Self::IgnorePasswords(on)
             | Self::IncludeHiddenFiles(on)
+            | Self::ContentsInRoot(on)
             | Self::BookmarksInRoot(on)
             | Self::HistoryInRoot(on)
+            | Self::ShortcutsInRoot(on)
             | Self::ContactsEnabled(on)
             | Self::CalendarEnabled(on)
             | Self::DownloadModel(on) => Value::from(*on),
@@ -904,27 +942,8 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
                 .item_ids(keys::FALLBACKS_DISABLED)
                 .unwrap_or_default(),
         },
-        clipboard: Clipboard {
-            history: reader
-                .boolean(keys::CLIPBOARD_HISTORY)
-                .unwrap_or(defaults.clipboard.history),
-            keep_days: reader
-                .whole(keys::KEEP_DAYS, 0, MAX_KEEP_DAYS)
-                .unwrap_or(defaults.clipboard.keep_days),
-            max_items: reader
-                .whole(keys::MAX_ITEMS, 1, MAX_MAX_ITEMS)
-                .unwrap_or(defaults.clipboard.max_items),
-            exclude_apps: reader.strings(keys::EXCLUDE_APPS).unwrap_or_default(),
-            ignore_passwords: reader
-                .boolean(keys::IGNORE_PASSWORDS)
-                .unwrap_or(defaults.clipboard.ignore_passwords),
-        },
-        files: Files {
-            roots: reader.roots(keys::ROOTS).unwrap_or_default(),
-            include_hidden: reader
-                .boolean(keys::INCLUDE_HIDDEN)
-                .unwrap_or(defaults.files.include_hidden),
-        },
+        clipboard: read_clipboard(&mut reader),
+        files: read_files(&mut reader),
         browsers: Browsers {
             bookmarks_in_root: reader
                 .boolean(keys::BOOKMARKS_IN_ROOT)
@@ -932,6 +951,9 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
             history_in_root: reader
                 .boolean(keys::HISTORY_IN_ROOT)
                 .unwrap_or(defaults.browsers.history_in_root),
+        },
+        automations: AutomationsSettings {
+            shortcuts_in_root: reader.boolean(keys::SHORTCUTS_IN_ROOT).unwrap_or(true),
         },
         developer: Developer {
             project_roots: reader.roots(keys::PROJECT_ROOTS).unwrap_or_default(),
@@ -963,6 +985,38 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
     };
     reader.unknown_keys();
     (settings, reader.problems)
+}
+
+fn read_clipboard(reader: &mut Reader<'_>) -> Clipboard {
+    let defaults = Settings::default().clipboard;
+    Clipboard {
+        history: reader
+            .boolean(keys::CLIPBOARD_HISTORY)
+            .unwrap_or(defaults.history),
+        keep_days: reader
+            .whole(keys::KEEP_DAYS, 0, MAX_KEEP_DAYS)
+            .unwrap_or(defaults.keep_days),
+        max_items: reader
+            .whole(keys::MAX_ITEMS, 1, MAX_MAX_ITEMS)
+            .unwrap_or(defaults.max_items),
+        exclude_apps: reader.strings(keys::EXCLUDE_APPS).unwrap_or_default(),
+        ignore_passwords: reader
+            .boolean(keys::IGNORE_PASSWORDS)
+            .unwrap_or(defaults.ignore_passwords),
+    }
+}
+
+fn read_files(reader: &mut Reader<'_>) -> Files {
+    let defaults = Settings::default().files;
+    Files {
+        roots: reader.roots(keys::ROOTS).unwrap_or_default(),
+        include_hidden: reader
+            .boolean(keys::INCLUDE_HIDDEN)
+            .unwrap_or(defaults.include_hidden),
+        contents_in_root: reader
+            .boolean(keys::CONTENTS_IN_ROOT)
+            .unwrap_or(defaults.contents_in_root),
+    }
 }
 
 fn read_contacts(reader: &mut Reader<'_>) -> Contacts {

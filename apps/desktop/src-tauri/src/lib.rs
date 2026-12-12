@@ -5,6 +5,7 @@
 //! typed commands in [`commands`].
 
 mod alert;
+mod automations;
 mod bar;
 mod browsers;
 mod cli;

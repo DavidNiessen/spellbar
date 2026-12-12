@@ -211,7 +211,8 @@ Frecency is stored per (query prefix, item) with exponential decay, so typing "t
    enters the scope whose keyword or name the text starts with, or, with nothing typed, goes
    through the scopes; Backspace on an empty query removes the chip and leaves the keyword,
    Escape removes it. Default keywords: `a` applications, `f` files, `c` clipboard, `e` emoji,
-   `s` snippets, `q` quicklinks, `b` bookmarks, `os` system settings, `cmd` commands, `>` run.
+   `s` snippets, `q` quicklinks, `b` bookmarks, `os` system settings, `cmd` commands, `>` run,
+   `fc` file contents.
 8. **Claimed queries**: a provider may claim a query meant for it alone
    (`Provider::claim_query`), such as one with file search operators (`kind:pdf invoice`).
    Root search then searches only that provider, hands it the whole query, and ranks its items
@@ -312,6 +313,8 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Move to trash | `NSFileManager trashItemAtURL` | `IFileOperation` with undo (Recycle Bin), no dialogs | freedesktop trash: the home trash, or `.Trash/$uid` / `.Trash-$uid` on other volumes | same |
 | System commands | Apple Events to loginwindow, Finder and System Events; `NSWorkspace` | Win32 power, session and shell APIs; registry for dark mode | logind and the desktop session manager over D-Bus, freedesktop trash, UDisks2; dark mode on GNOME and KDE Plasma only | same |
 | OS toggles | Volume and mute through `set volume`, hiding apps and the brightness keys through System Events; Wi-Fi with `networksetup`; Bluetooth with `blueutil` when installed; hidden files through Finder's `AppleShowAllFiles`. No Focus or show desktop (no public API) | Volume and mute through the default output's `IAudioEndpointVolume`; Win+D and Win+M; Explorer's `Hidden` setting. No Focus assist, brightness or radios (no desktop API without administrator rights or Windows Runtime capabilities) | `wpctl`, else `pactl`; GNOME `show-banners` for Do Not Disturb and the GTK file chooser's `show-hidden`; `_NET_SHOWING_DESKTOP`; `brightnessctl`, else GNOME's `Power.Screen`; `bluetoothctl`; `nmcli` | same, without show desktop |
+| File contents (FILE-6) | Metadata index: `MDQuery` on `kMDItemTextContent` and the display name, run on the calling thread's run loop and stopped on cancel | Windows Search: the `SystemIndex` catalog through OLE DB (`Search.CollatorDSO`), `CONTAINS` with `SCOPE` folders | LocalSearch (Tracker 3) over D-Bus: a SPARQL query with `fts:match`, `fts:snippet` for the matched text, rows read from the endpoint's pipe | same |
+| OS automations (SYS-3) | The Shortcuts app's `shortcuts` tool: `list --folders`, `list --show-identifiers`, `run` with input and output files, `view` | Script commands | Script commands | same |
 | Script commands (SCRIPT-1) | The file runs itself (shebang) with the executable bit, own process group, login shell `PATH` | By extension (`powershell`, `cmd`, `py`, `node`, Git Bash), `CREATE_NO_WINDOW`, job object | as macOS | same |
 | Settings pages (SYS-2) | System Settings panes through `x-apple.systempreferences:` URLs (System Preferences panes before macOS 13) | `ms-settings:` pages; Control Panel items and `.msc` tools through the shell | The desktop's settings app: `gnome-control-center`, `systemsettings`, `cinnamon-settings`, the Xfce dialogs | same |
 | Color picker (COLOR-1) | `NSColorSampler` (the system loupe) | The display under the pointer captured with GDI (`BitBlt`); Glinto's own fullscreen loupe window | The monitor under the pointer captured with `GetImage`; Glinto's own fullscreen loupe window | Screenshot portal `PickColor`; not available without the portal |
@@ -585,8 +588,9 @@ several times larger than the names, and every change goes through segment commi
 merges. The names themselves are small enough to scan: Glinto keeps them folded (lower case,
 accents removed) in one buffer and searches it with SIMD substring search (`memchr`), which
 takes a few milliseconds for 200,000 names and needs no index beside the names. `tantivy`
-stays the plan for content search (FILE-3), fed by the same crawler and watcher, where
-documents are large and queries are made of words.
+stays the plan for Glinto's own content search (FILE-3), fed by the same crawler and watcher,
+where documents are large and queries are made of words; until then the system's index
+answers (FILE-6, below).
 
 **Tree.** Each entry is a 20-byte node (parent, first child, next sibling, name offset,
 name length, flags, kind) plus its folded name, and the original name when folding changed
@@ -692,6 +696,26 @@ build, warm cache; `cargo bench -p glinto-index`): crawl 0.73 s, 10.7 MB in memo
 0.46 s. Query latency (p50): one letter 13 ms (153,000 matches), two letters 6 ms, three or
 more letters about 1.5 ms, two or three words 1.9–3.8 ms, no match 0.2 ms.
 
+**File contents** (FILE-6). Glinto does not index what is inside files itself: every desktop
+system already keeps a full-text index, and reading it costs nothing. `glinto_platform::
+content_search` has one `ContentIndex` per system (the table above), each reporting at run
+time whether it can answer (the metadata index is off for a volume, the Windows Search
+service is stopped, no LocalSearch or Tracker 3 miner is on the session bus). A
+`ContentQuery` holds plain words, phrases, extensions, folders (the home folder when none)
+and a limit; each backend turns it into its own query language as a pure function (a query
+string, SQL, or SPARQL with parameters, never with the user's text spliced in), so query
+building and result parsing are tested on every system. Searches run on a worker thread and
+are cancelled when the next keystroke arrives. Matches carry the path, the modification
+time and a snippet with highlighted ranges; where the index gives none (macOS, Windows),
+`glinto-builtins` reads the first matching line of small text files.
+
+In the bar, `content:` (or `contents:`) is an operator: `budget content:marmalade ext:txt`
+looks for files containing "marmalade" whose names contain "budget", and the Files provider
+leaves such queries to the contents provider, which claims them. **Search File Contents**
+(scope `fc`) lists matches with the snippet as detail. With `[files] contents-in-root`
+(off by default) root search also asks the index after a short pause and adds up to six
+content matches below the file name matches, through `ResultsChanged`.
+
 ### 5.2 Run dialog
 
 Run Command (RUN-1, `glinto_builtins::run`) is a List whose first row is the typed line, then
@@ -756,6 +780,21 @@ may read it) before it runs. Icons are local only: an `icon:image/<path>` URL se
 image file decoded and encoded again as PNG, so only a picture can come back. Editing a
 script opens it in the text editor (`open -t`, the `edit` verb, `xdg-open`), never with
 its default application, which would run it.
+
+### 5.4 Automations
+
+OS automations (SYS-3) are what the user already automated outside Glinto. On macOS these are
+the Shortcuts app's shortcuts: `glinto_platform::shortcuts` lists them with their folders and
+identifiers and runs one with text input through the `shortcuts` tool, and each one is a
+command in root search (`shortcuts:<identifier>`, `[automations] shortcuts-in-root`) with an
+optional **Input** argument. Its actions run it with the typed input, the clipboard's text or
+the selected text; one short line of output goes to the HUD, anything longer opens in the bar
+with Copy and Paste, and a third action copies it straight away. The tool cannot tell whether
+a shortcut takes input, so the argument is optional for all of them. Windows and Linux have no
+automation app that other programs can list and run with input, so script commands (section
+5.3) fill the role there. The **Automations** command lists the shortcuts by folder and the
+script commands on every system and runs either, asking for arguments in a form; the
+settings page for scripts is called Scripts & Automations.
 
 ## 6. Plugin runtime
 
@@ -1012,6 +1051,8 @@ unknown keys survive, and the file is created with a commented header. Keys, all
 | `[clipboard] exclude-apps` | apps whose copies are never recorded: bundle IDs on macOS, app names elsewhere |
 | `[clipboard] ignore-passwords` | `true`: skip concealed and transient copies and the built-in list of password managers |
 | `[files] roots`, `include-hidden` | folders file search indexes (absolute or `~`; empty: the home folder); `false` |
+| `[files] contents-in-root` | `false`; root search also lists files whose contents match, through the system's index (FILE-6) |
+| `[automations] shortcuts-in-root` | `true`; on macOS every shortcut is a command in root search (SYS-3) |
 | `[window-management] gap` | pixels around windows Glinto moves (0–64) |
 | `[ai] download-model` | `false`; download the on-device model once Glinto offers one (asked during onboarding; the model manager comes with M6) |
 | `[plugins] dev-folders` | plugins in development: a folder with `glinto.json`, or a folder whose subfolders hold plugins (absolute or `~`); loaded again when the list changes or with Reload Plugins |

@@ -2,7 +2,16 @@ import { X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
-import { Button, ConfirmDialog, NumberField, Path, Section, Select, SettingRow } from "../controls";
+import {
+  Button,
+  ConfirmDialog,
+  NumberField,
+  Path,
+  Section,
+  Select,
+  SettingRow,
+  Switch,
+} from "../controls";
 import type { AppInfo, ConfigFile, LibrarySummary, LogLevel } from "../types";
 import { useField } from "../useField";
 import styles from "./pages.module.css";
@@ -143,7 +152,8 @@ export function QuicklinksPage() {
 }
 
 export function ScriptsPage() {
-  const { backend } = useSettings();
+  const { backend, platform, settings } = useSettings();
+  const shortcuts = useField("automations.shortcuts-in-root");
   const { summary, load } = useLibrary();
   const [failure, setFailure] = useState<string | null>(null);
   const run = async (task: Promise<void>) => {
@@ -160,43 +170,69 @@ export function ScriptsPage() {
     if (path) await run(backend.addScriptFolder(path));
   };
   return (
-    <Section title="Scripts">
-      <SettingRow
-        id="script-folders"
-        label="Script Folders"
-        description={`Every script in these folders is a command. ${count(summary?.scripts, "script", "scripts")} found.`}
-        problem={failure}
-        stacked
-      >
-        <ul className={styles.pathList} aria-label="Script folders">
-          {summary?.scriptFolders.map((folder) => (
-            <li key={folder.path}>
-              <Path>{folder.path}</Path>
-              {folder.isDefault && <span className={styles.hint}>Default</span>}
-              {folder.problem && <span className={styles.rowProblem}>{folder.problem}</span>}
-              {!folder.isDefault && (
-                <Button
-                  variant="quiet"
-                  aria-label={`Remove script folder ${folder.path}`}
-                  onClick={() => void run(backend.removeScriptFolder(folder.path))}
-                >
-                  <X size={14} aria-hidden="true" />
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-        <div className={styles.buttonRow}>
-          <Button onClick={() => void add()}>Add Folder…</Button>
-          <Button
-            variant="quiet"
-            onClick={() => void run(backend.openConfigFile("scripts", "reveal"))}
+    <>
+      <Section title="Scripts">
+        <SettingRow
+          id="script-folders"
+          label="Script Folders"
+          description={`Every script in these folders is a command. ${count(summary?.scripts, "script", "scripts")} found.`}
+          problem={failure}
+          stacked
+        >
+          <ul className={styles.pathList} aria-label="Script folders">
+            {summary?.scriptFolders.map((folder) => (
+              <li key={folder.path}>
+                <Path>{folder.path}</Path>
+                {folder.isDefault && <span className={styles.hint}>Default</span>}
+                {folder.problem && <span className={styles.rowProblem}>{folder.problem}</span>}
+                {!folder.isDefault && (
+                  <Button
+                    variant="quiet"
+                    aria-label={`Remove script folder ${folder.path}`}
+                    onClick={() => void run(backend.removeScriptFolder(folder.path))}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className={styles.buttonRow}>
+            <Button onClick={() => void add()}>Add Folder…</Button>
+            <Button
+              variant="quiet"
+              onClick={() => void run(backend.openConfigFile("scripts", "reveal"))}
+            >
+              Reveal Scripts Folder
+            </Button>
+          </div>
+        </SettingRow>
+      </Section>
+      <Section title="Automations">
+        {platform === "macos" ? (
+          <SettingRow
+            id="automations"
+            label="Shortcuts in Root Search"
+            description="Every shortcut from the Shortcuts app is a command you can run with input, the clipboard or the selected text. Open Automations in the bar to see them by folder next to your scripts."
+            controlId="automations-shortcuts"
+            problem={shortcuts.problem}
           >
-            Reveal Scripts Folder
-          </Button>
-        </div>
-      </SettingRow>
-    </Section>
+            <Switch
+              id="automations-shortcuts"
+              checked={settings.automations.shortcutsInRoot}
+              describedBy="automations-shortcuts-description"
+              onChange={(value) => void shortcuts.save({ setting: "shortcutsInRoot", value })}
+            />
+          </SettingRow>
+        ) : (
+          <SettingRow
+            id="automations"
+            label="Your Automations"
+            description="Script commands are your automations here: any script with a header (PowerShell, Python, shell…) is a command that takes arguments. Open Automations in the bar to see and run them all."
+          />
+        )}
+      </Section>
+    </>
   );
 }
 

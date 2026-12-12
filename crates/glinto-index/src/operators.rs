@@ -7,6 +7,7 @@
 //! | `in:` | `in:projects`, `in:~/Documents` | below a folder with this name, or below this path |
 //! | `modified:` | `modified:today`, `modified:<7d`, `modified:2026-01..2026-03` | changed in this time |
 //! | `size:` | `size:>10mb`, `size:<100k`, `size:1mb..5mb` | of this size |
+//! | `content:` | `content:budget`, `content:"annual report"` | with these words in the file (FILE-6) |
 //! | `"…"` | `"annual report"` | the words together, in this order |
 //! | `-` | `-draft`, `-kind:folder`, `-in:node_modules` | leaves these out |
 //!
@@ -46,6 +47,9 @@ pub struct Parsed {
     pub modified: Option<DateSpec>,
     /// How big it is, in bytes.
     pub size: Option<Range>,
+    /// Words or phrases inside the file, as typed: the index of names cannot answer them, the
+    /// system's index of file contents can (FILE-6).
+    pub contents: Vec<String>,
     /// Operators whose value did not parse, for the user.
     pub problems: Vec<String>,
 }
@@ -63,7 +67,8 @@ impl Parsed {
             && self.folders.is_empty()
             && self.excluded_folders.is_empty()
             && self.modified.is_none()
-            && self.size.is_none())
+            && self.size.is_none()
+            && self.contents.is_empty())
     }
 
     /// The text names are matched and highlighted with: the words and phrases.
@@ -286,6 +291,10 @@ fn apply_operator(parsed: &mut Parsed, token: &str, negated: bool) -> bool {
                     .push(format!("“{value}” is not a time for modified:"));
                 false
             }
+        }
+        "content" | "contents" if !negated => {
+            parsed.contents.push(value.to_owned());
+            true
         }
         "size" if !negated => {
             if let Some(range) = size_range(&value.to_lowercase()) {
@@ -533,6 +542,18 @@ mod tests {
         assert_eq!(parse(r#"in:"My Projects" x"#).folders, ["My Projects"]);
         // An unclosed quote runs to the end.
         assert_eq!(parse(r#""half open"#).phrases, ["half open"]);
+    }
+
+    #[test]
+    fn contents_are_kept_apart() {
+        let parsed = parse(r#"invoice content:budget contents:"annual report" -content:x"#);
+        assert_eq!(parsed.words, ["invoice"]);
+        assert_eq!(parsed.contents, ["budget", "annual report"]);
+        assert_eq!(parsed.excluded, ["content:x"]);
+        assert!(parsed.has_operators());
+        assert_eq!(parsed.text(), "invoice");
+        assert!(parse("content:x").has_operators());
+        assert_eq!(parse("content:").words, ["content:"]);
     }
 
     #[test]

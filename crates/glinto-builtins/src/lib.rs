@@ -8,6 +8,7 @@
 //!
 //! | Provider ID | Section | Commands |
 //! | --- | --- | --- |
+//! | `shortcuts`, `automations` | Commands | The macOS Shortcuts app's shortcuts with input; Automations, Refresh Shortcuts ([`automations`]) |
 //! | `browsers`, `browser-commands` | Bookmarks, Commands | Browser bookmarks (and history if wanted) in root search; Search Bookmarks, Search Browser History, Search Browser Tabs ([`browsers`]) |
 //! | `contacts`, `contact-commands` | Contacts, Commands | The address book in root search, Search Contacts ([`contacts`]) |
 //! | `calendar` | Commands | My Schedule, Join Next Meeting ([`calendar`]) |
@@ -16,6 +17,7 @@
 //! | `developer` | Commands | Search Projects, Search SSH Hosts ([`developer`]) |
 //! | `clipboard` | Commands | Clipboard History, Clear Clipboard History ([`clipboard`]) |
 //! | `files`, `search-files` | Files, Commands | The file index in root search, Search Files ([`files`]) |
+//! | `contents`, `search-contents` | Files, Commands | File contents through the system's index: `content:`, Search File Contents ([`files::contents`]) |
 //! | `plugins` | Commands | Commands of the loaded plugins, plugins that cannot load, Reload Plugins ([`plugins`]) |
 //! | `processes` | Commands | Processes: CPU, memory, ports, quit and force quit ([`processes`]) |
 //! | `quicklinks`, `quicklink-commands` | Quicklinks, Commands | Saved links, search, create, presets, open the file ([`quicklinks`]) |
@@ -35,6 +37,7 @@
 //! general settings file.
 
 mod arguments;
+pub mod automations;
 pub mod browsers;
 pub mod calendar;
 pub mod choose;

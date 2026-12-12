@@ -63,6 +63,10 @@ ignore-passwords = false
 [files]
 roots = ["~", "/srv/projects"]
 include-hidden = true
+contents-in-root = true
+
+[automations]
+shortcuts-in-root = false
 
 [window-management]
 gap = 8
@@ -90,6 +94,8 @@ log-level = "debug"
     assert_eq!(s.clipboard.exclude_apps, ["org.example.Vault"]);
     assert_eq!(s.files.roots, ["~", "/srv/projects"]);
     assert!(s.files.include_hidden);
+    assert!(s.files.contents_in_root);
+    assert!(!s.automations.shortcuts_in_root);
     assert_eq!(s.window_management.gap, 8);
     assert!(s.ai.download_model);
     assert_eq!(s.advanced.log_level, LogLevel::Debug);

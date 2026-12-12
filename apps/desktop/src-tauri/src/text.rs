@@ -16,11 +16,16 @@ use crate::{bar, hud};
 
 /// Registers the text commands.
 pub fn start(app: &AppHandle, engine: &SearchEngine, output: Arc<Output>) {
-    let tools = TextTools::new(Arc::new(DesktopHost {
+    let tools = TextTools::new(host(app, output));
+    engine.register(Arc::new(glinto_builtins::text::commands(&tools)));
+}
+
+/// What commands that read and give text use of the app; automations share it.
+pub fn host(app: &AppHandle, output: Arc<Output>) -> Arc<dyn TextHost> {
+    Arc::new(DesktopHost {
         app: app.clone(),
         output,
-    }));
-    engine.register(Arc::new(glinto_builtins::text::commands(&tools)));
+    })
 }
 
 /// Carries out what text commands ask of the app.

@@ -26,22 +26,22 @@ impl FileClipboard for Clipboard {
     }
 }
 
-struct Fixture {
-    dir: tempfile::TempDir,
-    service: Arc<FileSearch>,
+pub(crate) struct Fixture {
+    pub(crate) dir: tempfile::TempDir,
+    pub(crate) service: Arc<FileSearch>,
     recent: Arc<RecentFiles>,
-    engine: SearchEngine,
+    pub(crate) engine: SearchEngine,
     clipboard: Arc<Clipboard>,
 }
 
 impl Fixture {
-    fn path(&self, name: &str) -> PathBuf {
+    pub(crate) fn path(&self, name: &str) -> PathBuf {
         self.dir.path().join(name)
     }
 }
 
 /// An index over a temporary folder, crawled, with `recent` as the system's recent files.
-fn fixture(recent: &[&str]) -> Fixture {
+pub(crate) fn fixture(recent: &[&str]) -> Fixture {
     fixture_with(recent, FileServices::default())
 }
 
