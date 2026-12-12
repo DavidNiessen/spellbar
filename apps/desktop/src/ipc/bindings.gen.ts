@@ -183,6 +183,17 @@ export const commands = {
 	openOnboarding: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_onboarding", undefined, options),
 	/** Ends onboarding as finished: records it, closes the window, then does `then`. */
 	finishOnboarding: (then: FinishWith, options?: InvokeOptions) => __TAURI_INVOKE<null>("finish_onboarding", { then }, options),
+	/** The user answered a plugin's question; `choice` is `null` when they dismissed it. */
+	answerPluginQuestion: (id: number, choice: string | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("answer_plugin_question", { id, choice }, options),
+	/** The loaded plugins, for Settings › Extensions. */
+	extensionList: (options?: InvokeOptions) => __TAURI_INVOKE<ExtensionSettings_Serialize[]>("extension_list", undefined, options),
+	/**
+	 * Saves a plugin's preferences (`command` `null`) or a command's. Returns the problems
+	 * per field when values were not accepted.
+	 */
+	saveExtensionPreferences: (plugin: string, command: string | null, values: FormValues, options?: InvokeOptions) => __TAURI_INVOKE<FormErrors_Serialize | null>("save_extension_preferences", { plugin, command, values }, options),
+	/** Changes what a plugin may do with a capability its manifest declares. */
+	setExtensionCapability: (plugin: string, key: string, decision: CapabilityDecision, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_extension_capability", { plugin, key, decision }, options),
 };
 
 /** Events */
@@ -194,6 +205,7 @@ export const events = {
 	commandsChanged: makeEvent<CommandsChanged, CommandsChanged>("commands-changed"),
 	hudMessage: makeEvent<HudMessage, HudMessage>("hud-message"),
 	pickerStarted: makeEvent<PickerStarted, PickerStarted>("picker-started"),
+	pluginQuestion: makeEvent<PluginQuestion_Serialize, PluginQuestion_Deserialize>("plugin-question"),
 	resultsChanged: makeEvent<ResultsChanged, ResultsChanged>("results-changed"),
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	showSettingsPage: makeEvent<ShowSettingsPage, ShowSettingsPage>("show-settings-page"),
@@ -686,6 +698,15 @@ export type CalendarSettings = {
 	hidden: string[],
 };
 
+/**  What a plugin may do with a declared capability. */
+export type CapabilityDecision = 
+/**  Allowed. */
+"allow" | 
+/**  Asked on first use. */
+"ask" | 
+/**  Refused. */
+"deny";
+
 /**  An on/off choice with a label of its own. */
 export type Checkbox = Checkbox_Serialize | Checkbox_Deserialize;
 
@@ -1102,6 +1123,100 @@ export type EmptyView_Serialize = {
 	description: string | null,
 	/**  Icon above the headline. */
 	icon: Icon,
+};
+
+/**  A declared capability and the user's decision. */
+export type ExtensionCapability = {
+	/**  The manifest key. */
+	key: string,
+	/**  One sentence for the user. */
+	summary: string,
+	/**  Worth a warning. */
+	warning: boolean,
+	/**  The decision. */
+	state: CapabilityDecision,
+};
+
+/**  A command of a plugin with its settings. */
+export type ExtensionCommand = ExtensionCommand_Serialize | ExtensionCommand_Deserialize;
+
+/**  A command of a plugin with its settings. */
+export type ExtensionCommand_Deserialize = {
+	/**  Its name. */
+	name: string,
+	/**  Its title. */
+	title: string,
+	/**  `view`, `no-view`, `background` or `tray`. */
+	mode: string,
+	/**  How often it runs, in seconds. */
+	intervalSecs?: number | null,
+	/**  Its own preferences. */
+	preferences: FormView_Deserialize,
+};
+
+/**  A command of a plugin with its settings. */
+export type ExtensionCommand_Serialize = {
+	/**  Its name. */
+	name: string,
+	/**  Its title. */
+	title: string,
+	/**  `view`, `no-view`, `background` or `tray`. */
+	mode: string,
+	/**  How often it runs, in seconds. */
+	intervalSecs: number | null,
+	/**  Its own preferences. */
+	preferences: FormView_Serialize,
+};
+
+/**  A loaded plugin with its settings. */
+export type ExtensionSettings = ExtensionSettings_Serialize | ExtensionSettings_Deserialize;
+
+/**  A loaded plugin with its settings. */
+export type ExtensionSettings_Deserialize = {
+	/**  Its ID. */
+	id: string,
+	/**  Its name. */
+	name: string,
+	/**  What it does. */
+	description: string,
+	/**  Its version. */
+	version: string,
+	/**  Its folder. */
+	folder: string,
+	/**  Its icon. */
+	icon: Icon,
+	/**  Why it was turned off, if it was. */
+	disabled?: string | null,
+	/**  What it may do. */
+	capabilities: ExtensionCapability[],
+	/**  Its own preferences. */
+	preferences: FormView_Deserialize,
+	/**  Its commands. */
+	commands: ExtensionCommand_Deserialize[],
+};
+
+/**  A loaded plugin with its settings. */
+export type ExtensionSettings_Serialize = {
+	/**  Its ID. */
+	id: string,
+	/**  Its name. */
+	name: string,
+	/**  What it does. */
+	description: string,
+	/**  Its version. */
+	version: string,
+	/**  Its folder. */
+	folder: string,
+	/**  Its icon. */
+	icon: Icon,
+	/**  Why it was turned off, if it was. */
+	disabled: string | null,
+	/**  What it may do. */
+	capabilities: ExtensionCapability[],
+	/**  Its own preferences. */
+	preferences: FormView_Serialize,
+	/**  Its commands. */
+	commands: ExtensionCommand_Serialize[],
 };
 
 /**  The fallback commands in the user's order, and the commands that could become one. */
@@ -2101,6 +2216,52 @@ export type PimStatus_Serialize = {
 	defaultContactFolders: string[],
 	/**  The folders read for iCalendar files when the settings name none. */
 	defaultCalendarFolders: string[],
+};
+
+/**
+ *  A plugin asks the user something in the bar, such as whether it may use a capability.
+ *  The bar answers with `answer_plugin_question`.
+ */
+export type PluginQuestion = PluginQuestion_Serialize | PluginQuestion_Deserialize;
+
+/**  One answer to a [`PluginQuestion`]. */
+export type PluginQuestionChoice = {
+	/**  What the bar answers when it is picked. */
+	id: string,
+	/**  Its button's text. */
+	title: string,
+	/**  Shown as a destructive choice. */
+	destructive: boolean,
+};
+
+/**
+ *  A plugin asks the user something in the bar, such as whether it may use a capability.
+ *  The bar answers with `answer_plugin_question`.
+ */
+export type PluginQuestion_Deserialize = {
+	/**  Pass it back with the answer. */
+	id: number,
+	/**  The question. */
+	title: string,
+	/**  More about it. */
+	message?: string | null,
+	/**  The answers, the safest first. */
+	choices: PluginQuestionChoice[],
+};
+
+/**
+ *  A plugin asks the user something in the bar, such as whether it may use a capability.
+ *  The bar answers with `answer_plugin_question`.
+ */
+export type PluginQuestion_Serialize = {
+	/**  Pass it back with the answer. */
+	id: number,
+	/**  The question. */
+	title: string,
+	/**  More about it. */
+	message: string | null,
+	/**  The answers, the safest first. */
+	choices: PluginQuestionChoice[],
 };
 
 /**  Plugins (EXT-2). */

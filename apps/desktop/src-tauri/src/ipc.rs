@@ -12,6 +12,7 @@ use crate::alert::AlertsChanged;
 use crate::color_picker::PickerStarted;
 use crate::commands;
 use crate::onboarding::{BarHotkeyPressed, ipc as onboarding};
+use crate::plugins::{self, PluginQuestion};
 use crate::settings::{CommandsChanged, SettingsChanged, ShowSettingsPage, ipc as settings};
 
 /// The bar became visible. The UI plays the show animation.
@@ -164,6 +165,10 @@ pub fn builder() -> Builder<tauri::Wry> {
             onboarding::listen_for_bar_hotkey,
             onboarding::open_onboarding,
             onboarding::finish_onboarding,
+            plugins::answer_plugin_question,
+            plugins::extension_list,
+            plugins::save_extension_preferences,
+            plugins::set_extension_capability,
         ])
         .events(collect_events![
             BarShown,
@@ -176,7 +181,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             ShowSettingsPage,
             PickerStarted,
             AlertsChanged,
-            BarHotkeyPressed
+            BarHotkeyPressed,
+            PluginQuestion
         ]);
 
     #[cfg(debug_assertions)]

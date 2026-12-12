@@ -1,46 +1,123 @@
-//! Plugins in root search (EXT-2, EXT-3, EXT-4): commands of the plugins the app loaded,
-//! run in the plugin host, with every host API call checked by the capability broker.
+//! Plugins in root search (EXT-1 to EXT-4): commands of the plugins the app loaded, run in
+//! the plugin host, with every host API call checked by the capability broker.
 //!
 //! For now plugins come from development folders the user lists in `settings.toml`
 //! (`[plugins] dev-folders`): a folder holding `glinto.json` is one plugin, any other folder
-//! is searched one level deep for plugins. What a development plugin's manifest declares is
-//! approved when it loads; revocations the user made stay.
+//! is searched one level deep for plugins. Nothing is approved when a plugin loads: the
+//! first time a command uses a capability its manifest declares, the bar asks the user
+//! (allow once, always allow, don't allow), and the answer is kept by the broker.
 //!
-//! `view` and `no-view` commands appear in root search. A `no-view` command closes the bar
-//! when it finishes, with the HUD or toast it asked for. A `view` command returns a list
-//! ([`view`]) that opens in the bar; its actions run in the plugin. A folder whose plugin
-//! cannot load appears as an item that lists the problems, so a developer sees them.
+//! - `view` commands render a List, Grid, Detail or Form with `@glinto/api` ([`view`]); the
+//!   view stays live: when the plugin renders again the bar shows the new content.
+//! - `no-view` commands close the bar when they finish, with the HUD or toast they asked for.
+//! - `background` commands run on their manifest interval ([`scheduler`]) without UI; what
+//!   they report with `updateCommandMetadata` becomes their subtitle in root search.
+//! - `tray` commands render a `<Tray>` menu ([`tray`]) the app shows from an icon of its own.
+//!
+//! A command whose required preferences have no value asks for them in a form before its
+//! first run ([`preferences`]). A folder whose plugin cannot load appears as an item that
+//! lists the problems, so a developer sees them.
 
+mod api;
+mod controller;
+pub mod preferences;
+pub mod scheduler;
+pub mod storage;
+pub mod tray;
 pub mod view;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock, Weak};
+use std::time::{Duration, Instant};
 
-use glinto_broker::{Broker, Decision, GrantSource, Request};
-use glinto_core::protocol::{DetailView, DropdownOption};
+use glinto_broker::Broker;
+use glinto_core::protocol::{DetailView, DropdownOption, FormErrors, FormValues, FormView};
 use glinto_core::{
     Accessory, ActionContext, ActionError, ActionOutcome, ActionSpec, ArgumentKind, ArgumentSpec,
     Icon, Item, ItemKind, Outcome, Provider, SectionKind, ToastStyle, View, ViewController,
 };
-use glinto_plugin::ipc::{
-    ApiError, ApiErrorCode, Launch, Limits, RunError, RunErrorKind, RunOutcome,
-};
-use glinto_plugin::manifest::{
-    API_VERSION, ArgumentType, ClipboardAccess, CommandMode, MANIFEST_FILE, Platform, Preference,
-    PreferenceType,
-};
+use glinto_plugin::ipc::{Launch, Limits, RunError, RunErrorKind, RunOutcome};
+use glinto_plugin::manifest::{API_VERSION, ArgumentType, Command, CommandMode, MANIFEST_FILE};
 use glinto_plugin::{
     ApiHandler, HostConfig, HostError, Package, PackageError, PluginHost, PluginId,
 };
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
-use self::view::{PluginList, RowAction, parse_list};
+use self::api::{Api, Effects};
+pub use self::api::{Permission, permission_answer, permission_question};
+use self::controller::{PluginViewController, ViewKind, ViewState};
+pub use self::preferences::{MemorySecrets, PreferenceStore, SecretStore};
+use self::preferences::{OnboardingForm, save_form, settings_form};
+use self::scheduler::{Job, Schedule};
+use self::storage::KeyValues;
+pub use self::tray::{TrayEntry, TrayMenu};
 
 /// Provider ID; item IDs are `plugins:<plugin ID>/<command>`.
 pub const PROVIDER_ID: &str = "plugins";
+
+/// A question the app asks in the bar, such as whether a plugin may use a capability.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Question {
+    /// The question.
+    pub title: String,
+    /// More about it.
+    pub message: Option<String>,
+    /// The answers, the safest first.
+    pub choices: Vec<QuestionChoice>,
+}
+
+/// One answer to a [`Question`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuestionChoice {
+    /// What [`PluginUi::ask`] returns when it is picked.
+    pub id: String,
+    /// Its button's text.
+    pub title: String,
+    /// Shown as a destructive choice.
+    pub destructive: bool,
+}
+
+impl QuestionChoice {
+    /// A choice.
+    pub fn new(id: &str, title: &str, destructive: bool) -> Self {
+        Self {
+            id: id.to_owned(),
+            title: title.to_owned(),
+            destructive,
+        }
+    }
+}
+
+/// A web request of a plugin, already allowed by the broker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpRequest {
+    /// An http or https URL.
+    pub url: String,
+    /// `GET`, `POST`, ...
+    pub method: String,
+    /// Header names and values.
+    pub headers: Vec<(String, String)>,
+    /// The body.
+    pub body: Option<Vec<u8>>,
+}
+
+/// The answer to an [`HttpRequest`]; any status counts as an answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpResponse {
+    /// The URL after redirects.
+    pub url: String,
+    /// The status code.
+    pub status: u16,
+    /// The status text.
+    pub status_text: String,
+    /// Header names and values.
+    pub headers: Vec<(String, String)>,
+    /// The body.
+    pub body: Vec<u8>,
+}
 
 /// What plugins need from the app beyond the broker's checks.
 pub trait PluginUi: Send + Sync {
@@ -48,14 +125,63 @@ pub trait PluginUi: Send + Sync {
     fn show_hud(&self, message: &str);
     /// Shows a failure in the HUD.
     fn show_failure(&self, message: &str);
+    /// Shows a toast outside a command run: in the bar if it is open, else in the HUD.
+    fn show_toast(&self, style: ToastStyle, message: &str) {
+        match style {
+            ToastStyle::Success => self.show_hud(message),
+            ToastStyle::Failure => self.show_failure(message),
+        }
+    }
     /// Puts text on the clipboard.
     fn copy_text(&self, text: &str) -> Result<(), String>;
     /// The clipboard's text, if it holds text.
     fn read_text(&self) -> Result<Option<String>, String>;
     /// Opens a web or mail link.
     fn open_url(&self, url: &str) -> Result<(), String>;
+    /// Opens a file or folder with its default application.
+    fn open_path(&self, path: &Path) -> Result<(), String> {
+        Err(format!("cannot open {} here", path.display()))
+    }
+    /// Shows a file or folder in the file manager.
+    fn reveal_path(&self, path: &Path) -> Result<(), String> {
+        Err(format!("cannot show {} here", path.display()))
+    }
+    /// The text selected in the frontmost application, if any.
+    fn selected_text(&self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    /// Asks `question` in the bar and waits for the answer: the ID of the picked choice, or
+    /// `None` when the user dismissed it or it cannot be asked.
+    fn ask(&self, _question: &Question) -> Option<String> {
+        None
+    }
+    /// Sends a web request.
+    fn fetch(&self, _request: &HttpRequest) -> Result<HttpResponse, String> {
+        Err("web requests are not available".into())
+    }
     /// The plugin commands changed: root search should search again.
     fn plugins_changed(&self);
+    /// The menus of tray commands changed: [`Plugins::trays`] has the new ones.
+    fn trays_changed(&self) {}
+}
+
+/// Where plugins keep their data.
+pub struct Stores {
+    /// The app's data folder: preferences and `LocalStorage`.
+    pub data: PathBuf,
+    /// The app's cache folder: `Cache`.
+    pub cache: PathBuf,
+    /// Where `password` preferences go.
+    pub secrets: Arc<dyn SecretStore>,
+}
+
+impl fmt::Debug for Stores {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Stores")
+            .field("data", &self.data)
+            .field("cache", &self.cache)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A plugin folder that could not be loaded.
@@ -69,6 +195,70 @@ pub struct LoadProblem {
     pub problems: Vec<String>,
 }
 
+/// A loaded plugin, for the extensions settings.
+#[derive(Debug, Clone)]
+pub struct ExtensionInfo {
+    /// Its ID.
+    pub id: PluginId,
+    /// Its name.
+    pub name: String,
+    /// What it does.
+    pub description: String,
+    /// Its version.
+    pub version: String,
+    /// Its folder.
+    pub folder: PathBuf,
+    /// Its icon, if it has one.
+    pub icon: Option<PathBuf>,
+    /// Why the host disabled it, if it did.
+    pub disabled: Option<String>,
+    /// The capabilities its manifest declares and what the user decided.
+    pub capabilities: Vec<CapabilitySetting>,
+    /// The plugin's own preferences.
+    pub preferences: FormView,
+    /// Its commands.
+    pub commands: Vec<CommandInfo>,
+}
+
+/// A command of a loaded plugin, for the extensions settings.
+#[derive(Debug, Clone)]
+pub struct CommandInfo {
+    /// Its name.
+    pub name: String,
+    /// Its title.
+    pub title: String,
+    /// `view`, `no-view`, `background` or `tray`.
+    pub mode: &'static str,
+    /// How often it runs, in seconds, for background and tray commands.
+    pub interval_secs: Option<u64>,
+    /// The command's own preferences.
+    pub preferences: FormView,
+}
+
+/// A declared capability and the user's decision.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CapabilitySetting {
+    /// The manifest key: `network`, `clipboard`, ...
+    pub key: String,
+    /// One sentence for the user.
+    pub summary: String,
+    /// Worth a warning.
+    pub warning: bool,
+    /// The decision.
+    pub state: CapabilityState,
+}
+
+/// What a plugin may do with a declared capability.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CapabilityState {
+    /// Allowed.
+    Allowed,
+    /// Refused.
+    Denied,
+    /// Asked on first use.
+    Ask,
+}
+
 /// What a folder held.
 #[derive(Debug, Clone)]
 enum Entry {
@@ -76,222 +266,20 @@ enum Entry {
     Problem(LoadProblem),
 }
 
-/// What a command asked the app to do while it ran: the outcome of its run or action.
-#[derive(Debug, Default)]
-struct Effects {
-    command: String,
-    hud: Option<String>,
-    toast: Option<(ToastStyle, String)>,
-    close: bool,
-}
-
-impl Effects {
-    fn outcome(self, otherwise: ActionOutcome) -> ActionOutcome {
-        if let Some(message) = self.hud {
-            ActionOutcome::Hud { message }
-        } else if let Some((style, message)) = self.toast {
-            ActionOutcome::Toast { style, message }
-        } else if self.close {
-            ActionOutcome::Close
-        } else {
-            otherwise
-        }
-    }
-}
-
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Carries out plugins' host API calls; the [`PluginHost`] calls it.
-struct Api {
-    packages: RwLock<HashMap<PluginId, Arc<Package>>>,
-    broker: Arc<Broker>,
-    ui: Arc<dyn PluginUi>,
-    /// Effects of the runs and actions in progress, by plugin.
-    running: Mutex<HashMap<PluginId, Effects>>,
-    /// Root search items must be built again (a plugin was disabled).
-    stale: AtomicBool,
-}
+/// Tray commands without an interval render once and keep their live view.
+const ONCE: Duration = Duration::from_hours(365 * 24);
+/// The longest the scheduler sleeps, so it notices when the plugins are gone.
+const MAX_SLEEP: Duration = Duration::from_secs(30);
 
-impl Api {
-    fn package(&self, plugin: &PluginId) -> Option<Arc<Package>> {
-        self.packages
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(plugin)
-            .cloned()
-    }
-
-    fn begin(&self, plugin: &PluginId, command: &str) {
-        lock(&self.running).insert(
-            plugin.clone(),
-            Effects {
-                command: command.to_owned(),
-                ..Effects::default()
-            },
-        );
-    }
-
-    fn end(&self, plugin: &PluginId) -> Effects {
-        lock(&self.running).remove(plugin).unwrap_or_default()
-    }
-
-    /// Records an effect of the run in progress; `false` when nothing runs.
-    fn record(&self, plugin: &PluginId, effect: impl FnOnce(&mut Effects)) -> bool {
-        match lock(&self.running).get_mut(plugin) {
-            Some(effects) => {
-                effect(effects);
-                true
-            }
-            None => false,
-        }
-    }
-
-    fn check(
-        &self,
-        plugin: &PluginId,
-        package: &Package,
-        request: &Request,
-    ) -> Result<(), ApiError> {
-        match self
-            .broker
-            .check(plugin, &package.manifest.capabilities, request)
-        {
-            Decision::Allowed => Ok(()),
-            Decision::Denied(denial) => Err(ApiError::new(
-                ApiErrorCode::PermissionDenied,
-                denial.message(request),
-            )),
-        }
-    }
-
-    fn preferences(package: &Package, command: &str) -> Value {
-        let manifest = &package.manifest;
-        let command_preferences = manifest
-            .command(command)
-            .map(|command| command.preferences.as_slice())
-            .unwrap_or_default();
-        let values: Map<String, Value> = manifest
-            .preferences
-            .iter()
-            .chain(command_preferences)
-            .map(|preference| {
-                (
-                    preference.name.clone(),
-                    preference.default.clone().unwrap_or(Value::Null),
-                )
-            })
-            .collect();
-        Value::Object(values)
-    }
-}
-
-fn text_param(params: &Value, name: &str) -> Result<String, ApiError> {
-    params
-        .get(name)
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| {
-            ApiError::new(
-                ApiErrorCode::InvalidArgument,
-                format!("{name} must be a string"),
-            )
-        })
-}
-
-impl ApiHandler for Api {
-    fn call(&self, plugin: &PluginId, method: &str, params: Value) -> Result<Value, ApiError> {
-        let Some(package) = self.package(plugin) else {
-            return Err(ApiError::new(
-                ApiErrorCode::Failed,
-                "the plugin is not loaded",
-            ));
-        };
-        match method {
-            "showHud" => {
-                let title = text_param(&params, "title")?;
-                if !self.record(plugin, |effects| effects.hud = Some(title.clone())) {
-                    self.ui.show_hud(&title);
-                }
-                Ok(Value::Null)
-            }
-            "showToast" => {
-                let title = text_param(&params, "title")?;
-                let style = match params.get("style").and_then(Value::as_str) {
-                    None | Some("success") => ToastStyle::Success,
-                    Some("failure") => ToastStyle::Failure,
-                    Some(other) => {
-                        return Err(ApiError::new(
-                            ApiErrorCode::InvalidArgument,
-                            format!("style {other:?} must be \"success\" or \"failure\""),
-                        ));
-                    }
-                };
-                if !self.record(plugin, |effects| {
-                    effects.toast = Some((style, title.clone()));
-                }) {
-                    match style {
-                        ToastStyle::Success => self.ui.show_hud(&title),
-                        ToastStyle::Failure => self.ui.show_failure(&title),
-                    }
-                }
-                Ok(Value::Null)
-            }
-            "closeBar" => {
-                self.record(plugin, |effects| effects.close = true);
-                Ok(Value::Null)
-            }
-            "clipboard.copy" => {
-                let text = text_param(&params, "text")?;
-                self.check(
-                    plugin,
-                    &package,
-                    &Request::Clipboard(ClipboardAccess::Write),
-                )?;
-                self.ui
-                    .copy_text(&text)
-                    .map(|()| Value::Null)
-                    .map_err(|message| ApiError::new(ApiErrorCode::Failed, message))
-            }
-            "clipboard.readText" => {
-                self.check(plugin, &package, &Request::Clipboard(ClipboardAccess::Read))?;
-                self.ui
-                    .read_text()
-                    .map(|text| text.map_or(Value::Null, Value::String))
-                    .map_err(|message| ApiError::new(ApiErrorCode::Failed, message))
-            }
-            "preferences" => {
-                let command = lock(&self.running)
-                    .get(plugin)
-                    .map(|effects| effects.command.clone())
-                    .unwrap_or_default();
-                Ok(Self::preferences(&package, &command))
-            }
-            "environment" => Ok(json!({
-                "pluginId": plugin.as_str(),
-                "pluginName": package.manifest.name,
-                "pluginVersion": package.manifest.version.to_string(),
-                "apiVersion": API_VERSION.to_string(),
-                "platform": match Platform::current() {
-                    Platform::Macos => "macos",
-                    Platform::Windows => "windows",
-                    Platform::Linux => "linux",
-                },
-                "isDevelopment": true,
-            })),
-            _ => Err(ApiError::new(
-                ApiErrorCode::Unsupported,
-                format!("{method} is not a host API of this Glinto version"),
-            )),
-        }
-    }
-
-    fn disabled(&self, plugin: &PluginId, reason: &str) {
-        self.stale.store(true, Ordering::Release);
-        self.ui.show_failure(&format!("{plugin}: {reason}"));
-        self.ui.plugins_changed();
-    }
+/// When interval commands run next; the scheduler thread waits on `wake`.
+#[derive(Default)]
+struct Timetable {
+    schedule: Mutex<Schedule>,
+    wake: Condvar,
 }
 
 struct Inner {
@@ -301,6 +289,9 @@ struct Inner {
     entries: RwLock<Arc<[Entry]>>,
     items: RwLock<Arc<[Item]>>,
     limits: Limits,
+    timetable: Arc<Timetable>,
+    /// The view of each tray command that rendered.
+    trays: Mutex<BTreeMap<(PluginId, String), u64>>,
 }
 
 /// The loaded plugins, their host and their root search items. Cheap to clone.
@@ -318,17 +309,33 @@ impl fmt::Debug for Plugins {
 }
 
 impl Plugins {
-    /// Plugins run by the host `config` starts, checked by `broker`.
-    pub fn new(config: HostConfig, broker: Arc<Broker>, ui: Arc<dyn PluginUi>) -> Self {
+    /// Plugins run by the host `config` starts, checked by `broker`, with their data in
+    /// `stores`. Starts the scheduler of interval commands.
+    pub fn new(
+        config: HostConfig,
+        broker: Arc<Broker>,
+        ui: Arc<dyn PluginUi>,
+        stores: Stores,
+    ) -> Self {
         let api = Arc::new(Api {
             packages: RwLock::default(),
             broker,
             ui,
             running: Mutex::default(),
-            stale: AtomicBool::new(false),
+            stale: std::sync::atomic::AtomicBool::new(false),
+            views: Mutex::default(),
+            storage: KeyValues::storage(stores.data.join("plugin-storage")),
+            cache: KeyValues::cache(stores.cache.join("plugin-cache")),
+            preferences: Arc::new(PreferenceStore::open(
+                stores.data.join(preferences::PREFERENCES_FILE),
+                stores.secrets,
+            )),
+            subtitles: RwLock::default(),
+            asking: Mutex::default(),
         });
         let host = PluginHost::new(config, Arc::clone(&api) as Arc<dyn ApiHandler>);
-        Self {
+        let timetable = Arc::new(Timetable::default());
+        let plugins = Self {
             inner: Arc::new(Inner {
                 host,
                 api,
@@ -336,8 +343,18 @@ impl Plugins {
                 entries: RwLock::new(Arc::from([])),
                 items: RwLock::new(Arc::from([])),
                 limits: Limits::default(),
+                timetable: Arc::clone(&timetable),
+                trays: Mutex::default(),
             }),
+        };
+        let weak = Arc::downgrade(&plugins.inner);
+        if let Err(error) = std::thread::Builder::new()
+            .name("plugin-scheduler".into())
+            .spawn(move || schedule_loop(&weak, &timetable))
+        {
+            log::warn!("cannot start the plugin scheduler: {error}");
         }
+        plugins
     }
 
     /// The provider for root search.
@@ -399,25 +416,16 @@ impl Plugins {
                 });
                 continue;
             }
-            if let Err(error) = self.inner.api.broker.approve(
-                &id,
-                package.manifest.capabilities.clone(),
-                GrantSource::Development,
-            ) {
-                log::warn!("cannot record the capabilities of {id}: {error}");
-            }
             packages.insert(id, Arc::clone(package));
         }
+        let api = &self.inner.api;
         let previous = std::mem::replace(
-            &mut *self
-                .inner
-                .api
-                .packages
-                .write()
-                .unwrap_or_else(PoisonError::into_inner),
+            &mut *api.packages.write().unwrap_or_else(PoisonError::into_inner),
             packages,
         );
-        // Runtimes start over with the new code and manifests.
+        // Runtimes start over with the new code and manifests; their views are gone.
+        lock(&self.inner.trays).clear();
+        lock(&api.views).clear();
         for id in previous.keys() {
             self.inner.host.unload(id);
         }
@@ -434,8 +442,48 @@ impl Plugins {
             .entries
             .write()
             .unwrap_or_else(PoisonError::into_inner) = entries.into();
+        self.reschedule();
         self.rebuild_items();
-        self.inner.api.ui.plugins_changed();
+        api.ui.plugins_changed();
+        api.ui.trays_changed();
+    }
+
+    /// Puts the interval and tray commands of the loaded plugins on the timetable; tray
+    /// commands render at once.
+    fn reschedule(&self) {
+        let mut jobs = Vec::new();
+        let mut trays = Vec::new();
+        for entry in self.entries().iter() {
+            let Entry::Ready(package) = entry else {
+                continue;
+            };
+            for command in &package.manifest.commands {
+                let job = Job {
+                    plugin: package.manifest.id.clone(),
+                    command: command.name.clone(),
+                };
+                let interval = command
+                    .interval
+                    .map(|interval| interval.duration().max(scheduler::MIN_INTERVAL));
+                match (command.mode, interval) {
+                    (CommandMode::Tray, interval) => {
+                        trays.push(job.clone());
+                        jobs.push((job, interval.unwrap_or(ONCE)));
+                    }
+                    (CommandMode::Background, Some(interval)) => jobs.push((job, interval)),
+                    _ => {}
+                }
+            }
+        }
+        let timetable = &self.inner.timetable;
+        let mut schedule = lock(&timetable.schedule);
+        let now = Instant::now();
+        schedule.set(jobs, now);
+        for job in &trays {
+            schedule.run_now(job, now);
+        }
+        drop(schedule);
+        timetable.wake.notify_all();
     }
 
     /// Folders that could not be loaded.
@@ -521,10 +569,16 @@ impl Plugins {
     fn command_items(&self, package: &Package) -> Vec<Item> {
         let manifest = &package.manifest;
         let disabled = self.inner.host.disabled_reason(&manifest.id);
+        let subtitles = self
+            .inner
+            .api
+            .subtitles
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
         manifest
             .commands
             .iter()
-            .filter(|command| matches!(command.mode, CommandMode::View | CommandMode::NoView))
+            .filter(|command| command.mode != CommandMode::Tray)
             .map(|command| {
                 let icon = command
                     .icon
@@ -538,6 +592,9 @@ impl Plugins {
                             path: package.asset(icon).to_string_lossy().into_owned(),
                         },
                     );
+                let reported = subtitles
+                    .get(&(manifest.id.clone(), command.name.clone()))
+                    .cloned();
                 let mut item = Item::new(
                     glinto_core::ItemId::new(
                         PROVIDER_ID,
@@ -550,6 +607,7 @@ impl Plugins {
                 .with_subtitle(
                     disabled
                         .clone()
+                        .or(reported)
                         .or_else(|| command.subtitle.clone())
                         .unwrap_or_else(|| manifest.name.clone()),
                 )
@@ -562,39 +620,20 @@ impl Plugins {
                 )
                 .with_action(ActionSpec::new(
                     RUN,
-                    if command.mode == CommandMode::View {
-                        "Open Command"
-                    } else {
-                        "Run Command"
+                    match command.mode {
+                        CommandMode::View => "Open Command",
+                        CommandMode::Background => "Run Now",
+                        CommandMode::NoView | CommandMode::Tray => "Run Command",
                     },
                 ));
-                item.arguments = command
-                    .arguments
-                    .iter()
-                    .map(|argument| ArgumentSpec {
-                        name: argument.name.clone(),
-                        placeholder: if argument.placeholder.is_empty() {
-                            argument.name.clone()
-                        } else {
-                            argument.placeholder.clone()
-                        },
-                        kind: match argument.kind {
-                            ArgumentType::Text => ArgumentKind::Text,
-                            ArgumentType::Password => ArgumentKind::Password,
-                            ArgumentType::Dropdown => ArgumentKind::Dropdown {
-                                options: argument
-                                    .options
-                                    .iter()
-                                    .map(|option| DropdownOption::new(&option.value, &option.title))
-                                    .collect(),
-                            },
-                        },
-                        required: argument.required,
-                    })
-                    .collect();
+                item.arguments = arguments(command);
                 if disabled.is_some() {
                     item.accessories.push(Accessory::Tag {
                         text: "Disabled".into(),
+                    });
+                } else if command.mode == CommandMode::Background {
+                    item.accessories.push(Accessory::Tag {
+                        text: "Background".into(),
                     });
                 }
                 item
@@ -604,6 +643,13 @@ impl Plugins {
 
     fn package(&self, plugin: &PluginId) -> Option<Arc<Package>> {
         self.inner.api.package(plugin)
+    }
+
+    fn name_of(&self, plugin: &PluginId) -> String {
+        self.package(plugin).map_or_else(
+            || plugin.to_string(),
+            |package| package.manifest.name.clone(),
+        )
     }
 
     fn run(&self, item: &Item, context: &ActionContext) -> Result<Outcome, ActionError> {
@@ -620,65 +666,234 @@ impl Plugins {
             .manifest
             .command(command_name)
             .ok_or_else(|| ActionError::ItemNotFound(item.id.to_string()))?;
-        let name = &package.manifest.name;
-        if let Some(missing) = package
-            .manifest
+        let mut values = Map::new();
+        for (spec, value) in command.arguments.iter().zip(&context.arguments) {
+            if !value.is_empty() {
+                values.insert(spec.name.clone(), Value::String(value.clone()));
+            }
+        }
+        Ok(self.start(&plugin, &command.name, values))
+    }
+
+    /// Starts a command the user picked: asks for missing preferences first.
+    fn start(
+        &self,
+        plugin: &PluginId,
+        command_name: &str,
+        arguments: Map<String, Value>,
+    ) -> Outcome {
+        let Some(package) = self.package(plugin) else {
+            return failure(format!("{plugin} is not loaded"));
+        };
+        let Some(command) = package.manifest.command(command_name) else {
+            return failure(format!(
+                "{} has no command “{command_name}”",
+                package.manifest.name
+            ));
+        };
+        let api = &self.inner.api;
+        if api
             .preferences
-            .iter()
-            .chain(&command.preferences)
-            .find(|preference| needs_value(preference))
+            .missing(&package, Some(command_name))
+            .is_empty()
         {
-            return Ok(failure(format!(
-                "{name} needs “{}” before it can run",
-                missing.title
-            )));
+            return self.execute(plugin, command_name, arguments);
+        }
+        let plugins = self.clone();
+        let (id, name) = (plugin.clone(), command_name.to_owned());
+        Outcome::Push(Box::new(OnboardingForm::new(
+            Arc::clone(&api.preferences),
+            Arc::clone(&package),
+            command_name,
+            &command.title,
+            Box::new(move || plugins.execute(&id, &name, arguments.clone())),
+        )))
+    }
+
+    /// Runs a command the user started, with its preferences set.
+    fn execute(
+        &self,
+        plugin: &PluginId,
+        command_name: &str,
+        arguments: Map<String, Value>,
+    ) -> Outcome {
+        let Some(package) = self.package(plugin) else {
+            return failure(format!("{plugin} is not loaded"));
+        };
+        let Some(command) = package.manifest.command(command_name) else {
+            return failure(format!("{plugin} has no command “{command_name}”"));
+        };
+        let name = &package.manifest.name;
+        if command.mode == CommandMode::Tray {
+            self.render_tray(plugin, command_name);
+            return ActionOutcome::Close.into();
         }
         let source = match package.read_command(&command.name) {
             Ok(source) => source,
-            Err(error) => return Ok(failure(format!("{name}: {error}"))),
+            Err(error) => return failure(format!("{name}: {error}")),
         };
-        let mut arguments = Map::new();
-        for (spec, value) in command.arguments.iter().zip(&context.arguments) {
-            if !value.is_empty() {
-                arguments.insert(spec.name.clone(), Value::String(value.clone()));
-            }
-        }
         let api = &self.inner.api;
-        api.begin(&plugin, &command.name);
+        api.begin(plugin, &command.name, false);
         let result = self.inner.host.run(
-            &plugin,
+            plugin,
             &command.name,
             command.mode,
             source,
             self.inner.limits,
             Launch { arguments },
         );
-        let effects = api.end(&plugin);
+        let effects = api.end(plugin);
         match result {
-            Ok(RunOutcome::Done) => Ok(effects.outcome(ActionOutcome::Close).into()),
-            Ok(RunOutcome::View { view, content }) => match parse_list(&content, &package.root) {
-                Ok(list) => Ok(Outcome::Push(Box::new(PluginListView {
-                    plugins: self.clone(),
-                    plugin,
-                    command: command.name.clone(),
-                    title: command.title.clone(),
+            Ok(RunOutcome::Done) => {
+                let otherwise = if command.mode == CommandMode::Background {
+                    // Its subtitle may have changed.
+                    self.rebuild_items();
+                    ActionOutcome::Hud {
+                        message: format!("{} finished", command.title),
+                    }
+                } else {
+                    ActionOutcome::Close
+                };
+                self.finish(plugin, &command.name, effects)
+                    .unwrap_or_else(|| otherwise.into())
+            }
+            Ok(RunOutcome::View { view, content }) => {
+                let state = Arc::new(ViewState::new(content, ViewKind::Bar, package.root.clone()));
+                lock(&api.views).insert((plugin.clone(), view), Arc::clone(&state));
+                Outcome::Push(Box::new(PluginViewController::new(
+                    self.clone(),
+                    plugin.clone(),
+                    &command.name,
+                    &command.title,
                     view,
-                    list,
-                }))),
-                Err(error) => {
-                    self.inner.host.release(&plugin, view);
-                    log::warn!("plugin {plugin} returned a view with a problem: {error}");
-                    Ok(failure(format!(
-                        "{name} returned a view with a problem: {error}"
-                    )))
-                }
-            },
-            Ok(RunOutcome::Failed { error }) => Ok(self.failed(&plugin, name, &error)),
-            Err(error) => Ok(self.host_failed(name, &error)),
+                    state,
+                )))
+            }
+            Ok(RunOutcome::Failed { error }) => {
+                self.discard(plugin, &effects);
+                self.failed(plugin, name, &error)
+            }
+            Err(error) => self.host_failed(name, &error),
         }
     }
 
+    /// Runs handler `handler` of view `view` for a user action, with `args`. `None` when the
+    /// plugin asked for nothing: the view stays as it is (or as the plugin rendered it).
+    fn run_in_view(
+        &self,
+        plugin: &PluginId,
+        command: &str,
+        view: u64,
+        handler: u64,
+        args: Vec<Value>,
+    ) -> Option<Outcome> {
+        let inner = &self.inner;
+        inner.api.begin(plugin, command, false);
+        let result = inner
+            .host
+            .action(plugin, view, handler, args, inner.limits.timeout_ms);
+        let effects = inner.api.end(plugin);
+        match result {
+            Ok(RunOutcome::Failed { error }) => {
+                self.discard(plugin, &effects);
+                Some(self.failed(plugin, &self.name_of(plugin), &error))
+            }
+            Ok(_) => self.finish(plugin, command, effects),
+            Err(error) => {
+                self.discard(plugin, &effects);
+                Some(self.host_failed(&self.name_of(plugin), &error))
+            }
+        }
+    }
+
+    /// Forgets a view a failed action pushed.
+    fn discard(&self, plugin: &PluginId, effects: &Effects) {
+        if let Some(view) = effects.push {
+            self.close_view(plugin, view);
+        }
+    }
+
+    /// What the plugin asked for during a run or action, as an outcome; `None` if nothing.
+    fn finish(&self, plugin: &PluginId, command: &str, effects: Effects) -> Option<Outcome> {
+        if let Some(errors) = effects.reject {
+            self.discard(
+                plugin,
+                &Effects {
+                    push: effects.push,
+                    ..Effects::default()
+                },
+            );
+            return Some(ActionOutcome::Invalid { errors }.into());
+        }
+        if let Some((name, arguments)) = effects.launch {
+            self.discard(
+                plugin,
+                &Effects {
+                    push: effects.push,
+                    ..Effects::default()
+                },
+            );
+            return Some(self.start(plugin, &name, arguments));
+        }
+        if let Some(view) = effects.push {
+            let state = lock(&self.inner.api.views)
+                .get(&(plugin.clone(), view))
+                .cloned()?;
+            let title = self
+                .package(plugin)
+                .and_then(|package| package.manifest.command(command).map(|c| c.title.clone()))
+                .unwrap_or_default();
+            return Some(Outcome::Push(Box::new(PluginViewController::new(
+                self.clone(),
+                plugin.clone(),
+                command,
+                &title,
+                view,
+                state,
+            ))));
+        }
+        let outcome = if let Some(text) = effects.paste {
+            ActionOutcome::PasteText { text }
+        } else if let Some(message) = effects.hud {
+            ActionOutcome::Hud { message }
+        } else if effects.close {
+            ActionOutcome::Close
+        } else if effects.pop {
+            ActionOutcome::Pop
+        } else if let Some((style, message)) = effects.toast {
+            ActionOutcome::Toast { style, message }
+        } else {
+            return None;
+        };
+        Some(outcome.into())
+    }
+
+    /// Opens a link or path an action of a view names; paths need `fs.read`.
+    fn open_for(&self, plugin: &PluginId, command: &str, target: &str, reveal: bool) -> Outcome {
+        let Some(package) = self.package(plugin) else {
+            return failure(format!("{plugin} is not loaded"));
+        };
+        let api = &self.inner.api;
+        api.begin(plugin, command, false);
+        let result = api.open(plugin, &package, target, reveal);
+        api.end(plugin);
+        match result {
+            Ok(_) => ActionOutcome::Close.into(),
+            Err(error) => failure(error.message),
+        }
+    }
+
+    /// A view closed: the plugin unmounts it.
+    fn close_view(&self, plugin: &PluginId, view: u64) {
+        lock(&self.inner.api.views).remove(&(plugin.clone(), view));
+        self.inner.host.release(plugin, view);
+    }
+
     fn failed(&self, plugin: &PluginId, name: &str, error: &RunError) -> Outcome {
+        failure(self.failure_message(plugin, name, error))
+    }
+
+    fn failure_message(&self, plugin: &PluginId, name: &str, error: &RunError) -> String {
         log::warn!(
             "plugin {plugin} failed ({:?}): {}",
             error.kind,
@@ -699,29 +914,377 @@ impl Plugins {
         if self.inner.api.stale.swap(false, Ordering::AcqRel) {
             self.rebuild_items();
         }
-        failure(message)
+        message
     }
 
     fn host_failed(&self, name: &str, error: &HostError) -> Outcome {
+        failure(self.host_failure_message(name, error))
+    }
+
+    fn host_failure_message(&self, name: &str, error: &HostError) -> String {
         log::warn!("plugin {name}: {error}");
         if self.inner.api.stale.swap(false, Ordering::AcqRel) {
             self.rebuild_items();
         }
-        failure(match error {
+        match error {
             HostError::Disabled(reason) => format!("{name}: {reason}"),
             HostError::Crashed => format!("{name} stopped the plugin host; it restarts on its own"),
             HostError::Unresponsive => format!("{name} stopped responding and was stopped"),
             HostError::Unavailable(reason) => format!("Plugins are not available: {reason}"),
-        })
+        }
+    }
+
+    /// Runs an interval or tray command the scheduler says is due.
+    fn run_scheduled(&self, job: &Job) {
+        let Some(package) = self.package(&job.plugin) else {
+            return;
+        };
+        let Some(command) = package.manifest.command(&job.command) else {
+            return;
+        };
+        if self.inner.host.disabled_reason(&job.plugin).is_some() {
+            return;
+        }
+        if !self
+            .inner
+            .api
+            .preferences
+            .missing(&package, Some(&job.command))
+            .is_empty()
+        {
+            log::debug!("{}/{} waits for its preferences", job.plugin, job.command);
+            return;
+        }
+        match command.mode {
+            CommandMode::Tray => self.render_tray(&job.plugin, &job.command),
+            CommandMode::Background => self.run_background(&package, command),
+            CommandMode::View | CommandMode::NoView => {}
+        }
+    }
+
+    fn run_background(&self, package: &Package, command: &Command) {
+        let plugin = &package.manifest.id;
+        let source = match package.read_command(&command.name) {
+            Ok(source) => source,
+            Err(error) => {
+                log::warn!("{plugin}/{}: {error}", command.name);
+                return;
+            }
+        };
+        let api = &self.inner.api;
+        api.begin(plugin, &command.name, true);
+        let result = self.inner.host.run(
+            plugin,
+            &command.name,
+            CommandMode::Background,
+            source,
+            self.inner.limits,
+            Launch::default(),
+        );
+        api.end(plugin);
+        let name = &package.manifest.name;
+        match result {
+            Ok(RunOutcome::Done) => log::debug!("{plugin}/{} ran in the background", command.name),
+            Ok(RunOutcome::View { view, .. }) => self.inner.host.release(plugin, view),
+            Ok(RunOutcome::Failed { error }) => {
+                self.failure_message(plugin, name, &error);
+            }
+            Err(error) => {
+                self.host_failure_message(name, &error);
+            }
+        }
+    }
+
+    /// Runs a tray command and keeps its menu's view, in place of the one before.
+    fn render_tray(&self, plugin: &PluginId, command_name: &str) {
+        let Some(package) = self.package(plugin) else {
+            return;
+        };
+        let source = match package.read_command(command_name) {
+            Ok(source) => source,
+            Err(error) => {
+                log::warn!("{plugin}/{command_name}: {error}");
+                return;
+            }
+        };
+        let api = &self.inner.api;
+        api.begin(plugin, command_name, true);
+        let result = self.inner.host.run(
+            plugin,
+            command_name,
+            CommandMode::Tray,
+            source,
+            self.inner.limits,
+            Launch::default(),
+        );
+        api.end(plugin);
+        let name = &package.manifest.name;
+        let key = (plugin.clone(), command_name.to_owned());
+        let view = match result {
+            Ok(RunOutcome::View { view, content }) => {
+                let state = ViewState::new(content, ViewKind::Tray, package.root.clone());
+                lock(&api.views).insert((plugin.clone(), view), Arc::new(state));
+                Some(view)
+            }
+            Ok(RunOutcome::Done) => None,
+            Ok(RunOutcome::Failed { error }) => {
+                self.failure_message(plugin, name, &error);
+                None
+            }
+            Err(error) => {
+                self.host_failure_message(name, &error);
+                None
+            }
+        };
+        let previous = {
+            let mut trays = lock(&self.inner.trays);
+            match view {
+                Some(view) => trays.insert(key, view),
+                None => trays.remove(&key),
+            }
+        };
+        if let Some(previous) = previous {
+            self.close_view(plugin, previous);
+        }
+        api.ui.trays_changed();
+    }
+
+    /// The menus of the tray commands, in plugin and command order.
+    pub fn trays(&self) -> Vec<TrayMenu> {
+        let trays = lock(&self.inner.trays).clone();
+        let views = lock(&self.inner.api.views).clone();
+        trays
+            .into_iter()
+            .filter_map(|((plugin, command), view)| {
+                let state = views.get(&(plugin.clone(), view))?;
+                let package = self.package(&plugin)?;
+                let (title, tooltip, entries) = match tray::parse_tray(&state.content()) {
+                    Ok(menu) => menu,
+                    Err(error) => {
+                        log::warn!("tray menu of {plugin}/{command}: {error}");
+                        return None;
+                    }
+                };
+                let fallback = package
+                    .manifest
+                    .command(&command)
+                    .map_or_else(|| package.manifest.name.clone(), |c| c.title.clone());
+                Some(TrayMenu {
+                    icon: package
+                        .manifest
+                        .icon
+                        .as_ref()
+                        .map(|icon| package.asset(icon)),
+                    tooltip: tooltip.unwrap_or(fallback),
+                    title,
+                    entries,
+                    plugin,
+                    command,
+                    view,
+                })
+            })
+            .collect()
+    }
+
+    /// The user picked an item of a tray menu. What the plugin asks for is shown in the HUD.
+    pub fn tray_action(&self, plugin: &PluginId, command: &str, handler: u64) {
+        let view = lock(&self.inner.trays)
+            .get(&(plugin.clone(), command.to_owned()))
+            .copied();
+        let Some(view) = view else {
+            return;
+        };
+        let ui = &self.inner.api.ui;
+        match self.run_in_view(plugin, command, view, handler, Vec::new()) {
+            Some(Outcome::Action(outcome)) => match outcome {
+                ActionOutcome::Hud { message } => ui.show_hud(&message),
+                ActionOutcome::Toast { style, message } => ui.show_toast(style, &message),
+                ActionOutcome::CopyText { text } | ActionOutcome::PasteText { text } => {
+                    match ui.copy_text(&text) {
+                        Ok(()) => ui.show_hud("Copied to Clipboard"),
+                        Err(error) => ui.show_failure(&error),
+                    }
+                }
+                ActionOutcome::Invalid { errors } => {
+                    ui.show_failure(errors.message.as_deref().unwrap_or("The plugin refused"));
+                }
+                _ => {}
+            },
+            // A tray menu cannot show views.
+            Some(Outcome::Push(_) | Outcome::Refresh) | None => {}
+        }
+    }
+
+    /// The loaded plugins with their settings, for Settings › Extensions.
+    pub fn extensions(&self) -> Vec<ExtensionInfo> {
+        let api = &self.inner.api;
+        self.entries()
+            .iter()
+            .filter_map(|entry| match entry {
+                Entry::Ready(package) => Some(package),
+                Entry::Problem(_) => None,
+            })
+            .map(|package| {
+                let manifest = &package.manifest;
+                let declared = &manifest.capabilities;
+                let unapproved: Vec<&str> = api
+                    .broker
+                    .unapproved(&manifest.id, declared)
+                    .iter()
+                    .map(|info| info.key)
+                    .collect();
+                let revoked = api
+                    .broker
+                    .grant(&manifest.id)
+                    .map(|grant| grant.revoked)
+                    .unwrap_or_default();
+                let capabilities = declared
+                    .describe()
+                    .into_iter()
+                    .map(|info| CapabilitySetting {
+                        key: info.key.to_owned(),
+                        state: if revoked.iter().any(|key| key == info.key) {
+                            CapabilityState::Denied
+                        } else if unapproved.contains(&info.key) {
+                            CapabilityState::Ask
+                        } else {
+                            CapabilityState::Allowed
+                        },
+                        summary: info.summary,
+                        warning: info.warning,
+                    })
+                    .collect();
+                ExtensionInfo {
+                    id: manifest.id.clone(),
+                    name: manifest.name.clone(),
+                    description: manifest.description.clone(),
+                    version: manifest.version.to_string(),
+                    folder: package.root.clone(),
+                    icon: manifest.icon.as_ref().map(|icon| package.asset(icon)),
+                    disabled: self.inner.host.disabled_reason(&manifest.id),
+                    capabilities,
+                    preferences: settings_form(&api.preferences, package, None),
+                    commands: manifest
+                        .commands
+                        .iter()
+                        .map(|command| CommandInfo {
+                            name: command.name.clone(),
+                            title: command.title.clone(),
+                            mode: command.mode.as_str(),
+                            interval_secs: command
+                                .interval
+                                .map(|interval| interval.duration().as_secs()),
+                            preferences: settings_form(
+                                &api.preferences,
+                                package,
+                                Some(&command.name),
+                            ),
+                        })
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+
+    /// Saves preferences from Settings › Extensions: the plugin's own (`command` `None`) or
+    /// one command's.
+    pub fn save_preferences(
+        &self,
+        plugin: &PluginId,
+        command: Option<&str>,
+        values: &FormValues,
+    ) -> Result<(), FormErrors> {
+        let package = self
+            .package(plugin)
+            .ok_or_else(|| FormErrors::new().with_message(format!("{plugin} is not loaded")))?;
+        save_form(&self.inner.api.preferences, &package, command, values)?;
+        // Interval commands that waited for their preferences can run now.
+        self.reschedule();
+        Ok(())
+    }
+
+    /// Changes the decision on a declared capability from Settings › Extensions.
+    pub fn set_capability(
+        &self,
+        plugin: &PluginId,
+        key: &str,
+        state: CapabilityState,
+    ) -> Result<(), String> {
+        let package = self
+            .package(plugin)
+            .ok_or_else(|| format!("{plugin} is not loaded"))?;
+        let broker = &self.inner.api.broker;
+        let declared = &package.manifest.capabilities;
+        if !declared.describe().iter().any(|info| info.key == key) {
+            return Err(format!("{key} is not declared by {plugin}"));
+        }
+        let result = match state {
+            CapabilityState::Allowed => broker.approve_key(plugin, declared, key),
+            CapabilityState::Denied => broker.revoke(plugin, key),
+            CapabilityState::Ask => broker
+                .restore(plugin, key)
+                .and_then(|()| broker.unapprove_key(plugin, key)),
+        };
+        result.map_err(|error| error.to_string())
     }
 }
 
-/// A required preference without a value. Values set by the user come with the extensions
-/// settings; until then only defaults count.
-fn needs_value(preference: &Preference) -> bool {
-    preference.required
-        && preference.default.is_none()
-        && preference.kind != PreferenceType::Checkbox
+/// Runs interval and tray commands when they are due, until the plugins are dropped.
+fn schedule_loop(plugins: &Weak<Inner>, timetable: &Timetable) {
+    loop {
+        let due = {
+            let mut schedule = lock(&timetable.schedule);
+            let now = Instant::now();
+            let due = schedule.take_due(now);
+            if due.is_empty() {
+                let sleep = schedule
+                    .next_due()
+                    .map_or(MAX_SLEEP, |at| at.saturating_duration_since(now))
+                    .min(MAX_SLEEP);
+                drop(
+                    timetable
+                        .wake
+                        .wait_timeout(schedule, sleep)
+                        .unwrap_or_else(PoisonError::into_inner),
+                );
+            }
+            due
+        };
+        let Some(inner) = plugins.upgrade() else {
+            return;
+        };
+        let plugins_now = Plugins { inner };
+        for job in &due {
+            plugins_now.run_scheduled(job);
+        }
+    }
+}
+
+fn arguments(command: &Command) -> Vec<ArgumentSpec> {
+    command
+        .arguments
+        .iter()
+        .map(|argument| ArgumentSpec {
+            name: argument.name.clone(),
+            placeholder: if argument.placeholder.is_empty() {
+                argument.name.clone()
+            } else {
+                argument.placeholder.clone()
+            },
+            kind: match argument.kind {
+                ArgumentType::Text => ArgumentKind::Text,
+                ArgumentType::Password => ArgumentKind::Password,
+                ArgumentType::Dropdown => ArgumentKind::Dropdown {
+                    options: argument
+                        .options
+                        .iter()
+                        .map(|option| DropdownOption::new(&option.value, &option.title))
+                        .collect(),
+                },
+            },
+            required: argument.required,
+        })
+        .collect()
 }
 
 fn failure(message: String) -> Outcome {
@@ -856,79 +1419,6 @@ impl Provider for PluginsProvider {
                 action: action_id.to_owned(),
             }),
         }
-    }
-}
-
-/// The list a `view` command returned. Closing it lets the plugin forget its handlers.
-struct PluginListView {
-    plugins: Plugins,
-    plugin: PluginId,
-    command: String,
-    title: String,
-    view: u64,
-    list: PluginList,
-}
-
-impl ViewController for PluginListView {
-    fn title(&self) -> String {
-        self.title.clone()
-    }
-
-    fn render(&mut self, _query: &str) -> View {
-        self.list.view.clone().into()
-    }
-
-    fn perform(
-        &mut self,
-        item_id: &str,
-        action_id: &str,
-        _context: &ActionContext,
-    ) -> Result<Outcome, ActionError> {
-        let target = self
-            .list
-            .actions
-            .get(&(item_id.to_owned(), action_id.to_owned()))
-            .cloned()
-            .ok_or_else(|| ActionError::Unsupported {
-                item: item_id.to_owned(),
-                action: action_id.to_owned(),
-            })?;
-        match target {
-            RowAction::Copy(text) => Ok(ActionOutcome::CopyText { text }.into()),
-            RowAction::Open(url) => match self.plugins.inner.api.ui.open_url(&url) {
-                Ok(()) => Ok(ActionOutcome::Close.into()),
-                Err(message) => Ok(failure(message)),
-            },
-            RowAction::Handler(handler) => {
-                let inner = &self.plugins.inner;
-                let name = self.plugins.package(&self.plugin).map_or_else(
-                    || self.plugin.to_string(),
-                    |package| package.manifest.name.clone(),
-                );
-                inner.api.begin(&self.plugin, &self.command);
-                let result = inner.host.action(
-                    &self.plugin,
-                    self.view,
-                    handler,
-                    Vec::new(),
-                    inner.limits.timeout_ms,
-                );
-                let effects = inner.api.end(&self.plugin);
-                match result {
-                    Ok(RunOutcome::Failed { error }) => {
-                        Ok(self.plugins.failed(&self.plugin, &name, &error))
-                    }
-                    Ok(_) => Ok(effects.outcome(ActionOutcome::KeepOpen).into()),
-                    Err(error) => Ok(self.plugins.host_failed(&name, &error)),
-                }
-            }
-        }
-    }
-}
-
-impl Drop for PluginListView {
-    fn drop(&mut self) {
-        self.plugins.inner.host.release(&self.plugin, self.view);
     }
 }
 
