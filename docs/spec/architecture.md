@@ -291,6 +291,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Script commands (SCRIPT-1) | The file runs itself (shebang) with the executable bit, own process group, login shell `PATH` | By extension (`powershell`, `cmd`, `py`, `node`, Git Bash), `CREATE_NO_WINDOW`, job object | as macOS | same |
 | Settings pages (SYS-2) | System Settings panes through `x-apple.systempreferences:` URLs (System Preferences panes before macOS 13) | `ms-settings:` pages; Control Panel items and `.msc` tools through the shell | The desktop's settings app: `gnome-control-center`, `systemsettings`, `cinnamon-settings`, the Xfce dialogs | same |
 | Color picker (COLOR-1) | `NSColorSampler` (the system loupe) | The display under the pointer captured with GDI (`BitBlt`); Glinto's own fullscreen loupe window | The monitor under the pointer captured with `GetImage`; Glinto's own fullscreen loupe window | Screenshot portal `PickColor`; not available without the portal |
+| Notifications (TIMER-1) | `UNUserNotificationCenter` authorization (asked for when a countdown starts); unbundled development builds count as allowed; sent through the notification plugin | Always available (toasts); sent through the notification plugin | An owner of `org.freedesktop.Notifications` on the session bus, or an activatable one; sent by `glinto-platform` over a kept connection, so failures are reported | same |
 
 **Permissions** (`glinto_platform::permissions`) are one place for the privacy permissions
 macOS asks the user for: Accessibility (moving windows, sending keys and pasting, reading the
@@ -427,8 +428,9 @@ host trait, so the desktop app only supplies the selection, clipboard, bar and n
 - **Timers** (TIMER-1): countdowns from natural durations (`10m`, `1h30`, `90 seconds`,
   `at 9:30`), stopwatches and Pomodoro sessions live in `timers.json` in the data folder
   and survive restarts. A ticker thread finishes due timers with a notification and sound
-  (a HUD where no notification service runs) and keeps the tray title and tooltip on the
-  next timer to end. Typing `timer 10m tea` in the bar answers inline with the end time.
+  (the alert window where no notification can be shown, see below) and keeps the tray title
+  and tooltip on the next timer to end. Typing `timer 10m tea` in the bar answers inline with
+  the end time.
 - **Color picker** (COLOR-1): a pick goes through the platform's picker (see the table). On
   Windows and X11 the captured pixels reach the loupe window through the `media:` scheme
   (`media:picker/<generation>`, raw RGBA) and the window answers with the chosen point;
@@ -436,6 +438,20 @@ host trait, so the desktop app only supplies the selection, clipboard, bar and n
   Picked colors go to `colors.json` (the last 200) and show in the Color History grid.
   Colors copy as HEX, RGB, HSL, OKLCH, SwiftUI or a CSS variable, and typed colors (`#ff8800`,
   `rgb(…)`, `hsl(…)`, `oklch(…)`, `color teal`) are answered inline in the bar with a swatch.
+
+**Notifications** go through one service in the desktop app (`notifications.rs`). The
+notification plugin reports success as soon as it queues a notification, even when nothing
+will show it, so the service first asks `glinto_platform::notifications::availability`
+(table above). A positive answer is remembered until a send fails; then the platform is
+asked again and the send retried once. A negative answer is asked again next time, since a
+notification server may start or the user may allow notifications meanwhile. When no
+notification can reach the user, the **alert window** (label `alert`) shows it instead: an
+always-on-top window in the top right corner of the screen with the mouse that does not take
+the keyboard focus, one card per alert (newest first, three visible, more scroll) that stays
+until dismissed, with an action where the notice has one (Restart for a timer), Escape
+dismissing the newest; the platform's alarm sound plays with it (`canberra-gtk-play`, else
+`pw-play` or `paplay` with the freedesktop theme's file, on Linux; `afplay` on macOS; the
+system beep on Windows).
 
 ### 5.1 File index
 
