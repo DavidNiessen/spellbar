@@ -97,7 +97,7 @@ Each feature has an ID used in issues, the roadmap and commit scopes.
 | FILE-3 | Content search (full-text index for text, Markdown, PDF, Office files) with "why this result" highlighting. | P1 |
 | FILE-4 | Semantic file search using an on-device embedding model. | P2 |
 | FILE-5 | OCR of images and screenshots so their text is searchable. | P1 |
-| FILE-6 | OS index integration: also query the search index the operating system already keeps (documents, mail, messages, events) where one exists, merged into file results. | P1 |
+| FILE-6 | OS index integration: search the contents of files through the full-text index the operating system already keeps, where one exists: a Search File Contents command, a `content:` operator, and an opt-in merge into root results. | P1 |
 | FILE-7 | Search operators and natural filters: `kind:`, `ext:`, `in:`, `modified:`, `size:`, and phrases such as "pdfs from last week". | P1 |
 | FILE-8 | Recent files and folders, from the OS and from Glinto's own history. | P0 |
 | FILE-9 | File shelf: collect files and text from anywhere into a temporary shelf, then drop or share them together. | P2 |

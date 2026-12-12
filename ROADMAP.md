@@ -48,7 +48,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Deep links (SET-6)
 - ✅ Command line: `glinto toggle`, `run`, `search` and `choose` for choices from stdin, through a per-user control socket (SET-7)
 
-## M2.5 · More built-in commands ⏳
+## M2.5 · More built-in commands ✅
 
 - ✅ Text tools and generators (TEXT-1)
 - ✅ Timers, stopwatches and Pomodoro (TIMER-1)
@@ -58,10 +58,10 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Browser bookmarks and history; open tabs on macOS (BROWSE-1)
 - ✅ Contacts from the address book and vCard folders (CONTACT-1); My Schedule and "join next meeting" from system calendars and iCalendar folders (CAL-1)
 - ✅ OS toggles: volume, Do Not Disturb, show desktop, hide apps, brightness, Bluetooth, Wi-Fi, empty clipboard, hidden files, each where the OS allows it
-- Run the user's own OS automations with parameters (SYS-3)
+- ✅ Run the user's own OS automations with parameters: Shortcuts on macOS, script commands elsewhere, all on the Automations page (SYS-3)
 - ✅ Run dialog with completion and history (RUN-1)
 - ✅ Scoped search with keyword chips (BAR-17) and file search operators (FILE-7)
-- File contents through the OS index (FILE-6)
+- ✅ File contents through the OS index: metadata index, Windows Search, LocalSearch (FILE-6)
 
 ## M3 · Plugin platform ⏳
 
