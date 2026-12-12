@@ -311,16 +311,23 @@ in the bar) and can be refreshed manually.
 
 ## 6. Developer experience (`@glinto/cli`)
 
+`@glinto/cli` installs the `glinto-plugin` command (not `glinto`, which is the app's own
+command line). Every command takes the plugin folder as its argument (default: the folder
+with `glinto.json` at or above the current one); problems print as `<file>: <path>: <reason>`
+and make the command exit with 1.
+
 | Command | Does |
 | --- | --- |
-| `npm create glinto-plugin` | Scaffold from templates (list, detail, form, background, tray, widget, AI tool). |
-| `glinto dev` | Build, install into the running app in development mode, hot reload on save, stream logs. |
-| `glinto build` | Production bundle; the same build CI runs. |
-| `glinto lint` | Biome rules, manifest validation, capability lint (flags APIs used without a capability and capabilities never used). |
-| `glinto test` | Headless test runner with a mock host and snapshot rendering of views. |
-| `glinto submit` | Checks everything, then opens a pull request to the official marketplace. |
-| `glinto package` | Builds a `.glinto` bundle for release assets and direct installs. |
-| `glinto marketplace init` | Creates a `glinto-marketplace.json` for a marketplace of your own. |
+| `glinto-plugin create [folder]` | Scaffolds from a template: `list`, `detail`, `form`, `no-view`, `background` or `tray`. Asks for what `--name`, `--id`, `--author`, `--description`, `--template` and `--title` leave out, or nothing with `--yes`. Writes the manifest, `package.json`, `tsconfig.json`, `biome.json`, README, CHANGELOG, a 512 px icon, the command and its test. Inside this repository's workspace it links `@glinto/api` and `@glinto/cli` from it. |
+| `glinto-plugin dev` | Builds on save (esbuild, with source maps), registers the folder with the running app over the control socket (see the architecture spec, §6.3), reloads only this plugin after each build and streams its `console` output and errors, mapped back to `src/`. An open view of the plugin renders again in place; one that cannot (pushed views, a plugin that no longer loads) closes and the bar goes back with a toast. Leaving `dev` unloads the folder. |
+| `glinto-plugin build` | Validates `glinto.json` against `schemas/plugin-manifest.v1.json` plus the rules the app applies (engine range, icon, intervals, arguments, preferences), then bundles each command into `dist/<name>.js`: ESM, `@glinto/api`, `react` and `react/jsx-runtime` left as imports, Node built-ins refused. Capabilities used without a declaration are warnings. |
+| `glinto-plugin lint` | The checks of `build`, Biome over `src/` and the manifest, the icon (a 512 x 512 PNG or square SVG; 256 px at least), a README, `fetch` hosts outside `capabilities.network`, capabilities used but not declared or declared but unused, imports of Node built-ins or unbundleable packages, and `eval`. |
+| `glinto-plugin test` | Vitest over `src/**/*.test.ts[x]`. `@glinto/api/testing` renders a command against a mock host (`render`, `run`) and records toasts, HUDs, clipboard, storage, requests and navigation; views can be searched, their actions invoked and forms submitted. |
+| `glinto-plugin pack` | Builds, then writes `<id>-<version>.glinto` (§7.2) and prints its SHA-256. Publishing is not part of it. |
+
+Not built yet: templates for widgets and AI tools, `glinto-plugin submit` (checks everything,
+then opens a pull request to the official marketplace) and `glinto-plugin marketplace init`
+(a `glinto-marketplace.json` for a marketplace of your own).
 
 ## 7. Sources and marketplaces
 
@@ -377,15 +384,15 @@ A marketplace is a git repository or folder with a `glinto-marketplace.json` at 
 ### 7.2 Plugin packages
 
 Whatever the source, the app installs a **built package**: the plugin's `glinto.json` plus the
-bundled JavaScript and assets that `glinto build` writes to `dist/`. The app never runs a build
+bundled JavaScript and assets that `glinto-plugin build` writes to `dist/`. The app never runs a build
 step or package manager itself.
 
 | Source type | Where the package comes from |
 | --- | --- |
-| Path in a marketplace or git repository | The `dist/` folder next to the plugin's `glinto.json`, committed by the author (`glinto build` keeps it reproducible) |
+| Path in a marketplace or git repository | The `dist/` folder next to the plugin's `glinto.json`, committed by the author (`glinto-plugin build` keeps it reproducible) |
 | GitHub repository | The release asset `<id>-<version>.glinto` for `ref` if it exists, otherwise the committed `dist/` |
 | Bundle URL or file | The `.glinto` file (a zip of `dist/`), checked against `sha256` when given |
-| Local folder | That folder: `glinto.json`, `dist/` and assets; `glinto dev` watches and rebuilds it |
+| Local folder | That folder: `glinto.json`, `dist/` and assets; `glinto-plugin dev` watches and rebuilds it |
 
 A built package is laid out like this; the manifest's paths (icons) are relative to its
 root, and command `<name>` is the module `dist/<name>.js`:
@@ -397,7 +404,13 @@ dist/
 assets/
 ```
 
-**Development folders.** Until direct installs exist, `settings.toml` lists plugins in
+A `.glinto` file (written by `glinto-plugin pack`) is a zip of that layout plus, when present,
+`README.md`, `CHANGELOG.md`, a `LICENSE` and `metadata/` (store screenshots); source maps and
+dotfiles stay out. Entries are sorted, deflated and dated 1980-01-01, so the same build gives
+the same bytes and the same SHA-256.
+
+**Development folders.** `glinto-plugin dev` loads a folder for as long as it runs. To keep
+plugins loaded without it, and until direct installs exist, `settings.toml` lists plugins in
 development under `[plugins] dev-folders`: a folder with `glinto.json`, or a folder whose
 subfolders hold plugins. Nothing is approved when they load: they ask on first use like any
 plugin. A folder that cannot load appears in root search with its problems.
@@ -438,7 +451,7 @@ Both get the same review. CI runs on every pull request:
 
 - manifest schema validation and ID uniqueness;
 - licence check (OSI-approved licences only) for the plugin and its dependencies;
-- lint, type check, `glinto test`;
+- lint, type check, `glinto-plugin test`;
 - a reproducible build from source with a pinned toolchain (for external entries, from the
   pinned commit);
 - a capability diff against the previous version, labelled for review;

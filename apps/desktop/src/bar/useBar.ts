@@ -16,6 +16,7 @@ import type {
   View,
   ViewHandle,
   ViewId,
+  ViewsClosed,
 } from "../ipc/types";
 import {
   bestIndex,
@@ -520,6 +521,19 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
   });
 
   /**
+   * A plugin was reloaded during development and some of its views cannot be shown again:
+   * go back to the view below the first of them (root search if none) and say so.
+   */
+  const onViewsClosed = useEffectEvent(({ views, style, message }: ViewsClosed) => {
+    const first = stack.findIndex((entry) => views.includes(entry.id));
+    if (first < 0) return;
+    for (const entry of stack.slice(first)) void backend.closeView(entry.id);
+    setStack(stack.slice(0, first));
+    if (first === 0) searchRoot(rootQuery);
+    setToast({ style, message });
+  });
+
+  /**
    * Root search results changed on their own (inline scripts, favorites, aliases): search
    * again in place.
    */
@@ -548,12 +562,14 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     });
     const unlistenView = backend.onViewChanged((id) => onViewChanged(id));
     const unlistenToast = backend.onViewToast((id, next) => onViewToast(id, next));
+    const unlistenClosed = backend.onViewsClosed((closed) => onViewsClosed(closed));
     const unlistenResults = backend.onResultsChanged(() => onResultsChanged());
     return () => {
       unlistenShown();
       unlistenHidden();
       unlistenView();
       unlistenToast();
+      unlistenClosed();
       unlistenResults();
     };
   }, [backend]);

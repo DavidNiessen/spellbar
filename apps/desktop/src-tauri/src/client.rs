@@ -157,8 +157,8 @@ fn choose(endpoint: &Endpoint, envelope: &Envelope) -> i32 {
             eprintln!("glinto: {message}");
             ERROR
         }
-        Ok(ServerMessage::Done) => {
-            eprintln!("glinto: unexpected answer from the app");
+        Ok(other) => {
+            eprintln!("glinto: unexpected answer from the app: {other:?}");
             ERROR
         }
         Err(error) => {

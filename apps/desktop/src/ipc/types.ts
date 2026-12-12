@@ -63,4 +63,5 @@ export type {
   ViewAction_Deserialize as ViewAction,
   ViewHandle_Serialize as ViewHandle,
   ViewId,
+  ViewsClosed,
 } from "./bindings.gen";

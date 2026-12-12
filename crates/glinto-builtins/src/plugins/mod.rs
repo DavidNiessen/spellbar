@@ -17,6 +17,10 @@
 //! A command whose required preferences have no value asks for them in a form before its
 //! first run ([`preferences`]). A folder whose plugin cannot load appears as an item that
 //! lists the problems, so a developer sees them.
+//!
+//! `glinto dev` adds a folder for as long as it runs ([`Plugins::develop`]): each rebuild
+//! reloads that plugin alone, its open views render again in place, and what it logs goes
+//! to the developer's terminal.
 
 mod api;
 mod controller;
@@ -27,10 +31,11 @@ pub mod storage;
 pub mod tray;
 pub mod view;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -38,18 +43,19 @@ use glinto_broker::Broker;
 use glinto_core::protocol::{DetailView, DropdownOption, FormErrors, FormValues, FormView};
 use glinto_core::{
     Accessory, ActionContext, ActionError, ActionOutcome, ActionSpec, ArgumentKind, ArgumentSpec,
-    Icon, Item, ItemKind, Outcome, Provider, SectionKind, ToastStyle, View, ViewController,
+    Icon, Item, ItemKind, Outcome, Provider, SectionKind, ToastStyle, View, ViewController, ViewId,
 };
 use glinto_plugin::ipc::{Launch, Limits, RunError, RunErrorKind, RunOutcome};
 use glinto_plugin::manifest::{API_VERSION, ArgumentType, Command, CommandMode, MANIFEST_FILE};
 use glinto_plugin::{
     ApiHandler, HostConfig, HostError, Package, PackageError, PluginHost, PluginId,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use self::api::{Api, Effects};
+use self::api::{Api, Effects, LogListener};
 pub use self::api::{Permission, permission_answer, permission_question};
-use self::controller::{PluginViewController, ViewKind, ViewState};
+use self::controller::{LiveView, PluginViewController, ViewKind, ViewState};
 pub use self::preferences::{MemorySecrets, PreferenceStore, SecretStore};
 use self::preferences::{OnboardingForm, save_form, settings_form};
 pub use self::privacy::{CapabilityUse, PluginPrivacy, RunRecord, ScheduledCommand};
@@ -165,6 +171,58 @@ pub trait PluginUi: Send + Sync {
     fn plugins_changed(&self);
     /// The menus of tray commands changed: [`Plugins::trays`] has the new ones.
     fn trays_changed(&self) {}
+    /// A plugin was reloaded and these open views of the bar cannot be shown again: the bar
+    /// goes back to the view below the first of them (or to root search) and shows a toast.
+    fn close_views(&self, _views: &[ViewId], _style: ToastStyle, _message: &str) {}
+}
+
+/// A line a plugin logged, or a failure of one of its commands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginLog {
+    /// The plugin.
+    pub plugin: String,
+    /// `log`, `info`, `warn`, `error` or `debug`.
+    pub level: String,
+    /// The message; errors carry their stack.
+    pub message: String,
+}
+
+/// What a development folder holds now, for `glinto dev`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevStatus {
+    /// The plugin, when it loaded.
+    pub plugin: Option<DevPlugin>,
+    /// Why it did not load.
+    pub problems: Vec<String>,
+    /// Open views that rendered again after the reload.
+    pub rendered: usize,
+    /// Open views that could not and were closed.
+    pub closed: usize,
+}
+
+/// A loaded development plugin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DevPlugin {
+    /// Its ID.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// Its version.
+    pub version: String,
+    /// Its commands.
+    pub commands: Vec<DevCommand>,
+}
+
+/// A command of a development plugin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DevCommand {
+    /// Its name.
+    pub name: String,
+    /// Its title.
+    pub title: String,
+    /// `view`, `no-view`, `background` or `tray`.
+    pub mode: String,
 }
 
 /// Where plugins keep their data.
@@ -298,7 +356,13 @@ struct Timetable {
 struct Inner {
     host: PluginHost,
     api: Arc<Api>,
+    /// The development folders of the settings.
     folders: RwLock<Vec<PathBuf>>,
+    /// Plugin folders `glinto dev` added, by session.
+    sessions: Mutex<Vec<(u64, PathBuf)>>,
+    next_session: AtomicU64,
+    /// The plugin views open in the bar.
+    live: Mutex<Vec<Weak<LiveView>>>,
     entries: RwLock<Arc<[Entry]>>,
     items: RwLock<Arc<[Item]>>,
     limits: Limits,
@@ -349,6 +413,7 @@ impl Plugins {
             )),
             subtitles: RwLock::default(),
             asking: Mutex::default(),
+            listeners: Mutex::default(),
         });
         let host = PluginHost::new(config, Arc::clone(&api) as Arc<dyn ApiHandler>);
         let timetable = Arc::new(Timetable::default());
@@ -357,6 +422,9 @@ impl Plugins {
                 host,
                 api,
                 folders: RwLock::default(),
+                sessions: Mutex::default(),
+                next_session: AtomicU64::new(1),
+                live: Mutex::default(),
                 entries: RwLock::new(Arc::from([])),
                 items: RwLock::new(Arc::from([])),
                 limits: Limits::default(),
@@ -392,27 +460,56 @@ impl Plugins {
                 .write()
                 .unwrap_or_else(PoisonError::into_inner),
         );
+        self.load_all(None);
+    }
+
+    /// Reads the plugins of the session and settings folders: their entries and the loaded
+    /// packages by ID (a second plugin with an ID already loaded is a problem).
+    fn read_entries(&self) -> (Vec<Entry>, HashMap<PluginId, Arc<Package>>) {
+        let sessions: Vec<PathBuf> = lock(&self.inner.sessions)
+            .iter()
+            .map(|(_, folder)| folder.clone())
+            .collect();
+        let folders = self
+            .inner
+            .folders
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        // Folders `glinto dev` added come first: they win over the same plugin elsewhere.
+        let mut seen = HashSet::new();
         let mut entries = Vec::new();
-        for folder in folders {
-            if folder.join(MANIFEST_FILE).is_file() {
+        for folder in &sessions {
+            if seen.insert(canonical(folder)) {
                 entries.push(load_folder(folder));
-            } else {
-                match std::fs::read_dir(folder) {
-                    Ok(children) => {
-                        let mut found: Vec<PathBuf> = children
-                            .filter_map(Result::ok)
-                            .map(|child| child.path())
-                            .filter(|path| path.join(MANIFEST_FILE).is_file())
-                            .collect();
-                        found.sort();
-                        entries.extend(found.iter().map(|path| load_folder(path)));
-                    }
-                    Err(error) => entries.push(Entry::Problem(LoadProblem {
-                        folder: folder.clone(),
-                        name: folder_name(folder),
-                        problems: vec![format!("cannot read the folder: {error}")],
-                    })),
+            }
+        }
+        for folder in &folders {
+            if folder.join(MANIFEST_FILE).is_file() {
+                if seen.insert(canonical(folder)) {
+                    entries.push(load_folder(folder));
                 }
+                continue;
+            }
+            match std::fs::read_dir(folder) {
+                Ok(children) => {
+                    let mut found: Vec<PathBuf> = children
+                        .filter_map(Result::ok)
+                        .map(|child| child.path())
+                        .filter(|path| path.join(MANIFEST_FILE).is_file())
+                        .collect();
+                    found.sort();
+                    for path in found {
+                        if seen.insert(canonical(&path)) {
+                            entries.push(load_folder(&path));
+                        }
+                    }
+                }
+                Err(error) => entries.push(Entry::Problem(LoadProblem {
+                    folder: folder.clone(),
+                    name: folder_name(folder),
+                    problems: vec![format!("cannot read the folder: {error}")],
+                })),
             }
         }
         let mut packages = HashMap::new();
@@ -437,16 +534,41 @@ impl Plugins {
             }
             packages.insert(id, Arc::clone(package));
         }
+        (entries, packages)
+    }
+
+    /// Reads every folder again. Plugins in `only` (or every plugin, when `None`) start over
+    /// with a new runtime, and their open views render again; the others keep running.
+    /// Returns what happened to the views, by plugin.
+    fn load_all(&self, only: Option<&Path>) -> HashMap<PluginId, (usize, usize)> {
+        let (entries, packages) = self.read_entries();
         let api = &self.inner.api;
         let previous = std::mem::replace(
             &mut *api.packages.write().unwrap_or_else(PoisonError::into_inner),
             packages,
         );
-        // Runtimes start over with the new code and manifests; their views are gone.
-        lock(&self.inner.trays).clear();
-        lock(&api.views).clear();
-        for id in previous.keys() {
+        // The plugins that start over: every one, or those in the folder that changed.
+        let restarted: HashSet<PluginId> = match only {
+            None => previous.keys().cloned().collect(),
+            Some(folder) => {
+                let folder = canonical(folder);
+                let current = api.packages.read().unwrap_or_else(PoisonError::into_inner);
+                previous
+                    .values()
+                    .chain(current.values())
+                    .filter(|package| canonical(&package.root) == folder)
+                    .map(|package| package.manifest.id.clone())
+                    .collect()
+            }
+        };
+        lock(&self.inner.trays).retain(|(plugin, _), _| !restarted.contains(plugin));
+        lock(&api.views).retain(|(plugin, _), _| !restarted.contains(plugin));
+        for id in &restarted {
             self.inner.host.unload(id);
+            if only.is_some() {
+                // New code deserves a new chance.
+                self.inner.host.enable(id);
+            }
         }
         let ready = entries
             .iter()
@@ -465,6 +587,7 @@ impl Plugins {
         self.rebuild_items();
         api.ui.plugins_changed();
         api.ui.trays_changed();
+        self.render_again(&restarted)
     }
 
     /// Puts the interval and tray commands of the loaded plugins on the timetable; tray
@@ -542,13 +665,204 @@ impl Plugins {
 
     /// Loads the same folders again, for a developer who changed a plugin.
     pub fn reload(&self) {
-        let folders = self
+        self.load_all(None);
+    }
+
+    /// Loads the plugin in `folder` for as long as the returned session lives, as `glinto
+    /// dev` does: [`DevSession::reload`] loads it again after a change, and the session
+    /// receives what the plugin logs.
+    pub fn develop(&self, folder: &Path) -> Result<DevSession, String> {
+        let folder = std::fs::canonicalize(folder)
+            .map_err(|error| format!("{}: {error}", folder.display()))?;
+        if !folder.join(MANIFEST_FILE).is_file() {
+            return Err(format!("{} has no {MANIFEST_FILE}", folder.display()));
+        }
+        let id = self.inner.next_session.fetch_add(1, Ordering::Relaxed);
+        lock(&self.inner.sessions).push((id, folder.clone()));
+        let (sender, logs) = mpsc::channel();
+        lock(&self.inner.api.listeners).push(LogListener {
+            id,
+            folder: folder.clone(),
+            sender,
+        });
+        let session = DevSession {
+            plugins: self.clone(),
+            id,
+            folder,
+            logs,
+        };
+        self.load_all(Some(&session.folder));
+        Ok(session)
+    }
+
+    /// What a development folder holds, with what a reload did to its views.
+    fn dev_status(&self, folder: &Path, views: (usize, usize)) -> DevStatus {
+        let folder = canonical(folder);
+        let mut status = DevStatus {
+            rendered: views.0,
+            closed: views.1,
+            ..DevStatus::default()
+        };
+        for entry in self.entries().iter() {
+            match entry {
+                Entry::Ready(package) if canonical(&package.root) == folder => {
+                    let manifest = &package.manifest;
+                    status.plugin = Some(DevPlugin {
+                        id: manifest.id.to_string(),
+                        name: manifest.name.clone(),
+                        version: manifest.version.to_string(),
+                        commands: manifest
+                            .commands
+                            .iter()
+                            .map(|command| DevCommand {
+                                name: command.name.clone(),
+                                title: command.title.clone(),
+                                mode: command.mode.as_str().to_owned(),
+                            })
+                            .collect(),
+                    });
+                }
+                Entry::Problem(problem) if canonical(&problem.folder) == folder => {
+                    status.problems.clone_from(&problem.problems);
+                }
+                _ => {}
+            }
+        }
+        status
+    }
+
+    /// Keeps track of a plugin view the bar opens.
+    fn open_view(
+        &self,
+        plugin: &PluginId,
+        command: &str,
+        title: &str,
+        launch: Option<Map<String, Value>>,
+        view: u64,
+        state: Arc<ViewState>,
+    ) -> Outcome {
+        let live = Arc::new(LiveView::new(plugin.clone(), command, launch, view, state));
+        let mut open = lock(&self.inner.live);
+        open.retain(|view| view.strong_count() > 0);
+        open.push(Arc::downgrade(&live));
+        drop(open);
+        Outcome::Push(Box::new(PluginViewController::new(
+            self.clone(),
+            live,
+            title,
+        )))
+    }
+
+    /// The open views of plugins that were reloaded render again in their new runtime;
+    /// views that cannot (pushed views, a command that no longer renders) are closed, with
+    /// a toast. Returns how many rendered and how many closed, by plugin.
+    fn render_again(&self, plugins: &HashSet<PluginId>) -> HashMap<PluginId, (usize, usize)> {
+        let open: Vec<Arc<LiveView>> = lock(&self.inner.live)
+            .iter()
+            .filter_map(Weak::upgrade)
+            .filter(|view| plugins.contains(&view.plugin) && !view.is_gone())
+            .collect();
+        let mut report: HashMap<PluginId, (usize, usize)> = HashMap::new();
+        let mut closed: Vec<ViewId> = Vec::new();
+        let mut failure: Option<String> = None;
+        for view in open {
+            let counts = report.entry(view.plugin.clone()).or_default();
+            let result = match &view.launch {
+                Some(arguments) => self.run_again(&view, arguments.clone()),
+                None => Err(None),
+            };
+            match result {
+                Ok(()) => counts.0 += 1,
+                Err(error) => {
+                    counts.1 += 1;
+                    view.set_gone();
+                    if let Some(bar) = view.bar_view() {
+                        closed.push(bar);
+                    }
+                    if failure.is_none() {
+                        failure = error;
+                    }
+                }
+            }
+        }
+        if !closed.is_empty() {
+            let (style, message) = if let Some(message) = failure {
+                (ToastStyle::Failure, message)
+            } else {
+                let mut names: Vec<String> =
+                    report.keys().map(|plugin| self.name_of(plugin)).collect();
+                names.sort();
+                (
+                    ToastStyle::Success,
+                    format!("Reloaded {}", names.join(", ")),
+                )
+            };
+            self.inner.api.ui.close_views(&closed, style, &message);
+        }
+        report
+    }
+
+    /// Runs the command of an open view again and shows its new view in place of the old;
+    /// the error is the failure to show, `None` when there is nothing to report.
+    fn run_again(
+        &self,
+        open: &LiveView,
+        arguments: Map<String, Value>,
+    ) -> Result<(), Option<String>> {
+        let plugin = &open.plugin;
+        let package = self
+            .package(plugin)
+            .ok_or_else(|| Some(format!("{plugin} cannot load; see its problems")))?;
+        let name = &package.manifest.name;
+        let command = package
+            .manifest
+            .command(&open.command)
+            .filter(|command| command.mode == CommandMode::View)
+            .ok_or_else(|| {
+                Some(format!(
+                    "{name} has no view command “{}” any more",
+                    open.command
+                ))
+            })?;
+        if !self
             .inner
-            .folders
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        self.load(&folders);
+            .api
+            .preferences
+            .missing(&package, Some(&command.name))
+            .is_empty()
+        {
+            return Err(None);
+        }
+        let source = package
+            .read_command(&command.name)
+            .map_err(|error| Some(format!("{name}: {error}")))?;
+        let api = &self.inner.api;
+        api.begin(plugin, &command.name, false);
+        let result = self.inner.host.run(
+            plugin,
+            &command.name,
+            command.mode,
+            source,
+            self.inner.limits,
+            Launch { arguments },
+        );
+        let effects = api.end(plugin);
+        self.discard(plugin, &effects);
+        match result {
+            Ok(RunOutcome::View { view, content }) => {
+                let state = Arc::new(ViewState::new(content, ViewKind::Bar, package.root.clone()));
+                lock(&api.views).insert((plugin.clone(), view), Arc::clone(&state));
+                open.rebind(view, state);
+                Ok(())
+            }
+            Ok(RunOutcome::Done) => {
+                Err(Some(format!("{name}: {} rendered no view", command.title)))
+            }
+            Ok(RunOutcome::Failed { error }) => {
+                Err(Some(self.failure_message(plugin, name, &error)))
+            }
+            Err(error) => Err(Some(self.host_failure_message(plugin, name, &error))),
+        }
     }
 
     fn rebuild_items(&self) {
@@ -769,7 +1083,9 @@ impl Plugins {
             command.mode,
             source,
             self.inner.limits,
-            Launch { arguments },
+            Launch {
+                arguments: arguments.clone(),
+            },
         );
         let effects = api.end(plugin);
         match result {
@@ -789,20 +1105,20 @@ impl Plugins {
             Ok(RunOutcome::View { view, content }) => {
                 let state = Arc::new(ViewState::new(content, ViewKind::Bar, package.root.clone()));
                 lock(&api.views).insert((plugin.clone(), view), Arc::clone(&state));
-                Outcome::Push(Box::new(PluginViewController::new(
-                    self.clone(),
-                    plugin.clone(),
+                self.open_view(
+                    plugin,
                     &command.name,
                     &command.title,
+                    Some(arguments),
                     view,
                     state,
-                )))
+                )
             }
             Ok(RunOutcome::Failed { error }) => {
                 self.discard(plugin, &effects);
                 self.failed(plugin, name, &error)
             }
-            Err(error) => self.host_failed(name, &error),
+            Err(error) => self.host_failed(plugin, name, &error),
         }
     }
 
@@ -830,7 +1146,7 @@ impl Plugins {
             Ok(_) => self.finish(plugin, command, effects),
             Err(error) => {
                 self.discard(plugin, &effects);
-                Some(self.host_failed(&self.name_of(plugin), &error))
+                Some(self.host_failed(plugin, &self.name_of(plugin), &error))
             }
         }
     }
@@ -872,14 +1188,7 @@ impl Plugins {
                 .package(plugin)
                 .and_then(|package| package.manifest.command(command).map(|c| c.title.clone()))
                 .unwrap_or_default();
-            return Some(Outcome::Push(Box::new(PluginViewController::new(
-                self.clone(),
-                plugin.clone(),
-                command,
-                &title,
-                view,
-                state,
-            ))));
+            return Some(self.open_view(plugin, command, &title, None, view, state));
         }
         let outcome = if let Some(text) = effects.paste {
             ActionOutcome::PasteText { text }
@@ -928,6 +1237,7 @@ impl Plugins {
             error.kind,
             error.message
         );
+        self.inner.api.emit_log(plugin, "error", &error.message);
         let first_line = error.message.lines().next().unwrap_or_default();
         let message = match error.kind {
             RunErrorKind::Interrupted | RunErrorKind::TimedOut => {
@@ -946,12 +1256,13 @@ impl Plugins {
         message
     }
 
-    fn host_failed(&self, name: &str, error: &HostError) -> Outcome {
-        failure(self.host_failure_message(name, error))
+    fn host_failed(&self, plugin: &PluginId, name: &str, error: &HostError) -> Outcome {
+        failure(self.host_failure_message(plugin, name, error))
     }
 
-    fn host_failure_message(&self, name: &str, error: &HostError) -> String {
+    fn host_failure_message(&self, plugin: &PluginId, name: &str, error: &HostError) -> String {
         log::warn!("plugin {name}: {error}");
+        self.inner.api.emit_log(plugin, "error", &error.to_string());
         if self.inner.api.stale.swap(false, Ordering::AcqRel) {
             self.rebuild_items();
         }
@@ -1023,7 +1334,7 @@ impl Plugins {
                 None
             }
             Ok(RunOutcome::Failed { error }) => Some(self.failure_message(plugin, name, &error)),
-            Err(error) => Some(self.host_failure_message(name, &error)),
+            Err(error) => Some(self.host_failure_message(plugin, name, &error)),
         };
         self.record_run(plugin, &command.name, started, error);
     }
@@ -1064,7 +1375,7 @@ impl Plugins {
             Ok(RunOutcome::Failed { error }) => {
                 (None, Some(self.failure_message(plugin, name, &error)))
             }
-            Err(error) => (None, Some(self.host_failure_message(name, &error))),
+            Err(error) => (None, Some(self.host_failure_message(plugin, name, &error))),
         };
         self.record_run(plugin, command_name, started, error);
         let previous = {
@@ -1325,6 +1636,65 @@ fn failure(message: String) -> Outcome {
         message,
     }
     .into()
+}
+
+/// A folder with links resolved, to tell whether two paths name the same plugin.
+fn canonical(folder: &Path) -> PathBuf {
+    std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf())
+}
+
+/// A development folder `glinto dev` added; dropping it removes the folder again.
+pub struct DevSession {
+    plugins: Plugins,
+    id: u64,
+    folder: PathBuf,
+    logs: Receiver<PluginLog>,
+}
+
+impl fmt::Debug for DevSession {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DevSession")
+            .field("folder", &self.folder)
+            .finish_non_exhaustive()
+    }
+}
+
+impl DevSession {
+    /// The plugin's folder.
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// What the folder holds now.
+    pub fn status(&self) -> DevStatus {
+        self.plugins.dev_status(&self.folder, (0, 0))
+    }
+
+    /// Loads the plugin again after a change: its runtime starts over, its open views
+    /// render again where they can, and the rest of the plugins keep running.
+    pub fn reload(&self) -> DevStatus {
+        let report = self.plugins.load_all(Some(&self.folder));
+        let views = report
+            .into_values()
+            .fold((0, 0), |sum, (rendered, closed)| {
+                (sum.0 + rendered, sum.1 + closed)
+            });
+        self.plugins.dev_status(&self.folder, views)
+    }
+
+    /// What the plugin logs and how its commands fail, as it happens.
+    pub fn logs(&self) -> &Receiver<PluginLog> {
+        &self.logs
+    }
+}
+
+impl Drop for DevSession {
+    fn drop(&mut self) {
+        let inner = &self.plugins.inner;
+        lock(&inner.sessions).retain(|(id, _)| *id != self.id);
+        lock(&inner.api.listeners).retain(|listener| listener.id != self.id);
+        self.plugins.load_all(Some(&self.folder));
+    }
 }
 
 fn folder_name(folder: &Path) -> String {

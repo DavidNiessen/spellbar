@@ -822,13 +822,11 @@ fn toasts_after_an_action_returned_show_with_the_view_while_it_is_open() {
         lock(&seen).push(toast.map(|(style, text)| (style, text.to_owned())));
         true
     });
+    let live = Arc::new(LiveView::new(plugin.clone(), "greetings", None, 7, state));
     let handle = host.open(Box::new(PluginViewController::new(
         fixture.plugins.clone(),
-        plugin.clone(),
-        "greetings",
+        live,
         "Greetings",
-        7,
-        state,
     )));
     api.call(
         &plugin,

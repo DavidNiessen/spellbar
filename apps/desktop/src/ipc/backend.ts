@@ -15,6 +15,7 @@ import type {
   View,
   ViewAction,
   ViewId,
+  ViewsClosed,
 } from "./types";
 
 /** Stops listening. */
@@ -112,6 +113,11 @@ export interface Backend {
    * that started it returned, such as a plugin's toast at the end of a slow request.
    */
   onViewToast(listener: (viewId: ViewId, toast: ToastMessage | null) => void): Unlisten;
+  /**
+   * Calls `listener` when open views cannot be shown any more (their plugin was reloaded
+   * during development): the bar goes back below the first of them and shows the toast.
+   */
+  onViewsClosed(listener: (closed: ViewsClosed) => void): Unlisten;
   /** Calls `listener` when a plugin asks the user something, such as whether it may use a capability. */
   onPluginQuestion(listener: (question: PluginQuestion) => void): Unlisten;
   /** Answers a plugin's question with the ID of the picked choice; `null` dismisses it. */

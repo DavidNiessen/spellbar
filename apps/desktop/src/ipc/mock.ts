@@ -22,6 +22,7 @@ import type {
   View,
   ViewHandle,
   ViewId,
+  ViewsClosed,
 } from "./types";
 
 /** The scopes of the mock (BAR-17): apps and commands search root, emoji and clipboard open views. */
@@ -450,6 +451,8 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
   toast(viewId: ViewId, toast: ToastMessage | null): void;
   /** The selections the bar reported, in order. */
   selections(): { viewId: ViewId; itemId: string | null }[];
+  /** Simulates a plugin reload that closes open views, as `glinto-plugin dev` causes. */
+  closeViews(closed: ViewsClosed): void;
 } {
   const shown = new Set<(shown: BarShown) => void>();
   const hidden = new Set<() => void>();
@@ -470,6 +473,7 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
   const viewListeners = new Set<(viewId: number) => void>();
   const toastListeners = new Set<(viewId: ViewId, toast: ToastMessage | null) => void>();
   const selections: { viewId: ViewId; itemId: string | null }[] = [];
+  const closedListeners = new Set<(closed: ViewsClosed) => void>();
   const resultListeners = new Set<() => void>();
   const questionListeners = new Set<(question: PluginQuestion) => void>();
   const questions = new Map<number, (choice: string | null) => void>();
@@ -826,6 +830,10 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
       for (const listener of toastListeners) listener(viewId, toast);
     },
     selections: () => [...selections],
+    onViewsClosed: (listener) => listen(closedListeners, listener),
+    closeViews(closed) {
+      for (const listener of closedListeners) listener(closed);
+    },
     onResultsChanged: (listener) => listen(resultListeners, listener),
     onPluginQuestion: (listener) => listen(questionListeners, listener),
     async answerPluginQuestion(id, choice) {

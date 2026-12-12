@@ -120,6 +120,20 @@ pub struct ToastMessage {
     pub message: String,
 }
 
+/// Open views that cannot be shown any more, because the plugin that rendered them was
+/// reloaded during development. The bar goes back to the view below the first of them, or to
+/// root search, and shows the toast.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewsClosed {
+    /// The views.
+    pub views: Vec<ViewId>,
+    /// How the toast looks.
+    pub style: ToastStyle,
+    /// What the toast says.
+    pub message: String,
+}
+
 /// Root search results changed on their own, such as the output an inline script command
 /// shows. The bar searches again if it shows root search.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, Event)]
@@ -209,6 +223,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             HudMessage,
             ViewChanged,
             ViewToast,
+            ViewsClosed,
             ResultsChanged,
             SettingsChanged,
             CommandsChanged,

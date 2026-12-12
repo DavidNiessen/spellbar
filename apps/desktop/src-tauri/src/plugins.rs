@@ -18,7 +18,7 @@ use glinto_builtins::plugins::{
     TrayEntry, TrayMenu,
 };
 use glinto_core::protocol::{FormErrors, FormValues, FormView};
-use glinto_core::{Icon, SearchEngine};
+use glinto_core::{Icon, SearchEngine, ToastStyle};
 use glinto_platform::secrets::Secrets;
 use glinto_plugin::{HostConfig, PluginId};
 use serde::{Deserialize, Serialize};
@@ -29,6 +29,7 @@ use tauri::{AppHandle, Manager, State};
 use tauri_specta::Event;
 
 use crate::error::CommandError;
+use crate::ipc::ViewsClosed;
 use crate::output::Output;
 use crate::state::AppState;
 use crate::{bar, hud};
@@ -238,6 +239,17 @@ impl PluginUi for DesktopUi {
 
     fn plugins_changed(&self) {
         bar::results_changed(&self.app);
+    }
+
+    fn close_views(&self, views: &[glinto_core::ViewId], style: ToastStyle, message: &str) {
+        let event = ViewsClosed {
+            views: views.to_vec(),
+            style,
+            message: message.to_owned(),
+        };
+        if let Err(error) = event.emit_to(&self.app, bar::LABEL) {
+            log::warn!("could not close the reloaded plugin's views: {error}");
+        }
     }
 
     fn trays_changed(&self) {

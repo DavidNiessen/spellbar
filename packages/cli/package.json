@@ -1,0 +1,33 @@
+{
+  "name": "@glinto/cli",
+  "version": "0.1.0",
+  "description": "The Glinto plugin developer tool: create, develop with hot reload, build, lint, test and package plugins.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "glinto-plugin": "./bin/glinto-plugin.js"
+  },
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepare": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node scripts/build.mjs && vitest run"
+  },
+  "dependencies": {
+    "@biomejs/biome": "2.6.10",
+    "ajv": "8.20.0",
+    "esbuild": "0.28.2",
+    "vitest": "5.1.2"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.0.2"
+  }
+}

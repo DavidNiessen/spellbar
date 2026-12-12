@@ -1,4 +1,4 @@
-// Built from src/ by packages/api/scripts/build-plugin.mjs; do not edit.
+// Built from src/ by @glinto/cli; do not edit.
 
 // src/search-issues.tsx
 import {
@@ -33,7 +33,7 @@ var SAMPLE = [
   {
     number: 1,
     title: "Search ignores accents",
-    body: "Typing `cafe` does not find **Caf\xE9**. Search should fold diacritics.",
+    body: "Typing `cafe` does not find **Café**. Search should fold diacritics.",
     author: "Grace",
     labels: ["bug", "search"],
     state: "open",
@@ -94,7 +94,7 @@ async function addIssue(issue) {
   return created;
 }
 var LABELS = ["bug", "enhancement", "docs", "search", "clipboard"];
-var priorityIcon = { low: "\u{1F7E2}", normal: "\u{1F7E1}", high: "\u{1F534}" };
+var priorityIcon = { low: "🟢", normal: "🟡", high: "🔴" };
 
 // src/issue-form.tsx
 import { jsx, jsxs } from "react/jsx-runtime";
@@ -106,7 +106,7 @@ function IssueForm({ onCreate }) {
     if (title.length < 4) {
       return { errors: { title: "Give the issue a title of at least four characters" } };
     }
-    const toast = await showToast({ style: Toast.Style.Animated, title: "Creating issue\u2026" });
+    const toast = await showToast({ style: Toast.Style.Animated, title: "Creating issue…" });
     const issue = await addIssue({
       title,
       body: String(values.body ?? ""),
@@ -140,7 +140,7 @@ function IssueForm({ onCreate }) {
           /* @__PURE__ */ jsx(Form.Dropdown.Item, { value: "normal", title: "Normal" })
         ] }),
         /* @__PURE__ */ jsx(Form.Checkbox, { id: "urgent", title: "Urgency", label: "Needs attention today" }),
-        /* @__PURE__ */ jsx(Form.Description, { text: "Press \u2318\u21B5 to create the issue." })
+        /* @__PURE__ */ jsx(Form.Description, { text: "Press ⌘↵ to create the issue." })
       ]
     }
   );
@@ -214,7 +214,7 @@ function SearchIssues() {
     if (sure) await update(issues.filter((other) => other.number !== issue.number));
   }
   async function importSample() {
-    const toast = await showToast2({ style: Toast2.Style.Animated, title: "Fetching issues\u2026" });
+    const toast = await showToast2({ style: Toast2.Style.Animated, title: "Fetching issues…" });
     try {
       const response = await fetch("https://jsonplaceholder.typicode.com/todos?_limit=3");
       const todos = await response.json();
@@ -313,7 +313,7 @@ function SearchIssues() {
           },
           issue.number
         )) }, state)),
-        /* @__PURE__ */ jsx2(List.EmptyView, { title: "No issues", description: "Create one with \u2318N", icon: "\u{1F389}" })
+        /* @__PURE__ */ jsx2(List.EmptyView, { title: "No issues", description: "Create one with ⌘N", icon: "🎉" })
       ]
     }
   );

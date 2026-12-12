@@ -2,16 +2,16 @@
 //! shown like any built-in view, with its actions and callbacks run in the plugin.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use glinto_core::protocol::DetailView;
 use glinto_core::{
-    ActionContext, ActionError, ActionOutcome, Outcome, ToastStyle, View, ViewController,
+    ActionContext, ActionError, ActionOutcome, Outcome, ToastStyle, View, ViewController, ViewId,
     ViewNotifier,
 };
 use glinto_plugin::PluginId;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::view::{PluginView, RowAction, parse_view};
 use super::{Plugins, lock};
@@ -76,37 +76,100 @@ impl ViewState {
     }
 }
 
-/// A view a plugin rendered, open in the bar. Closing it lets the plugin unmount it.
-pub(super) struct PluginViewController {
-    plugins: Plugins,
-    plugin: PluginId,
-    command: String,
-    title: String,
-    view: u64,
-    state: Arc<ViewState>,
-    parsed: Result<PluginView, String>,
-    /// The search text the plugin was last told about.
-    query: String,
+/// A view of a plugin open in the bar, bound to the plugin's view that renders it. A reload
+/// of the plugin binds it to a new rendering in the new runtime, or marks it gone.
+pub(super) struct LiveView {
+    pub plugin: PluginId,
+    pub command: String,
+    /// The arguments of the run that opened it; `None` for views a plugin pushed, which
+    /// cannot be opened again.
+    pub launch: Option<Map<String, Value>>,
+    binding: Mutex<(u64, Arc<ViewState>)>,
+    /// The bar's view, once it opened.
+    notifier: Mutex<Option<ViewNotifier>>,
+    /// Counts rebindings.
+    generation: AtomicU64,
+    /// The plugin was reloaded and this view could not be shown again.
+    gone: AtomicBool,
 }
 
-impl PluginViewController {
+impl LiveView {
     pub fn new(
-        plugins: Plugins,
         plugin: PluginId,
         command: &str,
-        title: &str,
+        launch: Option<Map<String, Value>>,
         view: u64,
         state: Arc<ViewState>,
     ) -> Self {
-        let mut controller = Self {
-            plugins,
+        Self {
             plugin,
             command: command.to_owned(),
+            launch,
+            binding: Mutex::new((view, state)),
+            notifier: Mutex::new(None),
+            generation: AtomicU64::new(0),
+            gone: AtomicBool::new(false),
+        }
+    }
+
+    /// The plugin's view number.
+    pub fn view(&self) -> u64 {
+        lock(&self.binding).0
+    }
+
+    fn state(&self) -> Arc<ViewState> {
+        Arc::clone(&lock(&self.binding).1)
+    }
+
+    /// The bar's view, once it opened.
+    pub fn bar_view(&self) -> Option<ViewId> {
+        lock(&self.notifier).as_ref().map(ViewNotifier::id)
+    }
+
+    /// Shows the plugin's new rendering `view` in place of the old one.
+    pub fn rebind(&self, view: u64, state: Arc<ViewState>) {
+        let notifier = lock(&self.notifier).clone();
+        if let Some(notifier) = &notifier {
+            state.attach(notifier.clone());
+        }
+        *lock(&self.binding) = (view, state);
+        self.generation.fetch_add(1, Ordering::AcqRel);
+        if let Some(notifier) = notifier {
+            notifier.notify();
+        }
+    }
+
+    /// The view cannot be shown again; the bar closes it.
+    pub fn set_gone(&self) {
+        self.gone.store(true, Ordering::Release);
+    }
+
+    pub fn is_gone(&self) -> bool {
+        self.gone.load(Ordering::Acquire)
+    }
+}
+
+/// A view a plugin rendered, open in the bar. Closing it lets the plugin unmount it.
+pub(super) struct PluginViewController {
+    plugins: Plugins,
+    live: Arc<LiveView>,
+    title: String,
+    parsed: Result<PluginView, String>,
+    /// The search text the plugin was last told about.
+    query: String,
+    /// The binding of `live` that `parsed` and `query` belong to.
+    generation: u64,
+}
+
+impl PluginViewController {
+    pub fn new(plugins: Plugins, live: Arc<LiveView>, title: &str) -> Self {
+        let mut controller = Self {
+            plugins,
+            live,
             title: title.to_owned(),
-            view,
-            state,
             parsed: Err(String::new()),
             query: String::new(),
+            generation: 0,
         };
         controller.refresh();
         controller
@@ -114,13 +177,20 @@ impl PluginViewController {
 
     /// Checks the latest content if it changed.
     fn refresh(&mut self) {
-        if !self.state.take_changed() {
+        let generation = self.live.generation.load(Ordering::Acquire);
+        if generation != self.generation {
+            // A new runtime renders the view: it has not been told the search text yet.
+            self.generation = generation;
+            self.query.clear();
+        }
+        let state = self.live.state();
+        if !state.take_changed() {
             return;
         }
-        self.parsed = parse_view(&self.state.content(), &self.state.root).map_err(|error| {
+        self.parsed = parse_view(&state.content(), &state.root).map_err(|error| {
             log::warn!(
                 "plugin {} rendered a view with a problem: {error}",
-                self.plugin
+                self.live.plugin
             );
             error.to_string()
         });
@@ -129,15 +199,21 @@ impl PluginViewController {
     /// Runs a handler of the view with `args`, then turns what the plugin asked for into an
     /// outcome.
     fn run_handler(&mut self, handler: u64, args: Vec<Value>) -> Outcome {
-        let changed_before = self.state.changed.load(Ordering::Acquire);
-        let outcome =
-            self.plugins
-                .run_in_view(&self.plugin, &self.command, self.view, handler, args);
+        if self.live.is_gone() {
+            return ActionOutcome::KeepOpen.into();
+        }
+        let state = self.live.state();
+        let changed_before = state.changed.load(Ordering::Acquire);
+        let outcome = self.plugins.run_in_view(
+            &self.live.plugin,
+            &self.live.command,
+            self.live.view(),
+            handler,
+            args,
+        );
         match outcome {
             Some(outcome) => outcome,
-            None if changed_before || self.state.changed.load(Ordering::Acquire) => {
-                Outcome::Refresh
-            }
+            None if changed_before || state.changed.load(Ordering::Acquire) => Outcome::Refresh,
             None => ActionOutcome::KeepOpen.into(),
         }
     }
@@ -153,6 +229,7 @@ impl ViewController for PluginViewController {
     }
 
     fn render(&mut self, query: &str) -> View {
+        self.refresh();
         let on_search = self
             .parsed
             .as_ref()
@@ -205,11 +282,11 @@ impl ViewController for PluginViewController {
             RowAction::Paste(text) => ActionOutcome::PasteText { text }.into(),
             RowAction::OpenUrl(target) | RowAction::Open(target) => {
                 self.plugins
-                    .open_for(&self.plugin, &self.command, &target, false)
+                    .open_for(&self.live.plugin, &self.live.command, &target, false)
             }
             RowAction::Reveal(target) => {
                 self.plugins
-                    .open_for(&self.plugin, &self.command, &target, true)
+                    .open_for(&self.live.plugin, &self.live.command, &target, true)
             }
             RowAction::Handler(handler) => {
                 let args = match &context.form {
@@ -258,12 +335,16 @@ impl ViewController for PluginViewController {
     }
 
     fn attach(&mut self, notifier: ViewNotifier) {
-        self.state.attach(notifier);
+        self.live.state().attach(notifier.clone());
+        *lock(&self.live.notifier) = Some(notifier);
     }
 }
 
 impl Drop for PluginViewController {
     fn drop(&mut self) {
-        self.plugins.close_view(&self.plugin, self.view);
+        // A view gone with a reload belonged to the runtime that was dropped.
+        if !self.live.is_gone() {
+            self.plugins.close_view(&self.live.plugin, self.live.view());
+        }
     }
 }

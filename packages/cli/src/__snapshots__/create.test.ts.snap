@@ -1,0 +1,1123 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`create > writes the background template > contents 1`] = `
+{
+  ".gitignore": "node_modules/
+*.glinto
+# Source maps of development builds; dist/ itself is committed for the marketplace.
+dist/*.map
+",
+  "CHANGELOG.md": "# Changelog
+
+## 1.0.0
+
+- First release.
+",
+  "README.md": "# Todo
+
+To-dos in the bar.
+
+## Commands
+
+- **Count Runs**: a command that runs on an interval and updates its subtitle.
+
+## Permissions
+
+This plugin asks for no capabilities.
+
+## Development
+
+\`\`\`sh
+npm install
+npm run dev     # builds on save and reloads the plugin in the running app
+npm test        # runs the tests in src/*.test.tsx
+npm run lint    # checks the manifest, the code and the assets
+npm run build   # the production build in dist/
+npm run pack    # acme.todo-<version>.glinto, for release assets and direct installs
+\`\`\`
+",
+  "biome.json": "{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": {
+    "includes": ["**", "!dist", "!node_modules"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noConsole": "off"
+      }
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
+}
+",
+  "glinto.json": "{
+  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
+  "id": "acme.todo",
+  "name": "Todo",
+  "version": "1.0.0",
+  "description": "To-dos in the bar.",
+  "author": "Acme",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["other"],
+  "engine": "^1.0.0",
+  "commands": [
+    {
+      "name": "count-runs",
+      "title": "Count Runs",
+      "description": "A command that runs on an interval and updates its subtitle",
+      "mode": "background",
+      "interval": "15m"
+    }
+  ]
+}
+",
+  "package.json": "{
+  "name": "todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "To-dos in the bar.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "glinto-plugin dev",
+    "build": "glinto-plugin build",
+    "lint": "glinto-plugin lint",
+    "test": "glinto-plugin test",
+    "typecheck": "tsc",
+    "pack": "glinto-plugin pack"
+  },
+  "devDependencies": {
+    "@glinto/api": "^1.0.0",
+    "@glinto/cli": "^1.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
+",
+  "src/count-runs.test.ts": "import { cleanup, MockHost, run } from "@glinto/api/testing";
+import { afterEach, expect, test } from "vitest";
+import Command from "./count-runs";
+
+afterEach(cleanup);
+
+test("counts its runs in the subtitle", async () => {
+  const host = new MockHost();
+  await run(Command, { host });
+  expect(host.subtitle).toBe("Ran 1 time");
+  await run(Command, { host });
+  expect(host.subtitle).toBe("Ran 2 times");
+});
+",
+  "src/count-runs.ts": "import { LocalStorage, updateCommandMetadata } from "@glinto/api";
+
+// Runs every 15 minutes (see the manifest's interval) without UI; its subtitle shows in
+// root search.
+export default async function Command() {
+  const runs = Number((await LocalStorage.getItem<number>("runs")) ?? 0) + 1;
+  await LocalStorage.setItem("runs", runs);
+  await updateCommandMetadata({ subtitle: \`Ran \${runs} \${runs === 1 ? "time" : "times"}\` });
+}
+",
+  "tsconfig.json": "{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["src", "node_modules/@glinto/api/src/globals.d.ts"]
+}
+",
+}
+`;
+
+exports[`create > writes the background template > files 1`] = `
+[
+  ".gitignore",
+  "CHANGELOG.md",
+  "README.md",
+  "assets/icon.png",
+  "biome.json",
+  "glinto.json",
+  "package.json",
+  "src/count-runs.test.ts",
+  "src/count-runs.ts",
+  "tsconfig.json",
+]
+`;
+
+exports[`create > writes the detail template > contents 1`] = `
+{
+  ".gitignore": "node_modules/
+*.glinto
+# Source maps of development builds; dist/ itself is committed for the marketplace.
+dist/*.map
+",
+  "CHANGELOG.md": "# Changelog
+
+## 1.0.0
+
+- First release.
+",
+  "README.md": "# Todo
+
+To-dos in the bar.
+
+## Commands
+
+- **Show Details**: a Markdown page with metadata.
+
+## Permissions
+
+This plugin asks for no capabilities.
+
+## Development
+
+\`\`\`sh
+npm install
+npm run dev     # builds on save and reloads the plugin in the running app
+npm test        # runs the tests in src/*.test.tsx
+npm run lint    # checks the manifest, the code and the assets
+npm run build   # the production build in dist/
+npm run pack    # acme.todo-<version>.glinto, for release assets and direct installs
+\`\`\`
+",
+  "biome.json": "{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": {
+    "includes": ["**", "!dist", "!node_modules"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noConsole": "off"
+      }
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
+}
+",
+  "glinto.json": "{
+  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
+  "id": "acme.todo",
+  "name": "Todo",
+  "version": "1.0.0",
+  "description": "To-dos in the bar.",
+  "author": "Acme",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["other"],
+  "engine": "^1.0.0",
+  "commands": [
+    {
+      "name": "show-details",
+      "title": "Show Details",
+      "description": "A Markdown page with metadata",
+      "mode": "view"
+    }
+  ]
+}
+",
+  "package.json": "{
+  "name": "todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "To-dos in the bar.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "glinto-plugin dev",
+    "build": "glinto-plugin build",
+    "lint": "glinto-plugin lint",
+    "test": "glinto-plugin test",
+    "typecheck": "tsc",
+    "pack": "glinto-plugin pack"
+  },
+  "devDependencies": {
+    "@glinto/api": "^1.0.0",
+    "@glinto/cli": "^1.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
+",
+  "src/show-details.test.tsx": "import { cleanup, render } from "@glinto/api/testing";
+import { afterEach, expect, test } from "vitest";
+import Command from "./show-details";
+
+afterEach(cleanup);
+
+test("shows the plugin's details", async () => {
+  const { view } = await render(Command, {
+    environment: { pluginName: "Todo", pluginVersion: "1.0.0" },
+  });
+  expect(view.tree.type).toBe("detail");
+  expect(String(view.tree.props.markdown)).toContain("| Version | 1.0.0 |");
+  expect(view.findAll("metadata-label").map((label) => label.props.title)).toEqual([
+    "Platform",
+    "API",
+  ]);
+});
+",
+  "src/show-details.tsx": "import { Action, ActionPanel, Detail, environment } from "@glinto/api";
+
+export default function Command() {
+  const markdown = \`# Todo
+
+Plugins render **Markdown** with code, tables and links:
+
+| Key | Value |
+| --- | --- |
+| Plugin | \${environment.pluginName} |
+| Version | \${environment.pluginVersion} |
+\`;
+  return (
+    <Detail
+      markdown={markdown}
+      metadata={
+        <Detail.Metadata>
+          <Detail.Metadata.Label title="Platform" text={environment.platform} />
+          <Detail.Metadata.Label title="API" text={environment.apiVersion} />
+        </Detail.Metadata>
+      }
+      actions={
+        <ActionPanel>
+          <Action.Copy title="Copy Markdown" content={markdown} />
+        </ActionPanel>
+      }
+    />
+  );
+}
+",
+  "tsconfig.json": "{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["src", "node_modules/@glinto/api/src/globals.d.ts"]
+}
+",
+}
+`;
+
+exports[`create > writes the detail template > files 1`] = `
+[
+  ".gitignore",
+  "CHANGELOG.md",
+  "README.md",
+  "assets/icon.png",
+  "biome.json",
+  "glinto.json",
+  "package.json",
+  "src/show-details.test.tsx",
+  "src/show-details.tsx",
+  "tsconfig.json",
+]
+`;
+
+exports[`create > writes the form template > contents 1`] = `
+{
+  ".gitignore": "node_modules/
+*.glinto
+# Source maps of development builds; dist/ itself is committed for the marketplace.
+dist/*.map
+",
+  "CHANGELOG.md": "# Changelog
+
+## 1.0.0
+
+- First release.
+",
+  "README.md": "# Todo
+
+To-dos in the bar.
+
+## Commands
+
+- **Create Note**: a form that checks and saves its input.
+
+## Permissions
+
+This plugin asks for no capabilities.
+
+## Development
+
+\`\`\`sh
+npm install
+npm run dev     # builds on save and reloads the plugin in the running app
+npm test        # runs the tests in src/*.test.tsx
+npm run lint    # checks the manifest, the code and the assets
+npm run build   # the production build in dist/
+npm run pack    # acme.todo-<version>.glinto, for release assets and direct installs
+\`\`\`
+",
+  "biome.json": "{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": {
+    "includes": ["**", "!dist", "!node_modules"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noConsole": "off"
+      }
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
+}
+",
+  "glinto.json": "{
+  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
+  "id": "acme.todo",
+  "name": "Todo",
+  "version": "1.0.0",
+  "description": "To-dos in the bar.",
+  "author": "Acme",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["other"],
+  "engine": "^1.0.0",
+  "commands": [
+    {
+      "name": "create-note",
+      "title": "Create Note",
+      "description": "A form that checks and saves its input",
+      "mode": "view"
+    }
+  ]
+}
+",
+  "package.json": "{
+  "name": "todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "To-dos in the bar.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "glinto-plugin dev",
+    "build": "glinto-plugin build",
+    "lint": "glinto-plugin lint",
+    "test": "glinto-plugin test",
+    "typecheck": "tsc",
+    "pack": "glinto-plugin pack"
+  },
+  "devDependencies": {
+    "@glinto/api": "^1.0.0",
+    "@glinto/cli": "^1.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
+",
+  "src/create-note.test.tsx": "import { cleanup, render } from "@glinto/api/testing";
+import { afterEach, expect, test } from "vitest";
+import Command from "./create-note";
+
+afterEach(cleanup);
+
+test("refuses a short title", async () => {
+  const { view, host } = await render(Command);
+  await view.submit({ title: "ab", body: "", pinned: false });
+  expect(view.rejection).toEqual({ errors: { title: "Use at least three characters" } });
+  expect(host.storage.size).toBe(0);
+});
+
+test("saves a note", async () => {
+  const { view, host } = await render(Command);
+  await view.submit({ title: "Shopping", body: "Milk", pinned: true });
+  expect(host.storage.get("note:Shopping")).toBe("Milk");
+  expect(host.toasts.at(-1)?.title).toBe("Saved “Shopping”");
+});
+",
+  "src/create-note.tsx": "import { Action, ActionPanel, Form, LocalStorage, showToast } from "@glinto/api";
+
+export default function Command() {
+  return (
+    <Form
+      description="Notes are kept in the plugin's own storage."
+      actions={
+        <ActionPanel>
+          <Action.SubmitForm
+            title="Save Note"
+            onSubmit={async (values) => {
+              const title = String(values.title ?? "").trim();
+              if (title.length < 3) {
+                return { errors: { title: "Use at least three characters" } };
+              }
+              await LocalStorage.setItem(\`note:\${title}\`, String(values.body ?? ""));
+              await showToast({ style: "success", title: \`Saved “\${title}”\` });
+              return undefined;
+            }}
+          />
+        </ActionPanel>
+      }
+    >
+      <Form.TextField id="title" title="Title" placeholder="Shopping" required />
+      <Form.TextArea id="body" title="Note" placeholder="Milk, eggs, bread" />
+      <Form.Checkbox id="pinned" label="Pin to the top" defaultValue={false} />
+    </Form>
+  );
+}
+",
+  "tsconfig.json": "{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["src", "node_modules/@glinto/api/src/globals.d.ts"]
+}
+",
+}
+`;
+
+exports[`create > writes the form template > files 1`] = `
+[
+  ".gitignore",
+  "CHANGELOG.md",
+  "README.md",
+  "assets/icon.png",
+  "biome.json",
+  "glinto.json",
+  "package.json",
+  "src/create-note.test.tsx",
+  "src/create-note.tsx",
+  "tsconfig.json",
+]
+`;
+
+exports[`create > writes the list template > contents 1`] = `
+{
+  ".gitignore": "node_modules/
+*.glinto
+# Source maps of development builds; dist/ itself is committed for the marketplace.
+dist/*.map
+",
+  "CHANGELOG.md": "# Changelog
+
+## 1.0.0
+
+- First release.
+",
+  "README.md": "# Todo
+
+To-dos in the bar.
+
+## Commands
+
+- **Search Fruit**: a searchable list with actions.
+
+## Permissions
+
+This plugin asks for no capabilities.
+
+## Development
+
+\`\`\`sh
+npm install
+npm run dev     # builds on save and reloads the plugin in the running app
+npm test        # runs the tests in src/*.test.tsx
+npm run lint    # checks the manifest, the code and the assets
+npm run build   # the production build in dist/
+npm run pack    # acme.todo-<version>.glinto, for release assets and direct installs
+\`\`\`
+",
+  "biome.json": "{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": {
+    "includes": ["**", "!dist", "!node_modules"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noConsole": "off"
+      }
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
+}
+",
+  "glinto.json": "{
+  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
+  "id": "acme.todo",
+  "name": "Todo",
+  "version": "1.0.0",
+  "description": "To-dos in the bar.",
+  "author": "Acme",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["other"],
+  "engine": "^1.0.0",
+  "commands": [
+    {
+      "name": "search-fruit",
+      "title": "Search Fruit",
+      "description": "A searchable list with actions",
+      "mode": "view"
+    }
+  ]
+}
+",
+  "package.json": "{
+  "name": "todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "To-dos in the bar.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "glinto-plugin dev",
+    "build": "glinto-plugin build",
+    "lint": "glinto-plugin lint",
+    "test": "glinto-plugin test",
+    "typecheck": "tsc",
+    "pack": "glinto-plugin pack"
+  },
+  "devDependencies": {
+    "@glinto/api": "^1.0.0",
+    "@glinto/cli": "^1.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
+",
+  "src/search-fruit.test.tsx": "import { cleanup, render } from "@glinto/api/testing";
+import { afterEach, expect, test } from "vitest";
+import Command from "./search-fruit";
+
+afterEach(cleanup);
+
+test("lists the fruit", async () => {
+  const { view } = await render(Command);
+  expect(view.findAll("list-item").map((row) => row.props.title)).toEqual([
+    "Apple",
+    "Banana",
+    "Cherry",
+    "Kiwi",
+  ]);
+});
+
+test("picks a fruit", async () => {
+  const { view, host } = await render(Command);
+  await view.action("Pick Fruit", { item: "kiwi" });
+  expect(host.toasts.at(-1)).toMatchObject({ style: "success", title: "Picked Kiwi" });
+  await view.action("Copy Name", { item: "banana" });
+  expect(host.clipboard).toBe("Banana");
+});
+",
+  "src/search-fruit.tsx": "import { Action, ActionPanel, List, showToast } from "@glinto/api";
+
+interface Fruit {
+  id: string;
+  name: string;
+  color: string;
+  emoji: string;
+}
+
+const fruits: Fruit[] = [
+  { id: "apple", name: "Apple", color: "Red", emoji: "🍎" },
+  { id: "banana", name: "Banana", color: "Yellow", emoji: "🍌" },
+  { id: "cherry", name: "Cherry", color: "Red", emoji: "🍒" },
+  { id: "kiwi", name: "Kiwi", color: "Green", emoji: "🥝" },
+];
+
+export default function Command() {
+  return (
+    <List searchBarPlaceholder="Search fruit">
+      <List.Section title="Fruit">
+        {fruits.map((fruit) => (
+          <List.Item
+            key={fruit.id}
+            id={fruit.id}
+            icon={fruit.emoji}
+            title={fruit.name}
+            subtitle={fruit.color}
+            keywords={[fruit.color]}
+            accessories={[{ tag: fruit.color }]}
+            actions={
+              <ActionPanel>
+                <Action.Copy title="Copy Name" content={fruit.name} />
+                <Action
+                  title="Pick Fruit"
+                  onAction={() => showToast({ style: "success", title: \`Picked \${fruit.name}\` })}
+                />
+              </ActionPanel>
+            }
+          />
+        ))}
+      </List.Section>
+    </List>
+  );
+}
+",
+  "tsconfig.json": "{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["src", "node_modules/@glinto/api/src/globals.d.ts"]
+}
+",
+}
+`;
+
+exports[`create > writes the list template > files 1`] = `
+[
+  ".gitignore",
+  "CHANGELOG.md",
+  "README.md",
+  "assets/icon.png",
+  "biome.json",
+  "glinto.json",
+  "package.json",
+  "src/search-fruit.test.tsx",
+  "src/search-fruit.tsx",
+  "tsconfig.json",
+]
+`;
+
+exports[`create > writes the no-view template > contents 1`] = `
+{
+  ".gitignore": "node_modules/
+*.glinto
+# Source maps of development builds; dist/ itself is committed for the marketplace.
+dist/*.map
+",
+  "CHANGELOG.md": "# Changelog
+
+## 1.0.0
+
+- First release.
+",
+  "README.md": "# Todo
+
+To-dos in the bar.
+
+## Commands
+
+- **Say Hello**: a command that does its work and confirms in the HUD.
+
+## Permissions
+
+This plugin asks for no capabilities.
+
+## Development
+
+\`\`\`sh
+npm install
+npm run dev     # builds on save and reloads the plugin in the running app
+npm test        # runs the tests in src/*.test.tsx
+npm run lint    # checks the manifest, the code and the assets
+npm run build   # the production build in dist/
+npm run pack    # acme.todo-<version>.glinto, for release assets and direct installs
+\`\`\`
+",
+  "biome.json": "{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": {
+    "includes": ["**", "!dist", "!node_modules"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noConsole": "off"
+      }
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
+}
+",
+  "glinto.json": "{
+  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
+  "id": "acme.todo",
+  "name": "Todo",
+  "version": "1.0.0",
+  "description": "To-dos in the bar.",
+  "author": "Acme",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["other"],
+  "engine": "^1.0.0",
+  "commands": [
+    {
+      "name": "say-hello",
+      "title": "Say Hello",
+      "description": "A command that does its work and confirms in the HUD",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "name",
+          "type": "text",
+          "placeholder": "Name"
+        }
+      ]
+    }
+  ]
+}
+",
+  "package.json": "{
+  "name": "todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "To-dos in the bar.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "glinto-plugin dev",
+    "build": "glinto-plugin build",
+    "lint": "glinto-plugin lint",
+    "test": "glinto-plugin test",
+    "typecheck": "tsc",
+    "pack": "glinto-plugin pack"
+  },
+  "devDependencies": {
+    "@glinto/api": "^1.0.0",
+    "@glinto/cli": "^1.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
+",
+  "src/say-hello.test.ts": "import { cleanup, run } from "@glinto/api/testing";
+import { afterEach, expect, test } from "vitest";
+import Command from "./say-hello";
+
+afterEach(cleanup);
+
+test("greets by name", async () => {
+  const host = await run(Command, { arguments: { name: "Ada" } });
+  expect(host.huds).toEqual(["Hello, Ada!"]);
+});
+
+test("greets the world without a name", async () => {
+  const host = await run(Command);
+  expect(host.huds).toEqual(["Hello, world!"]);
+});
+",
+  "src/say-hello.ts": "import { showHud } from "@glinto/api";
+
+export default async function Command({ arguments: args }: { arguments: { name?: string } }) {
+  const name = args.name?.trim() || "world";
+  await showHud(\`Hello, \${name}!\`);
+}
+",
+  "tsconfig.json": "{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["src", "node_modules/@glinto/api/src/globals.d.ts"]
+}
+",
+}
+`;
+
+exports[`create > writes the no-view template > files 1`] = `
+[
+  ".gitignore",
+  "CHANGELOG.md",
+  "README.md",
+  "assets/icon.png",
+  "biome.json",
+  "glinto.json",
+  "package.json",
+  "src/say-hello.test.ts",
+  "src/say-hello.ts",
+  "tsconfig.json",
+]
+`;
+
+exports[`create > writes the tray template > contents 1`] = `
+{
+  ".gitignore": "node_modules/
+*.glinto
+# Source maps of development builds; dist/ itself is committed for the marketplace.
+dist/*.map
+",
+  "CHANGELOG.md": "# Changelog
+
+## 1.0.0
+
+- First release.
+",
+  "README.md": "# Todo
+
+To-dos in the bar.
+
+## Commands
+
+- **Counter**: a menu in the menu bar or tray.
+
+## Permissions
+
+This plugin asks for no capabilities.
+
+## Development
+
+\`\`\`sh
+npm install
+npm run dev     # builds on save and reloads the plugin in the running app
+npm test        # runs the tests in src/*.test.tsx
+npm run lint    # checks the manifest, the code and the assets
+npm run build   # the production build in dist/
+npm run pack    # acme.todo-<version>.glinto, for release assets and direct installs
+\`\`\`
+",
+  "biome.json": "{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": {
+    "includes": ["**", "!dist", "!node_modules"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noConsole": "off"
+      }
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
+}
+",
+  "glinto.json": "{
+  "$schema": "https://davidniessen.github.io/project-spotlight/schemas/plugin-manifest.v1.json",
+  "id": "acme.todo",
+  "name": "Todo",
+  "version": "1.0.0",
+  "description": "To-dos in the bar.",
+  "author": "Acme",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["other"],
+  "engine": "^1.0.0",
+  "commands": [
+    {
+      "name": "counter",
+      "title": "Counter",
+      "description": "A menu in the menu bar or tray",
+      "mode": "tray"
+    }
+  ]
+}
+",
+  "package.json": "{
+  "name": "todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "To-dos in the bar.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "glinto-plugin dev",
+    "build": "glinto-plugin build",
+    "lint": "glinto-plugin lint",
+    "test": "glinto-plugin test",
+    "typecheck": "tsc",
+    "pack": "glinto-plugin pack"
+  },
+  "devDependencies": {
+    "@glinto/api": "^1.0.0",
+    "@glinto/cli": "^1.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
+",
+  "src/counter.test.tsx": "import { cleanup, render } from "@glinto/api/testing";
+import { afterEach, expect, test } from "vitest";
+import Command from "./counter";
+
+afterEach(cleanup);
+
+test("counts in its title", async () => {
+  const { view } = await render(Command);
+  expect(view.tree.props.title).toBe("0");
+  await view.action("Add One");
+  await view.action("Add One");
+  expect(view.tree.props.title).toBe("2");
+  expect(view.find("tray-item", { title: "Reset" })?.props.disabled).toBe(false);
+});
+
+test("greets in the HUD", async () => {
+  const { view, host } = await render(Command);
+  await view.action("Say Hello");
+  expect(host.huds).toEqual(["Hello from the tray"]);
+});
+",
+  "src/counter.tsx": "import { showHud, Tray } from "@glinto/api";
+import { useState } from "react";
+
+export default function Command() {
+  const [count, setCount] = useState(0);
+  return (
+    <Tray title={String(count)} tooltip="Todo">
+      <Tray.Item title="Add One" onAction={() => setCount(count + 1)} />
+      <Tray.Item title="Reset" disabled={count === 0} onAction={() => setCount(0)} />
+      <Tray.Separator />
+      <Tray.Item title="Say Hello" onAction={() => showHud("Hello from the tray")} />
+    </Tray>
+  );
+}
+",
+  "tsconfig.json": "{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["src", "node_modules/@glinto/api/src/globals.d.ts"]
+}
+",
+}
+`;
+
+exports[`create > writes the tray template > files 1`] = `
+[
+  ".gitignore",
+  "CHANGELOG.md",
+  "README.md",
+  "assets/icon.png",
+  "biome.json",
+  "glinto.json",
+  "package.json",
+  "src/counter.test.tsx",
+  "src/counter.tsx",
+  "tsconfig.json",
+]
+`;

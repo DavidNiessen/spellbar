@@ -9,9 +9,25 @@
 //! ```
 //!
 //! The client closing the connection before the answer cancels a choice.
+//!
+//! `develop` is a session rather than one exchange: `glinto dev` keeps the connection open
+//! while it watches a plugin folder. The app loads the plugin and answers with its status,
+//! then sends what the plugin logs as it happens; each `reload` line of the client loads the
+//! plugin again and is answered with the new status. Closing the connection unloads it.
+//!
+//! ```text
+//! client → app   {"version":1,"message":{"type":"develop","folder":"/home/me/todo"}}
+//! app → client   {"type":"status","status":{"plugin":{"id":"acme.todo",…},"problems":[],…}}
+//! app → client   {"type":"log","log":{"plugin":"acme.todo","level":"log","message":"hi"}}
+//! client → app   {"type":"reload"}
+//! app → client   {"type":"status","status":{…,"rendered":1,"closed":0}}
+//! ```
 
 use std::io::{self, BufRead, Write};
 
+use std::path::PathBuf;
+
+use glinto_builtins::plugins::{DevStatus, PluginLog};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -68,6 +84,20 @@ pub enum ClientMessage {
         /// Several lines may be chosen.
         multi: bool,
     },
+    /// Load the plugin in `folder` until the connection closes, reload it on request and
+    /// send what it logs.
+    Develop {
+        /// An absolute path to a folder with a manifest.
+        folder: PathBuf,
+    },
+}
+
+/// What the client sends during a `develop` session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum DevelopMessage {
+    /// The plugin changed: load it again.
+    Reload,
 }
 
 /// The app's answer.
@@ -92,6 +122,16 @@ pub enum ServerMessage {
     },
     /// The user left without choosing.
     Cancelled,
+    /// A development plugin loaded, or loaded again.
+    Status {
+        /// The plugin, its problems and what happened to its open views.
+        status: DevStatus,
+    },
+    /// A development plugin logged a line or failed.
+    Log {
+        /// The line.
+        log: PluginLog,
+    },
 }
 
 /// Writes one message as a line and flushes it.
