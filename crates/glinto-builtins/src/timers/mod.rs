@@ -50,6 +50,9 @@ const MAX_NOTIFIERS: usize = 8;
 
 /// What timers need from the app.
 pub trait TimerHost: Send + Sync {
+    /// A countdown started: a chance to ask for permission to notify the user while they
+    /// look, rather than when it ends.
+    fn countdown_started(&self, _timer: &Timer) {}
     /// A countdown ran out: notify the user, with a sound.
     fn finished(&self, timer: &Timer, message: &str);
     /// What runs, for the tray: `None` when nothing does.
@@ -309,6 +312,9 @@ impl Timers {
             timer
         };
         self.changed();
+        if !timer.is_stopwatch() {
+            self.host.countdown_started(&timer);
+        }
         timer
     }
 
