@@ -41,8 +41,8 @@ impl WindowHost for DesktopHost {
         bar::hide(&self.app);
     }
 
-    fn show_hud(&self, message: &str) {
-        hud::show(&self.app, message);
+    fn show_failure(&self, message: &str) {
+        hud::show_failure(&self.app, message);
     }
 
     fn present_app(&self, app: &WindowApp) -> AppLook {

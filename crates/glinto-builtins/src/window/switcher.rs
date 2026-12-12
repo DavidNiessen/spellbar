@@ -173,7 +173,7 @@ impl ViewController for WindowSwitcher {
                 spawn("window-focus", move || {
                     std::thread::sleep(FOCUS_RETURN_DELAY);
                     if let Err(error) = manager.system().focus(window.id) {
-                        manager.host().show_hud(&failure_message(&error));
+                        manager.host().show_failure(&failure_message(&error));
                     }
                 });
                 Ok(ActionOutcome::Close.into())
