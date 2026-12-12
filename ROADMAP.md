@@ -21,7 +21,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - 🚧 Applications provider and actions (done: APP-1 open, reveal, copy path; APP-2 alias and hotkey with open or toggle; to do: quit, APP-2 run as administrator, launch arguments and environment presets)
 - ✅ List UI: sections, selection animation, footer, action panel (BAR-9)
 - ✅ Navigation stack and keyboard map: Esc pops, ⌘Esc / Shift+Esc pops to root, pop to root after a delay set in `settings.toml` (BAR-10)
-- ✅ Favorites, aliases, command hotkeys with a recorder and conflict detection, kept in `commands.toml` (BAR-5, BAR-8; the empty state's widget row comes with M4, item hotkeys share the bar hotkey's Wayland gap)
+- ✅ Favorites, aliases, command hotkeys with a recorder and conflict detection, kept in `commands.toml` (BAR-5, BAR-8; item hotkeys share the bar hotkey's Wayland gap)
 - 🚧 Settings window, first version (SET-1), TOML configuration with hot reload (SET-3; done: the settings window with search, General, Commands, Fallback Commands, Clipboard, Files, Window Management, Snippets, Quicklinks, Scripts, Advanced and About pages, `settings.toml` for every general setting, snippets, quicklinks, scripts, `commands.toml`; to do: per-OS overrides, the extensions tree with per-command settings, a hotkey mode choice in the Commands table, the update check)
 - ✅ Onboarding: hotkey with a live check, permissions with live status and deep links, file search folders, clipboard history, the on-device model choice (recorded until M6), tips; shown once per computer and from Run Setup Again or `spellbar://onboarding` (SET-2)
 - Performance harness and budgets in CI
@@ -71,14 +71,14 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - 🚧 `@spellbar/api`: React reconciler, components, host APIs, hooks (done: List, Grid, Detail, Form with `DatePicker`/`TagPicker`/`FilePicker`, ActionPanel and action presets, navigation, toasts that update the bar after an action returned, clipboard, `fetch` through the broker, storage, cache, preferences, environment, `onSelectionChange`, pagination with infinite scroll, `usePromise`, `useFetch`, `useLocalStorage`; to do: WebSocket, OAuth, AI) (EXT-1)
 - ✅ Command modes: view, no-view, background on an interval with jitter (subtitle in root search), tray menus with an icon per command (EXT-4)
 - ✅ Preferences with stored values, passwords in the OS keychain, an onboarding form before the first run, and the plugin tree in Settings › Extensions (SET-1)
-- ✅ Development plugins: `[plugins] dev-folders` with Reload Plugins, and `@spellbar/cli` (`spellbar-plugin` create from six templates, dev with hot reload over the control socket and source-mapped logs, build, lint, test with `@spellbar/api/testing`, pack to `.spellbar`; widget and AI tool templates come with those features) (EXT-6)
+- ✅ Development plugins: `[plugins] dev-folders` with Reload Plugins, and `@spellbar/cli` (`spellbar-plugin` create from eight templates, dev with hot reload over the control socket and source-mapped logs, build, lint, test with `@spellbar/api/testing`, pack to `.spellbar`; the AI tool template comes with M6) (EXT-6)
 - ✅ Privacy dashboard in Settings › Privacy and root search: declared vs. granted capabilities with last use, the audit log with filters, paging and JSON export, storage, schedules and last runs, revoke, clear data, turn plugins off, and Spellbar's own data with clear actions (EXT-11)
 
-## M4 · Widgets ⏳
+## M4 · Widgets ✅
 
-- Widget templates and the bar widget row (EXT-5)
-- Desktop widgets and the dock
-- Canvas widgets in sandboxed frames
+- ✅ Widget templates (Stat, Tiles, Gauge, Chart, List, Clock, Timers, Image, Text, Empty) in `@spellbar/api`, the bar's widget row above the empty state's results with keyboard navigation and a keyboard-first customize mode kept in `widgets.toml`, and built-in clock, world clock, calendar, timers, recent clipboard and system stats widgets (EXT-5, BAR-5)
+- ✅ Desktop widgets (borderless, below other windows or normal, snapped to a grid, positions per display arrangement, click-through when locked; Wayland keeps them as normal windows) and the dock (any edge, auto-hide)
+- ✅ Canvas widgets in sandboxed frames on the `widget-canvas:` scheme: strict CSP and headers, no network but the broker-checked bridge, frame-rate, responsiveness and memory guards; `widget` and `canvas-widget` templates in `@spellbar/cli` and a widgets example plugin
 
 ## M5 · Marketplaces ⏳
 

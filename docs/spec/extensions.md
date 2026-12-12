@@ -290,24 +290,44 @@ names) and reads at most 10 MB.
 
 ## 5. Widgets
 
-Widgets show live information without opening a command.
+Widgets show live information without opening a command. A plugin declares them under
+`widgets` in its manifest; Spellbar ships built-in ones too (clock and world clock, today's
+calendar, timers and stopwatches, recent clipboard items, system stats). The guide for
+authors is `docs/guide/plugins/widgets.md`.
 
 | Surface | Where | Notes |
 | --- | --- | --- |
-| Bar row | Above results when the query is empty | Up to 4 widgets on a 12-column row; ↑ from the first result enters the row. |
-| Desktop | Free-floating, pinned below normal windows | Per-display, remembered positions, snap to a grid. |
-| Dock | A slim bar on a screen edge | Holds small widgets and command buttons; auto-hide. |
+| Bar row | Above the results while the query is empty and no scope is active | Up to 12 placements on a 12-column row that scrolls sideways; ↑ from the first result enters it, ←/→ and Tab move, ↵ runs the first action (⌘/Ctrl+↵ the second), ↓ or Esc leave. The last tile, **Edit**, opens customize mode. |
+| Desktop | A borderless, transparent window per widget, kept below other windows or as a normal window | Positions snap to a 16 px grid and are remembered per display layout. Locked widgets are click-through; **Unlock Desktop Widgets** makes them movable again. Resizing switches between the widget's declared sizes. |
+| Dock | A slim strip on a screen edge (any of the four) | Holds small widgets; auto-hide leaves a 6 px sliver that reveals it on hover. |
 
-**Templates** (rendered natively, themed, accessible): `Stat`, `Stats`, `Gauge`, `Chart`
-(line, bar, sparkline), `List`, `Status`, `Timer`, `Media`, `Image`, `Empty`.
-Sizes: small (3 columns), medium (6), large (12). Each widget and item can have an action panel.
+**Customize mode** (the **Customize Widgets** command or the Edit tile) is a keyboard-first
+editor: ←/→ select, ⌥←/→ move, S cycles the size, ⌫ removes, ↓ opens the gallery of every
+available widget, D pins the selection to the desktop, K adds it to the dock, ↵ saves and
+Esc cancels. The layout lives in `widgets.toml` (see the architecture spec, §8.1).
 
-**Canvas widgets** render custom HTML/CSS/JS in a sandboxed iframe on an isolated origin with
-a strict CSP and no network unless the plugin has the `network` capability. They exist for
-visuals templates can't express (custom charts, art, games) and are reviewed more strictly.
+**Templates** (rendered natively, themed, accessible): `Stat`, `Tiles`, `Gauge` (ring, bar),
+`Chart` (sparkline, line, bar), `List`, `Clock`, `Timers`, `Image`, `Text`, `Empty`.
+Sizes: small (3 columns), medium (6), large (12). Widgets and list items can have actions;
+actions run like a command's (a pushed view opens in the bar). Widgets have their own
+preferences and share the plugin's storage.
 
-Widgets refresh on their declared interval (minimum 1 minute, 10 seconds while visible
-in the bar) and can be refreshed manually.
+**Canvas widgets** render custom HTML/CSS/JS from the plugin folder in a sandboxed iframe
+(`sandbox="allow-scripts"`: an opaque origin, no same-origin access, no popups, no forms)
+served over the `widget-canvas:` scheme with a strict CSP (`connect-src 'none'`, no remote
+scripts, styles, frames or images), `X-Content-Type-Options: nosniff`, no referrer and a
+restrictive `Permissions-Policy`. The page talks to the app only through `window.spellbar`, a
+`postMessage` bridge the app injects: storage, preferences, environment, `open` and `fetch`,
+which goes through the capability broker and so works only for hosts in the plugin's
+`network` capability. Guards: timers are clamped and `requestAnimationFrame` is capped at
+30 fps and paused while the widget is off screen; a widget that stops answering for 10 s,
+floods the bridge or uses more than 64 MB of heap (where the engine reports it) is stopped and
+shows **Restart**. Canvas widgets exist for visuals templates can't express (custom charts,
+art, games) and are reviewed more strictly.
+
+Widgets render again on their declared interval (minimum 1 minute; row widgets older than
+10 seconds also when the bar opens), when placed, resized or when their state changes, and on
+demand (↵ on a widget without actions).
 
 ## 6. Developer experience (`@spellbar/cli`)
 
@@ -318,14 +338,14 @@ and make the command exit with 1.
 
 | Command | Does |
 | --- | --- |
-| `spellbar-plugin create [folder]` | Scaffolds from a template: `list`, `detail`, `form`, `no-view`, `background` or `tray`. Asks for what `--name`, `--id`, `--author`, `--description`, `--template` and `--title` leave out, or nothing with `--yes`. Writes the manifest, `package.json`, `tsconfig.json`, `biome.json`, README, CHANGELOG, a 512 px icon, the command and its test. Inside this repository's workspace it links `@spellbar/api` and `@spellbar/cli` from it. |
+| `spellbar-plugin create [folder]` | Scaffolds from a template: `list`, `detail`, `form`, `no-view`, `background`, `tray`, `widget` (a template widget) or `canvas-widget` (a canvas page with its bridge types). Asks for what `--name`, `--id`, `--author`, `--description`, `--template` and `--title` leave out, or nothing with `--yes`. Writes the manifest, `package.json`, `tsconfig.json`, `biome.json`, README, CHANGELOG, a 512 px icon, the command and its test. Inside this repository's workspace it links `@spellbar/api` and `@spellbar/cli` from it. |
 | `spellbar-plugin dev` | Builds on save (esbuild, with source maps), registers the folder with the running app over the control socket (see the architecture spec, §6.3), reloads only this plugin after each build and streams its `console` output and errors, mapped back to `src/`. An open view of the plugin renders again in place; one that cannot (pushed views, a plugin that no longer loads) closes and the bar goes back with a toast. Leaving `dev` unloads the folder. |
 | `spellbar-plugin build` | Validates `spellbar.json` against `schemas/plugin-manifest.v1.json` plus the rules the app applies (engine range, icon, intervals, arguments, preferences), then bundles each command into `dist/<name>.js`: ESM, `@spellbar/api`, `react` and `react/jsx-runtime` left as imports, Node built-ins refused. Capabilities used without a declaration are warnings. |
 | `spellbar-plugin lint` | The checks of `build`, Biome over `src/` and the manifest, the icon (a 512 x 512 PNG or square SVG; 256 px at least), a README, `fetch` hosts outside `capabilities.network`, capabilities used but not declared or declared but unused, imports of Node built-ins or unbundleable packages, and `eval`. |
 | `spellbar-plugin test` | Vitest over `src/**/*.test.ts[x]`. `@spellbar/api/testing` renders a command against a mock host (`render`, `run`) and records toasts, HUDs, clipboard, storage, requests and navigation; views can be searched, their actions invoked and forms submitted. |
 | `spellbar-plugin pack` | Builds, then writes `<id>-<version>.spellbar` (§7.2) and prints its SHA-256. Publishing is not part of it. |
 
-Not built yet: templates for widgets and AI tools, `spellbar-plugin submit` (checks everything,
+Not built yet: templates for AI tools, `spellbar-plugin submit` (checks everything,
 then opens a pull request to the official marketplace) and `spellbar-plugin marketplace init`
 (a `spellbar-marketplace.json` for a marketplace of your own).
 
