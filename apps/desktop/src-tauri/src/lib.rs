@@ -26,6 +26,7 @@ mod scripts;
 mod settings;
 mod snippets;
 mod state;
+mod text;
 mod tray;
 mod window_management;
 

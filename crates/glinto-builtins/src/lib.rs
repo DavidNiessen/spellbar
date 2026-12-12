@@ -16,6 +16,7 @@
 //! | `snippets`, `snippet-commands` | Snippets, Commands | Saved snippets, search, create, import, export ([`snippets`]) |
 //! | `glinto` | Commands | Search Emoji & Symbols ([`emoji`]) |
 //! | `settings` | Settings | The operating system's settings pages ([`settings`]) |
+//! | `text` | Commands | Transform Text, Count Text, every transform on its own, generators ([`text`]) |
 //! | `system` | System | Lock, sleep, restart, shut down, log out, trash, appearance, eject ([`system`]) |
 //! | `web` | Commands | Search the Web, also a fallback ([`web`]) |
 //! | `window` | Commands | Window layouts, Restore, displays, Switch Windows ([`window`]) |
@@ -43,6 +44,7 @@ pub mod snippets;
 pub mod system;
 #[cfg(test)]
 mod testing;
+pub mod text;
 pub mod web;
 pub mod window;
 

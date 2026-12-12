@@ -123,6 +123,7 @@ impl AppState {
         }
 
         let windows = window_management::start(app, &engine, Arc::clone(&apps));
+        crate::text::start(app, &engine, Arc::clone(&output));
 
         let snippets = snippets::start(app, &engine, Arc::clone(&output), clipboard.clone())
             .inspect_err(|error| log::error!("snippets are unavailable: {error}"))
