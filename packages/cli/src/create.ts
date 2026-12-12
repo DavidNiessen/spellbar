@@ -1,0 +1,173 @@
+/**
+ * `create`: a new plugin folder from a template, asking for what the flags leave out when
+ * the terminal is interactive.
+ */
+
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { MANIFEST_FILE, PRODUCT } from "./brand";
+import { checkManifest } from "./manifest";
+import { bold, cyan, dim, green, say, UsageError } from "./output";
+import {
+  commandName,
+  type PluginSpec,
+  pluginFiles,
+  pluginId,
+  slugify,
+  TEMPLATE_DESCRIPTIONS,
+  TEMPLATES,
+  type Template,
+} from "./templates";
+import { VERSION } from "./version";
+
+export interface CreateOptions {
+  folder?: string | undefined;
+  name?: string | undefined;
+  id?: string | undefined;
+  description?: string | undefined;
+  author?: string | undefined;
+  template?: string | undefined;
+  title?: string | undefined;
+  /** npm version specs of the SDK and this tool in the new package.json. */
+  sdk?: string | undefined;
+  cli?: string | undefined;
+  /** Never ask; take defaults. */
+  yes: boolean;
+}
+
+const DEFAULT_TITLES: Record<Template, string> = {
+  list: "Search Fruit",
+  detail: "Show Details",
+  form: "Create Note",
+  "no-view": "Say Hello",
+  background: "Count Runs",
+  tray: "Counter",
+};
+
+/** Asks questions on the terminal. */
+interface Asker {
+  ask(question: string, fallback: string): Promise<string>;
+  choose<T extends string>(
+    question: string,
+    choices: readonly T[],
+    describe: (choice: T) => string,
+  ): Promise<T>;
+  close(): void;
+}
+
+function terminalAsker(): Asker {
+  const lines = createInterface({ input: process.stdin, output: process.stdout });
+  return {
+    async ask(question, fallback) {
+      const answer = await lines.question(`${cyan("?")} ${question} ${dim(`(${fallback})`)} `);
+      return answer.trim() || fallback;
+    },
+    async choose(question, choices, describe) {
+      say(`${cyan("?")} ${question}`);
+      choices.forEach((choice, index) => {
+        say(`  ${bold(String(index + 1))}. ${choice} ${dim(`— ${describe(choice)}`)}`);
+      });
+      for (;;) {
+        const answer = (await lines.question(`  ${dim(`1–${choices.length}`)} `)).trim();
+        const picked = choices[Number(answer) - 1] ?? choices.find((choice) => choice === answer);
+        if (answer === "") return choices[0] as (typeof choices)[number];
+        if (picked) return picked;
+      }
+    },
+    close: () => lines.close(),
+  };
+}
+
+/** Fills in what the options leave out, asking when `asker` is given. */
+export async function resolveSpec(
+  options: CreateOptions,
+  asker: Asker | null,
+): Promise<PluginSpec> {
+  const ask = async (
+    value: string | undefined,
+    question: string,
+    fallback: string,
+  ): Promise<string> => value ?? (asker ? asker.ask(question, fallback) : fallback);
+  const name = await ask(options.name, "Plugin name:", "My Plugin");
+  const description = await ask(options.description, "What does it do?", `${name} for ${PRODUCT}.`);
+  const author = await ask(options.author, "Author (your name or organisation):", "me");
+  let template: Template;
+  if (options.template !== undefined) {
+    if (!(TEMPLATES as readonly string[]).includes(options.template)) {
+      throw new UsageError(
+        `unknown template "${options.template}"; choose one of ${TEMPLATES.join(", ")}`,
+      );
+    }
+    template = options.template as Template;
+  } else {
+    template = asker
+      ? await asker.choose("Template:", TEMPLATES, (choice) => TEMPLATE_DESCRIPTIONS[choice])
+      : "list";
+  }
+  const commandTitle = await ask(
+    options.title,
+    "Title of its first command:",
+    DEFAULT_TITLES[template],
+  );
+  const id = options.id ?? pluginId(author, name);
+  return {
+    id,
+    name,
+    description,
+    author,
+    template,
+    commandTitle,
+    sdkVersion: options.sdk ?? `^${VERSION}`,
+    cliVersion: options.cli ?? `^${VERSION}`,
+  };
+}
+
+/** Writes a new plugin into `folder`, which must not exist or be empty. */
+export function writePlugin(folder: string, spec: PluginSpec): string[] {
+  if (existsSync(folder) && readdirSync(folder).length > 0) {
+    throw new UsageError(`${folder} is not empty`);
+  }
+  const files = pluginFiles(spec);
+  const manifest = files.get(MANIFEST_FILE);
+  const check = checkManifest(String(manifest), folder);
+  // The icon is written below; everything else must be a valid manifest already.
+  const problems = check.problems.filter((problem) => problem.path !== "icon");
+  if (problems.length > 0) {
+    throw new UsageError(
+      problems.map((problem) => `${problem.path}: ${problem.message}`).join("\n"),
+    );
+  }
+  const written: string[] = [];
+  for (const [path, content] of files) {
+    const target = join(folder, path);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content);
+    written.push(path);
+  }
+  return written;
+}
+
+/** The `create` command. */
+export async function createCommand(options: CreateOptions): Promise<number> {
+  const interactive = !options.yes && Boolean(process.stdin.isTTY && process.stdout.isTTY);
+  const asker = interactive ? terminalAsker() : null;
+  let spec: PluginSpec;
+  try {
+    spec = await resolveSpec(options, asker);
+  } finally {
+    asker?.close();
+  }
+  const folder = resolve(options.folder ?? slugify(spec.name));
+  const written = writePlugin(folder, spec);
+  const shown = relative(process.cwd(), folder) || ".";
+  say(`${green("✓")} created ${bold(spec.name)} (${spec.id}) in ${shown}`);
+  for (const path of written) say(dim(`  ${path}`));
+  say();
+  say("Next:");
+  say(`  cd ${shown}`);
+  say("  npm install");
+  say(`  npm run dev     ${dim(`# then run “${spec.commandTitle}” in ${PRODUCT}`)}`);
+  say(dim(`Its command lives in src/${commandName(spec)}; edit it and the bar updates.`));
+  return 0;
+}
