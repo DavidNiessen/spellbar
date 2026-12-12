@@ -16,8 +16,8 @@ pub mod ui;
 pub mod view;
 
 pub use form::{
-    Checkbox, Dropdown, DropdownSection, FieldError, FormErrors, FormField, FormValue, FormValues,
-    FormView, HotkeyField, TextArea, TextField,
+    Checkbox, DateKind, DatePicker, Dropdown, DropdownSection, FieldError, FilePicker, FormErrors,
+    FormField, FormValue, FormValues, FormView, HotkeyField, TagPicker, TextArea, TextField,
 };
 pub use hotkey::{Hotkey, HotkeyError};
 pub use ui::{
@@ -25,7 +25,7 @@ pub use ui::{
 };
 pub use view::{
     DetailView, EmptyView, GridContent, GridItem, GridSection, GridView, ItemDetail, ListItem,
-    ListSection, ListView, Metadata, SearchBar, SearchDropdown, TextRange, View,
+    ListSection, ListView, Metadata, Pagination, SearchBar, SearchDropdown, TextRange, View,
 };
 
 #[cfg(test)]
@@ -249,6 +249,65 @@ mod tests {
             Some("Keywords can't contain spaces")
         );
         assert!(!errors.is_empty() && FormErrors::new().is_empty());
+    }
+
+    #[test]
+    fn pickers_serialize_and_take_list_values() {
+        let form = FormView::new(
+            vec![
+                DatePicker::new("due", "Due", DateKind::DateTime)
+                    .with_value("2026-12-24T18:00")
+                    .into(),
+                TagPicker::new(
+                    "labels",
+                    "Labels",
+                    vec![
+                        DropdownOption::new("bug", "Bug"),
+                        DropdownOption::new("ui", "UI"),
+                    ],
+                )
+                .with_value(vec!["ui".into()])
+                .into(),
+                FilePicker::new("files", "Files").multiple().into(),
+            ],
+            vec![ActionSpec::new("save", "Save")],
+        );
+        let value = serde_json::to_value(View::from(form.clone())).expect("serialize");
+        assert_eq!(value["fields"][0]["type"], "datePicker");
+        assert_eq!(value["fields"][0]["kind"], "dateTime");
+        assert_eq!(value["fields"][1]["defaultValue"], json!(["ui"]));
+        assert_eq!(value["fields"][2]["multiple"], true);
+        let defaults: Vec<_> = form.inputs().filter_map(FormField::default_value).collect();
+        assert_eq!(
+            defaults,
+            [
+                FormValue::from("2026-12-24T18:00"),
+                FormValue::from(vec!["ui".to_owned()]),
+                FormValue::List(Vec::new()),
+            ]
+        );
+        let values: FormValues =
+            serde_json::from_value(json!({ "labels": ["bug"], "due": "" })).expect("values");
+        assert_eq!(values.list("labels"), Some(&["bug".to_owned()][..]));
+        assert_eq!(values.text("labels"), None);
+        assert_eq!(values.list("due"), None);
+    }
+
+    #[test]
+    fn lists_say_whether_they_have_more_pages() {
+        let list = View::from(ListView {
+            pagination: Some(Pagination { has_more: true }),
+            ..ListView::default()
+        });
+        let value = serde_json::to_value(&list).expect("serialize");
+        assert_eq!(value["pagination"], json!({ "hasMore": true }));
+        // Views from before pagination still read.
+        let mut old = value.clone();
+        old.as_object_mut().expect("object").remove("pagination");
+        let View::List(read) = serde_json::from_value::<View>(old).expect("deserialize") else {
+            panic!("list")
+        };
+        assert_eq!(read.pagination, None);
     }
 
     #[test]
