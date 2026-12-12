@@ -176,6 +176,19 @@ impl Broker {
         grants.restore(plugin, key)
     }
 
+    /// The user wants to be asked again: forgets the approval of what `key` covers, so
+    /// the next use asks, and turns the capability back on if it was off.
+    pub fn unapprove_key(&self, plugin: &PluginId, key: &str) -> io::Result<()> {
+        let mut grants = lock(&self.grants);
+        let Some(grant) = grants.get(plugin).cloned() else {
+            return Ok(());
+        };
+        let mut capabilities = grant.capabilities;
+        copy_key(&mut capabilities, &Capabilities::default(), key);
+        grants.approve(plugin, capabilities, grant.source, now_ms())?;
+        grants.restore(plugin, key)
+    }
+
     /// Turns off one capability of `plugin` by its key.
     pub fn revoke(&self, plugin: &PluginId, key: &str) -> io::Result<()> {
         lock(&self.grants).revoke(plugin, key)
