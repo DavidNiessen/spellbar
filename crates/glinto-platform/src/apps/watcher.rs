@@ -201,6 +201,15 @@ mod tests {
         fs::write(&entry, "[Desktop Entry]\nName=App\n").expect("write");
         let (watcher, rescans) = counting_watcher(root.path().to_path_buf());
         assert_eq!(watcher.dirs(), [root.path()]);
+        // Every event the folder sees, so a failure says which one caused the rescan.
+        let (event_sender, events) = mpsc::channel();
+        let mut recorder = notify::recommended_watcher(move |event| {
+            let _ = event_sender.send(event);
+        })
+        .expect("recorder");
+        recorder
+            .watch(root.path(), RecursiveMode::Recursive)
+            .expect("watch");
 
         // What a rescan does to every entry; reacting to it would rescan forever.
         for _ in 0..5 {
@@ -209,9 +218,12 @@ mod tests {
                 .and_then(|mut file| file.read_to_string(&mut contents))
                 .expect("read");
         }
+        let rescan = rescans.recv_timeout(DEBOUNCE * 3);
+        let seen: Vec<_> = events.try_iter().collect();
         assert_eq!(
-            rescans.recv_timeout(DEBOUNCE * 3),
-            Err(RecvTimeoutError::Timeout)
+            rescan,
+            Err(RecvTimeoutError::Timeout),
+            "rescanned after {seen:#?}"
         );
     }
 
