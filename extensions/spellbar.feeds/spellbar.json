@@ -1,0 +1,68 @@
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
+  "id": "spellbar.feeds",
+  "name": "Feeds",
+  "version": "1.0.0",
+  "description": "Read RSS and Atom feeds and Hacker News in the bar, refreshed in the background, with a headlines widget.",
+  "author": "Spellbar contributors",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["news", "productivity"],
+  "engine": "^1.0.0",
+  "capabilities": {
+    "network": ["*"]
+  },
+  "preferences": [
+    {
+      "name": "feeds",
+      "type": "text",
+      "title": "Feeds",
+      "description": "Feed addresses (RSS or Atom), separated by spaces or commas. hn:top, hn:best, hn:new, hn:ask and hn:show read Hacker News.",
+      "placeholder": "hn:top https://example.com/feed.xml",
+      "default": "hn:top"
+    },
+    {
+      "name": "perFeed",
+      "type": "dropdown",
+      "title": "Entries per Feed",
+      "default": "30",
+      "options": [
+        { "value": "10", "title": "10" },
+        { "value": "30", "title": "30" },
+        { "value": "60", "title": "60" }
+      ]
+    },
+    {
+      "name": "hideRead",
+      "type": "checkbox",
+      "title": "Read Entries",
+      "label": "Hide entries I have read",
+      "default": false
+    }
+  ],
+  "commands": [
+    {
+      "name": "read-feeds",
+      "title": "Read Feeds",
+      "description": "Every followed feed's entries, newest first, with a detail pane.",
+      "mode": "view",
+      "keywords": ["rss", "atom", "news", "hacker news", "hn"]
+    },
+    {
+      "name": "refresh-feeds",
+      "title": "Refresh Feeds",
+      "description": "Fetches the feeds every 15 minutes and shows the unread count in root search.",
+      "mode": "background",
+      "interval": "15m"
+    }
+  ],
+  "widgets": [
+    {
+      "name": "headlines",
+      "title": "Headlines",
+      "description": "The newest unread entries of your feeds, or how many there are.",
+      "sizes": ["medium", "large", "small"],
+      "interval": "15m"
+    }
+  ]
+}
