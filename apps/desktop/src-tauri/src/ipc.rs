@@ -146,6 +146,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             settings::file_index_status,
             settings::developer_tools,
             settings::browser_sources,
+            settings::pim_status,
+            settings::request_pim_access,
             settings::rebuild_file_index,
             settings::file_ignore_rules,
             settings::save_file_ignore_rules,

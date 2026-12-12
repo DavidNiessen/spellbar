@@ -480,6 +480,163 @@ pub async fn browser_sources(
         .collect())
 }
 
+/// Whether Glinto may read a source of contacts or calendars.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum PimAccess {
+    /// It can be read.
+    Granted,
+    /// The user has not been asked yet.
+    NotDetermined,
+    /// The user said no; only the system settings can change that.
+    Denied,
+    /// This system or build cannot read it.
+    Unavailable,
+}
+
+/// A source of contacts or calendars, for the settings window.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PimSource {
+    /// Its name: "Contacts", "vCard Files", "Evolution Data Server".
+    pub name: String,
+    /// Whether Glinto may read it.
+    pub access: PimAccess,
+    /// Contacts, or calendars, read from it.
+    pub count: u32,
+    /// Why it cannot be read, if it cannot.
+    pub problem: Option<String>,
+}
+
+/// A calendar the user can hide from the schedule.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarChoice {
+    /// Its ID, as `[calendar] hidden` lists it.
+    pub id: String,
+    /// Its name.
+    pub title: String,
+    /// The account or folder it belongs to.
+    pub account: String,
+    /// Its color as `#rrggbb`, when it has one.
+    pub color: Option<String>,
+    /// Left out of the schedule.
+    pub hidden: bool,
+}
+
+/// What contacts and calendars read, for their settings page.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PimStatus {
+    /// Where contacts come from.
+    pub contact_sources: Vec<PimSource>,
+    /// Where calendars come from.
+    pub calendar_sources: Vec<PimSource>,
+    /// Every calendar read, hidden ones too.
+    pub calendars: Vec<CalendarChoice>,
+    /// The folders read for vCard files when the settings name none.
+    pub default_contact_folders: Vec<String>,
+    /// The folders read for iCalendar files when the settings name none.
+    pub default_calendar_folders: Vec<String>,
+}
+
+/// Contacts or calendars.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum PimKind {
+    /// The address book.
+    Contacts,
+    /// The calendars.
+    Calendars,
+}
+
+fn pim_access(access: &glinto_platform::pim::Access) -> (PimAccess, Option<String>) {
+    use glinto_platform::pim::Access;
+    match access {
+        Access::Granted => (PimAccess::Granted, None),
+        Access::NotDetermined => (PimAccess::NotDetermined, None),
+        Access::Denied => (PimAccess::Denied, None),
+        Access::Unavailable(why) => (PimAccess::Unavailable, Some(why.clone())),
+    }
+}
+
+fn pim_status_of(state: &AppState) -> PimStatus {
+    let source = |name: String,
+                  access: glinto_platform::pim::Access,
+                  count: usize,
+                  problem: Option<String>| {
+        let (access, why) = pim_access(&access);
+        PimSource {
+            name,
+            access,
+            count: u32::try_from(count).unwrap_or(u32::MAX),
+            problem: problem.or(why),
+        }
+    };
+    let hidden = state.settings().calendar.hidden;
+    PimStatus {
+        contact_sources: state
+            .pim
+            .contacts
+            .sources()
+            .into_iter()
+            .map(|found| source(found.name, found.access, found.contacts, found.problem))
+            .collect(),
+        calendar_sources: state
+            .pim
+            .calendars
+            .sources()
+            .into_iter()
+            .map(|found| source(found.name, found.access, found.calendars, found.problem))
+            .collect(),
+        calendars: state
+            .pim
+            .calendars
+            .calendars()
+            .into_iter()
+            .map(|calendar| CalendarChoice {
+                hidden: hidden.contains(&calendar.id),
+                id: calendar.id,
+                title: calendar.title,
+                account: calendar.account,
+                color: calendar.color,
+            })
+            .collect(),
+        default_contact_folders: crate::pim::default_contact_folders(),
+        default_calendar_folders: crate::pim::default_calendar_folders(),
+    }
+}
+
+/// The sources of contacts and calendars as read last, and every calendar.
+#[tauri::command]
+pub async fn pim_status(state: State<'_, AppState>) -> Result<PimStatus, CommandError> {
+    Ok(pim_status_of(&state))
+}
+
+/// Asks for access to the system's contacts or calendars where the system asks, and reads
+/// them again. The window asks for the status again a moment later.
+#[tauri::command]
+pub async fn request_pim_access(
+    state: State<'_, AppState>,
+    kind: PimKind,
+) -> Result<PimStatus, CommandError> {
+    let access = match kind {
+        PimKind::Contacts => state.pim.contacts.request_access(),
+        PimKind::Calendars => state.pim.calendars.request_access(),
+    };
+    if access == Some(glinto_platform::pim::Access::Denied) {
+        let permission = match kind {
+            PimKind::Contacts => glinto_platform::Permission::Contacts,
+            PimKind::Calendars => glinto_platform::Permission::Calendars,
+        };
+        if let Some(url) = glinto_platform::permissions::settings_url(permission) {
+            glinto_platform::shell::open_url(url)
+                .map_err(|error| CommandError::Failed(error.to_string()))?;
+        }
+    }
+    Ok(pim_status_of(&state))
+}
+
 /// The editor and terminal developer commands use, and the usual project folders.
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

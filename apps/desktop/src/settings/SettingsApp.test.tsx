@@ -367,3 +367,22 @@ describe("browsers page", () => {
     await waitFor(() => expect(backend.current().browsers.historyInRoot).toBe(true));
   });
 });
+
+describe("contacts and calendar page", () => {
+  it("hides a calendar from the schedule and turns contacts off", async () => {
+    const { user, backend } = setup("contacts-calendar");
+    expect(await screen.findByText("Holidays")).toBeInTheDocument();
+    expect(screen.getByText("/home/ada/.contacts")).toBeInTheDocument();
+    expect(screen.getByText("248 contacts")).toBeInTheDocument();
+    await user.click(screen.getByRole("switch", { name: "Show Family" }));
+    await waitFor(() => expect(backend.current().calendar.hidden).toEqual(["family"]));
+    await waitFor(() =>
+      expect(screen.getByRole("switch", { name: "Show Family" })).toHaveAttribute(
+        "aria-checked",
+        "false",
+      ),
+    );
+    await user.click(screen.getByRole("switch", { name: "Contacts" }));
+    await waitFor(() => expect(backend.current().contacts.enabled).toBe(false));
+  });
+});

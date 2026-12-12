@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSContactsUsageDescription</key>
+	<string>Glinto shows your contacts when you search for them. They never leave this Mac.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Glinto shows your schedule and opens the video call of your next meeting. Your events never leave this Mac.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Glinto shows your schedule and opens the video call of your next meeting. Your events never leave this Mac.</string>
+</dict>
+</plist>

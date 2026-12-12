@@ -1,7 +1,7 @@
 //! System commands (SYS-1): lock, sleep, restart, shut down, log out, empty and open the
 //! trash, toggle dark mode, eject disks. Commands with consequences ask first.
 //!
-//! OS automations (SYS-3) join them: volume, Do Not Disturb, the desktop, brightness, radios,
+//! OS toggles join them: volume, Do Not Disturb, the desktop, brightness, radios,
 //! the clipboard and hidden files. Each reports what changed in the HUD; what the platform or
 //! session cannot do is not listed.
 

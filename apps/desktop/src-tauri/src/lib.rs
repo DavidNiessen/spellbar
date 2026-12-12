@@ -27,6 +27,7 @@ mod media;
 mod notifications;
 mod onboarding;
 mod output;
+mod pim;
 mod processes;
 mod quicklinks;
 mod route;

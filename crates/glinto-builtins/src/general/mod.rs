@@ -38,6 +38,15 @@
 //! editor = "Zed"              # app name or ID projects open in; a known editor by default
 //! terminal = "kitty"          # app name or ID for projects and SSH hosts
 //!
+//! [contacts]
+//! enabled = true              # the address book in root search and Search Contacts
+//! folders = ["~/.contacts"]   # folders of vCard files; usual sync folders by default
+//!
+//! [calendar]
+//! enabled = true              # My Schedule and Join Next Meeting
+//! folders = ["~/.calendars"]  # folders of iCalendar files; usual sync folders by default
+//! hidden = []                 # IDs of calendars left out of the schedule
+//!
 //! [window-management]
 //! gap = 0                     # pixels between windows and around the screen
 //!
@@ -109,6 +118,11 @@ mod keys {
     pub const PROJECT_ROOTS: (&str, &str) = ("developer", "project-roots");
     pub const EDITOR: (&str, &str) = ("developer", "editor");
     pub const TERMINAL: (&str, &str) = ("developer", "terminal");
+    pub const CONTACTS_ENABLED: (&str, &str) = ("contacts", "enabled");
+    pub const CONTACT_FOLDERS: (&str, &str) = ("contacts", "folders");
+    pub const CALENDAR_ENABLED: (&str, &str) = ("calendar", "enabled");
+    pub const CALENDAR_FOLDERS: (&str, &str) = ("calendar", "folders");
+    pub const HIDDEN_CALENDARS: (&str, &str) = ("calendar", "hidden");
     pub const GAP: (&str, &str) = ("window-management", "gap");
     pub const DOWNLOAD_MODEL: (&str, &str) = ("ai", "download-model");
     pub const LOG_LEVEL: (&str, &str) = ("advanced", "log-level");
@@ -135,6 +149,11 @@ mod keys {
         PROJECT_ROOTS,
         EDITOR,
         TERMINAL,
+        CONTACTS_ENABLED,
+        CONTACT_FOLDERS,
+        CALENDAR_ENABLED,
+        CALENDAR_FOLDERS,
+        HIDDEN_CALENDARS,
         GAP,
         DOWNLOAD_MODEL,
         LOG_LEVEL,
@@ -355,6 +374,49 @@ pub struct Developer {
     pub terminal: String,
 }
 
+/// Contacts (CONTACT-1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Contacts {
+    /// Contacts show up in root search, and Search Contacts is offered.
+    pub enabled: bool,
+    /// Folders of vCard files, as written; empty for the usual sync folders.
+    pub folders: Vec<String>,
+}
+
+impl Default for Contacts {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            folders: Vec::new(),
+        }
+    }
+}
+
+/// Calendars (CAL-1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct CalendarSettings {
+    /// My Schedule and Join Next Meeting are offered.
+    pub enabled: bool,
+    /// Folders of iCalendar files, as written; empty for the usual sync folders.
+    pub folders: Vec<String>,
+    /// IDs of calendars left out of the schedule.
+    pub hidden: Vec<String>,
+}
+
+impl Default for CalendarSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            folders: Vec::new(),
+            hidden: Vec::new(),
+        }
+    }
+}
+
 /// Window management (WIN-1).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -404,6 +466,10 @@ pub struct Settings {
     pub browsers: Browsers,
     /// Developer projects and SSH hosts.
     pub developer: Developer,
+    /// Contacts.
+    pub contacts: Contacts,
+    /// Calendars.
+    pub calendar: CalendarSettings,
     /// Window management.
     pub window_management: WindowManagement,
     /// On-device AI.
@@ -438,6 +504,8 @@ impl Default for Settings {
             files: Files::default(),
             browsers: Browsers::default(),
             developer: Developer::default(),
+            contacts: Contacts::default(),
+            calendar: CalendarSettings::default(),
             window_management: WindowManagement::default(),
             ai: Ai::default(),
             advanced: Advanced::default(),
@@ -501,6 +569,16 @@ pub enum SettingChange {
     Editor(String),
     /// The terminal; empty for a known one.
     Terminal(String),
+    /// Contacts in search.
+    ContactsEnabled(bool),
+    /// Folders of vCard files; empty for the usual ones.
+    ContactFolders(Vec<String>),
+    /// The schedule and meetings.
+    CalendarEnabled(bool),
+    /// Folders of iCalendar files; empty for the usual ones.
+    CalendarFolders(Vec<String>),
+    /// Calendars left out of the schedule.
+    HiddenCalendars(Vec<String>),
     /// The gap around windows.
     WindowGap(u32),
     /// Download the on-device model when it is available.
@@ -538,6 +616,11 @@ impl SettingChange {
             Self::ProjectRoots(_) => keys::PROJECT_ROOTS,
             Self::Editor(_) => keys::EDITOR,
             Self::Terminal(_) => keys::TERMINAL,
+            Self::ContactsEnabled(_) => keys::CONTACTS_ENABLED,
+            Self::ContactFolders(_) => keys::CONTACT_FOLDERS,
+            Self::CalendarEnabled(_) => keys::CALENDAR_ENABLED,
+            Self::CalendarFolders(_) => keys::CALENDAR_FOLDERS,
+            Self::HiddenCalendars(_) => keys::HIDDEN_CALENDARS,
             Self::WindowGap(_) => keys::GAP,
             Self::DownloadModel(_) => keys::DOWNLOAD_MODEL,
             Self::LogLevel(_) => keys::LOG_LEVEL,
@@ -555,6 +638,8 @@ impl SettingChange {
             | Self::IncludeHiddenFiles(on)
             | Self::BookmarksInRoot(on)
             | Self::HistoryInRoot(on)
+            | Self::ContactsEnabled(on)
+            | Self::CalendarEnabled(on)
             | Self::DownloadModel(on) => Value::from(*on),
             Self::Theme(theme) => Value::from(theme.as_str()),
             Self::LogLevel(level) => Value::from(level.as_str()),
@@ -579,16 +664,20 @@ impl SettingChange {
             Self::KeepDays(number) | Self::MaxItems(number) | Self::WindowGap(number) => {
                 Value::from(i64::from(*number))
             }
-            Self::FallbackOrder(list) | Self::DisabledFallbacks(list) | Self::ExcludeApps(list) => {
-                Value::Array(string_array(list))
-            }
+            Self::FallbackOrder(list)
+            | Self::DisabledFallbacks(list)
+            | Self::ExcludeApps(list)
+            | Self::HiddenCalendars(list) => Value::Array(string_array(list)),
             Self::Editor(name) | Self::Terminal(name) => {
                 if name.trim().is_empty() {
                     return None;
                 }
                 Value::from(name.trim())
             }
-            Self::FileRoots(roots) | Self::ProjectRoots(roots) => {
+            Self::FileRoots(roots)
+            | Self::ProjectRoots(roots)
+            | Self::ContactFolders(roots)
+            | Self::CalendarFolders(roots) => {
                 if roots.is_empty() {
                     return None;
                 }
@@ -831,6 +920,8 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
             editor: reader.text(keys::EDITOR).unwrap_or_default(),
             terminal: reader.text(keys::TERMINAL).unwrap_or_default(),
         },
+        contacts: read_contacts(&mut reader),
+        calendar: read_calendar(&mut reader),
         window_management: WindowManagement {
             gap: reader.whole(keys::GAP, 0, MAX_GAP).unwrap_or_default(),
         },
@@ -851,6 +942,25 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
     };
     reader.unknown_keys();
     (settings, reader.problems)
+}
+
+fn read_contacts(reader: &mut Reader<'_>) -> Contacts {
+    Contacts {
+        enabled: reader
+            .boolean(keys::CONTACTS_ENABLED)
+            .unwrap_or(Contacts::default().enabled),
+        folders: reader.roots(keys::CONTACT_FOLDERS).unwrap_or_default(),
+    }
+}
+
+fn read_calendar(reader: &mut Reader<'_>) -> CalendarSettings {
+    CalendarSettings {
+        enabled: reader
+            .boolean(keys::CALENDAR_ENABLED)
+            .unwrap_or(CalendarSettings::default().enabled),
+        folders: reader.roots(keys::CALENDAR_FOLDERS).unwrap_or_default(),
+        hidden: reader.strings(keys::HIDDEN_CALENDARS).unwrap_or_default(),
+    }
 }
 
 struct Reader<'a> {

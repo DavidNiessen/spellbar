@@ -58,6 +58,8 @@ pub struct AppState {
     pub browsers: Arc<glinto_builtins::browsers::Browsers>,
     /// Projects and SSH hosts, with the editor and terminal of the settings.
     pub developer: Arc<crate::developer::DeveloperRuntime>,
+    /// Contacts and calendars.
+    pub pim: crate::pim::PimRuntime,
     /// Timers and stopwatches, ticking; `None` when they could not start.
     #[expect(
         dead_code,
@@ -120,6 +122,7 @@ impl AppState {
 
         let windows = window_management::start(app, &engine, Arc::clone(&apps));
         let (developer, browsers) = start_lookups(&engine, &apps, &initial, &data_dir);
+        let pim = crate::pim::start(&engine, &initial.contacts, &initial.calendar);
         let timers = start_tools(app, &engine, &output);
 
         let snippets = snippets::start(app, &engine, Arc::clone(&output), clipboard.clone())
@@ -181,6 +184,7 @@ impl AppState {
             scripts,
             developer,
             browsers,
+            pim,
             timers,
             keyboard,
             customize,

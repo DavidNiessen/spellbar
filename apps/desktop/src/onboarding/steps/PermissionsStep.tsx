@@ -14,7 +14,7 @@ export const PERMISSION_POLL_MS = 1500;
 
 const PERMISSIONS: Record<
   PermissionKind,
-  { glyph: GlyphName; title: string; text: string; optional: boolean }
+  { glyph: GlyphName; title: string; text: string; optional: boolean; prompts?: boolean }
 > = {
   accessibility: {
     glyph: "accessibility",
@@ -34,7 +34,26 @@ const PERMISSIONS: Record<
     text: "Search folders macOS protects, such as Mail and other apps' data. File search works without it.",
     optional: true,
   },
+  contacts: {
+    glyph: "users",
+    title: "Contacts",
+    text: "Find people in search and write or call them. Contacts never leave this Mac.",
+    optional: true,
+    prompts: true,
+  },
+  calendars: {
+    glyph: "calendar",
+    title: "Calendars",
+    text: "See your schedule and join your next meeting. Events never leave this Mac.",
+    optional: true,
+    prompts: true,
+  },
 };
+
+/** Whether Glinto works without `permission`, so the step can go on without it. */
+export function isOptionalPermission(permission: PermissionKind): boolean {
+  return PERMISSIONS[permission].optional;
+}
 
 /**
  * The permissions the system asks for (SET-2), requested only when the user asks, with live
@@ -120,7 +139,8 @@ function PermissionRow({
         </span>
       ) : (
         <Button aria-describedby={titleId} onClick={() => onRequest(status.permission)}>
-          Open System Settings
+          {/* macOS asks for these itself; the others are granted in System Settings. */}
+          {info.prompts ? "Allow Access" : "Open System Settings"}
         </Button>
       )}
     </li>

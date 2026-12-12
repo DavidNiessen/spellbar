@@ -523,3 +523,33 @@
   font-size: var(--g-text-xl);
   font-weight: var(--g-weight-semibold);
 }
+
+/* Calendars with their colors. */
+
+.calendarList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calendarList li {
+  display: flex;
+  gap: var(--g-space-2);
+  align-items: center;
+  min-height: 30px;
+}
+
+.calendarList li > :last-child {
+  margin-left: auto;
+}
+
+.swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--g-text-tertiary);
+}

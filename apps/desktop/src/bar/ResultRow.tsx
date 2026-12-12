@@ -12,6 +12,7 @@ const KIND_LABELS: Partial<Record<string, string>> = {
   file: "File",
   folder: "Folder",
   bookmark: "Bookmark",
+  contact: "Contact",
   quicklink: "Quicklink",
   snippet: "Snippet",
   setting: "Setting",

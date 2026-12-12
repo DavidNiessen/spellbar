@@ -34,6 +34,8 @@ pub enum SectionKind {
     Quicklinks,
     /// Browser bookmarks and, when the user wants it, browser history.
     Bookmarks,
+    /// People from the address book.
+    Contacts,
     /// Snippets.
     Snippets,
     /// Settings pages.
@@ -59,6 +61,7 @@ impl SectionKind {
             Self::SystemCommands => "System",
             Self::Quicklinks => "Quicklinks",
             Self::Bookmarks => "Bookmarks",
+            Self::Contacts => "Contacts",
             Self::Snippets => "Snippets",
             Self::Settings => "Settings",
             Self::Files => "Files",

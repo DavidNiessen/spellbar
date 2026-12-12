@@ -9,6 +9,8 @@
 //! | Provider ID | Section | Commands |
 //! | --- | --- | --- |
 //! | `browsers`, `browser-commands` | Bookmarks, Commands | Browser bookmarks (and history if wanted) in root search; Search Bookmarks, Search Browser History, Search Browser Tabs ([`browsers`]) |
+//! | `contacts`, `contact-commands` | Contacts, Commands | The address book in root search, Search Contacts ([`contacts`]) |
+//! | `calendar` | Commands | My Schedule, Join Next Meeting ([`calendar`]) |
 //! | `colors` | Commands | Pick Color, Color History, Convert Color; typed colors answer ([`color`]) |
 //! | `dictionary` | Commands | Define Word; “define word” answers in root search ([`dictionary`]) |
 //! | `developer` | Commands | Search Projects, Search SSH Hosts ([`developer`]) |
@@ -33,9 +35,11 @@
 
 mod arguments;
 pub mod browsers;
+pub mod calendar;
 pub mod choose;
 pub mod clipboard;
 pub mod color;
+pub mod contacts;
 pub mod customize;
 pub mod developer;
 pub mod dialogs;

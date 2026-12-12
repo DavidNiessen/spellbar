@@ -1,4 +1,4 @@
-//! OS automations (SYS-3): toggles and actions beyond the system commands, such as the volume,
+//! OS toggles: toggles and actions beyond the system commands, such as the volume,
 //! Do Not Disturb, the desktop, brightness, radios, the clipboard and hidden files.
 //!
 //! [`available`] lists what this machine and session can do; [`run`] does it and returns a

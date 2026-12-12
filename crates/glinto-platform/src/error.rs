@@ -73,6 +73,10 @@ pub enum Permission {
     /// Reading files in folders the system protects, such as other apps' data (macOS: Full
     /// Disk Access).
     FullDiskAccess,
+    /// Reading the address book (macOS: Contacts).
+    Contacts,
+    /// Reading calendars and their events (macOS: Calendars, full access).
+    Calendars,
 }
 
 impl Permission {
@@ -88,6 +92,12 @@ impl Permission {
             Self::FullDiskAccess => {
                 "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
             }
+            Self::Contacts => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts"
+            }
+            Self::Calendars => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars"
+            }
         }
     }
 }
@@ -98,6 +108,8 @@ impl std::fmt::Display for Permission {
             Self::InputMonitoring => "Input Monitoring",
             Self::Accessibility => "Accessibility",
             Self::FullDiskAccess => "Full Disk Access",
+            Self::Contacts => "Contacts",
+            Self::Calendars => "Calendars",
         })
     }
 }
