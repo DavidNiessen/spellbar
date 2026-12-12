@@ -23,7 +23,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Navigation stack and keyboard map: Esc pops, ⌘Esc / Shift+Esc pops to root, pop to root after a delay set in `settings.toml` (BAR-10)
 - ✅ Favorites, aliases, command hotkeys with a recorder and conflict detection, kept in `commands.toml` (BAR-5, BAR-8; the empty state's widget row comes with M4, item hotkeys share the bar hotkey's Wayland gap)
 - 🚧 Settings window, first version (SET-1), TOML configuration with hot reload (SET-3; done: the settings window with search, General, Commands, Fallback Commands, Clipboard, Files, Window Management, Snippets, Quicklinks, Scripts, Advanced and About pages, `settings.toml` for every general setting, snippets, quicklinks, scripts, `commands.toml`; to do: per-OS overrides, the extensions tree with per-command settings, a hotkey mode choice in the Commands table, the update check)
-- Onboarding (SET-2)
+- ✅ Onboarding: hotkey with a live check, permissions with live status and deep links, file search folders, clipboard history, the on-device model choice (recorded until M6), tips; shown once per computer and from Run Setup Again or `glinto://onboarding` (SET-2)
 - Performance harness and budgets in CI
 
 ## M2 · Built-in commands 🚧
