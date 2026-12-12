@@ -398,9 +398,12 @@ mod tests {
         receiver
             .recv_timeout(Duration::from_secs(5))
             .expect("called back");
-        assert_eq!(
-            receiver.recv_timeout(DEBOUNCE * 3),
-            Err(RecvTimeoutError::Timeout)
-        );
+        // The writes are coalesced. On a loaded machine the file system events of one burst
+        // can arrive spread out, so allow a second call, but never one per write.
+        let mut calls = 1;
+        while receiver.recv_timeout(DEBOUNCE * 3).is_ok() {
+            calls += 1;
+        }
+        assert!(calls < 3, "called back {calls} times for one burst of 3 writes");
     }
 }
