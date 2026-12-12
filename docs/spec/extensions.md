@@ -368,7 +368,7 @@ For users with existing scripts, Glinto accepts four plain protocols without wri
 | Script commands | A script with an `@glinto.` comment header (`title`, `mode`, `icon`, `argument1..3`, …); see the [script commands guide](../guide/script-commands.md). |
 | JSON list script | Executable prints `{ "items": [...] }` with title, subtitle, arg, icon. |
 | JSON-RPC | Long-running process speaking JSON-RPC 2.0 over stdio (`query`, `action`). |
-| dmenu | `glinto dmenu` reads choices from stdin and prints the selection. |
+| dmenu | `glinto choose` (alias `glinto dmenu`) reads choices from stdin and prints the selection; see [architecture](architecture.md#31-deep-links-and-the-command-line). |
 
 Script-based adapters run outside the sandbox and are labelled as such; they are local only and
 not accepted in the marketplace.

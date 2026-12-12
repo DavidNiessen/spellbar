@@ -9,7 +9,8 @@
 | [design.md](design.md) | Layout, tokens, motion, keyboard map, accessibility, icons |
 
 The delivery plan is in [ROADMAP.md](../../ROADMAP.md). Guides for users are in
-[docs/guide](../guide/), starting with [script commands](../guide/script-commands.md).
+[docs/guide](../guide/): [script commands](../guide/script-commands.md) and
+[deep links and the command line](../guide/deep-links.md).
 
 Specs are living documents. Change them in the same pull request as the code that changes the
 behaviour, and keep feature IDs stable so issues and commits can refer to them.

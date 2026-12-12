@@ -1,11 +1,14 @@
+import { COPY_DEEP_LINK } from "../bar/model";
 import type { Backend } from "./backend";
 import { isHexColor, isMediaPath } from "./media";
 import { type MockCommand, type MockScripts, type MockView, mockCommands } from "./mockCommands";
 import type {
   ActionOutcome,
+  BarShown,
   Icon,
   Item,
-  PresentedView,
+  PendingConfirmation,
+  RunAction,
   ScoredItem,
   SearchResponse,
   Section,
@@ -218,6 +221,34 @@ function evaluate(input: string): number | null {
   return i === tokens.length && Number.isFinite(value) ? value : null;
 }
 
+/** Adds "Copy Deep Link" to the results a link can run, like the main process does. */
+function withLinkActions(response: SearchResponse): SearchResponse {
+  return {
+    sections: response.sections.map((section) =>
+      section.kind === "answer"
+        ? section
+        : {
+            ...section,
+            items: section.items.map((result) => ({
+              ...result,
+              item: {
+                ...result.item,
+                actions: [
+                  ...result.item.actions,
+                  {
+                    id: COPY_DEEP_LINK,
+                    title: "Copy Deep Link",
+                    shortcut: "mod+shift+.",
+                    style: "regular",
+                  },
+                ],
+              },
+            })),
+          },
+    ),
+  };
+}
+
 function answerSection(query: string): Section | null {
   const value = evaluate(query.trim());
   if (value === null) return null;
@@ -298,6 +329,14 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
    * keyword with arguments does.
    */
   present(view: MockView, icon: Icon): void;
+  /**
+   * Simulates the main process showing the bar with a root search, as a link or the command
+   * line does; `item` shows one command alone with its argument values and question.
+   */
+  presentSearch(
+    query: string,
+    item?: { id: string; arguments?: string[]; focus?: number; confirmation?: PendingConfirmation },
+  ): void;
   /** Simulates the main process sending a HUD message, marked as a failure if `failed`. */
   hud(message: string, failed?: boolean): void;
   /**
@@ -307,7 +346,7 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
    */
   advanceScripts(step: { line?: string; finish?: boolean; inline?: string }): void;
 } {
-  const shown = new Set<(view: PresentedView | null) => void>();
+  const shown = new Set<(shown: BarShown) => void>();
   const hidden = new Set<() => void>();
   const hudListeners = new Set<(message: string, failed: boolean) => void>();
   const viewListeners = new Set<(viewId: number) => void>();
@@ -318,10 +357,10 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
   const views = new Map<number, MockView & { query: string }>();
   let nextViewId = 1;
   let visible = false;
-  let presented: PresentedView | null = null;
+  let presented: BarShown = { view: null, search: null };
   const hideWindow = () => {
     visible = false;
-    presented = null;
+    presented = { view: null, search: null };
     for (const listener of hidden) listener();
   };
   const delay = () => new Promise((resolve) => setTimeout(resolve, latencyMs));
@@ -359,85 +398,118 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
     };
   };
 
-  return {
-    async search(query): Promise<SearchResponse> {
-      await delay();
-      const sections: Section[] = [];
-      const answer = answerSection(query);
-      if (answer) sections.push(answer);
-      const apps = ITEMS.flatMap((item) => matchItem(query, item) ?? [])
+  const searchMock = async (query: string): Promise<SearchResponse> => {
+    await delay();
+    const sections: Section[] = [];
+    const answer = answerSection(query);
+    if (answer) sections.push(answer);
+    const apps = ITEMS.flatMap((item) => matchItem(query, item) ?? [])
+      .sort(byScore)
+      .slice(0, 8);
+    if (apps.length) sections.push({ kind: "applications", title: "Applications", items: apps });
+    for (const [kind, title] of [
+      ["commands", "Commands"],
+      ["systemCommands", "System"],
+    ] as const) {
+      const items = commands
+        .filter((command) => command.section === kind)
+        .flatMap((command) => matchItem(query, command.item) ?? [])
         .sort(byScore)
         .slice(0, 8);
-      if (apps.length) sections.push({ kind: "applications", title: "Applications", items: apps });
-      for (const [kind, title] of [
-        ["commands", "Commands"],
-        ["systemCommands", "System"],
-      ] as const) {
-        const items = commands
-          .filter((command) => command.section === kind)
-          .flatMap((command) => matchItem(query, command.item) ?? [])
-          .sort(byScore)
-          .slice(0, 8);
-        if (items.length) sections.push({ kind, title, items });
-      }
-      const fallbacks = commands.filter((command) => command.fallback);
-      if (fallbacks.length) {
-        sections.push({
-          kind: "fallback",
-          title: `Use “${query.trim()}” with…`,
-          items: fallbacks.map((command) => scored(command.item, 0, [])),
-        });
-      }
-      return { sections };
-    },
-    async emptyState() {
-      await delay();
-      const items = (
-        recent.length
-          ? recent
-          : ["apps:terminal", "apps:web-browser", "apps:notes", "apps:calendar", "apps:code-editor"]
-      )
-        .flatMap((id) => ITEMS.filter((item) => item.id === id))
-        .map((item) => scored(item, 0, []));
-      return { sections: [{ kind: "recent", title: "Recent", items }] };
-    },
-    async runAction({ query, itemId, actionId, arguments: values, confirmed }) {
-      await delay();
-      if (itemId === "calculator:answer") {
-        const value = answerSection(query)?.items[0]?.item.title ?? "";
-        return carryOut(
-          actionId === "paste"
-            ? { type: "pasteText", text: value }
-            : { type: "copyText", text: value },
+      if (items.length) sections.push({ kind, title, items });
+    }
+    const fallbacks = commands.filter((command) => command.fallback);
+    if (fallbacks.length) {
+      sections.push({
+        kind: "fallback",
+        title: `Use “${query.trim()}” with…`,
+        items: fallbacks.map((command) => scored(command.item, 0, [])),
+      });
+    }
+    return { sections };
+  };
+
+  const emptyStateMock = async (): Promise<SearchResponse> => {
+    await delay();
+    const items = (
+      recent.length
+        ? recent
+        : ["apps:terminal", "apps:web-browser", "apps:notes", "apps:calendar", "apps:code-editor"]
+    )
+      .flatMap((id) => ITEMS.filter((item) => item.id === id))
+      .map((item) => scored(item, 0, []));
+    return { sections: [{ kind: "recent", title: "Recent", items }] };
+  };
+
+  const runActionMock = async ({
+    query,
+    itemId,
+    actionId,
+    arguments: values,
+    confirmed,
+  }: RunAction): Promise<ActionOutcome> => {
+    await delay();
+    if (itemId === "calculator:answer") {
+      const value = answerSection(query)?.items[0]?.item.title ?? "";
+      return carryOut(
+        actionId === "paste"
+          ? { type: "pasteText", text: value }
+          : { type: "copyText", text: value },
+      );
+    }
+    const command = commands.find((c) => c.item.id === itemId);
+    if (command) {
+      command.item.arguments.forEach((spec, index) => {
+        if (spec.required && !values[index]?.trim())
+          throw { kind: "invalidArgument", message: `${spec.placeholder} is required` };
+      });
+      const outcome = command.run({ arguments: values, confirmed, openView });
+      if (outcome.type !== "confirm") {
+        remember(itemId);
+        rememberedValues.set(
+          itemId,
+          command.item.arguments.map((spec, index) =>
+            spec.kind.type === "password" ? "" : (values[index] ?? ""),
+          ),
         );
       }
-      const command = commands.find((c) => c.item.id === itemId);
-      if (command) {
-        command.item.arguments.forEach((spec, index) => {
-          if (spec.required && !values[index]?.trim())
-            throw { kind: "invalidArgument", message: `${spec.placeholder} is required` };
+      return carryOut(outcome);
+    }
+    if (!itemId.startsWith("apps:")) notFound(itemId);
+    remember(itemId);
+    if (actionId === "copy-path") {
+      return carryOut({
+        type: "copyText",
+        text: `/usr/share/applications/${itemId.slice(5)}.desktop`,
+      });
+    }
+    return carryOut({ type: "close" });
+  };
+
+  return {
+    async search(query) {
+      return withLinkActions(await searchMock(query));
+    },
+    async emptyState() {
+      return withLinkActions(await emptyStateMock());
+    },
+    async runAction(request) {
+      if (request.actionId === COPY_DEEP_LINK) {
+        await delay();
+        const [provider, ...key] = request.itemId.split(":");
+        const values = new URLSearchParams();
+        const specs = commands.find((c) => c.item.id === request.itemId)?.item.arguments ?? [];
+        specs.forEach((spec, index) => {
+          const value = request.arguments[index];
+          if (value && spec.kind.type !== "password") values.set(spec.name, value);
         });
-        const outcome = command.run({ arguments: values, confirmed, openView });
-        if (outcome.type !== "confirm") {
-          remember(itemId);
-          rememberedValues.set(
-            itemId,
-            command.item.arguments.map((spec, index) =>
-              spec.kind.type === "password" ? "" : (values[index] ?? ""),
-            ),
-          );
-        }
-        return carryOut(outcome);
-      }
-      if (!itemId.startsWith("apps:")) notFound(itemId);
-      remember(itemId);
-      if (actionId === "copy-path") {
+        const query = values.size ? `?${values}` : "";
         return carryOut({
           type: "copyText",
-          text: `/usr/share/applications/${itemId.slice(5)}.desktop`,
+          text: `glinto://commands/${encodeURIComponent(provider ?? "")}/${encodeURIComponent(key.join(":"))}${query}`,
         });
       }
-      return carryOut({ type: "close" });
+      return runActionMock(request);
     },
     async rememberedArguments(itemId) {
       return rememberedValues.get(itemId) ?? [];
@@ -490,12 +562,40 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
     openViews: () => views.size,
     show() {
       visible = true;
-      presented = null;
-      for (const listener of shown) listener(null);
+      presented = { view: null, search: null };
+      for (const listener of shown) listener(presented);
     },
     present(view, icon) {
       visible = true;
-      presented = { view: openView(view), icon };
+      presented = { view: { view: openView(view), icon }, search: null };
+      for (const listener of shown) listener(presented);
+    },
+    presentSearch(query, item) {
+      const command = item && commands.find((candidate) => candidate.item.id === item.id);
+      const kind = command?.section ?? "commands";
+      visible = true;
+      presented = {
+        view: null,
+        search: {
+          query,
+          item: command
+            ? {
+                results: withLinkActions({
+                  sections: [
+                    {
+                      kind,
+                      title: kind === "systemCommands" ? "System" : "Commands",
+                      items: [scored(command.item, 0, [])],
+                    },
+                  ],
+                }),
+                arguments: item.arguments ?? [],
+                focus: item.focus ?? null,
+                confirmation: item.confirmation ?? null,
+              }
+            : null,
+        },
+      };
       for (const listener of shown) listener(presented);
     },
     hud(message, failed = false) {

@@ -5,46 +5,62 @@
 //! typed commands in [`commands`].
 
 mod bar;
+mod cli;
+mod client;
 mod clipboard;
 mod commands;
+mod control;
 mod dialogs;
 mod error;
 mod files;
 mod hud;
 mod icons;
 mod ipc;
+mod links;
 mod media;
 mod output;
 mod quicklinks;
+mod route;
 mod scripts;
 mod snippets;
 mod state;
 mod tray;
 mod window_management;
 
+use std::sync::Arc;
+
 use tauri::Manager;
 
-/// Command line flag that toggles the bar of an already running instance. Bound to a key in
-/// the compositor, it is the hotkey fallback on Wayland, where apps can't grab keys globally.
-pub const TOGGLE_FLAG: &str = "--toggle";
+/// The program: parses the command line (SET-7), then becomes the app or asks the running
+/// one. Returns the exit code.
+pub fn main() -> i32 {
+    client::main()
+}
 
-/// Builds and runs the Tauri application.
+/// Builds and runs the Tauri application, then carries out `initial`, what this process was
+/// started for.
 ///
 /// # Panics
 ///
 /// Panics if the Tauri runtime fails to start, which is unrecoverable.
-pub fn run() {
+fn run(initial: Option<cli::Invocation>) {
+    route::started();
     let ipc = ipc::builder();
 
     tauri::Builder::default()
         // Must be registered first: a second launch is forwarded to the running instance.
+        // The command line usually reaches the app over the control socket instead; this
+        // covers launches that could not use it.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if args.iter().any(|arg| arg == TOGGLE_FLAG) {
-                bar::toggle(app);
-            } else {
-                bar::show(app);
+            match cli::parse(&args) {
+                Ok(command_line) => route::handle_invocation(app, command_line.invocation),
+                Err(error) => {
+                    log::warn!("ignored the arguments of a second launch: {error}");
+                    bar::show(app);
+                }
             }
         }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(if cfg!(debug_assertions) {
@@ -74,11 +90,54 @@ pub fn run() {
             tray::create(app.handle())?;
             bar::register_default_hotkey(app.handle());
 
-            if std::env::args().any(|arg| arg == TOGGLE_FLAG) {
-                bar::show(app.handle());
+            let endpoint = control::Endpoint::for_current_user();
+            let handler = Arc::new(route::AppHandler::new(app.handle().clone()));
+            if let Err(error) = control::serve(&endpoint, handler) {
+                log::error!("the command line cannot reach the app at {endpoint}: {error}");
+            }
+            deep_links(app.handle());
+
+            match initial {
+                None | Some(cli::Invocation::Launch) => {}
+                Some(invocation) => route::handle_invocation(app.handle(), invocation),
             }
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("failed to start the Tauri application");
+}
+
+/// Receives `glinto://` links (SET-6). Linux and Windows start the program with the link as
+/// its argument, which reaches the running app like any command line; macOS sends it to the
+/// running app, through the deep link plugin. Installers register the scheme; development
+/// builds and `AppImage` bundles, which nothing installs, register it when they start.
+fn deep_links(app: &tauri::AppHandle) {
+    use tauri_plugin_deep_link::DeepLinkExt;
+
+    #[cfg(any(target_os = "linux", windows))]
+    {
+        #[cfg(target_os = "linux")]
+        let unregistered = cfg!(debug_assertions) || app.env().appimage.is_some();
+        #[cfg(windows)]
+        let unregistered = cfg!(debug_assertions);
+        if unregistered && let Err(error) = app.deep_link().register(links::SCHEME) {
+            log::warn!("could not register {}:// links: {error}", links::SCHEME);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let handle = app.clone();
+        app.deep_link().on_open_url(move |event| {
+            for url in event.urls() {
+                let request =
+                    links::parse(url.as_str()).unwrap_or_else(|error| links::Request::Invalid {
+                        reason: error.to_string(),
+                    });
+                route::handle_in_background(&handle, request, links::Origin::Link);
+            }
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app.deep_link();
 }

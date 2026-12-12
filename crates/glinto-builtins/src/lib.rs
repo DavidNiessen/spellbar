@@ -3,7 +3,8 @@
 //! Each module describes its commands with [`glinto_core::providers::Command`] and returns
 //! them in a [`CommandsProvider`]; the app registers the providers with the search engine.
 //! Commands that open a screen implement [`glinto_core::ViewController`] and render with the
-//! same view protocol plugins use, so the bar draws built-ins and plugins alike.
+//! same view protocol plugins use, so the bar draws built-ins and plugins alike. [`choose`] has
+//! no command: the app opens its list for `glinto choose`.
 //!
 //! | Provider ID | Section | Commands |
 //! | --- | --- | --- |
@@ -20,6 +21,7 @@
 //! | `window` | Commands | Window layouts, Restore, displays, Switch Windows ([`window`]) |
 
 mod arguments;
+pub mod choose;
 pub mod clipboard;
 pub mod dialogs;
 pub mod emoji;

@@ -1,8 +1,8 @@
 import type {
   ActionOutcome,
+  BarShown,
   EmojiProbe,
   Icon,
-  PresentedView,
   RunAction,
   SearchResponse,
   View,
@@ -45,10 +45,11 @@ export interface Backend {
   hudDone(): Promise<void>;
   /**
    * Calls `listener` whenever the bar is shown, and once as soon as listening starts if the
-   * bar is already showing: it can be shown before the page has loaded. `view` is a view the
-   * main process opened for the bar to show instead of root search, or `null`.
+   * bar is already showing: it can be shown before the page has loaded. `shown.view` is a
+   * view the main process opened for the bar to show instead of root search, and
+   * `shown.search` a root search it opened, from a link or the command line.
    */
-  onBarShown(listener: (view: PresentedView | null) => void): Unlisten;
+  onBarShown(listener: (shown: BarShown) => void): Unlisten;
   onBarHidden(listener: () => void): Unlisten;
   /** Calls `listener` with a HUD message, and whether it reports a failure. */
   onHudMessage(listener: (message: string, failed: boolean) => void): Unlisten;

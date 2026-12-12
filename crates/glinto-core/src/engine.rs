@@ -453,6 +453,22 @@ impl SearchEngine {
             .map(|(item, entry)| result(item, entry, ScoreBreakdown::default(), Vec::new()).item)
     }
 
+    /// A response with one item alone, in its provider's section, for showing an item that
+    /// was not searched for, such as one a link opened. `None` when no provider has the item
+    /// in its current snapshot.
+    pub fn single(&self, item_id: &ItemId) -> Option<SearchResponse> {
+        let provider = self.provider_for(item_id)?;
+        let index = self.index(&provider);
+        let (item, entry) = index.get(item_id)?;
+        Some(SearchResponse {
+            sections: vec![Section {
+                kind: provider.section,
+                title: provider.section.title().to_owned(),
+                items: vec![result(item, entry, ScoreBreakdown::default(), Vec::new())],
+            }],
+        })
+    }
+
     /// Runs an action of an item through its provider, opening the view it pushes, if any.
     /// Does not record the selection; call [`Self::record_selection`] for the primary action.
     ///

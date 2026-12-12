@@ -10,7 +10,7 @@ use tauri::{
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_specta::Event;
 
-use crate::ipc::{BarHidden, BarShown, PresentedView};
+use crate::ipc::{BarHidden, BarShown, PresentedSearch, PresentedView};
 
 /// Window label of the bar.
 pub const LABEL: &str = "bar";
@@ -28,8 +28,8 @@ const KEEP_OPEN_ENV: &str = "GLINTO_KEEP_OPEN";
 /// dialog it opened.
 static HELD_OPEN: AtomicUsize = AtomicUsize::new(0);
 
-/// The view the bar was last shown with, until it hides; see [`present`].
-static PRESENTED: Mutex<Option<PresentedView>> = Mutex::new(None);
+/// What the bar was last shown with, until it hides; see [`present`] and [`present_search`].
+static PRESENTED: Mutex<Option<BarShown>> = Mutex::new(None);
 
 /// Facts the UI needs before its first paint, injected as `window.__GLINTO__`.
 pub fn initialization_script(view: &str) -> String {
@@ -148,16 +148,34 @@ pub fn is_visible(app: &AppHandle) -> bool {
 
 /// Shows and focuses the bar at root search, or where the user left it.
 pub fn show(app: &AppHandle) {
-    show_with(app, None);
+    show_with(app, &BarShown::default());
 }
 
 /// Shows and focuses the bar with `view` open, replacing whatever the bar showed. Used when
 /// something outside the bar needs input, such as a typed snippet keyword with arguments.
 pub fn present(app: &AppHandle, view: PresentedView) {
-    show_with(app, Some(view));
+    show_with(
+        app,
+        &BarShown {
+            view: Some(view),
+            search: None,
+        },
+    );
 }
 
-fn show_with(app: &AppHandle, view: Option<PresentedView>) {
+/// Shows and focuses the bar at root search with `search`, replacing whatever the bar
+/// showed. Used for links and the command line.
+pub fn present_search(app: &AppHandle, search: PresentedSearch) {
+    show_with(
+        app,
+        &BarShown {
+            view: None,
+            search: Some(search),
+        },
+    );
+}
+
+fn show_with(app: &AppHandle, shown: &BarShown) {
     let Some(window) = app.get_webview_window(LABEL) else {
         return;
     };
@@ -169,26 +187,25 @@ fn show_with(app: &AppHandle, view: Option<PresentedView>) {
         state.windows.note_front_window();
     }
     position(app, &window);
-    PRESENTED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone_from(&view);
+    *PRESENTED.lock().unwrap_or_else(PoisonError::into_inner) =
+        (shown.view.is_some() || shown.search.is_some()).then(|| shown.clone());
     if let Err(error) = window.show().and_then(|()| window.set_focus()) {
         log::error!("could not show the bar: {error}");
         return;
     }
-    if let Err(error) = (BarShown { view }).emit_to(app, LABEL) {
+    if let Err(error) = shown.emit_to(app, LABEL) {
         log::warn!("could not notify the bar: {error}");
     }
 }
 
 /// How the bar is showing; `None` while it is hidden.
 pub fn shown_state(app: &AppHandle) -> Option<BarShown> {
-    is_visible(app).then(|| BarShown {
-        view: PRESENTED
+    is_visible(app).then(|| {
+        PRESENTED
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .clone(),
+            .clone()
+            .unwrap_or_default()
     })
 }
 
@@ -225,6 +242,8 @@ pub fn hide(app: &AppHandle) {
         return;
     }
     let _ = window.hide();
+    // A program waiting for a choice learns that the user went elsewhere.
+    crate::route::cancel_choices();
     PRESENTED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -258,7 +277,7 @@ pub fn hotkey_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 }
 
 /// Registers the default hotkey. Where global shortcuts aren't available (Wayland), the
-/// user binds `glinto --toggle` in their compositor instead.
+/// user binds `glinto toggle` in their compositor instead.
 pub fn register_default_hotkey(app: &AppHandle) {
     let shortcut: Shortcut = match DEFAULT_HOTKEY.parse() {
         Ok(shortcut) => shortcut,
@@ -269,8 +288,7 @@ pub fn register_default_hotkey(app: &AppHandle) {
     };
     if let Err(error) = app.global_shortcut().register(shortcut) {
         log::warn!(
-            "could not register {DEFAULT_HOTKEY} ({error}); bind `glinto {}` to a key instead",
-            crate::TOGGLE_FLAG
+            "could not register {DEFAULT_HOTKEY} ({error}); bind `glinto toggle` to a key instead"
         );
     }
 }

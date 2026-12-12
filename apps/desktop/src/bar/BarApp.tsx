@@ -87,10 +87,11 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
     if (selectQuery) inputRef.current?.select();
   });
 
-  // Focus (and select the query) every time the bar appears.
+  // Focus (and select the query) every time the bar appears, unless it appears with a
+  // question, which keeps the focus it took.
   // biome-ignore lint/correctness/useExhaustiveDependencies: showCount is the trigger.
   useEffect(() => {
-    if (bar.phase === "shown") focusScreen(true);
+    if (bar.phase === "shown" && !bar.pending) focusScreen(true);
   }, [bar.showCount, bar.phase]);
 
   // Return focus to the screen when the action panel or a question closes, and when the
@@ -141,6 +142,15 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
     if (field instanceof HTMLInputElement) field.select();
     return true;
   }, []);
+
+  // A link or the command line opened a command whose field still needs a value: go there
+  // once the fields have rendered.
+  useEffect(() => {
+    if (!bar.argumentFocus) return;
+    const { index } = bar.argumentFocus;
+    const frame = requestAnimationFrame(() => focusArgument(index));
+    return () => cancelAnimationFrame(frame);
+  }, [bar.argumentFocus, focusArgument]);
 
   /** Runs an action; when the command still needs input, points at the field instead. */
   const runAction = useCallback(

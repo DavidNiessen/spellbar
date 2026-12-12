@@ -1,16 +1,21 @@
 //! Commands the UI can invoke. Every command is typed end to end through `tauri-specta`.
 
-use glinto_core::{ActionContext, ActionOutcome, FormValues, ItemId, SearchResponse, View, ViewId};
+use glinto_core::{
+    ActionContext, ActionOutcome, ActionSpec, FormValues, ItemId, SearchResponse, View, ViewId,
+};
 use serde::Deserialize;
 use tauri::{AppHandle, State};
 
 use crate::error::CommandError;
 use crate::ipc::BarShown;
 use crate::state::AppState;
-use crate::{bar, hud};
+use crate::{bar, hud, links};
 
 /// Most results shown per section while typing.
 const RESULTS_PER_SECTION: usize = 8;
+
+/// The action the app adds to root items that a link can run; see [`with_link_actions`].
+const COPY_DEEP_LINK: &str = "copy-deep-link";
 
 /// Searches every provider. Runs on a worker thread so typing never blocks the main thread.
 #[tauri::command]
@@ -18,13 +23,36 @@ pub async fn search(
     state: State<'_, AppState>,
     query: String,
 ) -> Result<SearchResponse, CommandError> {
-    Ok(state.engine.search(&query, RESULTS_PER_SECTION))
+    Ok(with_link_actions(
+        state.engine.search(&query, RESULTS_PER_SECTION),
+    ))
 }
 
 /// What the bar shows before the user types: favorites, then recently used items.
 #[tauri::command]
 pub async fn empty_state(state: State<'_, AppState>) -> Result<SearchResponse, CommandError> {
-    Ok(state.engine.empty_state())
+    Ok(with_link_actions(state.engine.empty_state()))
+}
+
+/// Adds "Copy Deep Link" to the actions of every result a link can run, so users find the
+/// links (SET-6).
+pub(crate) fn with_link_actions(mut response: SearchResponse) -> SearchResponse {
+    for section in &mut response.sections {
+        for result in &mut section.items {
+            let item = &mut result.item;
+            if links::offers_link(item, section.kind)
+                && !item
+                    .actions
+                    .iter()
+                    .any(|action| action.id == COPY_DEEP_LINK)
+            {
+                item.actions.push(
+                    ActionSpec::new(COPY_DEEP_LINK, "Copy Deep Link").with_shortcut("mod+shift+."),
+                );
+            }
+        }
+    }
+    response
 }
 
 /// An action to run on a root search result.
@@ -52,6 +80,11 @@ pub async fn run_action(
     request: RunAction,
 ) -> Result<ActionOutcome, CommandError> {
     let item_id = ItemId::from(request.item_id);
+    if request.action_id == COPY_DEEP_LINK {
+        let outcome = copy_deep_link(&state, &item_id, &request.arguments)?;
+        carry_out(&app, &state, &outcome)?;
+        return Ok(outcome);
+    }
     let context = ActionContext {
         query: request.query,
         arguments: request.arguments,
@@ -73,6 +106,21 @@ pub async fn run_action(
     }
     carry_out(&app, &state, &outcome)?;
     Ok(outcome)
+}
+
+/// Copies the link that runs an item, with the argument values the user typed.
+fn copy_deep_link(
+    state: &AppState,
+    item_id: &ItemId,
+    arguments: &[String],
+) -> Result<ActionOutcome, CommandError> {
+    let item = state
+        .engine
+        .item(item_id)
+        .ok_or_else(|| CommandError::NotFound(format!("no item with ID {item_id}")))?;
+    let link = links::link_with_values(&item, arguments)
+        .ok_or_else(|| CommandError::Unsupported(format!("“{}” has no deep link", item.title)))?;
+    Ok(ActionOutcome::CopyText { text: link })
 }
 
 /// The values an item's inline arguments last ran with, to prefill its fields.
@@ -168,7 +216,7 @@ pub fn close_all_views(state: State<'_, AppState>) {
 
 /// Does what an outcome asks of the app: hide the bar, copy or paste. Outcomes that change
 /// what the bar shows (views, toasts, questions) are left to the UI.
-fn carry_out(
+pub(crate) fn carry_out(
     app: &AppHandle,
     state: &AppState,
     outcome: &ActionOutcome,
@@ -281,8 +329,9 @@ pub fn hide_bar(app: AppHandle) {
 }
 
 /// How the bar is showing: `None` while it is hidden. The UI asks once it listens for
-/// [`crate::ipc::BarShown`], because the bar can be shown (by `--toggle`, an early hotkey
-/// press or a typed snippet keyword) before its page has loaded, and that event would be lost.
+/// [`crate::ipc::BarShown`], because the bar can be shown (by `glinto toggle`, a link, an
+/// early hotkey press or a typed snippet keyword) before its page has loaded, and that event
+/// would be lost.
 #[tauri::command]
 #[allow(
     clippy::needless_pass_by_value,

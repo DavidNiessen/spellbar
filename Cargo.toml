@@ -23,6 +23,10 @@ tauri-plugin-log = "2.10"
 tauri-plugin-single-instance = "2.5"
 tauri-plugin-dialog = "2.9"
 tauri-plugin-global-shortcut = "2.4"
+tauri-plugin-deep-link = "2.6"
+clap = { version = "4.6", features = ["derive"] }
+interprocess = "2.4"
+percent-encoding = "2.3"
 tauri-specta = { version = "2.0.0-rc.30", features = ["derive", "typescript"] }
 specta-typescript = "0.0.16"
 window-vibrancy = "0.8"

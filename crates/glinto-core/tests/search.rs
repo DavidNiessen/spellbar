@@ -1180,3 +1180,19 @@ fn query_providers_are_ranked_like_snapshots() {
         "candidates are forgotten once a search no longer finds them"
     );
 }
+
+#[test]
+fn single_item_in_its_section() {
+    let Fixture { engine, .. } = fixture();
+    let response = engine.single(&id("cmd:emoji")).expect("known item");
+    assert_eq!(titles(&response), ["Emoji Picker"]);
+    assert_eq!(response.sections[0].kind, SectionKind::Commands);
+    assert_eq!(response.sections[0].title, "Commands");
+    let settings = engine.single(&id("apps:settings")).expect("known item");
+    assert_eq!(
+        settings.sections[0].items[0].item.alias.as_deref(),
+        Some("ss")
+    );
+    assert!(engine.single(&id("cmd:missing")).is_none());
+    assert!(engine.single(&id("nobody:emoji")).is_none());
+}
