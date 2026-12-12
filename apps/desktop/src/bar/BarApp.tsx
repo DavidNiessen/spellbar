@@ -427,7 +427,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
   let body: React.ReactNode;
   if (!view) {
     body = showRootEmpty ? (
-      <EmptyResults query={bar.query} />
+      <EmptyResults query={bar.query} scope={bar.scope?.title ?? null} />
     ) : (
       <ResultList
         id={listId}

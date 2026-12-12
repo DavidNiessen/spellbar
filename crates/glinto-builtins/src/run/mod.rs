@@ -405,9 +405,13 @@ impl RunView {
             CompletionKind::Folder => ("folder", "Folder"),
             CompletionKind::File => ("file", "File"),
         };
-        ListItem::new(id, completion.line.trim_end())
-            .with_subtitle(completion.label.clone())
-            .with_icon(glyph(icon))
+        let line = completion.line.trim_end();
+        let mut row = ListItem::new(id, line);
+        // A program completed on its own would repeat its name.
+        if completion.label != line {
+            row = row.with_subtitle(completion.label.clone());
+        }
+        row.with_icon(glyph(icon))
             .with_accessory(Accessory::Tag { text: kind.into() })
             .with_action(Action::new(COMPLETE, "Complete").with_shortcut("Tab"))
             .with_action(Action::new(RUN, "Run Command").with_shortcut("mod+shift+Enter"))

@@ -48,6 +48,15 @@ describe("scoped search", () => {
     expect(titles().some((title) => title.startsWith("Search the Web"))).toBe(false);
   });
 
+  it("says which scope found nothing", async () => {
+    const { user } = setup();
+    await user.type(field(), "a zzqx");
+    await waitFor(() => expect(chip()?.dataset.scope).toBe("apps"));
+    await waitFor(() =>
+      expect(screen.getByText("No results for “zzqx” in Applications")).toBeTruthy(),
+    );
+  });
+
   it("removes the chip with Backspace, leaving the keyword", async () => {
     const { user } = setup();
     await user.type(field(), "cmd ");
