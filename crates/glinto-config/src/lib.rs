@@ -9,6 +9,10 @@
 //! - [`UserFile::watch`] calls back when the file changes on disk, after changes settle, so a
 //!   hand edit takes effect without a restart. Writes made through the same [`UserFile`] are
 //!   not reported back: the app already knows what it wrote.
+//! - [`ConfigStore`] keeps a parsed file in memory and in step with the disk, and saves edits
+//!   without overwriting what the user changed by hand.
+//! - [`list`] reads and edits lists of TOML tables such as `[[snippets]]` in place, so
+//!   comments and formatting survive.
 
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -19,6 +23,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+
+pub mod list;
+mod store;
+
+pub use store::{ConfigDocument, ConfigStore, SaveError};
 
 /// Quiet period after the last change on disk before the file is read again. Editors often
 /// save in several steps (truncate, write, rename).
