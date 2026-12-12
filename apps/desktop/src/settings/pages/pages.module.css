@@ -667,15 +667,15 @@
 }
 
 .auditWhen {
-  width: 15%;
-}
-
-.auditPlugin {
   width: 18%;
 }
 
+.auditPlugin {
+  width: 16%;
+}
+
 .auditCapability {
-  width: 14%;
+  width: 13%;
 }
 
 .auditResult {

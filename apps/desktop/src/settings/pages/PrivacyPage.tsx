@@ -526,11 +526,20 @@ function AuditLog({
               return (
                 // biome-ignore lint/suspicious/noArrayIndexKey: entries have no IDs and several can share a millisecond.
                 <tr key={`${row.time}-${index}`}>
-                  <td title={new Date(row.time ?? 0).toLocaleString()}>{timeAgo(row.time, now)}</td>
-                  <td>{row.plugin}</td>
-                  <td>{capabilityTitle(row.capability)}</td>
-                  <td className={styles.auditDetail}>{auditDetail(row)}</td>
-                  <td data-tone={outcome.tone}>{outcome.text}</td>
+                  <td className={styles.auditCell} title={new Date(row.time ?? 0).toLocaleString()}>
+                    {timeAgo(row.time, now)}
+                  </td>
+                  <td className={styles.auditCell}>{row.plugin}</td>
+                  <td className={styles.auditCell}>{capabilityTitle(row.capability)}</td>
+                  <td
+                    className={`${styles.auditCell} ${styles.auditDetail}`}
+                    title={auditDetail(row)}
+                  >
+                    {auditDetail(row)}
+                  </td>
+                  <td className={styles.auditCell} data-tone={outcome.tone} title={outcome.text}>
+                    {outcome.text}
+                  </td>
                 </tr>
               );
             })}
