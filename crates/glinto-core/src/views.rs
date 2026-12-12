@@ -426,6 +426,11 @@ fn filter_view(filter: &mut Filter, query: &str, weights: &Weights) -> View {
             }
             list.sections.retain(|section| !section.items.is_empty());
             list.selected = None;
+            if list.sections.is_empty() {
+                // The view's empty state speaks of having nothing at all; the bar says
+                // that nothing matches instead.
+                list.empty = None;
+            }
         }
         View::Grid(grid) => {
             let mut picked: Vec<Vec<GridItem>> = vec![Vec::new(); grid.sections.len()];
@@ -438,6 +443,9 @@ fn filter_view(filter: &mut Filter, query: &str, weights: &Weights) -> View {
             }
             grid.sections.retain(|section| !section.items.is_empty());
             grid.selected = None;
+            if grid.sections.is_empty() {
+                grid.empty = None;
+            }
         }
         // Detail and form views have no search bar, so they never filter.
         _ => {}
@@ -488,8 +496,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests {
     use glinto_protocol::{
-        ActionSpec, Dropdown, DropdownOption, FormErrors, FormValues, GridContent, GridSection,
-        GridView, ListSection, ListView, SearchBar, TextArea, TextField,
+        ActionSpec, Dropdown, DropdownOption, EmptyView, FormErrors, FormValues, GridContent,
+        GridSection, GridView, Icon, ListSection, ListView, SearchBar, TextArea, TextField,
     };
 
     use super::*;
@@ -542,6 +550,13 @@ mod tests {
                     ..SearchBar::default()
                 },
                 sections: vec![section("Red", red), section("Other", other)],
+                empty: Some(EmptyView {
+                    title: "No Fruit".into(),
+                    description: None,
+                    icon: Icon::Emoji {
+                        emoji: "🍎".into()
+                    },
+                }),
                 ..ListView::default()
             })
         }
@@ -621,6 +636,22 @@ mod tests {
             1,
             "no render per keystroke"
         );
+    }
+
+    #[test]
+    fn filtering_that_matches_nothing_drops_the_views_empty_state() {
+        let host = ViewHost::default();
+        let (fruit, _) = Fruit::boxed(true);
+        let handle = host.open(fruit);
+        let View::List(none) = host.search(handle.id, "zzz").expect("search") else {
+            panic!("list")
+        };
+        assert!(none.sections.is_empty());
+        assert_eq!(none.empty, None, "the bar says that nothing matches");
+        let View::List(all) = host.search(handle.id, "").expect("search") else {
+            panic!("list")
+        };
+        assert!(all.empty.is_some());
     }
 
     #[test]

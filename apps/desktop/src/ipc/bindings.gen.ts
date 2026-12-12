@@ -772,7 +772,10 @@ export type GridView_Deserialize = {
 	columns: number,
 	/**  The tiles, in sections. */
 	sections: GridSection_Deserialize[],
-	/**  Shown when there are no tiles (or none match). */
+	/**
+	 *  Shown when there are no tiles. When the host filters the view and nothing matches,
+	 *  the bar shows its own "no results" state instead.
+	 */
 	empty?: EmptyView_Deserialize | null,
 	/**  Whether more content is on its way; shows the progress indicator. */
 	loading: boolean,
@@ -788,7 +791,10 @@ export type GridView_Serialize = {
 	columns: number,
 	/**  The tiles, in sections. */
 	sections: GridSection_Serialize[],
-	/**  Shown when there are no tiles (or none match). */
+	/**
+	 *  Shown when there are no tiles. When the host filters the view and nothing matches,
+	 *  the bar shows its own "no results" state instead.
+	 */
 	empty: EmptyView_Serialize | null,
 	/**  Whether more content is on its way; shows the progress indicator. */
 	loading: boolean,
@@ -1031,7 +1037,10 @@ export type ListView_Deserialize = {
 	search: SearchBar_Deserialize,
 	/**  The rows, in sections. Sections without a title are shown without a header. */
 	sections: ListSection_Deserialize[],
-	/**  Shown when there are no rows (or none match). */
+	/**
+	 *  Shown when there are no rows. When the host filters the view and nothing matches,
+	 *  the bar shows its own "no results" state instead.
+	 */
 	empty?: EmptyView_Deserialize | null,
 	/**  Show the selected row's [`ListItem::detail`] in a pane beside the list. */
 	showDetail: boolean,
@@ -1047,7 +1056,10 @@ export type ListView_Serialize = {
 	search: SearchBar_Serialize,
 	/**  The rows, in sections. Sections without a title are shown without a header. */
 	sections: ListSection_Serialize[],
-	/**  Shown when there are no rows (or none match). */
+	/**
+	 *  Shown when there are no rows. When the host filters the view and nothing matches,
+	 *  the bar shows its own "no results" state instead.
+	 */
 	empty: EmptyView_Serialize | null,
 	/**  Show the selected row's [`ListItem::detail`] in a pane beside the list. */
 	showDetail: boolean,
