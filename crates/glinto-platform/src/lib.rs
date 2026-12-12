@@ -14,6 +14,8 @@
 //!   is put back afterwards, for snippets (SNIP-1).
 //! - [`keyboard`]: watching what the user types in any application and sending keystrokes,
 //!   for snippet expansion (SNIP-1).
+//! - [`notifications`]: whether a desktop notification would reach the user, sending one on
+//!   Linux, and the alert sound to play when none can (TIMER-1).
 //! - [`permissions`]: the privacy permissions macOS asks the user for, and whether the
 //!   session is Wayland (SET-2).
 //! - [`script`]: running script commands with their interpreter, output pipes and the login
@@ -38,6 +40,7 @@ pub mod insert;
 pub mod keyboard;
 #[cfg(target_os = "macos")]
 mod main_thread;
+pub mod notifications;
 pub mod permissions;
 #[cfg(target_os = "linux")]
 mod process;
