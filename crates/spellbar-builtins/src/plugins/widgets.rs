@@ -56,6 +56,7 @@ const CANVAS_METHODS: &[&str] = &[
     "preferences",
     "environment",
     "fetch",
+    "system.stats",
     "open",
 ];
 

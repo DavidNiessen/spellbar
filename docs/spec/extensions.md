@@ -129,6 +129,7 @@ Capabilities are declared in the manifest, shown before install and enforced by 
 | `apps` | `true` | List installed apps and the frontmost app. |
 | `windows` | `true` | Read and move windows. |
 | `notifications` | `true` | Show OS notifications. |
+| `system.stats` | `true` | Read how busy the computer is: CPU use, memory, network throughput (`getSystemStats()`, and `spellbar.system.stats()` in canvas widgets). |
 | `ai` | `true` | Call the local model. |
 | `ai.tools` | `true` | Offer tools to the model (each still checked against the plugin's other capabilities). |
 | `oauth` | `["github.com"]` | Run an OAuth PKCE flow with that provider via a loopback redirect. |
@@ -260,7 +261,13 @@ Available now:
   changed), `hideToast`, `confirmAlert`, `closeBar`, `popToRoot`, `Clipboard.copy`,
   `Clipboard.paste`, `Clipboard.readText`, `getSelectedText`, `open`, `reveal`, `fetch`,
   `launchCommand`, `updateCommandMetadata`, `getPreferenceValues`, `environment`,
-  `LocalStorage` and `Cache`.
+  `LocalStorage`, `Cache` and `getSystemStats` (`system.stats`).
+- **System load.** `getSystemStats()` answers `{ timestamp, cpu: { usage }, memory: { used,
+  total }, network: { receivedPerSecond, transmittedPerSecond, receivedTotal,
+  transmittedTotal } }` (bytes; a part is `null` where the OS cannot be read). One sampler in
+  the app serves every plugin: readings less than a second apart are the same reading, and
+  CPU use and network rates are measured since the reading before, so plugins keep their own
+  history for charts. Loopback interfaces do not count.
 - Hooks: `useNavigation`, `usePromise`, `useFetch`, `useLocalStorage`, `usePreferences`,
   `useCachedState`.
 
@@ -317,12 +324,12 @@ preferences and share the plugin's storage.
 served over the `widget-canvas:` scheme with a strict CSP (`connect-src 'none'`, no remote
 scripts, styles, frames or images), `X-Content-Type-Options: nosniff`, no referrer and a
 restrictive `Permissions-Policy`. The page talks to the app only through `window.spellbar`, a
-`postMessage` bridge the app injects: storage, preferences, environment, `open` and `fetch`,
+`postMessage` bridge the app injects: storage, preferences, environment, `open`, `fetch`,
 which goes through the capability broker and so works only for hosts in the plugin's
-`network` capability. Guards: timers are clamped and `requestAnimationFrame` is capped at
-30 fps and paused while the widget is off screen; a widget that stops answering for 10 s,
-floods the bridge or uses more than 64 MB of heap (where the engine reports it) is stopped and
-shows **Restart**. Canvas widgets exist for visuals templates can't express (custom charts,
+`network` capability, and `system.stats()`, which needs `system.stats`. Guards: timers are
+clamped and `requestAnimationFrame` is capped at 30 fps and paused while the widget is off
+screen; a widget that stops answering for 10 s, floods the bridge or uses more than 64 MB of
+heap (where the engine reports it) is stopped and shows **Restart**. Canvas widgets exist for visuals templates can't express (custom charts,
 art, games) and are reviewed more strictly.
 
 Widgets render again on their declared interval (minimum 1 minute; row widgets older than
@@ -341,7 +348,7 @@ and make the command exit with 1.
 | `spellbar-plugin create [folder]` | Scaffolds from a template: `list`, `detail`, `form`, `no-view`, `background`, `tray`, `widget` (a template widget) or `canvas-widget` (a canvas page with its bridge types). Asks for what `--name`, `--id`, `--author`, `--description`, `--template` and `--title` leave out, or nothing with `--yes`. Writes the manifest, `package.json`, `tsconfig.json`, `biome.json`, README, CHANGELOG, a 512 px icon, the command and its test. Inside this repository's workspace it links `@spellbar/api` and `@spellbar/cli` from it. |
 | `spellbar-plugin dev` | Builds on save (esbuild, with source maps), registers the folder with the running app over the control socket (see the architecture spec, §6.3), reloads only this plugin after each build and streams its `console` output and errors, mapped back to `src/`. An open view of the plugin renders again in place; one that cannot (pushed views, a plugin that no longer loads) closes and the bar goes back with a toast. Leaving `dev` unloads the folder. |
 | `spellbar-plugin build` | Validates `spellbar.json` against `schemas/plugin-manifest.v1.json` plus the rules the app applies (engine range, icon, intervals, arguments, preferences), then bundles each command into `dist/<name>.js`: ESM, `@spellbar/api`, `react` and `react/jsx-runtime` left as imports, Node built-ins refused. Capabilities used without a declaration are warnings. |
-| `spellbar-plugin lint` | The checks of `build`, Biome over `src/` and the manifest, the icon (a 512 x 512 PNG or square SVG; 256 px at least), a README, `fetch` hosts outside `capabilities.network`, capabilities used but not declared or declared but unused, imports of Node built-ins or unbundleable packages, and `eval`. |
+| `spellbar-plugin lint` | The checks of `build`, Biome over `src/` and the manifest, the icon (a 512 x 512 PNG or square SVG; 256 px at least), a README, `fetch` hosts outside `capabilities.network`, capabilities used but not declared or declared but unused (in `src/` and in canvas widgets' scripts), imports of Node built-ins or unbundleable packages, and `eval`. |
 | `spellbar-plugin test` | Vitest over `src/**/*.test.ts[x]`. `@spellbar/api/testing` renders a command against a mock host (`render`, `run`) and records toasts, HUDs, clipboard, storage, requests and navigation; views can be searched, their actions invoked and forms submitted. |
 | `spellbar-plugin pack` | Builds, then writes `<id>-<version>.spellbar` (§7.2) and prints its SHA-256. Publishing is not part of it. |
 

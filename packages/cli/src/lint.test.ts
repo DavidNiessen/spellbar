@@ -79,6 +79,40 @@ describe("lint", () => {
     ]);
   });
 
+  it("checks canvas widget scripts against the capabilities too", () => {
+    const widget = {
+      name: "load",
+      title: "Load",
+      kind: "canvas",
+      entry: "assets/load/index.html",
+      sizes: ["small"],
+    };
+    const files = {
+      "assets/load/index.html": '<script src="load.js"></script>',
+      "assets/load/load.js": "window.spellbar.system.stats().then(draw);\neval('1');\n",
+    };
+    expect(
+      lint({
+        "spellbar.json": manifest({ icon: "assets/icon.png", commands: [], widgets: [widget] }),
+        ...files,
+      }),
+    ).toEqual([
+      "no-eval error assets/load/load.js:2: eval runs text as code; the marketplace does not accept it",
+      'capability error assets/load/load.js:1: the plugin reads the system\'s load, but the manifest does not declare "system.stats": true; the call will be refused',
+    ]);
+    expect(
+      lint({
+        "spellbar.json": manifest({
+          icon: "assets/icon.png",
+          commands: [],
+          widgets: [widget],
+          capabilities: { "system.stats": true },
+        }),
+        ...files,
+      }).filter((line) => !line.startsWith("no-eval")),
+    ).toEqual([]);
+  });
+
   it("reports manifest problems with their paths", () => {
     expect(
       lint({

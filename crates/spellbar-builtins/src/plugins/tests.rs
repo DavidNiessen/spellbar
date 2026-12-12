@@ -269,6 +269,34 @@ fn duplicates_and_incompatible_plugins_are_problems() {
 }
 
 #[test]
+fn system_stats_need_their_capability() {
+    let undeclared = fixture(&json!({}));
+    let plugin = hello_id();
+    let api = &undeclared.plugins.inner.api;
+    api.begin(&plugin, "say-hello", false);
+    let denied = api
+        .call(&plugin, "system.stats", json!({}))
+        .expect_err("not declared");
+    assert_eq!(denied.code, ApiErrorCode::PermissionDenied);
+    api.end(&plugin);
+
+    let declared = fixture(&json!({ "system.stats": true }));
+    let api = &declared.plugins.inner.api;
+    api.begin(&plugin, "say-hello", false);
+    *lock(&declared.ui.answers) = vec![Some("always")];
+    // The reading may fail on a machine without /proc; the broker allowed it either way.
+    if let Ok(stats) = api.call(&plugin, "system.stats", json!({})) {
+        assert!(stats["timestamp"].as_u64().is_some_and(|ms| ms > 0));
+        assert!(stats.get("cpu").is_some() && stats.get("network").is_some());
+    }
+    assert_eq!(
+        *lock(&declared.ui.questions),
+        ["Allow “Hello” to see how busy your computer is?"]
+    );
+    api.end(&plugin);
+}
+
+#[test]
 fn capabilities_are_asked_for_on_first_use() {
     let fixture = fixture(&json!({ "clipboard": ["write"] }));
     let api = &fixture.plugins.inner.api;

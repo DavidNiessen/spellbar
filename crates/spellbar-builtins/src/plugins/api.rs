@@ -59,6 +59,8 @@ pub(super) struct Api {
     pub listeners: Mutex<Vec<LogListener>>,
     /// Told when a plugin renders a mounted widget again.
     pub widget_rendered: RwLock<Option<WidgetRendered>>,
+    /// Readings for `system.stats`.
+    pub system: super::system::SystemStats,
 }
 
 /// Called with the plugin and view of a widget the plugin rendered again.
@@ -97,6 +99,7 @@ pub fn permission_question(plugin: &str, request: &Request) -> Question {
         Request::Apps => "list your applications".to_owned(),
         Request::Windows => "see and move your windows".to_owned(),
         Request::Notifications => "show notifications".to_owned(),
+        Request::SystemStats => "see how busy your computer is".to_owned(),
         Request::Ai | Request::AiTools => "use the on-device model".to_owned(),
         Request::OAuth { provider } => format!("sign in with {provider}"),
     };
@@ -653,6 +656,10 @@ impl ApiHandler for Api {
                     .selected_text()
                     .map(|text| text.map_or(Value::Null, Value::String))
                     .map_err(failed)
+            }
+            "system.stats" => {
+                self.check(plugin, &package, &Request::SystemStats)?;
+                self.system.sample().map_err(failed)
             }
             "open" => self.open(plugin, &package, &text_param(&params, "target")?, false),
             "reveal" => self.open(plugin, &package, &text_param(&params, "path")?, true),

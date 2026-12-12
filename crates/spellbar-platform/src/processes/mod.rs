@@ -171,6 +171,104 @@ impl LoadSampler {
     }
 }
 
+/// How much the computer sends and receives over its network interfaces.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NetworkThroughput {
+    /// Bytes received per second since the previous sample.
+    pub received_per_second: f64,
+    /// Bytes sent per second since the previous sample.
+    pub transmitted_per_second: f64,
+    /// Bytes received since the system started, over all interfaces but loopback.
+    pub received_total: u64,
+    /// Bytes sent since the system started, over all interfaces but loopback.
+    pub transmitted_total: u64,
+}
+
+/// Samples the network throughput over all interfaces but loopback.
+#[derive(Default)]
+pub struct NetworkSampler {
+    /// `None` until the first sample, and when the interfaces cannot be read.
+    networks: Option<sysinfo::Networks>,
+    /// The totals and the time of the previous sample.
+    previous: Option<(u64, u64, std::time::Instant)>,
+}
+
+impl std::fmt::Debug for NetworkSampler {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NetworkSampler").finish_non_exhaustive()
+    }
+}
+
+impl NetworkSampler {
+    /// Reads the network throughput. Rates are measured since the previous call; the first
+    /// call reports 0.
+    ///
+    /// # Errors
+    ///
+    /// When the network interfaces cannot be read at all.
+    pub fn sample(&mut self) -> Result<NetworkThroughput> {
+        let networks = match &mut self.networks {
+            Some(networks) => {
+                networks.refresh(true);
+                networks
+            }
+            None => self
+                .networks
+                .insert(
+                    sysinfo::Networks::new_with_refreshed_list().map_err(|error| Error::Os {
+                        api: "network interfaces",
+                        message: error.to_string(),
+                    })?,
+                ),
+        };
+        let (received, transmitted) = networks
+            .iter()
+            .filter(|(name, _)| !is_loopback(&name.to_string_lossy()))
+            .fold((0_u64, 0_u64), |(received, transmitted), (_, data)| {
+                (
+                    received.saturating_add(data.total_received()),
+                    transmitted.saturating_add(data.total_transmitted()),
+                )
+            });
+        let now = std::time::Instant::now();
+        let (received_per_second, transmitted_per_second) = match self.previous {
+            Some((last_received, last_transmitted, at)) => {
+                let seconds = now.duration_since(at).as_secs_f64();
+                if seconds > 0.0 {
+                    (
+                        rate(received.saturating_sub(last_received), seconds),
+                        rate(transmitted.saturating_sub(last_transmitted), seconds),
+                    )
+                } else {
+                    (0.0, 0.0)
+                }
+            }
+            None => (0.0, 0.0),
+        };
+        self.previous = Some((received, transmitted, now));
+        Ok(NetworkThroughput {
+            received_per_second,
+            transmitted_per_second,
+            received_total: received,
+            transmitted_total: transmitted,
+        })
+    }
+}
+
+/// Bytes per second.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "byte counts far below 2^52 per sample"
+)]
+fn rate(bytes: u64, seconds: f64) -> f64 {
+    bytes as f64 / seconds
+}
+
+/// Whether an interface only talks to the computer itself.
+fn is_loopback(name: &str) -> bool {
+    name == "lo" || name.starts_with("lo0") || name.to_ascii_lowercase().contains("loopback")
+}
+
 /// The longest name Linux keeps for a process; longer names are cut to it.
 const LINUX_NAME_LENGTH: usize = 15;
 
@@ -241,7 +339,7 @@ pub fn listening_ports() -> Result<BTreeMap<u32, Vec<Listener>>> {
 mod tests {
     use std::path::Path;
 
-    use super::full_name;
+    use super::{NetworkSampler, full_name, is_loopback, rate};
 
     #[test]
     fn restores_names_linux_cut_short() {
@@ -251,5 +349,34 @@ mod tests {
         // A process may rename itself; then its name stands.
         assert_eq!(full_name("WebKitNetworkPr", Some(exe)), "WebKitNetworkPr");
         assert_eq!(full_name("kworker/0:1", None), "kworker/0:1");
+    }
+
+    #[test]
+    fn loopback_interfaces_do_not_count() {
+        assert!(is_loopback("lo"));
+        assert!(is_loopback("lo0"));
+        assert!(is_loopback("Loopback Pseudo-Interface 1"));
+        assert!(!is_loopback("eth0"));
+        assert!(!is_loopback("wlan0"));
+        assert!(!is_loopback("en0"));
+    }
+
+    #[test]
+    fn rates_are_bytes_per_second() {
+        assert!((rate(2048, 2.0) - 1024.0).abs() < f64::EPSILON);
+        assert!(rate(0, 0.5).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn the_first_network_sample_reports_no_rate() {
+        let mut sampler = NetworkSampler::default();
+        let Ok(first) = sampler.sample() else {
+            return; // No network interfaces to read here.
+        };
+        assert!(first.received_per_second.abs() < f64::EPSILON);
+        assert!(first.transmitted_per_second.abs() < f64::EPSILON);
+        let second = sampler.sample().expect("interfaces read once read again");
+        assert!(second.received_total >= first.received_total);
+        assert!(second.received_per_second >= 0.0);
     }
 }

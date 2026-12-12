@@ -40,6 +40,8 @@ pub enum Request {
     Windows,
     /// Show a notification.
     Notifications,
+    /// Read CPU, memory and network use.
+    SystemStats,
     /// Use the on-device model.
     Ai,
     /// Offer tools to the model.
@@ -65,6 +67,7 @@ impl Request {
             Self::Apps => "apps",
             Self::Windows => "windows",
             Self::Notifications => "notifications",
+            Self::SystemStats => "system.stats",
             Self::Ai => "ai",
             Self::AiTools => "ai.tools",
             Self::OAuth { .. } => "oauth",
@@ -95,6 +98,7 @@ impl Request {
             | Self::Apps
             | Self::Windows
             | Self::Notifications
+            | Self::SystemStats
             | Self::Ai
             | Self::AiTools => String::new(),
         }
@@ -127,6 +131,7 @@ pub fn covers(capabilities: &Capabilities, request: &Request, home: &Path) -> bo
         Request::Apps => capabilities.apps,
         Request::Windows => capabilities.windows,
         Request::Notifications => capabilities.notifications,
+        Request::SystemStats => capabilities.system_stats,
         Request::Ai => capabilities.ai,
         Request::AiTools => capabilities.ai_tools,
         Request::OAuth { provider } => capabilities
@@ -294,6 +299,7 @@ mod tests {
         assert!(!covers(&caps, &Request::ClipboardHistory, home));
         assert!(covers(&caps, &Request::Notifications, home));
         assert!(!covers(&caps, &Request::Selection, home));
+        assert!(!covers(&caps, &Request::SystemStats, home));
         assert!(covers(
             &caps,
             &Request::OAuth {

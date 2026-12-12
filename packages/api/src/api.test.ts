@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Cache, LocalStorage, showToast } from "./api";
+import { Cache, getSystemStats, LocalStorage, showToast } from "./api";
 import { type Bridge, installBridge } from "./bridge";
 import { fetch } from "./fetch";
 import {
@@ -34,6 +34,18 @@ beforeEach(() => {
 afterEach(() => installBridge(undefined));
 
 describe("host APIs", () => {
+  it("reads the system's load through the host", async () => {
+    const reading = {
+      timestamp: 1,
+      cpu: { usage: 12.5 },
+      memory: { used: 4, total: 16 },
+      network: null,
+    };
+    answer = (method) => (method === "system.stats" ? reading : null);
+    expect(await getSystemStats()).toEqual(reading);
+    expect(calls.at(-1)).toEqual({ method: "system.stats", params: {} });
+  });
+
   it("toasts update in place, once for changes made together", async () => {
     const toast = await showToast({ style: "animated", title: "Loading" });
     toast.style = "success";

@@ -28,6 +28,7 @@ pub mod preferences;
 mod privacy;
 pub mod scheduler;
 pub mod storage;
+mod system;
 pub mod tray;
 pub mod view;
 pub mod widget;
@@ -422,6 +423,7 @@ impl Plugins {
             asking: Mutex::default(),
             listeners: Mutex::default(),
             widget_rendered: RwLock::default(),
+            system: system::SystemStats::default(),
         });
         let host = PluginHost::new(config, Arc::clone(&api) as Arc<dyn ApiHandler>);
         let timetable = Arc::new(Timetable::default());

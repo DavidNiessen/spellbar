@@ -67,6 +67,7 @@ const CAPABILITY_TITLES: Record<string, string> = {
   apps: "Apps",
   windows: "Windows",
   notifications: "Notifications",
+  "system.stats": "System Load",
   ai: "On-Device Model",
   "ai.tools": "Model Tools",
   oauth: "Sign In",

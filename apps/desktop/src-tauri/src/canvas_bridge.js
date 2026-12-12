@@ -154,8 +154,13 @@
     },
     /** Opens a web or mail link in the browser. */
     open: (url) => call("open", { url: String(url) }),
+    system: {
+      /** CPU, memory and network use, allowed by the plugin's `system.stats` capability. */
+      stats: () => call("system.stats", {}),
+    },
   };
   Object.freeze(api.storage);
+  Object.freeze(api.system);
   Object.defineProperty(window, "spellbar", { value: Object.freeze(api) });
   post({ type: "ready" });
 })();

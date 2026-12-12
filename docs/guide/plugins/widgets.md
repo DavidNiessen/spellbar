@@ -152,6 +152,7 @@ window.spellbar.onResize((size) => draw(size));
 | `preferences()`, `environment()` | The widget's preferences; the app's version, platform and appearance. |
 | `fetch(url, init)` | A web request through the app, allowed only for hosts in the plugin's `network` capability and logged in the privacy audit. Answers `{ status, ok, headers, text(), json() }`. |
 | `open(url)` | Opens an `http`, `https` or `mailto` link in the browser. |
+| `system.stats()` | CPU, memory and network use (as `getSystemStats()` answers it), allowed by the plugin's `system.stats` capability. |
 | `size`, `onResize()`, `visible` | The placement's size, and whether the widget is on screen. |
 
 **Budget.** A canvas widget must stay cheap. The bridge caps animation frames at 30 a second

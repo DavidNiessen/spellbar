@@ -356,7 +356,7 @@ fn cases() -> Vec<Case> {
             name: "unknown capability",
             manifest: with(|m| m["capabilities"] = json!({ "camera": true })),
             expected: &[
-                "capabilities.camera: unknown field `camera`, expected one of `network`, `fs.read`, `fs.write`, `clipboard`, `clipboard.history`, `shell`, `selection`, `apps`, `windows`, `notifications`, `ai`, `ai.tools`, `oauth`",
+                "capabilities.camera: unknown field `camera`, expected one of `network`, `fs.read`, `fs.write`, `clipboard`, `clipboard.history`, `shell`, `selection`, `apps`, `windows`, `notifications`, `system.stats`, `ai`, `ai.tools`, `oauth`",
             ],
             schema_rejects: true,
         },
