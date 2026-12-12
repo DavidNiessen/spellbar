@@ -2,13 +2,13 @@
 //! link may do without asking.
 //!
 //! ```text
-//! spellbar://                                     show the bar
+//! spellbar://                                   show the bar
 //! spellbar://show | spellbar://hide | spellbar://toggle
-//! spellbar://search?q=<text>                      show the bar searching for <text>
-//! spellbar://commands/<provider>/<key>[?…]        run the root item <provider>:<key>
-//! spellbar://settings[/<page>]                    open the settings window
-//! spellbar://onboarding                           run the first-run setup again
-//! spellbar://extensions/<publisher>/<plugin>/<command>   reserved for plugins
+//! spellbar://search?q=<text>                    show the bar searching for <text>
+//! spellbar://commands/<provider>/<key>[?…]      run the root item <provider>:<key>
+//! spellbar://settings[/<page>]                  open the settings window
+//! spellbar://onboarding                         run the first-run setup again
+//! spellbar://extensions/<publisher>/<plugin>/<command>  reserved for plugins
 //! ```
 //!
 //! Path segments and parameter values are percent-encoded (`+` is a space in values). The

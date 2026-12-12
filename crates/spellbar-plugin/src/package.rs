@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! my-plugin/
-//!   spellbar.json      the manifest
+//!   spellbar.json    the manifest
 //!   dist/
 //!     <command>.js   one ES module per command, its default export runs the command
 //!   assets/          icons and other files the manifest names

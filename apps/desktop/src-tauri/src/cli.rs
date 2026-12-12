@@ -1,12 +1,12 @@
 //! The `spellbar` command line (SET-7).
 //!
 //! ```text
-//! spellbar                       start Spellbar, or show the bar of the running one
-//! spellbar <spellbar://link>       open a deep link (how the OS hands links over)
-//! spellbar toggle | show | hide  the bar (`--toggle` still works)
-//! spellbar run <item> [ARG…]     run a root item by ID or link, with argument values
-//! spellbar search [QUERY…]       show the bar searching for QUERY
-//! spellbar choose [-p PROMPT] [-m]   pick a line from standard input (dmenu-compatible)
+//! spellbar                          start Spellbar, or show the bar of the running one
+//! spellbar <spellbar://link>        open a deep link (how the OS hands links over)
+//! spellbar toggle | show | hide     the bar (`--toggle` still works)
+//! spellbar run <item> [ARG…]        run a root item by ID or link, with argument values
+//! spellbar search [QUERY…]          show the bar searching for QUERY
+//! spellbar choose [-p PROMPT] [-m]  pick a line from standard input (dmenu-compatible)
 //! ```
 //!
 //! Parsing is pure and separate from carrying out, so it is tested without the app.

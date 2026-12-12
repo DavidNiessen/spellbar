@@ -31,20 +31,20 @@ apps/
     src/                   React UI (bar, settings, chat, notes, widgets)
     src-tauri/             Rust entry point, windows, commands, wiring
 crates/
-  spellbar-core/             command registry, search providers, ranking, frecency, view host
-  spellbar-builtins/         built-in commands (emoji picker, system commands, settings pages, web search…)
-  spellbar-calc/             calculator: parser, evaluator, units, dates, currencies
-  spellbar-emoji/            emoji and symbol data (Unicode, CLDR), search, skin tones
-  spellbar-placeholders/     template placeholders shared by snippets, quicklinks, AI commands
-  spellbar-index/            file crawler, watcher and name index (full-text index later)
-  spellbar-platform/         OS integration behind traits (one module per OS)
-  spellbar-store/            SQLite schema, migrations, encryption at rest
-  spellbar-config/           user-editable files: atomic writes, hot reload (settings schema later)
-  spellbar-plugin/           plugin manifest and validation, plugin folders, host protocol, host supervisor
-  spellbar-broker/           capability model, permission checks, approvals, audit log
-  spellbar-plugin-host/      sidecar: QuickJS runtimes, module loader, host API
-  spellbar-ai/               sidecar: inference, embeddings, model manager
-  spellbar-protocol/         items, arguments and views shared by the app, built-ins and plugins
+  spellbar-core/           command registry, search providers, ranking, frecency, view host
+  spellbar-builtins/       built-in commands (emoji picker, system commands, settings pages, web search…)
+  spellbar-calc/           calculator: parser, evaluator, units, dates, currencies
+  spellbar-emoji/          emoji and symbol data (Unicode, CLDR), search, skin tones
+  spellbar-placeholders/   template placeholders shared by snippets, quicklinks, AI commands
+  spellbar-index/          file crawler, watcher and name index (full-text index later)
+  spellbar-platform/       OS integration behind traits (one module per OS)
+  spellbar-store/          SQLite schema, migrations, encryption at rest
+  spellbar-config/         user-editable files: atomic writes, hot reload (settings schema later)
+  spellbar-plugin/         plugin manifest and validation, plugin folders, host protocol, host supervisor
+  spellbar-broker/         capability model, permission checks, approvals, audit log
+  spellbar-plugin-host/    sidecar: QuickJS runtimes, module loader, host API
+  spellbar-ai/             sidecar: inference, embeddings, model manager
+  spellbar-protocol/       items, arguments and views shared by the app, built-ins and plugins
 packages/
   api/                     @spellbar/api — plugin SDK (components, hooks, host APIs)
   cli/                     @spellbar/cli — spellbar-plugin: create, dev, build, lint, test, pack

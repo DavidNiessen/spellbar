@@ -16,7 +16,7 @@ Status: draft · Last updated: 2026-12-12
 
 ```
 my-plugin/
-  spellbar.json          manifest
+  spellbar.json        manifest
   package.json         npm metadata and dev dependencies only
   src/
     search-issues.tsx  a view command
@@ -436,8 +436,8 @@ the "Official" badge.
 
 ```
 extensions/
-  spellbar-marketplace.json   catalogue: in-repo plugins and pinned external plugins
-  <id>/                     source of plugins maintained in this repository
+  spellbar-marketplace.json  catalogue: in-repo plugins and pinned external plugins
+  <id>/                      source of plugins maintained in this repository
 themes/
   <id>/
 ```

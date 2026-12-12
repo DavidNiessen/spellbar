@@ -19,7 +19,7 @@ translucent, soft-cornered, sharp type, and motion that confirms rather than dec
 │ ■  Toggle Dark Mode                                 Command  │
 │ ...                                                          │
 ├──────────────────────────────────────────────────────────────┤
-│ ■ Spellbar · toast area          Open ↵  │  Actions ⌘K         │  footer  40 px
+│ ■ Spellbar · toast area        Open ↵  │  Actions ⌘K         │  footer  40 px
 └──────────────────────────────────────────────────────────────┘
 ```
 
