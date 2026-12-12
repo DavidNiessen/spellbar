@@ -5,6 +5,7 @@ import { type MockCommand, type MockScripts, type MockView, mockCommands } from 
 import { customizeAction, customized, type MockCustomizations } from "./mockCustomize";
 import type {
   ActionOutcome,
+  Alert,
   BarShown,
   Icon,
   Item,
@@ -377,6 +378,13 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
   /** How the color picks ended: the point picked, or `null` when cancelled. */
   pickerAnswers(): { generation: number; point: PickerPoint | null }[];
   /**
+   * Simulates the main process showing an alert in place of a notification the system
+   * cannot show, such as a timer that ended; returns its ID.
+   */
+  alert(title: string, body: string, action?: string): number;
+  /** What the user did with the alerts, in order: dismissed or performed, by ID. */
+  alertAnswers(): { id: number; performed: boolean }[];
+  /**
    * Lets the mock's scripts make progress: the running script prints a line (or finishes
    * with `finish`) and the inline script prints `inline`, and the bar is told as the main
    * process would.
@@ -389,6 +397,16 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
   const pickerListeners = new Set<(frame: PickerFrame) => void>();
   const pickerAnswers: { generation: number; point: PickerPoint | null }[] = [];
   let picker: PickerFrame | null = null;
+  const alertListeners = new Set<(alerts: Alert[]) => void>();
+  const alertAnswers: { id: number; performed: boolean }[] = [];
+  let alerts: Alert[] = [];
+  let lastAlertId = 0;
+  const answerAlert = (id: number, performed: boolean) => {
+    if (!alerts.some((alert) => alert.id === id)) return;
+    alerts = alerts.filter((alert) => alert.id !== id);
+    alertAnswers.push({ id, performed });
+    for (const listener of alertListeners) listener(alerts);
+  };
   const viewListeners = new Set<(viewId: number) => void>();
   const resultListeners = new Set<() => void>();
   const settingsOpened: (string | null)[] = [];
@@ -643,6 +661,17 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
       picker = null;
       pickerAnswers.push({ generation, point });
     },
+    onAlertsChanged(listener) {
+      const unlisten = listen(alertListeners, listener);
+      queueMicrotask(() => alertListeners.has(listener) && listener(alerts));
+      return unlisten;
+    },
+    async alertDismiss(id) {
+      answerAlert(id, false);
+    },
+    async alertPerform(id) {
+      answerAlert(id, true);
+    },
     onBarShown(listener) {
       const unlisten = listen(shown, listener);
       if (visible) queueMicrotask(() => shown.has(listener) && listener(presented));
@@ -706,6 +735,16 @@ export function createMockBackend({ latencyMs = 0, favorites = [] }: MockOptions
       for (const listener of pickerListeners) listener(frame);
     },
     pickerAnswers: () => [...pickerAnswers],
+    alert(title, body, action) {
+      lastAlertId += 1;
+      alerts = [
+        { id: lastAlertId, title, body, action: action ?? null, shownAtMs: Date.now() },
+        ...alerts,
+      ];
+      for (const listener of alertListeners) listener(alerts);
+      return lastAlertId;
+    },
+    alertAnswers: () => [...alertAnswers],
     advanceScripts({ line, finish, inline }) {
       if (line !== undefined) scripts.output.push(line);
       if (finish) scripts.running = false;

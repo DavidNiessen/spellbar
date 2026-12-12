@@ -1,6 +1,7 @@
 import { applyAppearance, applyReducedMotion } from "@glinto/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { AlertApp } from "./alert/AlertApp";
 import { BarApp } from "./bar/BarApp";
 import { reportEmojiSupport } from "./emoji/support";
 import { readEnv } from "./env";
@@ -50,6 +51,8 @@ createRoot(container).render(
       <HudApp backend={backend} />
     ) : env.view === "picker" ? (
       <PickerApp backend={backend} />
+    ) : env.view === "alert" ? (
+      <AlertApp backend={backend} />
     ) : (
       <BarApp
         backend={backend}

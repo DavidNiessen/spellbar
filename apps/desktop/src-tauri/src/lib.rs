@@ -4,6 +4,7 @@
 //! engine and platform services. The webviews only render and ask for things through the
 //! typed commands in [`commands`].
 
+mod alert;
 mod bar;
 mod cli;
 mod client;
@@ -20,6 +21,7 @@ mod icons;
 mod ipc;
 mod links;
 mod media;
+mod notifications;
 mod onboarding;
 mod output;
 mod quicklinks;
@@ -94,6 +96,8 @@ fn run(initial: Option<cli::Invocation>) {
             // Decided before the app state creates the database, which marks a computer
             // that used Glinto before onboarding existed.
             let onboard = onboarding::due_at_start(app.handle());
+            // Before the timers, which may report one that ended while the app was closed.
+            notifications::init(app.handle());
             let state = state::AppState::initialize(app.handle())?;
             app.manage(state);
 
