@@ -171,13 +171,18 @@ impl RecentFiles {
         self.rebuild();
     }
 
-    /// Refreshes whenever the operating system's list changes, until the returned watcher
-    /// is dropped. Holds only a weak reference to the service.
-    pub fn watch(self: &Arc<Self>) -> glinto_platform::Result<RecentWatcher> {
+    /// Refreshes whenever the operating system's list changes, then calls `changed` (so
+    /// root search on screen can search again), until the returned watcher is dropped.
+    /// Holds only a weak reference to the service.
+    pub fn watch(
+        self: &Arc<Self>,
+        changed: impl Fn() + Send + 'static,
+    ) -> glinto_platform::Result<RecentWatcher> {
         let weak = Arc::downgrade(self);
         RecentWatcher::new(move || {
             if let Some(service) = weak.upgrade() {
                 service.refresh();
+                changed();
             }
         })
     }
