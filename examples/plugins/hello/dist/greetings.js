@@ -1,16 +1,16 @@
-// Built from src/ by packages/api/scripts/build-plugin.mjs; do not edit.
+// Built from src/ by @glinto/cli; do not edit.
 
 // src/greetings.tsx
 import { Action, ActionPanel, Detail, List, showToast, useCachedState } from "@glinto/api";
 import { jsx, jsxs } from "react/jsx-runtime";
 var greetings = [
-  { id: "en", text: "Hello", language: "English", flag: "\u{1F1EC}\u{1F1E7}", region: "europe" },
-  { id: "de", text: "Hallo", language: "German", flag: "\u{1F1E9}\u{1F1EA}", region: "europe" },
-  { id: "fr", text: "Bonjour", language: "French", flag: "\u{1F1EB}\u{1F1F7}", region: "europe" },
-  { id: "es", text: "Hola", language: "Spanish", flag: "\u{1F1EA}\u{1F1F8}", region: "europe" },
-  { id: "it", text: "Ciao", language: "Italian", flag: "\u{1F1EE}\u{1F1F9}", region: "europe" },
-  { id: "ja", text: "\u3053\u3093\u306B\u3061\u306F", language: "Japanese", flag: "\u{1F1EF}\u{1F1F5}", region: "asia" },
-  { id: "sw", text: "Jambo", language: "Swahili", flag: "\u{1F1F0}\u{1F1EA}", region: "africa" }
+  { id: "en", text: "Hello", language: "English", flag: "🇬🇧", region: "europe" },
+  { id: "de", text: "Hallo", language: "German", flag: "🇩🇪", region: "europe" },
+  { id: "fr", text: "Bonjour", language: "French", flag: "🇫🇷", region: "europe" },
+  { id: "es", text: "Hola", language: "Spanish", flag: "🇪🇸", region: "europe" },
+  { id: "it", text: "Ciao", language: "Italian", flag: "🇮🇹", region: "europe" },
+  { id: "ja", text: "こんにちは", language: "Japanese", flag: "🇯🇵", region: "asia" },
+  { id: "sw", text: "Jambo", language: "Swahili", flag: "🇰🇪", region: "africa" }
 ];
 var regions = { europe: "Europe", asia: "Asia", africa: "Africa" };
 function GreetingDetail({ greeting }) {

@@ -1,4 +1,4 @@
-// Built from src/ by packages/api/scripts/build-plugin.mjs; do not edit.
+// Built from src/ by @glinto/cli; do not edit.
 
 // src/issues-menu.tsx
 import { clipboard, Tray, usePromise } from "@glinto/api";
@@ -10,7 +10,7 @@ var SAMPLE = [
   {
     number: 1,
     title: "Search ignores accents",
-    body: "Typing `cafe` does not find **Caf\xE9**. Search should fold diacritics.",
+    body: "Typing `cafe` does not find **Café**. Search should fold diacritics.",
     author: "Grace",
     labels: ["bug", "search"],
     state: "open",
