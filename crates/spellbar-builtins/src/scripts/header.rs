@@ -13,11 +13,15 @@
 //! inside `<# … #>` and `/* … */` blocks. Only the first [`MAX_HEADER_LINES`] lines are read.
 //! A file without any `@spellbar.` key is not a script command. Mistakes are collected as
 //! [`Problem`]s: errors keep the script from running, warnings only drop the bad setting.
+//!
+//! Keys with the prefix of an earlier name of the product ([`brand::PREVIOUS`]) still count,
+//! with a warning, so scripts written before a rename keep working.
 
 use std::fmt;
 use std::time::Duration;
 
 use serde::Deserialize;
+use spellbar_core::brand;
 
 /// How many lines from the top of a file are searched for the header.
 pub const MAX_HEADER_LINES: usize = 64;
@@ -191,6 +195,8 @@ struct Entry<'a> {
     line: usize,
     key: &'a str,
     value: &'a str,
+    /// The slug of an earlier name of the product, when the line's prefix is made of it.
+    legacy: Option<&'static str>,
 }
 
 /// Parses the header at the top of `text`; `None` when it has no `@spellbar.` keys, so the
@@ -203,6 +209,15 @@ pub fn parse(text: &str) -> Option<Parsed> {
     let mut problems = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     let mut values = Values::default();
+    if let Some(entry) = entries.iter().find(|entry| entry.legacy.is_some()) {
+        problems.push(Problem::warning(
+            Some(entry.line),
+            format!(
+                "@{}.… keys are from an earlier name of the app; rename them to {PREFIX}…",
+                entry.legacy.unwrap_or_default()
+            ),
+        ));
+    }
     for entry in &entries {
         let key = entry.key.to_ascii_lowercase();
         if seen.contains(&key) {
@@ -228,7 +243,7 @@ fn entries(text: &str) -> Vec<Entry<'_>> {
     for (index, line) in text.lines().take(MAX_HEADER_LINES).enumerate() {
         let (comment, closes) = comment_text(line.trim(), &mut block);
         if let Some(body) = comment
-            && let Some(rest) = body.trim_start().strip_prefix(PREFIX)
+            && let Some((rest, legacy)) = strip_prefix(body.trim_start())
         {
             let rest = strip_closer(rest, closes);
             let (key, value) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
@@ -237,11 +252,25 @@ fn entries(text: &str) -> Vec<Entry<'_>> {
                     line: index + 1,
                     key,
                     value: value.trim(),
+                    legacy,
                 });
             }
         }
     }
     entries
+}
+
+/// `text` without the key prefix, and the earlier name's slug when it used one.
+fn strip_prefix(text: &str) -> Option<(&str, Option<&'static str>)> {
+    if let Some(rest) = text.strip_prefix(PREFIX) {
+        return Some((rest, None));
+    }
+    brand::PREVIOUS.iter().find_map(|previous| {
+        text.strip_prefix('@')?
+            .strip_prefix(previous.slug)?
+            .strip_prefix('.')
+            .map(|rest| (rest, Some(previous.slug)))
+    })
 }
 
 /// The text of a comment line without its marker, tracking block comments in `block` (the
@@ -705,6 +734,26 @@ echo "Hello $1"
             Some("https://example.com/ann")
         );
         assert_eq!(header.refresh, None);
+    }
+
+    #[test]
+    fn keys_of_an_earlier_name_still_count_with_a_warning() {
+        for previous in brand::PREVIOUS {
+            let legacy = format!("@{}.", previous.slug);
+            let text = BASH.replace(PREFIX, &legacy);
+            let first = text.lines().position(|line| line.contains(&legacy));
+            let (header, problems) = header(&text);
+            assert_eq!(header.title, "Say Hello");
+            assert_eq!(header.arguments.len(), 3);
+            assert_eq!(problems.len(), 1, "{problems:?}");
+            assert_eq!(problems[0].severity, Severity::Warning);
+            assert_eq!(problems[0].line, first.map(|index| index + 1));
+            assert!(problems[0].message.contains(PREFIX));
+        }
+        // A prefix that only starts like an earlier name is no key.
+        for previous in brand::PREVIOUS {
+            assert_eq!(parse(&format!("# @{}x.title Hi\n", previous.slug)), None);
+        }
     }
 
     #[test]
