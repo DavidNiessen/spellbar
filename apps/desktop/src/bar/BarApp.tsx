@@ -399,7 +399,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         platform={platform}
         showQuickKeys={modHeld}
         instant={repeating}
-        appIconUrl={backend.appIconUrl}
+        iconUrl={backend.iconUrl}
         onSelect={bar.select}
         onRun={runIndex}
       />
@@ -441,7 +441,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         id={listId}
         view={view}
         selected={bar.selected}
-        appIconUrl={backend.appIconUrl}
+        iconUrl={backend.iconUrl}
         onSelect={bar.select}
         onRun={runIndex}
       />
@@ -455,7 +455,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         platform={platform}
         showQuickKeys={modHeld}
         instant={repeating}
-        appIconUrl={backend.appIconUrl}
+        iconUrl={backend.iconUrl}
         onSelect={bar.select}
         onRun={runIndex}
       />
@@ -530,7 +530,7 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
           hasActions={actions.length > 0}
           toast={bar.toast}
           location={top ? { title: top.title, icon: top.icon } : null}
-          appIconUrl={backend.appIconUrl}
+          iconUrl={backend.iconUrl}
           onRunPrimary={() => runSelected(0)}
           onOpenActions={() => bar.setPanelOpen(true)}
         />

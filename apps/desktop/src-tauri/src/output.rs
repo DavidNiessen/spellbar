@@ -1,8 +1,10 @@
 //! Putting results into other applications: clipboard and paste.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use glinto_builtins::recent::FileClipboard;
 use glinto_platform::clipboard::{Clipboard, Contents};
 use glinto_platform::keyboard::{Injector, Shortcuts};
 
@@ -71,6 +73,15 @@ impl Output {
             })
             .map(|_| ())
             .map_err(|error| format!("could not start pasting: {error}"))
+    }
+}
+
+impl FileClipboard for Output {
+    fn copy_files(&self, paths: &[PathBuf]) -> Result<(), String> {
+        self.copy(&Contents {
+            files: paths.to_vec(),
+            ..Contents::default()
+        })
     }
 }
 

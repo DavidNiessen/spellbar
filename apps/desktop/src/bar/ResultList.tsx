@@ -1,5 +1,6 @@
 import type { Platform } from "@glinto/ui";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import type { Icon } from "../ipc/types";
 import { AnswerCard } from "./AnswerCard";
 import type { Row } from "./model";
 import styles from "./ResultList.module.css";
@@ -15,7 +16,7 @@ export interface ResultListProps {
   label?: string;
   /** True while an arrow key auto-repeats: the highlight jumps instead of sliding. */
   instant: boolean;
-  appIconUrl(appId: string, size: number): string;
+  iconUrl(icon: Icon, size: number): string | null;
   onSelect(index: number): void;
   onRun(index: number): void;
 }
@@ -34,7 +35,7 @@ export function ResultList({
   showQuickKeys,
   instant,
   label = "Results",
-  appIconUrl,
+  iconUrl,
   onSelect,
   onRun,
 }: ResultListProps) {
@@ -121,7 +122,7 @@ export function ResultList({
             quickKey={quickKey <= 9 ? quickKey : null}
             showQuickKey={showQuickKeys}
             platform={platform}
-            appIconUrl={appIconUrl}
+            iconUrl={iconUrl}
             onHover={hover}
             onRun={onRun}
           />

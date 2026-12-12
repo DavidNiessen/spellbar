@@ -20,26 +20,28 @@ const KIND_GLYPHS: Record<ItemKind, string> = {
 export interface ItemIconProps {
   icon: Icon;
   kind: ItemKind;
-  appIconUrl(appId: string, size: number): string;
+  /** URL of an app or file icon image; `null` when there is none. */
+  iconUrl(icon: Icon, size: number): string | null;
   size?: number;
 }
 
-/** Draws an item's icon: the real app icon, a glyph tile, or an emoji. */
-export function ItemIcon({ icon, kind, appIconUrl, size = 24 }: ItemIconProps) {
-  const [failed, setFailed] = useState(false);
+/** Draws an item's icon: the real app or file icon, a glyph tile, or an emoji. */
+export function ItemIcon({ icon, kind, iconUrl, size = 24 }: ItemIconProps) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const url = icon.type === "app" || icon.type === "file" ? iconUrl(icon, size) : null;
 
-  if (icon.type === "app" && !failed) {
+  if (url !== null && failed !== url) {
     return (
       // biome-ignore lint/a11y/noNoninteractiveElementInteractions: onError is a load event, not an interaction.
       <img
         className={styles.image}
-        src={appIconUrl(icon.appId, size)}
+        src={url}
         width={size}
         height={size}
         alt=""
         draggable={false}
         decoding="async"
-        onError={() => setFailed(true)}
+        onError={() => setFailed(url)}
       />
     );
   }
@@ -61,10 +63,16 @@ export function ItemIcon({ icon, kind, appIconUrl, size = 24 }: ItemIconProps) {
       </span>
     );
   }
-  const glyph = icon.type === "glyph" ? icon.name : KIND_GLYPHS[kind];
+  const glyph =
+    icon.type === "glyph" ? icon.name : icon.type === "file" ? fileGlyph(kind) : KIND_GLYPHS[kind];
   return (
     <span className={styles.tile} style={{ width: size, height: size }} aria-hidden="true">
       <Glyph name={glyph} size={Math.round(size * 0.62)} />
     </span>
   );
+}
+
+/** The glyph of a file whose icon did not load: rows in views have no kind, so files. */
+function fileGlyph(kind: ItemKind): string {
+  return kind === "folder" ? "folder" : "file";
 }

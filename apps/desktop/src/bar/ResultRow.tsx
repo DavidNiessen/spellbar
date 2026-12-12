@@ -1,5 +1,6 @@
 import { Kbd, type Platform, Tag } from "@glinto/ui";
 import { memo } from "react";
+import type { Icon } from "../ipc/types";
 import { Highlight } from "./Highlight";
 import { ItemIcon } from "./ItemIcon";
 import type { Entry } from "./model";
@@ -25,7 +26,7 @@ export interface ResultRowProps {
   quickKey: number | null;
   showQuickKey: boolean;
   platform: Platform;
-  appIconUrl(appId: string, size: number): string;
+  iconUrl(icon: Icon, size: number): string | null;
   onHover(index: number): void;
   onRun(index: number): void;
 }
@@ -39,7 +40,7 @@ export const ResultRow = memo(function ResultRow({
   quickKey,
   showQuickKey,
   platform,
-  appIconUrl,
+  iconUrl,
   onHover,
   onRun,
 }: ResultRowProps) {
@@ -58,7 +59,7 @@ export const ResultRow = memo(function ResultRow({
       onPointerMove={() => onHover(index)}
       onClick={() => onRun(index)}
     >
-      <ItemIcon icon={item.icon} kind={item.kind} appIconUrl={appIconUrl} />
+      <ItemIcon icon={item.icon} kind={item.kind} iconUrl={iconUrl} />
       <span className={styles.text}>
         <span className={styles.title}>
           <Highlight text={item.title} ranges={matchRanges} />

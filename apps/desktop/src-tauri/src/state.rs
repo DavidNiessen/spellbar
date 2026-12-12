@@ -4,10 +4,12 @@ use std::sync::{Arc, Mutex};
 
 use glinto_builtins::clipboard::ClipboardService;
 use glinto_builtins::keyboard::{KeyListener, KeyboardWatch};
+use glinto_builtins::recent::RecentFiles;
 use glinto_core::providers::{ApplicationsProvider, CalculatorProvider};
 use glinto_core::{RankingSettings, SearchEngine};
 use glinto_platform::apps::AppWatcher;
 use glinto_platform::clipboard::Watcher as ClipboardWatcher;
+use glinto_platform::files::recent::RecentWatcher;
 use glinto_platform::secrets::Secrets;
 use glinto_store::Store;
 use tauri::{AppHandle, Manager};
@@ -45,6 +47,8 @@ pub struct AppState {
     keyboard: Option<KeyboardWatch>,
     /// Keeps the application folder watcher alive.
     watcher: Mutex<Option<AppWatcher>>,
+    /// Keeps the recent files watcher alive.
+    recent_watcher: Mutex<Option<RecentWatcher>>,
     /// Keeps the clipboard watcher alive; dropping it stops watching.
     #[expect(
         dead_code,
@@ -99,6 +103,10 @@ impl AppState {
                 .ok()
         });
 
+        let recent = RecentFiles::new(engine.store().clone(), Arc::clone(&output) as _);
+        engine.register(recent.clone());
+        engine.register(Arc::new(glinto_builtins::recent::commands(&recent)));
+
         let snippets = snippets::start(app, &engine, Arc::clone(&output), clipboard.clone())
             .inspect_err(|error| log::error!("snippets are unavailable: {error}"))
             .ok();
@@ -112,9 +120,11 @@ impl AppState {
             snippets,
             keyboard,
             watcher: Mutex::new(None),
+            recent_watcher: Mutex::new(None),
             clipboard_watcher,
         };
         state.load_applications_in_background(app.clone());
+        load_recent_files_in_background(app.clone(), recent);
         Ok(state)
     }
 
@@ -144,6 +154,36 @@ impl AppState {
                 }
             })
             .expect("failed to spawn the application scan thread");
+    }
+}
+
+/// Reads the operating system's recent files off the main thread, then follows changes to
+/// them. Until then, recent files list only what was opened through Glinto.
+fn load_recent_files_in_background(app: AppHandle, recent: Arc<RecentFiles>) {
+    let spawned = std::thread::Builder::new()
+        .name("recent-files".into())
+        .spawn(move || {
+            recent.refresh();
+            match recent.watch() {
+                Ok(watcher) => {
+                    // Reading can be quicker than the app's start, which manages the state.
+                    let state = loop {
+                        if let Some(state) = app.try_state::<AppState>() {
+                            break state;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                    };
+                    *state
+                        .recent_watcher
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(watcher);
+                }
+                Err(glinto_platform::Error::Unsupported(_)) => {}
+                Err(error) => log::warn!("not watching recent files: {error}"),
+            }
+        });
+    if let Err(error) = spawned {
+        log::warn!("not reading recent files: {error}");
     }
 }
 

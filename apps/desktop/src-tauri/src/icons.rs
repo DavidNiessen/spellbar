@@ -1,11 +1,13 @@
-//! The `icon:` URL scheme serves application icons to the UI as PNG images.
+//! The `icon:` URL scheme serves application and file icons to the UI as PNG images.
 //!
-//! URLs look like `icon://localhost/app/<url-encoded app id>?size=64` (on Windows the
-//! webview maps custom schemes to `http://icon.localhost/...`). Icons are loaded on a worker
-//! thread and cached in memory, so scrolling a list of apps never blocks the UI or the main
-//! thread.
+//! URLs look like `icon://localhost/app/<url-encoded app id>?size=64` for applications and
+//! `icon://localhost/file/<url-encoded absolute path>?size=64` for the file manager icon of
+//! a file or folder (on Windows the webview maps custom schemes to
+//! `http://icon.localhost/...`). Icons are loaded on a worker thread and cached in memory, so
+//! scrolling a list never blocks the UI or the main thread.
 
 use std::num::NonZeroUsize;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use lru::LruCache;
@@ -21,7 +23,16 @@ const CACHE_CAPACITY: usize = 512;
 /// Sizes the UI may ask for; anything else is rounded up to the next one.
 const SIZES: [u32; 4] = [32, 64, 128, 256];
 
-type Cache = Mutex<LruCache<(String, u32), Arc<Vec<u8>>>>;
+/// What an `icon:` URL asks for.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Target {
+    /// An application, by app ID.
+    App(String),
+    /// A file or folder, by absolute path.
+    File(PathBuf),
+}
+
+type Cache = Mutex<LruCache<(Target, u32), Arc<Vec<u8>>>>;
 
 fn cache() -> &'static Cache {
     static CACHE: OnceLock<Cache> = OnceLock::new();
@@ -40,12 +51,11 @@ pub fn handle(
     responder: UriSchemeResponder,
 ) {
     let app = ctx.app_handle().clone();
-    let Some((app_id, size)) = parse(request.uri().path(), request.uri().query()) else {
+    let Some(key) = parse(request.uri().path(), request.uri().query()) else {
         responder.respond(status(StatusCode::BAD_REQUEST));
         return;
     };
 
-    let key = (app_id, size);
     if let Some(png) = cache()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -56,12 +66,18 @@ pub fn handle(
     }
 
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        let Some(entry) = state.apps.entry_by_app_id(&key.0) else {
-            responder.respond(status(StatusCode::NOT_FOUND));
-            return;
+        let loaded = match &key.0 {
+            Target::App(app_id) => {
+                let state = app.state::<AppState>();
+                let Some(entry) = state.apps.entry_by_app_id(app_id) else {
+                    responder.respond(status(StatusCode::NOT_FOUND));
+                    return;
+                };
+                glinto_platform::apps::load_icon(&entry.icon, key.1)
+            }
+            Target::File(path) => glinto_platform::files::load_icon(path, None, key.1),
         };
-        match glinto_platform::apps::load_icon(&entry.icon, key.1) {
+        match loaded {
             Ok(Some(png)) => {
                 let png = Arc::new(png);
                 responder.respond(png_response(&png));
@@ -72,17 +88,24 @@ pub fn handle(
             }
             Ok(None) => responder.respond(status(StatusCode::NOT_FOUND)),
             Err(error) => {
-                log::debug!("no icon for {}: {error}", key.0);
+                log::debug!("no icon for {:?}: {error}", key.0);
                 responder.respond(status(StatusCode::NOT_FOUND));
             }
         }
     });
 }
 
-/// Parses `/app/<id>` and `size=<n>`.
-fn parse(path: &str, query: Option<&str>) -> Option<(String, u32)> {
-    let encoded = path.strip_prefix("/app/")?;
-    let app_id = percent_decode(encoded)?;
+/// Parses `/app/<id>` or `/file/<absolute path>`, and `size=<n>`.
+fn parse(path: &str, query: Option<&str>) -> Option<(Target, u32)> {
+    let target = if let Some(encoded) = path.strip_prefix("/app/") {
+        Target::App(percent_decode(encoded).filter(|id| !id.is_empty())?)
+    } else {
+        let path = PathBuf::from(percent_decode(path.strip_prefix("/file/")?)?);
+        if !Path::is_absolute(&path) {
+            return None;
+        }
+        Target::File(path)
+    };
     let requested = query
         .into_iter()
         .flat_map(|q| q.split('&'))
@@ -93,7 +116,7 @@ fn parse(path: &str, query: Option<&str>) -> Option<(String, u32)> {
         .into_iter()
         .find(|&s| s >= requested)
         .unwrap_or(SIZES[SIZES.len() - 1]);
-    (!app_id.is_empty()).then_some((app_id, size))
+    Some((target, size))
 }
 
 /// Decodes `%XX` escapes. Returns `None` for malformed input or invalid UTF-8.
@@ -135,16 +158,26 @@ mod tests {
 
     #[test]
     fn parses_app_icon_urls() {
+        let app = |id: &str| Target::App(id.into());
         assert_eq!(
             parse("/app/org.gnome.Terminal.desktop", Some("size=64")),
-            Some(("org.gnome.Terminal.desktop".into(), 64))
+            Some((app("org.gnome.Terminal.desktop"), 64))
         );
         assert_eq!(
             parse("/app/C%3A%5CPrograms%5CEditor.lnk", Some("size=40")),
-            Some((r"C:\Programs\Editor.lnk".into(), 64))
+            Some((app(r"C:\Programs\Editor.lnk"), 64))
         );
-        assert_eq!(parse("/app/a", None), Some(("a".into(), 64)));
-        assert_eq!(parse("/app/a", Some("size=9999")), Some(("a".into(), 256)));
+        assert_eq!(parse("/app/a", None), Some((app("a"), 64)));
+        assert_eq!(parse("/app/a", Some("size=9999")), Some((app("a"), 256)));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn parses_file_icon_urls() {
+        assert_eq!(
+            parse("/file/%2Fhome%2Fme%2Fa%20b.pdf", Some("size=32")),
+            Some((Target::File("/home/me/a b.pdf".into()), 32))
+        );
     }
 
     #[test]
@@ -153,5 +186,7 @@ mod tests {
         assert_eq!(parse("/app/", None), None);
         assert_eq!(parse("/app/%zz", None), None);
         assert_eq!(parse("/app/%e2%82", None), None);
+        assert_eq!(parse("/file/relative.txt", None), None);
+        assert_eq!(parse("/file/", None), None);
     }
 }

@@ -1790,6 +1790,7 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+ "tempfile",
  "toml_edit",
 ]
 
@@ -1886,6 +1887,7 @@ dependencies = [
  "block2",
  "flate2",
  "image",
+ "jiff 1.1.1",
  "keyring",
  "libc",
  "log",
@@ -1898,6 +1900,7 @@ dependencies = [
  "objc2-core-services",
  "objc2-foundation",
  "plist",
+ "quick-xml 0.42.0",
  "resvg",
  "tempfile",
  "thiserror 2.0.21",

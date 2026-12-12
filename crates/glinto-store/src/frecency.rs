@@ -209,6 +209,22 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
+    /// The most recently used items whose IDs start with `prefix`, newest first: one
+    /// provider's share of the recent list, such as the files opened through Glinto
+    /// (`"recent:"`).
+    pub fn recent_items_with_prefix(&self, prefix: &str, limit: usize) -> Result<Vec<ItemUsage>> {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let conn = self.conn();
+        // `substr` instead of LIKE: IDs may contain `%` and `_`.
+        let mut stmt = conn.prepare_cached(
+            "SELECT item_id, count, last_used FROM item_usage
+             WHERE substr(item_id, 1, length(?1)) = ?1
+             ORDER BY last_used DESC, item_id LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![prefix, limit], read_usage)?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
     /// Deletes frecency rows whose decayed score fell below `min_score` (for example 0.01,
     /// about 46 days of disuse with a 7-day half-life). Keeps the table small; run it at
     /// startup or once a day. Returns the rows removed.
@@ -429,6 +445,29 @@ mod tests {
         assert_eq!(recent, ["one", "two"]);
         assert_eq!(store.recent_items(1).expect("read").len(), 1);
         assert!(store.item_usage("three").expect("read").is_none());
+    }
+
+    #[test]
+    fn recent_items_of_one_provider() {
+        let (store, clock) = store();
+        for id in ["recent:/a_b", "apps:x", "recent:/c%d", "recently:/z"] {
+            store.record_selection("", id).expect("record");
+            clock.advance(Duration::from_secs(1));
+        }
+        let ids: Vec<_> = store
+            .recent_items_with_prefix("recent:", 10)
+            .expect("read")
+            .into_iter()
+            .map(|u| u.item_id)
+            .collect();
+        assert_eq!(ids, ["recent:/c%d", "recent:/a_b"]);
+        assert_eq!(
+            store
+                .recent_items_with_prefix("recent:", 1)
+                .expect("read")
+                .len(),
+            1
+        );
     }
 
     #[test]

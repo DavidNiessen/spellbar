@@ -65,6 +65,8 @@ pub(crate) struct UserState {
 struct Registered {
     id: String,
     section: SectionKind,
+    min_score: f64,
+    min_query_chars: usize,
     provider: Arc<dyn Provider>,
     index: Mutex<Option<Arc<Index>>>,
 }
@@ -115,6 +117,8 @@ impl SearchEngine {
         let registered = Arc::new(Registered {
             id: provider.id().to_owned(),
             section: provider.section(),
+            min_score: provider.min_score(),
+            min_query_chars: provider.min_query_chars(),
             provider,
             index: Mutex::new(None),
         });
@@ -597,7 +601,11 @@ fn match_all(
     scratch: &mut Scratch,
 ) -> Vec<(SectionKind, Vec<Candidate>)> {
     let mut by_section: Vec<(SectionKind, Vec<Candidate>)> = Vec::new();
+    let query_chars = ctx.query.text.chars().count();
     for (p, (registered, index)) in providers.iter().zip(indexes).enumerate() {
+        if query_chars < registered.min_query_chars {
+            continue;
+        }
         let slot = if let Some(slot) = by_section
             .iter()
             .position(|(k, _)| *k == registered.section)
@@ -610,7 +618,9 @@ fn match_all(
         let candidates = &mut by_section[slot].1;
         let provider = u32::try_from(p).unwrap_or(u32::MAX);
         for (i, (item, entry)) in index.items.iter().zip(&*index.entries).enumerate() {
-            if let Some(b) = ctx.evaluate(item, entry, scratch) {
+            if let Some(b) = ctx.evaluate(item, entry, scratch)
+                && b.total() >= registered.min_score
+            {
                 candidates.push(Candidate {
                     score: b.total(),
                     provider,

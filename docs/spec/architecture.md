@@ -174,6 +174,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Apps | Launch Services + `/Applications` scan | Start menu shortcuts + AppX packages | `.desktop` entries (XDG, Flatpak, Snap) | same |
 | Text insertion | Pasteboard saved item by item, text marked `TransientType`, Command-V, restored after 250 ms | Clipboard saved format by format, text excluded from history and monitors, the application's paste chord, restored after 250 ms | Clipboard saved target by target; a process-wide owner thread serves the text (on PRIMARY too for xterm and urxvt), sees the paste request and then serves the saved targets verbatim | Not yet |
 | Selected text | Accessibility API (`AXSelectedText`); Command-C fallback that restores the pasteboard | UI Automation text pattern; copy-chord fallback (Control-C, Control-Insert in consoles) that restores the clipboard | Primary selection, when its owner is the active application | Not yet: primary selection protocol / portal |
+| Recent files | `kMDItemLastUsedDate` from the metadata index through `mdfind`, in the home folder; the shared file lists are watched for changes | Shortcuts in the Recent folder, resolved with `IShellLinkW`; their modification time is the last use | `recently-used.xbel` (freedesktop recent files), watched | Same as X11 |
 | System commands | Apple Events to loginwindow, Finder and System Events; `NSWorkspace` | Win32 power, session and shell APIs; registry for dark mode | logind and the desktop session manager over D-Bus, freedesktop trash, UDisks2; dark mode on GNOME and KDE Plasma only | same |
 | Settings pages (SYS-2) | System Settings panes through `x-apple.systempreferences:` URLs (System Preferences panes before macOS 13) | `ms-settings:` pages; Control Panel items and `.msc` tools through the shell | The desktop's settings app: `gnome-control-center`, `systemsettings`, `cinnamon-settings`, the Xfce dialogs | same |
 
@@ -250,6 +251,20 @@ clipboard at once; each paste shortcut the monitor reports in another applicatio
 next one there 300 ms later, after the application has read the clipboard, without moving the
 clips in the history. Copying anything else, or the Stop Paste Sequence command, ends it; the
 history shows its progress in a row at the top. Pastes made with the mouse cannot be seen.
+
+**Recent files** (FILE-8) merge the operating system's list with Glinto's own history. The
+platform layer reads the list (see the table), drops files that are gone and duplicates, and
+sorts by last use. macOS has no public system-wide list: the per-application shared file
+lists are undocumented archives that change between releases, so Glinto asks the metadata
+index for files with a recent `kMDItemLastUsedDate`, which Launch Services sets whenever a
+file is opened. Glinto's own history needs no table of its own: every recent file is an item
+`recent:<path>`, so opening one from root search is learned like any result, and opening one
+from the Recent Files view records the same usage in the store; the view lists those files
+even when the operating system did not. In root search recent files appear in the Files
+section only for queries of two or more characters that match a name well (providers can
+set a minimum score), so they do not crowd out applications and commands. The bar draws the
+file manager's icon of each file through the `icon:` scheme: the shell's icon on macOS and
+Windows, the MIME type's icon from the icon theme on Linux.
 
 ## 6. Plugin runtime
 

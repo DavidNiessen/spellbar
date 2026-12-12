@@ -270,6 +270,20 @@ pub trait Provider: Send + Sync {
     /// items change, so the engine can reuse its index.
     fn items(&self) -> Arc<[Item]>;
 
+    /// The lowest score (see [`crate::ranking`]) at which this provider's items appear in
+    /// root search. Providers with many items of little weight each, such as recent files,
+    /// raise it so that only good matches show up next to applications and commands; what
+    /// the user picked before still counts, since learned points are part of the score.
+    fn min_score(&self) -> f64 {
+        0.0
+    }
+
+    /// The shortest query, in characters, for which this provider's items are matched in
+    /// root search. A single letter matches the start of almost any name.
+    fn min_query_chars(&self) -> usize {
+        1
+    }
+
     /// Items offered when a query matches nothing (BAR-7), such as "Search the Web". They run
     /// with the query as their first argument.
     fn fallbacks(&self) -> Vec<Item> {

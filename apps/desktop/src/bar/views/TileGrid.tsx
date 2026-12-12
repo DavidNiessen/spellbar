@@ -1,6 +1,6 @@
 import { Glyph } from "@glinto/ui";
 import { type CSSProperties, memo, useLayoutEffect, useRef } from "react";
-import type { GridContent, GridItem, GridView } from "../../ipc/types";
+import type { GridContent, GridItem, GridView, Icon } from "../../ipc/types";
 import { ItemIcon } from "../ItemIcon";
 import { optionId } from "../ResultList";
 import styles from "./TileGrid.module.css";
@@ -9,13 +9,13 @@ export interface TileGridProps {
   id: string;
   view: GridView;
   selected: number;
-  appIconUrl(appId: string, size: number): string;
+  iconUrl(icon: Icon, size: number): string | null;
   onSelect(index: number): void;
   onRun(index: number): void;
 }
 
 /** A grid view: tiles in sections, `columns` per line. */
-export function TileGrid({ id, view, selected, appIconUrl, onSelect, onRun }: TileGridProps) {
+export function TileGrid({ id, view, selected, iconUrl, onSelect, onRun }: TileGridProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const pointerArmed = useRef(false);
   const columns = Math.max(2, Math.min(12, view.columns));
@@ -66,7 +66,7 @@ export function TileGrid({ id, view, selected, appIconUrl, onSelect, onRun }: Ti
                   item={item}
                   index={first + offset}
                   selected={first + offset === selected}
-                  appIconUrl={appIconUrl}
+                  iconUrl={iconUrl}
                   onHover={(at) => {
                     if (pointerArmed.current) onSelect(at);
                   }}
@@ -86,20 +86,12 @@ interface TileProps {
   item: GridItem;
   index: number;
   selected: boolean;
-  appIconUrl(appId: string, size: number): string;
+  iconUrl(icon: Icon, size: number): string | null;
   onHover(index: number): void;
   onRun(index: number): void;
 }
 
-const Tile = memo(function Tile({
-  id,
-  item,
-  index,
-  selected,
-  appIconUrl,
-  onHover,
-  onRun,
-}: TileProps) {
+const Tile = memo(function Tile({ id, item, index, selected, iconUrl, onHover, onRun }: TileProps) {
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard input is handled by the combobox that owns this listbox (aria-activedescendant pattern).
     <div
@@ -114,7 +106,7 @@ const Tile = memo(function Tile({
       onClick={() => onRun(index)}
     >
       <div className={styles.content} data-type={item.content.type}>
-        <TileContent content={item.content} appIconUrl={appIconUrl} />
+        <TileContent content={item.content} iconUrl={iconUrl} />
       </div>
       <span className={styles.title} aria-hidden="true">
         {item.title}
@@ -125,10 +117,10 @@ const Tile = memo(function Tile({
 
 function TileContent({
   content,
-  appIconUrl,
+  iconUrl,
 }: {
   content: GridContent;
-  appIconUrl(appId: string, size: number): string;
+  iconUrl(icon: Icon, size: number): string | null;
 }) {
   switch (content.type) {
     case "text":
@@ -136,7 +128,7 @@ function TileContent({
     case "color":
       return <span className={styles.swatch} style={{ background: content.color }} />;
     case "icon":
-      return <ItemIcon icon={content.icon} kind="other" appIconUrl={appIconUrl} size={40} />;
+      return <ItemIcon icon={content.icon} kind="other" iconUrl={iconUrl} size={40} />;
     default:
       return <Glyph name="help" size={24} />;
   }
