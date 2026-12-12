@@ -117,12 +117,17 @@
     register(name, namespace) {
       modules.set(name, namespace);
     },
-    // Runs a command: the component of a view or tray command is rendered and its view
-    // number returned; any other command's function is called and awaited.
+    // Runs a command: the component of a view or tray command or of a widget is rendered and
+    // its view number returned; any other command's function is called and awaited.
     async run(name, props, mode) {
       const command = modules.get(name)?.default;
       if (typeof command !== "function") {
         throw new TypeError("the command's module has no default export function");
+      }
+      if (mode === "widget") {
+        // A widget is rendered with its name and the size of its placement.
+        const widget = String(props.command).replace(/^widget:/, "");
+        return view().mount(command, { widget, size: props.arguments?.size ?? "small" });
       }
       if (mode === "view" || mode === "tray") return view().mount(command, props);
       await command(props);

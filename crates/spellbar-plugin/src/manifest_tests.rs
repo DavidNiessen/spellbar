@@ -73,7 +73,10 @@ fn the_spec_example_is_valid() {
             { "name": "open-count", "title": "Open Issues", "mode": "tray", "interval": "5m" }
         ],
         "widgets": [
-            { "name": "status", "title": "Issue Status", "sizes": ["small", "medium"], "interval": "5m" }
+            { "name": "status", "title": "Issue Status", "sizes": ["small", "medium"], "interval": "5m",
+              "preferences": [{ "name": "board", "type": "text", "title": "Board" }] },
+            { "name": "burndown", "title": "Burndown", "sizes": ["large"], "kind": "canvas",
+              "entry": "assets/burndown/index.html" }
         ],
         "tools": [{ "name": "create-issue", "title": "Create issue", "confirm": true }]
     });
@@ -182,6 +185,59 @@ fn cases() -> Vec<Case> {
             expected: &[
                 "commands[1].name: another command is already named \"search\"",
                 "commands[2].name: \"Bad_Name\" must be lowercase letters and digits with single hyphens between them, such as \"search-issues\"",
+            ],
+            schema_rejects: true,
+        },
+        Case {
+            name: "canvas widget without entry",
+            manifest: with(|m| {
+                m["widgets"] = json!([
+                    { "name": "art", "title": "Art", "sizes": ["small"], "kind": "canvas" }
+                ]);
+            }),
+            expected: &[
+                "widgets[0].entry: a canvas widget needs an HTML entry, such as \"assets/clock/index.html\"",
+            ],
+            schema_rejects: true,
+        },
+        Case {
+            name: "canvas entry outside the plugin or not HTML",
+            manifest: with(|m| {
+                m["widgets"] = json!([
+                    { "name": "a", "title": "A", "sizes": ["small"], "kind": "canvas", "entry": "../x.html" },
+                    { "name": "b", "title": "B", "sizes": ["small"], "kind": "canvas", "entry": "assets/b.js" }
+                ]);
+            }),
+            expected: &[
+                "widgets[0].entry: \"../x.html\" must be a relative path inside the plugin folder",
+                "widgets[1].entry: \"assets/b.js\" must be an HTML file",
+            ],
+            schema_rejects: true,
+        },
+        Case {
+            name: "template widget with an entry, duplicate sizes and a shadowing preference",
+            manifest: with(|m| {
+                m["preferences"] = json!([{ "name": "city", "type": "text", "title": "City" }]);
+                m["widgets"] = json!([{
+                    "name": "status", "title": "Status", "sizes": ["small", "small"],
+                    "entry": "assets/status.html",
+                    "preferences": [{ "name": "city", "type": "text", "title": "City" }]
+                }]);
+            }),
+            expected: &[
+                "widgets[0].sizes[1]: \"small\" is listed twice",
+                "widgets[0].entry: only canvas widgets have an entry; template widgets run dist/widgets/<name>.js",
+                "widgets[0].preferences[0].name: another preference is already named \"city\"",
+            ],
+            schema_rejects: true,
+        },
+        Case {
+            name: "unknown widget size",
+            manifest: with(|m| {
+                m["widgets"] = json!([{ "name": "status", "title": "Status", "sizes": ["huge"] }]);
+            }),
+            expected: &[
+                "widgets[0].sizes[0]: unknown variant `huge`, expected one of `small`, `medium`, `large`",
             ],
             schema_rejects: true,
         },

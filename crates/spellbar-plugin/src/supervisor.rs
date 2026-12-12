@@ -26,10 +26,11 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+use crate::ipc::RunMode;
 use crate::ipc::{
     self, ApiError, ApiErrorCode, Launch, Limits, PROTOCOL_VERSION, RunOutcome, ToApp, ToHost,
 };
-use crate::manifest::{CommandMode, PluginId};
+use crate::manifest::PluginId;
 
 /// What the app does for plugins: their host API calls and their logs.
 pub trait ApiHandler: Send + Sync + 'static {
@@ -181,12 +182,13 @@ impl PluginHost {
         }
     }
 
-    /// Runs a command and waits for its outcome.
+    /// Runs a command (or renders a widget, whose `command` is `widget:<name>`) and waits for
+    /// its outcome.
     pub fn run(
         &self,
         plugin: &PluginId,
         command: &str,
-        mode: CommandMode,
+        mode: impl Into<RunMode>,
         source: String,
         limits: Limits,
         launch: Launch,
@@ -195,7 +197,7 @@ impl PluginHost {
             call,
             plugin: plugin.clone(),
             command: command.to_owned(),
-            mode,
+            mode: mode.into(),
             source,
             limits,
             launch,

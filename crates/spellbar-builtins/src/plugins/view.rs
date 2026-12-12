@@ -47,9 +47,9 @@ const MAX_SECTIONS: usize = 100;
 /// The most fields of a form, entries of a metadata panel or menu items.
 const MAX_ENTRIES: usize = 200;
 /// The longest single-line text.
-const MAX_TEXT: usize = 1000;
+pub(super) const MAX_TEXT: usize = 1000;
 /// The longest Markdown.
-const MAX_MARKDOWN: usize = 100_000;
+pub(super) const MAX_MARKDOWN: usize = 100_000;
 /// The deepest tree.
 const MAX_DEPTH: usize = 32;
 
@@ -127,7 +127,7 @@ fn error<T>(path: &str, message: impl Into<String>) -> Result<T> {
 /// One element of the tree, with its place for messages.
 pub(super) struct Node<'a> {
     pub(super) kind: &'a str,
-    props: &'a Map<String, Value>,
+    pub(super) props: &'a Map<String, Value>,
     children: &'a [Value],
     pub(super) path: String,
     depth: usize,
@@ -194,7 +194,7 @@ impl<'a> Node<'a> {
     }
 
     /// The children of the slot named `name`.
-    fn slot(&self, name: &str) -> Result<Vec<Node<'a>>> {
+    pub(super) fn slot(&self, name: &str) -> Result<Vec<Node<'a>>> {
         for child in self.children {
             let node = Self::new(child, &format!("{} > {name}", self.path), self.depth + 1)?;
             if node.kind == "slot" && node.props.get("name").and_then(Value::as_str) == Some(name) {
@@ -204,11 +204,11 @@ impl<'a> Node<'a> {
         Ok(Vec::new())
     }
 
-    fn at(&self, key: &str) -> String {
+    pub(super) fn at(&self, key: &str) -> String {
         format!("{}.{key}", self.path)
     }
 
-    fn get(&self, key: &str) -> Option<&'a Value> {
+    pub(super) fn get(&self, key: &str) -> Option<&'a Value> {
         self.props.get(key).filter(|value| !value.is_null())
     }
 
@@ -247,7 +247,7 @@ impl<'a> Node<'a> {
         }
     }
 
-    fn strings(&self, key: &str, max: usize) -> Result<Vec<String>> {
+    pub(super) fn strings(&self, key: &str, max: usize) -> Result<Vec<String>> {
         match self.get(key) {
             None => Ok(Vec::new()),
             Some(Value::Array(items)) => items
@@ -265,7 +265,7 @@ impl<'a> Node<'a> {
         }
     }
 
-    fn expect(&self, kinds: &[&str]) -> Result<()> {
+    pub(super) fn expect(&self, kinds: &[&str]) -> Result<()> {
         if kinds.contains(&self.kind) {
             Ok(())
         } else {
@@ -614,33 +614,7 @@ impl Parser<'_> {
 
     /// The actions in the `actions` slot of `node`, recorded for row `row`.
     fn actions(&mut self, node: &Node<'_>, row: &str) -> Result<Vec<ActionSpec>> {
-        let mut found = Vec::new();
-        for panel in node.slot("actions")? {
-            panel.expect(&["action-panel"])?;
-            for child in panel.children()? {
-                match child.kind {
-                    "action" => found.push(child),
-                    "action-panel-section" => {
-                        for action in child.children()? {
-                            action.expect(&["action"])?;
-                            found.push(action);
-                        }
-                    }
-                    _ => child.expect(&["action", "action-panel-section"])?,
-                }
-            }
-        }
-        if found.len() > MAX_ACTIONS {
-            return error(&node.path, format!("has more than {MAX_ACTIONS} actions"));
-        }
-        let mut specs = Vec::with_capacity(found.len());
-        for (index, action) in found.iter().enumerate() {
-            let (spec, target) = action_of(action, index)?;
-            self.actions
-                .insert((row.to_owned(), spec.id.clone()), target);
-            specs.push(spec);
-        }
-        Ok(specs)
+        slot_actions(node, row, &mut self.actions)
     }
 
     fn icon(&self, value: Option<&Value>, path: &str) -> Result<Icon> {
@@ -650,6 +624,40 @@ impl Parser<'_> {
     fn image(&self, relative: &str, path: &str) -> Result<Icon> {
         image(self.root, relative, path)
     }
+}
+
+/// The actions in the `actions` slot of `node`, recorded in `actions` for row `row`.
+pub(super) fn slot_actions(
+    node: &Node<'_>,
+    row: &str,
+    actions: &mut HashMap<(String, String), RowAction>,
+) -> Result<Vec<ActionSpec>> {
+    let mut found = Vec::new();
+    for panel in node.slot("actions")? {
+        panel.expect(&["action-panel"])?;
+        for child in panel.children()? {
+            match child.kind {
+                "action" => found.push(child),
+                "action-panel-section" => {
+                    for action in child.children()? {
+                        action.expect(&["action"])?;
+                        found.push(action);
+                    }
+                }
+                _ => child.expect(&["action", "action-panel-section"])?,
+            }
+        }
+    }
+    if found.len() > MAX_ACTIONS {
+        return error(&node.path, format!("has more than {MAX_ACTIONS} actions"));
+    }
+    let mut specs = Vec::with_capacity(found.len());
+    for (index, action) in found.iter().enumerate() {
+        let (spec, target) = action_of(action, index)?;
+        actions.insert((row.to_owned(), spec.id.clone()), target);
+        specs.push(spec);
+    }
+    Ok(specs)
 }
 
 /// An icon: an emoji, an image inside the plugin folder, `{ glyph }` or `{ color }`.
@@ -696,7 +704,7 @@ pub(super) fn parse_icon(root: &Path, value: Option<&Value>, path: &str) -> Resu
 }
 
 /// An image inside the plugin folder; never a URL or a path outside it.
-fn image(root: &Path, relative: &str, path: &str) -> Result<Icon> {
+pub(super) fn image(root: &Path, relative: &str, path: &str) -> Result<Icon> {
     let relative_path = Path::new(relative);
     let inside = relative_path
         .components()
@@ -726,7 +734,7 @@ fn is_image_path(text: &str) -> bool {
 }
 
 /// Web and mail links only.
-fn is_web_link(url: &str) -> bool {
+pub(super) fn is_web_link(url: &str) -> bool {
     let lower = url.to_ascii_lowercase();
     lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:")
 }

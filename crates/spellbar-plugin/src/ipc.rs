@@ -19,8 +19,9 @@ use serde_json::Value;
 
 use crate::manifest::{CommandMode, PluginId};
 
-/// Version of this protocol; both sides must use the same.
-pub const PROTOCOL_VERSION: u32 = 2;
+/// Version of this protocol; both sides must use the same. Version 3 added the `widget`
+/// run mode.
+pub const PROTOCOL_VERSION: u32 = 3;
 
 /// The largest frame either side accepts.
 pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
@@ -47,6 +48,51 @@ impl Default for Limits {
             stack_bytes: 1024 * 1024,
             slice_ms: 200,
             timeout_ms: 10_000,
+        }
+    }
+}
+
+/// How a run renders: a command's mode, or a widget.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RunMode {
+    /// A `view` command: renders a view, which stays mounted until released.
+    View,
+    /// A `no-view` command: runs and returns.
+    NoView,
+    /// A `background` command: runs and returns, without UI.
+    Background,
+    /// A `tray` command: renders a `<Tray>`, which stays mounted.
+    Tray,
+    /// A template widget: renders a `<Widget>`, which stays mounted and re-renders on its own.
+    Widget,
+}
+
+impl RunMode {
+    /// Whether the run mounts a component whose first rendering is its result.
+    pub fn renders(self) -> bool {
+        matches!(self, Self::View | Self::Tray | Self::Widget)
+    }
+
+    /// The protocol spelling.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::View => "view",
+            Self::NoView => "no-view",
+            Self::Background => "background",
+            Self::Tray => "tray",
+            Self::Widget => "widget",
+        }
+    }
+}
+
+impl From<CommandMode> for RunMode {
+    fn from(mode: CommandMode) -> Self {
+        match mode {
+            CommandMode::View => Self::View,
+            CommandMode::NoView => Self::NoView,
+            CommandMode::Background => Self::Background,
+            CommandMode::Tray => Self::Tray,
         }
     }
 }
@@ -82,8 +128,8 @@ pub enum ToHost {
         plugin: PluginId,
         /// The command's name.
         command: String,
-        /// How the command runs; a `view` command must return a view.
-        mode: CommandMode,
+        /// How the command runs; a `view`, `tray` or `widget` run must return a view.
+        mode: RunMode,
         /// The command's module.
         source: String,
         /// Limits for the plugin's runtime.
@@ -353,7 +399,7 @@ mod tests {
                 call: 7,
                 plugin: plugin(),
                 command: "say-hello".into(),
-                mode: CommandMode::NoView,
+                mode: RunMode::NoView,
                 source: "export default () => {}".into(),
                 limits: Limits::default(),
                 launch: Launch {

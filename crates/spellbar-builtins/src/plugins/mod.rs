@@ -30,6 +30,7 @@ pub mod scheduler;
 pub mod storage;
 pub mod tray;
 pub mod view;
+pub mod widget;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;

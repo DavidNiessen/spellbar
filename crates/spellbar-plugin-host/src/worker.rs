@@ -23,11 +23,11 @@ use rquickjs::loader::{BuiltinLoader, BuiltinResolver};
 use rquickjs::promise::PromiseState;
 use rquickjs::{Context, Ctx, Exception, Function, Module, Object, Promise, Runtime};
 use serde_json::Value;
+use spellbar_plugin::PluginId;
 use spellbar_plugin::ipc::{
-    ApiError, ApiErrorCode, Launch, Limits, MAX_FRAME_BYTES, RunError, RunErrorKind, RunOutcome,
-    ToApp,
+    ApiError, ApiErrorCode, Launch, Limits, MAX_FRAME_BYTES, RunError, RunErrorKind, RunMode,
+    RunOutcome, ToApp,
 };
-use spellbar_plugin::{CommandMode, PluginId};
 
 use crate::{Outbox, Replies, Waiting};
 
@@ -63,7 +63,7 @@ pub(crate) enum Job {
     Run {
         call: u64,
         command: String,
-        mode: CommandMode,
+        mode: RunMode,
         source: String,
         limits: Limits,
         launch: Launch,
@@ -518,7 +518,7 @@ impl PluginThread {
     fn run(
         &mut self,
         command: &str,
-        mode: CommandMode,
+        mode: RunMode,
         source: &str,
         limits: &Limits,
         launch: &Launch,
@@ -545,13 +545,8 @@ impl PluginThread {
             "arguments": launch.arguments,
         })
         .to_string();
-        let mode_name = match mode {
-            CommandMode::View => "view",
-            CommandMode::NoView => "no-view",
-            CommandMode::Background => "background",
-            CommandMode::Tray => "tray",
-        };
-        let renders = matches!(mode, CommandMode::View | CommandMode::Tray);
+        let mode_name = mode.as_str();
+        let renders = mode.renders();
         self.budget.begin(limits);
         let result = self.with_context(|this, ctx| {
             let internals: Object<'_> = ctx.globals().get("__spellbar")?;
@@ -572,7 +567,7 @@ impl PluginThread {
             let Some(view) = value.as_number() else {
                 return Ok(failed(
                     RunErrorKind::InvalidModule,
-                    "a view command must export a component",
+                    "a view, tray or widget must export a component",
                 ));
             };
             let snapshot: Function<'_> = internals.get("snapshot")?;
@@ -581,7 +576,7 @@ impl PluginThread {
                 Some(json) => view_outcome(number(view), &json),
                 None => failed(
                     RunErrorKind::InvalidModule,
-                    "a view command must render a view",
+                    "a view, tray or widget must render something",
                 ),
             })
         });

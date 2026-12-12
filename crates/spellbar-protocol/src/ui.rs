@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 /// How to draw an item's icon. The UI resolves each variant to an image.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 #[non_exhaustive]
 pub enum Icon {
     /// No icon; the UI shows the default for the item's kind.
+    #[default]
     None,
     /// An application icon, loaded on demand through the applications provider by app ID.
     App {
