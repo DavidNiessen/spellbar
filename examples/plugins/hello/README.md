@@ -10,12 +10,9 @@ A small plugin that shows the pieces of a Glinto plugin:
 - `src/greetings.tsx`, a `view` command written with React and `@glinto/api`: a list with a
   detail pane, a dropdown in the search bar, a pushed detail view and actions.
 
-`dist/` holds the built commands. After changing `src/`, build them again from the
-repository root:
-
-```sh
-pnpm -C packages/api build:examples
-```
+`dist/` holds the built commands. While Glinto runs, `pnpm --filter glinto-example-hello dev`
+rebuilds and reloads them on every save; `build`, `lint` and `test` work the same way, and
+`pnpm --filter "./examples/plugins/*" build` builds every example.
 
 ## Try it
 

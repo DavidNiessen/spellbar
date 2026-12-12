@@ -14,5 +14,6 @@ A small issue tracker kept in the plugin's own storage. It shows most of what pl
   asks for before the first run, and the author name. Both can be changed in
   Settings › Extensions.
 
-Build it with `pnpm -C packages/api build:examples` and load it like the
+Run it with `pnpm --filter glinto-example-issues dev` while Glinto runs, or build it with
+`pnpm --filter glinto-example-issues build` and load it like the
 [Hello](../hello/README.md) example.
