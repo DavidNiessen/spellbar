@@ -36,6 +36,8 @@ pub struct BarHidden;
 pub struct HudMessage {
     /// Text to show, such as "Copied to Clipboard".
     pub message: String,
+    /// Whether the message reports a failure rather than a confirmation.
+    pub failed: bool,
 }
 
 /// An open view changed on its own, such as the output of a running script. The bar fetches

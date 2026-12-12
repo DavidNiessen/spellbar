@@ -50,7 +50,9 @@ export function createTauriBackend(platform: Platform): Backend {
     },
     onBarHidden: (listener) => deferUnlisten(events.barHidden.listen(() => listener())),
     onHudMessage: (listener) =>
-      deferUnlisten(events.hudMessage.listen((event) => listener(event.payload.message))),
+      deferUnlisten(
+        events.hudMessage.listen((event) => listener(event.payload.message, event.payload.failed)),
+      ),
     onViewChanged: (listener) =>
       deferUnlisten(events.viewChanged.listen((event) => listener(event.payload.viewId))),
     onResultsChanged: (listener) => deferUnlisten(events.resultsChanged.listen(() => listener())),

@@ -800,6 +800,8 @@ export type GridView_Serialize = {
 export type HudMessage = {
 	/**  Text to show, such as "Copied to Clipboard". */
 	message: string,
+	/**  Whether the message reports a failure rather than a confirmation. */
+	failed: boolean,
 };
 
 /**  How to draw an item's icon. The UI resolves each variant to an image. */

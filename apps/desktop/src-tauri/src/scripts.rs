@@ -70,6 +70,10 @@ impl ScriptHost for DesktopHost {
         hud::show(&self.app, message);
     }
 
+    fn show_failure(&self, message: &str) {
+        hud::show_failure(&self.app, message);
+    }
+
     fn results_changed(&self) {
         // Only a bar that shows root search needs to know; it searches again.
         if bar::is_visible(&self.app)

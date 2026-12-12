@@ -73,6 +73,8 @@ const HUD_CHARS: usize = 80;
 pub trait ScriptHost: Send + Sync {
     /// Shows a short message in the HUD, after the bar closed.
     fn show_hud(&self, message: &str);
+    /// Shows `message` in the HUD as a failure.
+    fn show_failure(&self, message: &str);
     /// The root search items changed on their own (an inline script printed something new);
     /// the bar should search again if it shows them.
     fn results_changed(&self);
@@ -475,7 +477,7 @@ impl Scripts {
                     host.show_hud(&output::shorten(&message, HUD_CHARS));
                 }
             } else {
-                host.show_hud(&output::shorten(&summary.failure(), HUD_CHARS));
+                host.show_failure(&output::shorten(&summary.failure(), HUD_CHARS));
             }
         });
     }

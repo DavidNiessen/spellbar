@@ -297,8 +297,8 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
    * keyword with arguments does.
    */
   present(view: MockView, icon: Icon): void;
-  /** Simulates the main process sending a HUD message. */
-  hud(message: string): void;
+  /** Simulates the main process sending a HUD message, marked as a failure if `failed`. */
+  hud(message: string, failed?: boolean): void;
   /**
    * Lets the mock's scripts make progress: the running script prints a line (or finishes
    * with `finish`) and the inline script prints `inline`, and the bar is told as the main
@@ -308,7 +308,7 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
 } {
   const shown = new Set<(view: PresentedView | null) => void>();
   const hidden = new Set<() => void>();
-  const hudListeners = new Set<(message: string) => void>();
+  const hudListeners = new Set<(message: string, failed: boolean) => void>();
   const viewListeners = new Set<(viewId: number) => void>();
   const resultListeners = new Set<() => void>();
   const recent: string[] = [];
@@ -336,11 +336,11 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
     if (outcome.type === "close" || outcome.type === "pasteText") hideWindow();
     if (outcome.type === "hud") {
       hideWindow();
-      for (const listener of hudListeners) listener(outcome.message);
+      for (const listener of hudListeners) listener(outcome.message, false);
     }
     if (outcome.type === "copyText") {
       hideWindow();
-      for (const listener of hudListeners) listener("Copied to Clipboard");
+      for (const listener of hudListeners) listener("Copied to Clipboard", false);
     }
     return outcome;
   };
@@ -497,8 +497,8 @@ export function createMockBackend({ latencyMs = 0 }: MockOptions = {}): Backend 
       presented = { view: openView(view), icon };
       for (const listener of shown) listener(presented);
     },
-    hud(message) {
-      for (const listener of hudListeners) listener(message);
+    hud(message, failed = false) {
+      for (const listener of hudListeners) listener(message, failed);
     },
     advanceScripts({ line, finish, inline }) {
       if (line !== undefined) scripts.output.push(line);

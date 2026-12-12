@@ -19,6 +19,10 @@ impl ScriptHost for TestHost {
         lock(&self.huds).push(message.to_owned());
     }
 
+    fn show_failure(&self, message: &str) {
+        lock(&self.huds).push(format!("failed: {message}"));
+    }
+
     fn results_changed(&self) {
         self.changes.fetch_add(1, Ordering::SeqCst);
     }
@@ -278,7 +282,7 @@ fn silent_scripts_only_report_failures() {
         fixture.perform("Loud", RUN, &[], false),
         Outcome::Action(ActionOutcome::Close)
     ));
-    assert_eq!(fixture.wait_for_hud(), "disk is full");
+    assert_eq!(fixture.wait_for_hud(), "failed: disk is full");
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(lock(&fixture.host.huds).len(), 1);
 }
