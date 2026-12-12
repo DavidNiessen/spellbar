@@ -25,6 +25,13 @@
   border-top: 1px solid var(--g-separator);
 }
 
+/* Without a document above, the metadata needs no rule to set it apart. */
+.metadataBelow:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
 .metadataSide {
   flex: none;
   width: 34%;

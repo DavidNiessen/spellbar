@@ -271,7 +271,7 @@ fn detail(entry: &Entry) -> ItemDetail {
         metadata.push(label("Modified", absolute_time(modified)));
     }
     metadata.push(Metadata::Separator);
-    metadata.push(label("Last Opened", absolute_time(entry.used_at)));
+    metadata.push(label("Last Used", absolute_time(entry.used_at)));
     if !entry.applications.is_empty() {
         metadata.push(Metadata::Tags {
             title: "Opened With".into(),
