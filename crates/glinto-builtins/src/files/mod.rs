@@ -17,8 +17,11 @@
 //! images. The preview action opens a full preview of images, text and folders. "Open With…"
 //! and "Save as Quicklink" are offered when the app passes the applications and quicklinks
 //! in [`FileServices`].
+//!
+//! The words inside files are found through the system's index in [`contents`] (FILE-6).
 
 mod actions;
+pub mod contents;
 mod filter;
 mod open_with;
 mod preview;
@@ -257,12 +260,13 @@ impl Provider for FileSearch {
     }
 
     fn claim_query(&self, query: &str) -> Option<String> {
-        // Only queries that name a filter: they mean files and nothing else.
+        // Only queries that name a filter: they mean files and nothing else. Queries with
+        // `content:` are for the contents index (FILE-6).
         if !query.contains([':', '"', '-']) {
             return None;
         }
         let parsed = operators::parse(query);
-        parsed.has_operators().then(|| parsed.text())
+        (parsed.has_operators() && parsed.contents.is_empty()).then(|| parsed.text())
     }
 
     fn perform(

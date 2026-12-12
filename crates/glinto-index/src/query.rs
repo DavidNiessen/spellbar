@@ -296,6 +296,72 @@ impl Query {
     fn accepts(&self, kind: u8) -> bool {
         self.kinds == 0 || self.kinds & (1 << kind) != 0
     }
+
+    /// Whether a file found elsewhere (the system's index of contents, FILE-6) passes the
+    /// filters on its name and folders: kinds, extensions, exclusions and `in:`. The words are
+    /// not checked; [`accepts_metadata`](Self::accepts_metadata) checks time and size.
+    pub fn accepts_path(&self, path: &Path, is_dir: bool) -> bool {
+        let kind = FileKind::guess(path, is_dir).index();
+        if !self.accepts(kind) || self.filters.excluded_kinds & (1 << kind) != 0 {
+            return false;
+        }
+        let name = path
+            .file_name()
+            .map(|name| fold(&name.to_string_lossy()).into_owned())
+            .unwrap_or_default();
+        let filters = &self.filters;
+        if !filters.extensions.is_empty()
+            && (is_dir
+                || !filters
+                    .extensions
+                    .iter()
+                    .any(|ext| has_extension(name.as_bytes(), ext)))
+        {
+            return false;
+        }
+        if filters
+            .excluded_extensions
+            .iter()
+            .any(|ext| has_extension(name.as_bytes(), ext))
+            || filters
+                .excluded
+                .iter()
+                .any(|word| name.contains(word.as_str()))
+        {
+            return false;
+        }
+        let below = |folder: &Folder| match folder {
+            Folder::Path(root) => path.starts_with(root),
+            Folder::Name(wanted) => path
+                .parent()
+                .into_iter()
+                .flat_map(Path::components)
+                .any(|part| fold(&part.as_os_str().to_string_lossy()).contains(wanted.as_str())),
+        };
+        filters.folders.iter().all(below) && !filters.excluded_folders.iter().any(below)
+    }
+
+    /// Whether the query asks for the modification time or size, which only the disk knows.
+    pub fn needs_metadata(&self) -> bool {
+        self.filters.needs_metadata()
+    }
+
+    /// Whether a file's modification time and size pass `modified:` and `size:`.
+    pub fn accepts_metadata(&self, modified: Option<SystemTime>, size: u64) -> bool {
+        self.filters.accepts_metadata(modified, size)
+    }
+
+    /// The `in:` folders that are paths, to search below.
+    pub fn folder_paths(&self) -> Vec<PathBuf> {
+        self.filters
+            .folders
+            .iter()
+            .filter_map(|folder| match folder {
+                Folder::Path(path) => Some(path.clone()),
+                Folder::Name(_) => None,
+            })
+            .collect()
+    }
 }
 
 fn mask(kinds: &[FileKind]) -> u16 {
@@ -799,6 +865,37 @@ mod tests {
         assert!(!filters.accepts_metadata(at(now), 10));
         assert!(!filters.accepts_metadata(at(day(2026, 3, 17)), 2048));
         assert!(!filters.accepts_metadata(None, 2048));
+    }
+
+    #[test]
+    fn paths_found_elsewhere_pass_name_filters() {
+        let home = Path::new("/home/ada");
+        let query = |text: &str| {
+            Query::from_parsed(
+                &operators::parse(text),
+                &jiff::ZonedDateTime::now(),
+                Some(home),
+            )
+        };
+        let report = Path::new("/home/ada/Work/2026/report.pdf");
+        assert!(query("budget").accepts_path(report, false));
+        assert!(query("kind:pdf in:work").accepts_path(report, false));
+        assert!(query("ext:pdf,docx in:~/Work").accepts_path(report, false));
+        assert!(!query("kind:image").accepts_path(report, false));
+        assert!(!query("-kind:pdf").accepts_path(report, false));
+        assert!(!query("ext:md").accepts_path(report, false));
+        assert!(!query("-ext:pdf").accepts_path(report, false));
+        assert!(!query("-report").accepts_path(report, false));
+        assert!(!query("in:personal").accepts_path(report, false));
+        assert!(!query("-in:work").accepts_path(report, false));
+        assert!(!query("ext:pdf").accepts_path(Path::new("/home/ada/x.pdf"), true));
+        assert_eq!(
+            query("in:~/Work in:notes").folder_paths(),
+            [home.join("Work")]
+        );
+        assert!(query("size:>1k").needs_metadata());
+        assert!(!query("kind:pdf").needs_metadata());
+        assert!(query("size:>1k").accepts_metadata(None, 2048));
     }
 
     #[test]

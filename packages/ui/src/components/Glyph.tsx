@@ -33,6 +33,7 @@ import {
   FileInput,
   FileOutput,
   FileSearch,
+  FileText,
   Files,
   FingerprintPattern,
   Folder,
@@ -119,6 +120,7 @@ import {
   Volume2,
   Wallet,
   Wifi,
+  Workflow,
   Wrench,
   Zap,
 } from "lucide-react";
@@ -160,6 +162,7 @@ const GLYPHS = {
   "file-export": FileOutput,
   "file-import": FileInput,
   "file-search": FileSearch,
+  "file-text": FileText,
   files: Files,
   fingerprint: FingerprintPattern,
   firewall: BrickWallShield,
@@ -247,6 +250,7 @@ const GLYPHS = {
   wallet: Wallet,
   warning: TriangleAlert,
   wifi: Wifi,
+  workflow: Workflow,
   wrench: Wrench,
   zap: Zap,
 } satisfies Record<string, LucideIcon>;
