@@ -1,0 +1,41 @@
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
+  "id": "spellbar.tips",
+  "name": "Spellbar Tips",
+  "version": "1.0.0",
+  "description": "A tip about Spellbar in the HUD, and a tip of the day under its command in root search.",
+  "author": "Spellbar contributors",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["productivity", "documentation"],
+  "engine": "^1.0.0",
+  "commands": [
+    {
+      "name": "show-tip",
+      "title": "Show Spellbar Tip",
+      "description": "Shows a tip in the HUD; each run shows another.",
+      "mode": "no-view",
+      "keywords": ["help", "hint", "learn", "shortcut"],
+      "preferences": [
+        {
+          "name": "order",
+          "type": "dropdown",
+          "title": "Order",
+          "default": "sequential",
+          "options": [
+            { "value": "sequential", "title": "One after another" },
+            { "value": "random", "title": "Random" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tip-of-the-day",
+      "title": "Tip of the Day",
+      "description": "Keeps today's tip under this command in root search; run it to see the tip in the HUD.",
+      "mode": "background",
+      "interval": "1h",
+      "keywords": ["help", "hint", "learn"]
+    }
+  ]
+}
