@@ -138,6 +138,7 @@ impl Plugins {
         fresh: bool,
     ) -> WidgetContent {
         let Some(package) = self.package(plugin) else {
+            lock(&self.inner.unloaded_widgets).insert(instance.to_owned());
             return problem(format!("{plugin} is not loaded"));
         };
         let name = &package.manifest.name;
@@ -339,6 +340,14 @@ impl Plugins {
         };
         for (instance, mount) in gone {
             lock(&self.inner.api.views).remove(&(mount.plugin.clone(), mount.view));
+            self.notify_widget(&instance);
+        }
+    }
+
+    /// Has the widgets drawn before their plugin was loaded drawn again.
+    pub(super) fn redraw_unloaded_widgets(&self) {
+        let waiting = std::mem::take(&mut *lock(&self.inner.unloaded_widgets));
+        for instance in waiting {
             self.notify_widget(&instance);
         }
     }

@@ -381,6 +381,9 @@ struct Inner {
     widgets: Mutex<HashMap<String, widgets::Mount>>,
     /// The widget service, told when a placed widget must be drawn again.
     widget_listener: RwLock<Option<widgets::WidgetListener>>,
+    /// Placed widgets whose plugin was not loaded when they were drawn, by instance: drawn
+    /// again once plugins load (desktop widgets can be drawn before that at start).
+    unloaded_widgets: Mutex<HashSet<String>>,
 }
 
 /// The loaded plugins, their host and their root search items. Cheap to clone.
@@ -444,6 +447,7 @@ impl Plugins {
                 runs: Mutex::default(),
                 widgets: Mutex::default(),
                 widget_listener: RwLock::default(),
+                unloaded_widgets: Mutex::default(),
             }),
         };
         let weak = Arc::downgrade(&plugins.inner);
@@ -611,6 +615,7 @@ impl Plugins {
         self.rebuild_items();
         api.ui.plugins_changed();
         api.ui.trays_changed();
+        self.redraw_unloaded_widgets();
         self.render_again(&restarted)
     }
 

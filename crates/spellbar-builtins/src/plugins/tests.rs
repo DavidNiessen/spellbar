@@ -913,6 +913,32 @@ fn widgets_plugin(root: &Path) {
 }
 
 #[test]
+fn widgets_drawn_before_their_plugin_loaded_are_drawn_again() {
+    let fixture = fixture(&json!({}));
+    let plugin = PluginId::parse("acme.widgets").expect("id");
+    let redrawn = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&redrawn);
+    fixture
+        .plugins
+        .on_widget_changed(move |instance| lock(&seen).push(instance.to_owned()));
+    // At start a desktop widget can be drawn before the plugins are read.
+    let content = fixture
+        .plugins
+        .render_widget("w1", &plugin, "orbit", WidgetSize::Medium, false);
+    assert!(
+        serde_json::to_string(&content.body)
+            .expect("json")
+            .contains("is not loaded")
+    );
+    widgets_plugin(&fixture.folder.join("widgets"));
+    fixture.plugins.load(std::slice::from_ref(&fixture.folder));
+    assert_eq!(*lock(&redrawn), ["w1"]);
+    // Only once.
+    fixture.plugins.reload();
+    assert_eq!(*lock(&redrawn), ["w1"]);
+}
+
+#[test]
 fn widgets_are_listed_and_canvas_frames_get_a_narrow_api() {
     let fixture = fixture(&json!({}));
     widgets_plugin(&fixture.folder.join("widgets"));
