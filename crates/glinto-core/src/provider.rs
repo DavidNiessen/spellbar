@@ -284,6 +284,17 @@ pub trait Provider: Send + Sync {
         1
     }
 
+    /// Items for one query, for providers with too many items to hand out as a snapshot, such
+    /// as the file index. Called on every root search whose query has at least
+    /// [`min_query_chars`](Self::min_query_chars) characters, with the trimmed query, on the
+    /// searching thread: answer within a few milliseconds and with a few dozen candidates at
+    /// most. The engine matches, scores and ranks them like snapshot items (with
+    /// [`min_score`](Self::min_score)), and keeps the latest ones so that their actions can
+    /// run.
+    fn query_items(&self, _query: &str) -> Vec<Item> {
+        Vec::new()
+    }
+
     /// Items offered when a query matches nothing (BAR-7), such as "Search the Web". They run
     /// with the query as their first argument.
     fn fallbacks(&self) -> Vec<Item> {

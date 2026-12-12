@@ -4,7 +4,10 @@
 //! another size) in a temporary folder, indexes it, reloads the saved index and runs a mix of
 //! queries. The tree is deleted afterwards.
 
-#![allow(clippy::cast_precision_loss, reason = "timings are reported approximately")]
+#![allow(
+    clippy::cast_precision_loss,
+    reason = "timings are reported approximately"
+)]
 
 use std::fs;
 use std::path::Path;
@@ -13,17 +16,53 @@ use std::time::{Duration, Instant};
 use glinto_index::{FileIndex, IndexPhase, IndexPreferences, Query};
 
 const WORDS: &[&str] = &[
-    "report", "invoice", "budget", "photo", "notes", "draft", "final", "project", "meeting",
-    "summary", "design", "backup", "music", "video", "archive", "client", "release", "plan",
-    "resume", "letter", "contract", "scan", "screenshot", "travel", "family", "taxes", "recipe",
-    "lecture", "thesis", "chapter",
+    "report",
+    "invoice",
+    "budget",
+    "photo",
+    "notes",
+    "draft",
+    "final",
+    "project",
+    "meeting",
+    "summary",
+    "design",
+    "backup",
+    "music",
+    "video",
+    "archive",
+    "client",
+    "release",
+    "plan",
+    "resume",
+    "letter",
+    "contract",
+    "scan",
+    "screenshot",
+    "travel",
+    "family",
+    "taxes",
+    "recipe",
+    "lecture",
+    "thesis",
+    "chapter",
 ];
 const EXTENSIONS: &[&str] = &[
     "pdf", "docx", "txt", "md", "jpg", "png", "xlsx", "rs", "ts", "json", "mp3", "zip",
 ];
 const QUERIES: &[&str] = &[
-    "r", "re", "rep", "report", "invoice 2024", "budget final", "photo travel jpg", "tax",
-    "screenshot", "nothingmatches", "contract client pdf", "md",
+    "r",
+    "re",
+    "rep",
+    "report",
+    "invoice 2024",
+    "budget final",
+    "photo travel jpg",
+    "tax",
+    "screenshot",
+    "nothingmatches",
+    "contract client pdf",
+    "md",
 ];
 
 /// A small deterministic generator, so every run builds the same tree.
