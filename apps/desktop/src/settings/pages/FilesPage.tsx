@@ -1,8 +1,9 @@
-import { RefreshCw, X } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
 import { Button, Path, Section, SettingRow, Switch } from "../controls";
+import { IndexedFolders, useIndexedFolders } from "../IndexedFolders";
 import type { FileIndexStatus, IndexPhase } from "../types";
 import { useField } from "../useField";
 import styles from "./pages.module.css";
@@ -21,7 +22,6 @@ const STATUS_INTERVAL_MS = 1500;
 /** File search: which folders it indexes, what it leaves out, and the state of the index. */
 export function FilesPage() {
   const { backend, settings } = useSettings();
-  const roots = useField("files.roots");
   const hidden = useField("files.include-hidden");
   const [status, setStatus] = useState<FileIndexStatus | null>(null);
   const [rules, setRules] = useState<string | null>(null);
@@ -50,22 +50,7 @@ export function FilesPage() {
       .catch((error: unknown) => setRulesNote(errorMessage(error)));
   }, [backend]);
 
-  const configured = settings.files.roots;
-  const shownRoots = configured.length ? configured : (status?.defaultRoots ?? []);
-
-  const addRoot = async () => {
-    const path = await backend.pickFolder("Add a Folder to File Search");
-    if (!path || configured.includes(path)) return;
-    const base = configured.length ? configured : (status?.defaultRoots ?? []);
-    await roots.save({ setting: "fileRoots", value: [...new Set([...base, path])] });
-  };
-
-  const removeRoot = (root: string) =>
-    void roots.save({
-      setting: "fileRoots",
-      value: shownRoots.filter((other) => other !== root),
-    });
-
+  const roots = useIndexedFolders(status?.defaultRoots ?? []);
   const saveRules = async () => {
     if (rules === null) return;
     try {
@@ -129,40 +114,14 @@ export function FilesPage() {
           id="roots"
           label="Indexed Folders"
           description={
-            configured.length
+            roots.configured.length
               ? "File search looks in these folders and everything inside them."
               : "File search looks in your home folder. Add a folder to choose your own."
           }
           problem={roots.problem}
           stacked
         >
-          <ul className={styles.pathList} aria-label="Indexed folders">
-            {shownRoots.map((root) => (
-              <li key={root}>
-                <Path>{root}</Path>
-                {configured.length > 0 && (
-                  <Button
-                    variant="quiet"
-                    aria-label={`Stop indexing ${root}`}
-                    onClick={() => removeRoot(root)}
-                  >
-                    <X size={14} aria-hidden="true" />
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-          <div className={styles.buttonRow}>
-            <Button onClick={() => void addRoot()}>Add Folder…</Button>
-            {configured.length > 0 && (
-              <Button
-                variant="quiet"
-                onClick={() => void roots.save({ setting: "fileRoots", value: [] })}
-              >
-                Use Home Folder
-              </Button>
-            )}
-          </div>
+          <IndexedFolders folders={roots} />
         </SettingRow>
         <SettingRow
           id="include-hidden"

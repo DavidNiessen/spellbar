@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use super::shortcuts::{Key as ChordKey, Keys, Modifier};
 use super::{Chord, Key, KeyEvent, Modifiers, PasteKey, ResetCause, classify, dead_key, pc_chord};
-use crate::{Error, Permission, Result};
+use crate::{Error, Result};
 
 /// The `dwExtraInfo` of input this crate sends.
 const OWN_EVENT: usize = 0x474c_494e;
@@ -517,12 +517,4 @@ fn send(inputs: &[INPUT]) -> Result<()> {
     } else {
         Err(Error::os("SendInput", windows::core::Error::from_thread()))
     }
-}
-
-pub(super) fn permission_granted(_: Permission) -> bool {
-    true
-}
-
-pub(super) fn request_permission(_: Permission) -> bool {
-    true
 }

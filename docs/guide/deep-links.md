@@ -27,6 +27,7 @@ Calculator answers, files and folders do not.
 | `glinto://search?q=calc` | Shows the bar searching for “calc”. |
 | `glinto://commands/<provider>/<key>` | Runs the command with the ID `<provider>:<key>`. |
 | `glinto://settings/<page>` | Opens Glinto's settings at a page, such as `clipboard`; without a page, at the last one shown. |
+| `glinto://onboarding` | Runs the first-start setup again (hotkey, permissions, file search, clipboard history). |
 | `glinto://extensions/<publisher>/<plugin>/<command>` | Reserved for plugins, which are not available yet. |
 
 Write spaces and special characters percent-encoded (`%20`) or, in values, as `+`. A command's
@@ -77,6 +78,7 @@ The `glinto` command talks to the running app and starts it when it is not runni
 | `glinto run <command> [values…]` | Runs a command by its ID or link; values fill its arguments in order. |
 | `glinto choose` | Lets you pick one of the lines on standard input and prints it. |
 | `glinto settings [page]` | Opens the settings, at a page such as `general` or `fallbacks`. |
+| `glinto onboarding` | Runs the first-start setup again. |
 | `glinto <link>` | Opens a `glinto://` link. |
 
 ```bash

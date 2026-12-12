@@ -10,6 +10,7 @@ use tauri_specta::{Builder, Event, collect_commands, collect_events};
 
 use crate::color_picker::PickerStarted;
 use crate::commands;
+use crate::onboarding::{BarHotkeyPressed, ipc as onboarding};
 use crate::settings::{CommandsChanged, SettingsChanged, ShowSettingsPage, ipc as settings};
 
 /// The bar became visible. The UI plays the show animation.
@@ -146,6 +147,12 @@ pub fn builder() -> Builder<tauri::Wry> {
             settings::open_config_file,
             settings::reset_all_ranking,
             settings::app_info,
+            onboarding::system_access,
+            onboarding::request_permission,
+            onboarding::check_bar_hotkey,
+            onboarding::listen_for_bar_hotkey,
+            onboarding::open_onboarding,
+            onboarding::finish_onboarding,
         ])
         .events(collect_events![
             BarShown,
@@ -156,7 +163,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             SettingsChanged,
             CommandsChanged,
             ShowSettingsPage,
-            PickerStarted
+            PickerStarted,
+            BarHotkeyPressed
         ]);
 
     #[cfg(debug_assertions)]

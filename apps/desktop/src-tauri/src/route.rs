@@ -87,6 +87,10 @@ pub fn handle(app: &AppHandle, request: Request, origin: Origin) -> Result<(), S
             crate::settings::open(app, page.as_deref());
             Ok(())
         }
+        Request::Onboarding => {
+            crate::onboarding::open(app);
+            Ok(())
+        }
         Request::Invalid { reason } => Err(reason),
         Request::Extension { .. } => Err(LinkError::ExtensionsUnavailable.to_string()),
     };

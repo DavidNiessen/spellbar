@@ -48,6 +48,8 @@ export interface SettingsBackend {
   resetAllRanking(): Promise<void>;
   appInfo(): Promise<AppInfo>;
   openUrl(url: string): Promise<void>;
+  /** Opens the first-run setup again. */
+  openOnboarding(): Promise<void>;
   onSettingsChanged(listener: (state: SettingsState) => void): Unlisten;
   onCommandsChanged(listener: () => void): Unlisten;
   /** Calls `listener` when the app asks the open window to show a page. */
@@ -102,6 +104,9 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     appInfo: () => commands.appInfo(),
     openUrl: async (url) => {
       await commands.openUrl(url);
+    },
+    openOnboarding: async () => {
+      await commands.openOnboarding();
     },
     onSettingsChanged: (listener) =>
       deferUnlisten(events.settingsChanged.listen((event) => listener(event.payload))),

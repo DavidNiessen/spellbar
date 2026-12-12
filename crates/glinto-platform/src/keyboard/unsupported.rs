@@ -4,7 +4,7 @@ use std::sync::mpsc::Sender;
 
 use super::KeyEvent;
 use super::shortcuts::Keys;
-use crate::{Error, Permission, Result};
+use crate::{Error, Result};
 
 pub(super) enum Monitor {}
 
@@ -32,12 +32,4 @@ impl Injector {
     pub(super) fn send_chord(&self, _: Keys) -> Result<()> {
         match *self {}
     }
-}
-
-pub(super) fn permission_granted(_: Permission) -> bool {
-    true
-}
-
-pub(super) fn request_permission(_: Permission) -> bool {
-    true
 }

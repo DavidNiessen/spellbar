@@ -32,6 +32,9 @@
 //! [window-management]
 //! gap = 0                     # pixels between windows and around the screen
 //!
+//! [ai]
+//! download-model = false      # fetch the on-device model once Glinto offers one
+//!
 //! [advanced]
 //! log-level = "info"
 //! ```
@@ -93,6 +96,7 @@ mod keys {
     pub const ROOTS: (&str, &str) = ("files", "roots");
     pub const INCLUDE_HIDDEN: (&str, &str) = ("files", "include-hidden");
     pub const GAP: (&str, &str) = ("window-management", "gap");
+    pub const DOWNLOAD_MODEL: (&str, &str) = ("ai", "download-model");
     pub const LOG_LEVEL: (&str, &str) = ("advanced", "log-level");
 
     /// Every key, to report the ones the file has but Glinto does not know.
@@ -113,6 +117,7 @@ mod keys {
         ROOTS,
         INCLUDE_HIDDEN,
         GAP,
+        DOWNLOAD_MODEL,
         LOG_LEVEL,
     ];
 }
@@ -307,6 +312,16 @@ pub struct WindowManagement {
     pub gap: u32,
 }
 
+/// On-device AI (AI-1).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Ai {
+    /// Download the recommended on-device model once the app offers one (asked during
+    /// onboarding); the model manager acts on it when it arrives.
+    pub download_model: bool,
+}
+
 /// Settings for finding problems.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -335,6 +350,8 @@ pub struct Settings {
     pub files: Files,
     /// Window management.
     pub window_management: WindowManagement,
+    /// On-device AI.
+    pub ai: Ai,
     /// Finding problems.
     pub advanced: Advanced,
 }
@@ -364,6 +381,7 @@ impl Default for Settings {
             },
             files: Files::default(),
             window_management: WindowManagement::default(),
+            ai: Ai::default(),
             advanced: Advanced::default(),
         }
     }
@@ -417,6 +435,8 @@ pub enum SettingChange {
     IncludeHiddenFiles(bool),
     /// The gap around windows.
     WindowGap(u32),
+    /// Download the on-device model when it is available.
+    DownloadModel(bool),
     /// How much the app logs.
     LogLevel(LogLevel),
 }
@@ -446,6 +466,7 @@ impl SettingChange {
             Self::FileRoots(_) => keys::ROOTS,
             Self::IncludeHiddenFiles(_) => keys::INCLUDE_HIDDEN,
             Self::WindowGap(_) => keys::GAP,
+            Self::DownloadModel(_) => keys::DOWNLOAD_MODEL,
             Self::LogLevel(_) => keys::LOG_LEVEL,
         }
     }
@@ -458,7 +479,8 @@ impl SettingChange {
             | Self::ReduceMotion(on)
             | Self::ClipboardHistory(on)
             | Self::IgnorePasswords(on)
-            | Self::IncludeHiddenFiles(on) => Value::from(*on),
+            | Self::IncludeHiddenFiles(on)
+            | Self::DownloadModel(on) => Value::from(*on),
             Self::Theme(theme) => Value::from(theme.as_str()),
             Self::LogLevel(level) => Value::from(level.as_str()),
             Self::Hotkey(hotkey) => Value::from(match hotkey.trim() {
@@ -717,6 +739,11 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
         },
         window_management: WindowManagement {
             gap: reader.whole(keys::GAP, 0, MAX_GAP).unwrap_or_default(),
+        },
+        ai: Ai {
+            download_model: reader
+                .boolean(keys::DOWNLOAD_MODEL)
+                .unwrap_or(defaults.ai.download_model),
         },
         advanced: Advanced {
             log_level: reader

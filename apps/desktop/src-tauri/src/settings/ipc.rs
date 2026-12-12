@@ -96,7 +96,7 @@ pub async fn update_setting(
 }
 
 /// Why `text` cannot be the bar's hotkey, if it cannot.
-fn check_bar_hotkey(app: &AppHandle, state: &AppState, text: &str) -> Result<(), String> {
+pub fn check_bar_hotkey(app: &AppHandle, state: &AppState, text: &str) -> Result<(), String> {
     let hotkey: Hotkey = text.parse().map_err(|error| format!("{error}"))?;
     if let Some((_, title)) = state.items().and_then(|items| items.hotkey_owner(&hotkey)) {
         return Err(format!("{hotkey} already runs {title}"));
@@ -547,14 +547,15 @@ pub async fn save_file_ignore_rules(
     files(&state)?.save_ignore_rules(&rules).map_err(failed)
 }
 
-/// Asks for a folder with the system's dialog, attached to the settings window. `None` when
-/// the user cancelled.
+/// Asks for a folder with the system's dialog, attached to the window that asks. `None`
+/// when the user cancelled.
 #[tauri::command]
-pub async fn pick_folder(app: AppHandle, title: String) -> Result<Option<String>, CommandError> {
-    let mut dialog = app.dialog().file().set_title(title);
-    if let Some(window) = app.get_webview_window(LABEL) {
-        dialog = dialog.set_parent(&window);
-    }
+pub async fn pick_folder(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    title: String,
+) -> Result<Option<String>, CommandError> {
+    let mut dialog = app.dialog().file().set_title(title).set_parent(&window);
     if let Ok(home) = app.path().home_dir() {
         dialog = dialog.set_directory(home);
     }

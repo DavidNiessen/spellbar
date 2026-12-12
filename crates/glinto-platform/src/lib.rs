@@ -14,6 +14,8 @@
 //!   is put back afterwards, for snippets (SNIP-1).
 //! - [`keyboard`]: watching what the user types in any application and sending keystrokes,
 //!   for snippet expansion (SNIP-1).
+//! - [`permissions`]: the privacy permissions macOS asks the user for, and whether the
+//!   session is Wayland (SET-2).
 //! - [`script`]: running script commands with their interpreter, output pipes and the login
 //!   shell's `PATH`, and stopping them with everything they started (SCRIPT-1).
 //! - [`secrets`]: secrets in the OS credential store.
@@ -36,6 +38,7 @@ pub mod insert;
 pub mod keyboard;
 #[cfg(target_os = "macos")]
 mod main_thread;
+pub mod permissions;
 #[cfg(target_os = "linux")]
 mod process;
 pub mod script;

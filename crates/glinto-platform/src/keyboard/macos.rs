@@ -22,7 +22,6 @@ use objc2_core_graphics::{
     CGEvent, CGEventField, CGEventFlags, CGEventMask, CGEventSource, CGEventSourceStateID,
     CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventTapProxy, CGEventType,
     CGKeyCode, CGPreflightListenEventAccess, CGPreflightPostEventAccess,
-    CGRequestListenEventAccess, CGRequestPostEventAccess,
 };
 
 use super::shortcuts::{Key as ChordKey, Keys, Modifier};
@@ -418,18 +417,4 @@ fn keycode_for(source: Option<&CGEventSource>, text: &str, first: CGKeyCode) -> 
 /// on every press with Command held, so that a switch of the input source is followed.
 fn is_v_key(keycode: CGKeyCode) -> bool {
     keycode == keycode_for(None, "v", vk::ANSI_V).unwrap_or(vk::ANSI_V)
-}
-
-pub(super) fn permission_granted(permission: Permission) -> bool {
-    match permission {
-        Permission::InputMonitoring => CGPreflightListenEventAccess(),
-        Permission::Accessibility => CGPreflightPostEventAccess(),
-    }
-}
-
-pub(super) fn request_permission(permission: Permission) -> bool {
-    match permission {
-        Permission::InputMonitoring => CGRequestListenEventAccess(),
-        Permission::Accessibility => CGRequestPostEventAccess(),
-    }
 }

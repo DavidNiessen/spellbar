@@ -30,7 +30,7 @@ use crate::snippets::{self, SnippetsRuntime};
 use crate::window_management;
 
 /// File name of the local database inside the app data folder.
-const DATABASE_FILE: &str = "glinto.db";
+pub const DATABASE_FILE: &str = "glinto.db";
 
 /// State managed by Tauri and available to every command.
 pub struct AppState {
@@ -64,10 +64,6 @@ pub struct AppState {
     settings: SettingsRuntime,
     /// Feeds typing to text expansion and paste sequences; `None` when the platform cannot
     /// watch the keyboard.
-    #[expect(
-        dead_code,
-        reason = "only held, so the keyboard is watched as long as the app runs"
-    )]
     keyboard: Option<KeyboardWatch>,
     /// Favorites, aliases and item hotkeys; `None` when the config
     /// folder could not be opened.
@@ -209,6 +205,12 @@ impl AppState {
     /// Favorites, aliases and hotkeys of items, once they could be set up.
     pub fn items(&self) -> Option<&Arc<glinto_builtins::customize::ItemSettings>> {
         self.customize.as_ref().map(|runtime| &runtime.items)
+    }
+
+    /// Whether typing is watched (text expansion, paste sequences). On macOS the monitor
+    /// needs Input Monitoring when the app starts.
+    pub fn watches_keyboard(&self) -> bool {
+        self.keyboard.is_some()
     }
 
     /// The settings file.
