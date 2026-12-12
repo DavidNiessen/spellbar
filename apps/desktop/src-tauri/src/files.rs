@@ -11,10 +11,8 @@ use glinto_config::{FileWatch, UserFile};
 use glinto_core::SearchEngine;
 use glinto_index::{FileIndex, IndexPreferences};
 use tauri::{AppHandle, Manager};
-use tauri_specta::Event as _;
 
 use crate::bar;
-use crate::ipc::ResultsChanged;
 
 /// The user's own ignore file in the config folder, in `.gitignore` syntax.
 const IGNORE_FILE: &str = "file-index.ignore";
@@ -92,11 +90,7 @@ struct DesktopContentHost {
 
 impl ContentHost for DesktopContentHost {
     fn results_changed(&self) {
-        if bar::is_visible(&self.app)
-            && let Err(error) = ResultsChanged.emit_to(&self.app, bar::LABEL)
-        {
-            log::warn!("could not notify the bar: {error}");
-        }
+        bar::results_changed(&self.app);
     }
 }
 

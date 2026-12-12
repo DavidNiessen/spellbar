@@ -29,7 +29,6 @@ use tauri::{AppHandle, Manager, State};
 use tauri_specta::Event;
 
 use crate::error::CommandError;
-use crate::ipc::ResultsChanged;
 use crate::output::Output;
 use crate::state::AppState;
 use crate::{bar, hud};
@@ -236,11 +235,7 @@ impl PluginUi for DesktopUi {
     }
 
     fn plugins_changed(&self) {
-        if bar::is_visible(&self.app)
-            && let Err(error) = ResultsChanged.emit_to(&self.app, bar::LABEL)
-        {
-            log::warn!("could not notify the bar: {error}");
-        }
+        bar::results_changed(&self.app);
     }
 
     fn trays_changed(&self) {

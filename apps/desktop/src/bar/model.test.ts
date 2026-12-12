@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FormView, ListView, ScoredItem, SearchResponse } from "../ipc/types";
 import {
+  bestIndex,
   defaultFormValue,
   type FormInput,
   fieldErrors,
@@ -11,6 +12,7 @@ import {
   indexOfId,
   listRows,
   missingRequired,
+  placeLate,
   responseSizes,
   sectionJump,
   toRows,
@@ -210,5 +212,82 @@ describe("forms", () => {
         { field: "b", message: "other" },
       ]),
     ).toEqual({ a: "first", b: "other" });
+  });
+});
+
+describe("placeLate", () => {
+  const files = (...ids: string[]) => ({
+    kind: "files" as const,
+    title: "Files",
+    items: ids.map(result),
+  });
+  const apps = (...ids: string[]) => ({
+    kind: "applications" as const,
+    title: "Applications",
+    items: ids.map(result),
+  });
+  const web = { kind: "fallback" as const, title: "Use “x” with", items: [result("web")] };
+  const shown: SearchResponse = { scope: null, sections: [files("r", "n"), web] };
+  const next: SearchResponse = { scope: null, sections: [apps("app"), files("d", "r", "n"), web] };
+  const order = (response: SearchResponse) => flatResults(response).map((r) => r.result.item.id);
+
+  it("selects the best result of the batch while the selection is automatic", () => {
+    const placed = placeLate({ scope: null, sections: [web] }, 0, next, "automatic");
+    expect(placed.response).toBe(next);
+    expect(placed.selected).toBe(0);
+  });
+
+  it("selects a fallback only when nothing else is there", () => {
+    expect(bestIndex(flatResults({ scope: null, sections: [web] }))).toBe(0);
+    expect(bestIndex([])).toBe(0);
+  });
+
+  it("shows the batch as ranked within the settle window, the selection on its item", () => {
+    const placed = placeLate(shown, 1, next, "settling");
+    expect(order(placed.response)).toEqual(["app", "d", "r", "n", "web"]);
+    expect(placed.selected).toBe(3);
+  });
+
+  it("keeps the rows up to the selection after the settle window", () => {
+    const placed = placeLate(shown, 1, next, "settled");
+    expect(order(placed.response)).toEqual(["r", "n", "d", "app", "web"]);
+    expect(placed.selected).toBe(1);
+    expect(placed.response.sections.map((section) => section.kind)).toEqual([
+      "files",
+      "applications",
+      "fallback",
+    ]);
+    // Section headings stay unique even when a kind heads two sections.
+    const twice = placeLate(
+      { scope: null, sections: [apps("a1"), files("r")] },
+      1,
+      { scope: null, sections: [apps("a0", "a1"), files("r")] },
+      "settled",
+    );
+    expect(order(twice.response)).toEqual(["a1", "r", "a0"]);
+    const headers = toRows(twice.response).filter((row) => row.type === "header");
+    expect(headers.map((row) => row.title)).toEqual(["Applications", "Files", "Applications"]);
+    expect(new Set(headers.map((row) => row.key)).size).toBe(3);
+  });
+
+  it("puts newcomers below a fallback the user chose", () => {
+    const placed = placeLate(shown, 2, next, "settled");
+    expect(order(placed.response)).toEqual(["r", "n", "web", "app", "d"]);
+    expect(placed.selected).toBe(2);
+  });
+
+  it("shows results that only moved as ranked, the selection on its item", () => {
+    const moved: SearchResponse = { scope: null, sections: [files("n", "r"), web] };
+    const placed = placeLate(shown, 1, moved, "settled");
+    expect(placed.response).toBe(moved);
+    expect(placed.selected).toBe(0);
+  });
+
+  it("drops rows that are gone and selects the best when the selected one is gone", () => {
+    const gone: SearchResponse = { scope: null, sections: [files("d", "n"), web] };
+    expect(order(placeLate(shown, 1, gone, "settled").response)).toEqual(["n", "d", "web"]);
+    const lost = placeLate(shown, 0, gone, "settled");
+    expect(lost.response).toBe(gone);
+    expect(lost.selected).toBe(0);
   });
 });

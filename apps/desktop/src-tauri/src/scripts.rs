@@ -8,10 +8,8 @@ use glinto_builtins::scripts::{LibraryWatch, ScriptHost, ScriptLibrary, Scripts,
 use glinto_config::UserFile;
 use glinto_core::SearchEngine;
 use tauri::{AppHandle, Manager};
-use tauri_specta::Event;
 
 use crate::dialogs::DesktopDialogs;
-use crate::ipc::ResultsChanged;
 use crate::{bar, hud};
 
 /// The folder list in the app's config folder.
@@ -76,12 +74,7 @@ impl ScriptHost for DesktopHost {
     }
 
     fn results_changed(&self) {
-        // Only a bar that shows root search needs to know; it searches again.
-        if bar::is_visible(&self.app)
-            && let Err(error) = ResultsChanged.emit_to(&self.app, bar::LABEL)
-        {
-            log::warn!("could not notify the bar: {error}");
-        }
+        bar::results_changed(&self.app);
     }
 
     fn edit_file(&self, path: &Path) -> Result<(), String> {

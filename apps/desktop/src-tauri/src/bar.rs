@@ -11,7 +11,7 @@ use tauri::{
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_specta::Event;
 
-use crate::ipc::{BarHidden, BarShown, PresentedSearch, PresentedView};
+use crate::ipc::{BarHidden, BarShown, PresentedSearch, PresentedView, ResultsChanged};
 
 /// Window label of the bar.
 pub const LABEL: &str = "bar";
@@ -166,6 +166,16 @@ pub fn is_visible(app: &AppHandle) -> bool {
     app.get_webview_window(LABEL)
         .and_then(|window| window.is_visible().ok())
         .unwrap_or(false)
+}
+
+/// Tells a showing bar that root search results changed on their own (a later batch for
+/// the query, a script's output, a plugin): it searches again in place.
+pub fn results_changed(app: &AppHandle) {
+    if is_visible(app)
+        && let Err(error) = ResultsChanged.emit_to(app, LABEL)
+    {
+        log::warn!("could not notify the bar: {error}");
+    }
 }
 
 /// Shows and focuses the bar at root search, or where the user left it unless it was hidden
