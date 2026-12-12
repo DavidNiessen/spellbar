@@ -17,6 +17,8 @@ const QUICKLINKS_FILE: &str = "quicklinks.toml";
 
 /// Quicklinks as the app runs them. Dropping it stops following the file.
 pub struct QuicklinksRuntime {
+    /// The quicklinks, shared with features that create them, such as file actions.
+    pub quicklinks: Arc<Quicklinks>,
     _file_watch: Option<FileWatch>,
 }
 
@@ -41,6 +43,7 @@ pub fn start(
     engine.register(Arc::new(QuicklinksProvider::new(&quicklinks)));
     engine.register(Arc::new(glinto_builtins::quicklinks::commands(&quicklinks)));
     Ok(QuicklinksRuntime {
+        quicklinks,
         _file_watch: file_watch,
     })
 }

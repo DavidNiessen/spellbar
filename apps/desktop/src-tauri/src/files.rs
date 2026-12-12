@@ -44,12 +44,14 @@ impl std::fmt::Debug for FilesRuntime {
     }
 }
 
-/// Opens the file index, starts its background worker and registers file search.
+/// Opens the file index, starts its background worker and registers file search, whose
+/// actions offer `services`.
 pub fn start(
     app: &AppHandle,
     engine: &SearchEngine,
     recent: &Arc<RecentFiles>,
     clipboard: Arc<dyn FileClipboard>,
+    services: FileServices,
 ) -> Result<FilesRuntime, Box<dyn std::error::Error>> {
     let data_dir = app.path().app_data_dir()?;
     let ignore = UserFile::new(ignore_path(app)?);
@@ -85,12 +87,7 @@ pub fn start(
             .ok()
     };
 
-    let search = FileSearch::new(
-        Arc::clone(&index),
-        Arc::clone(recent),
-        clipboard,
-        FileServices::default(),
-    );
+    let search = FileSearch::new(Arc::clone(&index), Arc::clone(recent), clipboard, services);
     engine.register(search.clone());
     engine.register(Arc::new(glinto_builtins::files::commands(&search)));
     Ok(FilesRuntime {

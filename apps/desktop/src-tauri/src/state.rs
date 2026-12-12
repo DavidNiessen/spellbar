@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use glinto_builtins::clipboard::ClipboardService;
+use glinto_builtins::files::FileServices;
 use glinto_builtins::keyboard::{KeyListener, KeyboardWatch};
 use glinto_builtins::placeholders::PlaceholderSources;
 use glinto_builtins::recent::RecentFiles;
@@ -132,17 +133,6 @@ impl AppState {
                 .ok()
         });
 
-        let recent = RecentFiles::new(
-            engine.store().clone(),
-            Arc::clone(&output) as _,
-            glinto_builtins::files::FileServices::default(),
-        );
-        engine.register(recent.clone());
-        engine.register(Arc::new(glinto_builtins::recent::commands(&recent)));
-        let files = crate::files::start(app, &engine, &recent, Arc::clone(&output) as _)
-            .inspect_err(|error| log::error!("file search is unavailable: {error}"))
-            .ok();
-
         let windows = window_management::start(app, &engine, Arc::clone(&apps));
 
         let snippets = snippets::start(app, &engine, Arc::clone(&output), clipboard.clone())
@@ -157,6 +147,29 @@ impl AppState {
         let quicklinks = quicklinks::start(app, &engine, sources, Arc::clone(&apps))
             .inspect_err(|error| log::error!("quicklinks are unavailable: {error}"))
             .ok();
+
+        // File actions open files with other applications and save them as quicklinks, so
+        // recent files and file search come after both.
+        let mut file_services = FileServices::default().with_apps(Arc::clone(&apps));
+        if let Some(runtime) = &quicklinks {
+            file_services = file_services.with_quicklinks(Arc::clone(&runtime.quicklinks));
+        }
+        let recent = RecentFiles::new(
+            engine.store().clone(),
+            Arc::clone(&output) as _,
+            file_services.clone(),
+        );
+        engine.register(recent.clone());
+        engine.register(Arc::new(glinto_builtins::recent::commands(&recent)));
+        let files = crate::files::start(
+            app,
+            &engine,
+            &recent,
+            Arc::clone(&output) as _,
+            file_services,
+        )
+        .inspect_err(|error| log::error!("file search is unavailable: {error}"))
+        .ok();
 
         let scripts = scripts::start(app, &engine)
             .inspect_err(|error| log::error!("script commands are unavailable: {error}"))
