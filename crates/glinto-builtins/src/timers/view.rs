@@ -38,7 +38,13 @@ impl TimersView {
 fn row(timer: &Timer, now: i64) -> ListItem {
     let status = timer.status();
     let kind = if timer.is_stopwatch() {
-        "Stopwatch".to_owned()
+        // An unlabelled stopwatch is already titled "Stopwatch".
+        if timer.label.is_empty() {
+            "Counting up"
+        } else {
+            "Stopwatch"
+        }
+        .to_owned()
     } else {
         timer
             .total_ms
