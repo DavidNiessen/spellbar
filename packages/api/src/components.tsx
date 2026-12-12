@@ -7,7 +7,7 @@
  * and context like any other.
  */
 
-import { createElement, type ReactElement, type ReactNode } from "react";
+import { createContext, createElement, type ReactElement, type ReactNode, useContext } from "react";
 import { callSync } from "./bridge";
 import { useNavigation } from "./runtime";
 
@@ -127,8 +127,12 @@ export interface PushProps extends ActionBaseProps {
   onPush?: () => void;
 }
 
-/** What a form's submit handler gets: the values by field ID. */
-export type FormValues = Record<string, string | boolean>;
+/**
+ * What a form's submit handler gets: the values by field ID. Text fields and dropdowns give
+ * a string, checkboxes a boolean, date pickers a `Date` (`null` when empty), tag pickers the
+ * chosen values and file pickers absolute paths.
+ */
+export type FormValues = Record<string, string | boolean | string[] | Date | null>;
 
 /** What a submit handler may answer to reject the values. */
 export interface FormRejection {
@@ -181,11 +185,15 @@ function Pop({ title = "Go Back", ...props }: Partial<ActionBaseProps>): ReactEl
 }
 
 function SubmitForm({ title = "Submit", onSubmit, ...props }: SubmitFormProps): ReactElement {
+  const dates = useContext(FormDates);
   return actionElement("submit", {
     title,
     ...props,
-    onAction: async (values: FormValues) => {
-      const answer = (await onSubmit(values ?? {})) as FormRejection | undefined | null;
+    onAction: async (values: Record<string, unknown>) => {
+      const answer = (await onSubmit(formValues(values ?? {}, dates))) as
+        | FormRejection
+        | undefined
+        | null;
       if (answer && typeof answer === "object" && (answer.errors || answer.message)) {
         callSync("form.reject", {
           errors: answer.errors ?? {},
@@ -355,7 +363,27 @@ export interface ListProps {
   searchBarAccessory?: ReactNode;
   /** Actions of the list itself, shown while it is empty. */
   actions?: ReactNode;
+  /**
+   * Loads rows in pages: the bar calls `onLoadMore` when the user scrolls (or moves the
+   * selection) near the end while `hasMore` is true. Show `isLoading` while a page loads.
+   */
+  pagination?: Pagination;
   children?: Children;
+}
+
+/** How a list or grid loads its rows in pages. */
+export interface Pagination {
+  /** Whether there are rows after the last one shown. */
+  hasMore: boolean;
+  /** Loads the next page; render its rows after the ones shown. */
+  onLoadMore: () => void;
+  /** How many rows a page holds, for the plugin's own use. */
+  pageSize?: number;
+}
+
+/** A list's or grid's `pagination` as the props the app reads: `hasMore` and `onLoadMore`. */
+function paged(pagination: Pagination | undefined): object {
+  return pagination ? { hasMore: pagination.hasMore, onLoadMore: pagination.onLoadMore } : {};
 }
 
 export interface ListSectionProps {
@@ -397,11 +425,16 @@ function ListComponent({
   actions,
   children,
   filtering,
+  pagination,
   ...props
 }: ListProps): ReactElement {
   return host(
     "list",
-    { ...props, filtering: filtering ?? props.onSearchTextChange === undefined },
+    {
+      ...props,
+      ...paged(pagination),
+      filtering: filtering ?? props.onSearchTextChange === undefined,
+    },
     slot("searchBarAccessory", searchBarAccessory),
     slot("actions", actions),
     children,
@@ -461,11 +494,16 @@ function GridComponent({
   actions,
   children,
   filtering,
+  pagination,
   ...props
 }: GridProps): ReactElement {
   return host(
     "grid",
-    { ...props, filtering: filtering ?? props.onSearchTextChange === undefined },
+    {
+      ...props,
+      ...paged(pagination),
+      filtering: filtering ?? props.onSearchTextChange === undefined,
+    },
     slot("searchBarAccessory", searchBarAccessory),
     slot("actions", actions),
     children,
@@ -519,6 +557,32 @@ export interface FormDropdownProps extends FieldProps {
   children?: Children;
 }
 
+/** Whether a date picker asks for a day alone or a day and a time. */
+export type DatePickerType = "date" | "dateTime";
+
+export interface DatePickerProps extends FieldProps {
+  /** `"date"` (the default) or `"dateTime"`; also `Form.DatePicker.Type.Date`. */
+  type?: DatePickerType;
+  defaultValue?: Date | null;
+}
+
+export interface TagPickerProps extends FieldProps {
+  placeholder?: string;
+  /** Values of the tags chosen at first. */
+  defaultValue?: string[];
+  /** `<Form.TagPicker.Item>`s. */
+  children?: Children;
+}
+
+export interface FilePickerProps extends FieldProps {
+  /** Several files (or folders) may be chosen. */
+  allowMultipleSelection?: boolean;
+  /** Folders are chosen instead of files. */
+  canChooseDirectories?: boolean;
+  /** Absolute paths chosen at first. */
+  defaultValue?: string[];
+}
+
 export interface FormProps {
   navigationTitle?: string;
   /** Text above the fields. */
@@ -529,8 +593,53 @@ export interface FormProps {
   children?: Children;
 }
 
+/** The date pickers of the form being rendered, by field ID, so values become `Date`s. */
+const FormDates = createContext<Map<string, DatePickerType> | null>(null);
+
+const pad = (value: number) => String(value).padStart(2, "0");
+
+/** A date as the app's date picker shows it, in local time: `2026-12-24` or `2026-12-24T09:30`. */
+export function dateValue(date: Date | null | undefined, type: DatePickerType): string {
+  if (!date || Number.isNaN(date.getTime())) return "";
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return type === "dateTime" ? `${day}T${pad(date.getHours())}:${pad(date.getMinutes())}` : day;
+}
+
+/** A date picker's value as a local `Date`; `null` when empty or not a date. */
+export function parseDateValue(text: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(text);
+  if (!match) return null;
+  const [, year, month, day, hours = "0", minutes = "0"] = match;
+  return new Date(Number(year), Number(month) - 1, Number(day), Number(hours), Number(minutes));
+}
+
+/** The values the app sent, with the date pickers' values as `Date`s. */
+function formValues(values: Record<string, unknown>, dates: Map<string, DatePickerType> | null) {
+  const out: FormValues = {};
+  for (const [id, value] of Object.entries(values)) {
+    if (dates?.has(id)) out[id] = typeof value === "string" ? parseDateValue(value) : null;
+    else out[id] = value as FormValues[string];
+  }
+  return out;
+}
+
 function FormComponent({ actions, children, ...props }: FormProps): ReactElement {
-  return host("form", props, slot("actions", actions), children);
+  // Each rendering starts over, so a date picker that is gone no longer counts.
+  const dates = new Map<string, DatePickerType>();
+  return createElement(
+    FormDates.Provider,
+    { value: dates },
+    host("form", props, slot("actions", actions), children),
+  );
+}
+
+function DatePicker({ type = "date", defaultValue, ...props }: DatePickerProps): ReactElement {
+  useContext(FormDates)?.set(props.id, type);
+  return host("date-picker", { ...props, type, defaultValue: dateValue(defaultValue, type) });
+}
+
+function TagPicker({ children, ...props }: TagPickerProps): ReactElement {
+  return host("tag-picker", props, children);
 }
 
 /** Input fields, submitted with the form's first action. */
@@ -539,6 +648,11 @@ export const Form = Object.assign(FormComponent, {
   PasswordField: (props: TextFieldProps) => host("password-field", props),
   TextArea: (props: TextAreaProps) => host("text-area", props),
   Checkbox: (props: CheckboxProps) => host("checkbox", props),
+  DatePicker: Object.assign(DatePicker, {
+    Type: { Date: "date", DateTime: "dateTime" } as const,
+  }),
+  TagPicker: Object.assign(TagPicker, { Item: DropdownItem }),
+  FilePicker: (props: FilePickerProps) => host("file-picker", props),
   Dropdown: Object.assign(
     ({ children, ...props }: FormDropdownProps) => host("dropdown", props, children),
     { Item: DropdownItem, Section: DropdownSection },

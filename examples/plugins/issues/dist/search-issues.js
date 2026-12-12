@@ -111,8 +111,11 @@ function IssueForm({ onCreate }) {
       title,
       body: String(values.body ?? ""),
       author,
-      labels: [values.label, values.urgent ? "urgent" : ""].map(String).filter(Boolean),
-      priority: values.urgent ? "high" : values.priority ?? "normal"
+      labels: [...values.labels ?? [], values.urgent ? "urgent" : ""].filter(
+        Boolean
+      ),
+      priority: values.urgent ? "high" : values.priority ?? "normal",
+      ...values.due instanceof Date ? { due: values.due.toISOString() } : {}
     });
     toast.style = Toast.Style.Success;
     toast.title = `Created issue #${issue.number}`;
@@ -130,10 +133,8 @@ function IssueForm({ onCreate }) {
         /* @__PURE__ */ jsx(Form.TextField, { id: "title", title: "Title", placeholder: "What is wrong?", required: true }),
         /* @__PURE__ */ jsx(Form.TextArea, { id: "body", title: "Description", placeholder: "Steps, expected, actual" }),
         /* @__PURE__ */ jsx(Form.Separator, {}),
-        /* @__PURE__ */ jsxs(Form.Dropdown, { id: "label", title: "Label", defaultValue: "bug", children: [
-          /* @__PURE__ */ jsx(Form.Dropdown.Section, { title: "Kind", children: LABELS.slice(0, 3).map((label) => /* @__PURE__ */ jsx(Form.Dropdown.Item, { value: label, title: label }, label)) }),
-          /* @__PURE__ */ jsx(Form.Dropdown.Section, { title: "Area", children: LABELS.slice(3).map((label) => /* @__PURE__ */ jsx(Form.Dropdown.Item, { value: label, title: label }, label)) })
-        ] }),
+        /* @__PURE__ */ jsx(Form.TagPicker, { id: "labels", title: "Labels", defaultValue: ["bug"], children: LABELS.map((label) => /* @__PURE__ */ jsx(Form.TagPicker.Item, { value: label, title: label }, label)) }),
+        /* @__PURE__ */ jsx(Form.DatePicker, { id: "due", title: "Due", info: "Optional: when it should be fixed." }),
         /* @__PURE__ */ jsxs(Form.Dropdown, { id: "priority", title: "Priority", defaultValue: "normal", children: [
           /* @__PURE__ */ jsx(Form.Dropdown.Item, { value: "low", title: "Low" }),
           /* @__PURE__ */ jsx(Form.Dropdown.Item, { value: "normal", title: "Normal" })
