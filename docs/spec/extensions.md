@@ -474,16 +474,47 @@ themes/
 1. add the plugin's source under `extensions/<id>/`, or
 2. add a catalogue entry that points at their own repository, pinned to a tag **and** a commit.
 
-Both get the same review. CI runs on every pull request:
+**Official catalogue rules.** The official `spellbar-marketplace.json` uses the format of
+section 7.1 with these extra rules, which `pnpm marketplace:check` enforces:
 
-- manifest schema validation and ID uniqueness;
-- licence check (OSI-approved licences only) for the plugin and its dependencies;
-- lint, type check, `spellbar-plugin test`;
-- a reproducible build from source with a pinned toolchain (for external entries, from the
-  pinned commit);
-- a capability diff against the previous version, labelled for review;
-- static checks: no minified or obfuscated source, no `eval`, no secrets, a bundle size limit;
-- asset checks: icon size, screenshots, README.
+- an in-repo plugin's source is exactly `"./<id>"` and its folder name equals the manifest's `id`;
+  a theme's source is `"../themes/<id>"`;
+- an external entry is a `github` or `git` source (HTTPS) with both `ref` and a full 40-character
+  `commit`; `bundle` sources are not accepted, because CI must build from source;
+- entries are sorted by `id`, and ids are unique across plugins and themes;
+- an entry may carry `"maintainers": ["<github-login>", …]`, the people besides the
+  repository owner who maintain it. The check writes them into a generated block of
+  `.github/CODEOWNERS` (`--write-codeowners`) and fails when the two disagree. Other
+  marketplaces may use the field too; the app ignores it.
+
+An in-repo plugin folder holds its source, `spellbar.json`, `package.json`, `README.md` (with a
+`## Permissions` section that names every capability), `CHANGELOG.md` (with a section for the
+current version), `LICENSE` or a `license` in `package.json`, tests, the icon, one to six
+landscape PNG screenshots at least 800 px wide in `metadata/`, and the committed `dist/`
+(section 7.2), which must be byte-identical to a fresh build.
+
+Both ways get the same review. CI (`.github/workflows/marketplace.yml`) runs
+`pnpm marketplace:check`, which works the same on a laptop, for every changed plugin (all of
+them when the catalogue tooling changes); an external entry is fetched at its pinned commit,
+which must match `ref`, and checked like an in-repo one:
+
+- catalogue and manifest schema validation, ID uniqueness, folder layout;
+- licence check: the plugin and every runtime dependency must use one of the open-source
+  licences listed in `extensions/CONTRIBUTING.md`, all compatible with the repository's MIT
+  licence;
+- `spellbar-plugin lint`, a TypeScript check and `spellbar-plugin test` (tests are required);
+- a reproducible build: the package is built twice and both SHA-256 hashes must match (for
+  external entries, from the pinned commit);
+- a capability diff against the base branch, printed as Markdown for the pull request, with the
+  labels `new-plugin`, `capabilities-widened`, `maintainer-review` and `checks-failed`;
+- static checks: no minified or obfuscated source, no `eval` or `new Function`, no secrets,
+  network requests only to hosts declared in `network`, no remote scripts in canvas pages, and
+  size limits (256 KB per source file, 1 MB per command bundle, 5 MB per package, 2 MB per
+  screenshot, 512 KB for the icon);
+- asset checks: icon, screenshots, README, changelog.
+
+A separate workflow (`marketplace-comment.yml`) posts the report as one pull request comment and
+sets the labels, so code from a pull request never runs with write access.
 
 A maintainer reviews. `CODEOWNERS` lets authors approve updates to their in-repo plugin;
 new plugins, external commit bumps and widened capabilities always need a maintainer.
@@ -495,7 +526,10 @@ catalogue from that index (fast, no clone needed) and verifies hash and attestat
 installing. The marketplace web page is generated from the same index.
 
 Policies (naming, quality bar, review times, removal, reporting a malicious plugin) are in
-`extensions/CONTRIBUTING.md`.
+[`extensions/CONTRIBUTING.md`](../../extensions/CONTRIBUTING.md). The first plugins in the
+official marketplace are maintained in this repository and double as examples of the API:
+`spellbar.github`, `spellbar.feeds`, `spellbar.system-monitor`, `spellbar.convert` and
+`spellbar.tips`.
 
 ### 7.5 Direct installs
 
