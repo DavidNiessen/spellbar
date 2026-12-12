@@ -41,7 +41,7 @@ pub(super) fn pick() -> Result<Option<Rgb>> {
 }
 
 /// The color in sRGB, 8 bits per channel.
-fn to_srgb(color: &NSColor) -> Option<Rgb> {
+pub(crate) fn to_srgb(color: &NSColor) -> Option<Rgb> {
     let srgb = color.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())?;
     let byte = |value: f64| {
         #[allow(

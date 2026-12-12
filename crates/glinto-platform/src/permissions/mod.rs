@@ -8,6 +8,8 @@
 //! | [`Permission::Accessibility`] | moving windows, sending keys (text expansion, pasting), reading the selection | `CGPreflightPostEventAccess` |
 //! | [`Permission::InputMonitoring`] | watching typing for text expansion and paste sequences | `CGPreflightListenEventAccess` |
 //! | [`Permission::FullDiskAccess`] | file search in protected folders (Mail, Messages, Safari, other apps' containers); optional | reading the user's privacy database, which only apps with the permission can |
+//! | [`Permission::Contacts`] | contacts in search (CONTACT-1); optional | `CNContactStore authorizationStatusForEntityType:` |
+//! | [`Permission::Calendars`] | the schedule and joining meetings (CAL-1); optional | `EKEventStore authorizationStatusForEntityType:`, full access |
 //!
 //! Everywhere else every permission counts as granted. Linux has no permissions, but a
 //! Wayland session limits what any application can do to others ([`session`]).
@@ -23,10 +25,12 @@ mod macos;
 pub use crate::Permission;
 
 /// Every permission, in the order onboarding asks for them.
-pub const ALL: [Permission; 3] = [
+pub const ALL: [Permission; 5] = [
     Permission::Accessibility,
     Permission::InputMonitoring,
     Permission::FullDiskAccess,
+    Permission::Contacts,
+    Permission::Calendars,
 ];
 
 /// Whether this platform has permissions to grant at all.
@@ -46,8 +50,8 @@ pub fn granted(permission: Permission) -> bool {
 }
 
 /// Asks the user for `permission` and tells whether it is granted now. On macOS the system
-/// shows its prompt once (Accessibility, Input Monitoring) and does nothing later; Full Disk
-/// Access has no prompt. Open [`settings_url`] for the user to grant it there.
+/// shows its prompt once (Accessibility, Input Monitoring, Contacts, Calendars) and does
+/// nothing later; Full Disk Access has no prompt. Open [`settings_url`] for the user to grant it there.
 pub fn request(permission: Permission) -> bool {
     #[cfg(target_os = "macos")]
     return macos::request(permission);
