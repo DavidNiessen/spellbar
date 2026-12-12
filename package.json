@@ -14,8 +14,9 @@
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
     "typecheck": "pnpm -r --if-present typecheck",
-    "test": "node --test scripts/*.test.mjs && pnpm -r --if-present test",
-    "rename-brand": "node scripts/rename-brand.mjs"
+    "test": "node --test scripts/*.test.mjs scripts/marketplace/*.test.mjs && pnpm -r --if-present test",
+    "rename-brand": "node scripts/rename-brand.mjs",
+    "marketplace:check": "node scripts/marketplace/check.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

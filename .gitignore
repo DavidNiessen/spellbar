@@ -7,6 +7,9 @@ dist/
 # Example plugins commit their built modules, as plugin repositories do.
 !examples/plugins/*/dist/
 examples/plugins/*/dist/*.map
+# Marketplace plugins commit theirs too; CI checks that it matches src/.
+!extensions/*/dist/
+extensions/*/dist/*.map
 # Plugin packages written by spellbar-plugin pack.
 *.spellbar
 target/
