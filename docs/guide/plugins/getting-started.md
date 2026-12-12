@@ -5,7 +5,25 @@ command in `dist/`. Commands are written in TypeScript with React and `@glinto/a
 shows what they render with its own components, so a plugin looks and behaves like a
 built-in command. The contract is in [the extensions spec](../../spec/extensions.md).
 
-Until `@glinto/cli` exists, a plugin is built with the script in this repository.
+`@glinto/cli` (the `glinto-plugin` command) creates, runs, checks, tests and packs plugins.
+Until `@glinto/api` and `@glinto/cli` are on npm, create plugins inside this repository under
+`examples/plugins/`: `create` notices the workspace and links both packages from it.
+
+## 0. Create a plugin
+
+```sh
+node packages/cli/bin/glinto-plugin.js create examples/plugins/todo   # or: npx @glinto/cli create
+cd examples/plugins/todo
+pnpm install                                                          # npm install outside this repository
+```
+
+`create` asks for a name, author, description, template and the first command's title; pass
+`--yes` with `--name`, `--author`, `--description`, `--template` and `--title` to ask nothing.
+The templates are `list`, `detail`, `form`, `no-view`, `background` and `tray`. Each writes
+`glinto.json`, `package.json`, `tsconfig.json`, `biome.json`, a README, a CHANGELOG, a 512 px
+icon, the command in `src/` and a test next to it.
+
+The rest of this page writes a to-do plugin by hand to show what the files contain.
 
 ## 1. The manifest
 
@@ -17,7 +35,6 @@ Until `@glinto/cli` exists, a plugin is built with the script in this repository
   "description": "A to-do list in the bar.",
   "author": "acme",
   "engine": "^1.0.0",
-  "capabilities": { "clipboard": ["write"] },
   "preferences": [
     { "name": "owner", "type": "text", "title": "Your name", "required": true }
   ],
@@ -28,8 +45,11 @@ Until `@glinto/cli` exists, a plugin is built with the script in this repository
 }
 ```
 
-Capabilities say what the plugin may do beyond its own storage. The first time a command
-uses one, the bar asks the user: Don't Allow, Always Allow or Allow Once. Required
+Capabilities (`"capabilities": { "clipboard": ["write"] }`) say what the plugin may do beyond
+its own storage. The first time a command uses one, the bar asks the user: Don't Allow, Always
+Allow or Allow Once. This plugin needs none: actions such as `Action.Copy` are the user's own
+doing, only calls like `Clipboard.copy()` need `clipboard`. `lint` reports capabilities that
+are used but not declared, and declared but never used. Required
 preferences without a default are asked for in a form before the first run.
 
 ## 2. A view command
@@ -86,27 +106,75 @@ export default async function count() {
 It runs every 15 minutes (at least every minute is allowed) without UI, and its subtitle
 shows in root search.
 
-## 4. Build and load
+## 4. Develop against the running app
 
-From the repository root:
+With Glinto running:
 
 ```sh
-node packages/api/scripts/build-plugin.mjs path/to/todo
+pnpm dev        # glinto-plugin dev
 ```
 
-This writes `dist/todos.js` and `dist/count.js`, leaving `@glinto/api`, `react` and
-`react/jsx-runtime` as imports: Glinto provides them. Then add the folder (or the folder
-above it) to `settings.toml`:
+`dev` bundles every command into `dist/` on each save, loads the folder into the running app
+over its control socket (nothing is written to `settings.toml`) and reloads only this plugin
+after each build. An open view of the plugin renders again in place; a view that cannot (one
+pushed by an action, or a plugin that no longer loads) closes and the bar goes back with a
+toast. `console.log` output and errors appear in the terminal, with stack traces mapped back
+to `src/`. Stopping `dev` unloads the plugin again. If Glinto is not running yet, `dev` waits
+for it.
+
+Type “show to-dos” in the bar. Settings › Extensions lists the plugin with its permissions,
+its preferences and each command's own preferences.
+
+## 5. Test
+
+`@glinto/api/testing` renders a command without the app: a fake host records toasts, HUDs,
+clipboard writes, storage, opened URLs and requests. Options set preferences, storage, the
+clipboard and a `fetch` handler.
+
+`src/todos.test.tsx`:
+
+```tsx
+import { cleanup, render } from "@glinto/api/testing";
+import { afterEach, expect, test } from "vitest";
+import Todos from "./todos";
+
+afterEach(cleanup);
+
+test("marks a to-do done", async () => {
+  const { view, host } = await render(Todos, {
+    storage: { todos: JSON.stringify(["Milk", "Bread"]) },
+  });
+  await view.action("Copy to Clipboard", { item: "Milk" });
+  expect(host.clipboard).toBe("Milk");
+  await view.action("Done", { item: "Milk" });
+  expect(view.findAll("list-item").map((row) => row.props.title)).toEqual(["Bread"]);
+});
+```
+
+`pnpm test` (`glinto-plugin test`) runs `src/**/*.test.ts[x]` with Vitest; `run(command)`
+does the same for commands without a view.
+
+## 6. Check, build and pack
+
+```sh
+pnpm lint       # manifest, Biome, icon (512 x 512 PNG or SVG), README, undeclared hosts and
+                # capabilities, Node built-ins and eval
+pnpm build      # validates glinto.json and writes dist/<command>.js
+pnpm pack       # build, then <id>-<version>.glinto with its SHA-256
+```
+
+Problems print as `path: reason`, for example `commands[1].interval: background commands run
+at most once a minute`, and make the command fail. `@glinto/api`, `react` and
+`react/jsx-runtime` stay imports in `dist/`: Glinto provides them.
+
+To load a built plugin without `dev`, add its folder (or the folder above it) to
+`settings.toml` and run **Reload Plugins** after each build:
 
 ```toml
 [plugins]
 dev-folders = ["~/code/todo"]
 ```
 
-Type “show to-dos” in the bar. After a change, build again and run **Reload Plugins**.
-Settings › Extensions lists the plugin with its permissions, its preferences and each
-command's own preferences.
-
-For TypeScript checking, point `@glinto/api` at `packages/api/src/index.ts` as the examples'
-`tsconfig.json` do. [`examples/plugins/issues`](../../../examples/plugins/issues) uses forms,
-navigation, `fetch`, a background command and a tray menu.
+[`examples/plugins/issues`](../../../examples/plugins/issues) uses forms, navigation,
+`fetch`, a background command and a tray menu; `pnpm --filter "./examples/plugins/*" build`
+builds both examples.

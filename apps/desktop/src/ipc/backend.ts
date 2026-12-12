@@ -14,6 +14,7 @@ import type {
   View,
   ViewAction,
   ViewId,
+  ViewsClosed,
 } from "./types";
 
 /** Stops listening. */
@@ -94,6 +95,11 @@ export interface Backend {
   onHudMessage(listener: (message: string, failed: boolean) => void): Unlisten;
   /** Calls `listener` when an open view changed on its own, such as a running script's output. */
   onViewChanged(listener: (viewId: ViewId) => void): Unlisten;
+  /**
+   * Calls `listener` when open views cannot be shown any more (their plugin was reloaded
+   * during development): the bar goes back below the first of them and shows the toast.
+   */
+  onViewsClosed(listener: (closed: ViewsClosed) => void): Unlisten;
   /** Calls `listener` when a plugin asks the user something, such as whether it may use a capability. */
   onPluginQuestion(listener: (question: PluginQuestion) => void): Unlisten;
   /** Answers a plugin's question with the ID of the picked choice; `null` dismisses it. */

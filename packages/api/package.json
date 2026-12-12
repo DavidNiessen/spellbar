@@ -6,13 +6,13 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
   },
   "types": "./src/index.ts",
   "scripts": {
     "build": "node scripts/build-runtime.mjs",
-    "build:examples": "node scripts/build-plugin.mjs ../../examples/plugins/hello ../../examples/plugins/issues",
-    "typecheck": "tsc -p tsconfig.json && tsc -p ../../examples/plugins/hello && tsc -p ../../examples/plugins/issues",
+    "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run && node scripts/build-runtime.mjs --check"
   },
   "peerDependencies": {

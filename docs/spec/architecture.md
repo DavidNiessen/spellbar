@@ -47,7 +47,7 @@ crates/
   glinto-protocol/         items, arguments and views shared by the app, built-ins and plugins
 packages/
   api/                     @glinto/api — plugin SDK (components, hooks, host APIs)
-  cli/                     @glinto/cli — create, develop, build, lint, test, submit
+  cli/                     @glinto/cli — glinto-plugin: create, dev, build, lint, test, pack
   ui/                      @glinto/ui — design tokens and shared components
 extensions/                official marketplace: catalogue and in-repo plugins
 themes/                    official marketplace themes
@@ -162,6 +162,16 @@ open until the user decides: the chosen lines go to stdout and the exit code is 
 list, hiding the bar or closing the view answers “cancelled” (exit code 1); errors exit with 2.
 If the program goes away first (Ctrl+C), the app sees the connection close and drops the
 choice, and the list says it no longer waits.
+
+**Develop.** `glinto-plugin dev` (section 6.3) opens a long-lived exchange:
+`{"version":1,"message":{"type":"develop","folder":"/abs/path"}}`. The app loads the folder
+next to the development folders of `settings.toml`, without writing that file, and answers
+`{"type":"status","status":{"plugin":{"id","name","version","commands"},"problems":[…],"rendered":n,"closed":n}}`
+(`plugin` is null and `problems` lists why when the folder cannot load). The client then
+sends `{"type":"reload"}` after each build and gets a status back for each; meanwhile the app
+streams `{"type":"log","log":{"plugin","level","message"}}` for the plugin's `console` calls
+and failures. Closing the connection unloads the folder. A folder without `glinto.json` is
+refused with an `error` message.
 
 ## 4. Search pipeline
 
@@ -818,8 +828,8 @@ settings page for scripts is called Scripts & Automations.
 Summarised here; the contract is in [extensions.md](extensions.md).
 
 - A plugin is a folder with `glinto.json` and one ES module per command in `dist/`, built by
-  `@glinto/cli` (until it exists, written by hand). `glinto-plugin` reads and checks the
-  manifest (`Manifest::parse`): first its shape, stopping at the first problem, then every
+  `@glinto/cli` (`glinto-plugin build`, esbuild). The `glinto-plugin` crate reads and checks
+  the manifest (`Manifest::parse`): first its shape, stopping at the first problem, then every
   rule the shape cannot express, each problem with the path of the value
   (`commands[1].mode: unknown variant …`). `schemas/plugin-manifest.v1.json` describes the
   same shape for editors and is tested against the same cases.
@@ -938,6 +948,18 @@ and lists a folder that cannot load as an item whose action shows every problem.
 its run (closing the bar by default); a `view` command's tree is checked (section 6.4) and
 pushed onto the bar, and its actions run in the plugin. Reload Plugins reads the folders
 again; runtimes and views start over.
+
+**Hot reload.** A development session (section 3.1) reloads only the plugins in its folder:
+their runtimes in the host are unloaded, the folder is read again (a plugin disabled after
+crashes is enabled again), and their schedules, tray menus and root search items are
+rebuilt. Open views are tracked as `LiveView`s: the view the command opened with its launch
+arguments is run again in the new runtime and rebound to the same bar view, whose notifier
+makes the bar render it in place.
+Views that cannot be rebuilt (pushed by an action, or of a plugin that no longer loads) are
+closed through the `views-closed` event: the bar pops back below the first of them and shows
+a toast, “Reloaded <plugin>” or the first problem. The session's log listener receives the
+plugin's `console` output and every failure message, which `glinto-plugin dev` maps back to
+`src/` through the bundle's source maps.
 
 A command whose required preferences have no value opens a form for them first
 (`OnboardingForm`); saving it runs the command, whose view takes the form's place. Values are

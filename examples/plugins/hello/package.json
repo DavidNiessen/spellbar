@@ -1,0 +1,24 @@
+{
+  "name": "glinto-example-hello",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hello, an example Glinto plugin.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "glinto-plugin dev",
+    "build": "glinto-plugin build",
+    "lint": "glinto-plugin lint",
+    "test": "glinto-plugin test",
+    "typecheck": "tsc",
+    "pack": "glinto-plugin pack"
+  },
+  "devDependencies": {
+    "@glinto/api": "workspace:*",
+    "@glinto/cli": "workspace:*",
+    "@types/react": "19.3.3",
+    "react": "19.3.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

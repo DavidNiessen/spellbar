@@ -1,4 +1,4 @@
-// Built from src/ by packages/api/scripts/build-plugin.mjs; do not edit.
+// Built from src/ by @glinto/cli; do not edit.
 
 // src/issue-form.tsx
 import {
@@ -18,7 +18,7 @@ var SAMPLE = [
   {
     number: 1,
     title: "Search ignores accents",
-    body: "Typing `cafe` does not find **Caf\xE9**. Search should fold diacritics.",
+    body: "Typing `cafe` does not find **Café**. Search should fold diacritics.",
     author: "Grace",
     labels: ["bug", "search"],
     state: "open",
@@ -90,7 +90,7 @@ function IssueForm({ onCreate }) {
     if (title.length < 4) {
       return { errors: { title: "Give the issue a title of at least four characters" } };
     }
-    const toast = await showToast({ style: Toast.Style.Animated, title: "Creating issue\u2026" });
+    const toast = await showToast({ style: Toast.Style.Animated, title: "Creating issue…" });
     const issue = await addIssue({
       title,
       body: String(values.body ?? ""),
@@ -123,7 +123,7 @@ function IssueForm({ onCreate }) {
           /* @__PURE__ */ jsx(Form.Dropdown.Item, { value: "normal", title: "Normal" })
         ] }),
         /* @__PURE__ */ jsx(Form.Checkbox, { id: "urgent", title: "Urgency", label: "Needs attention today" }),
-        /* @__PURE__ */ jsx(Form.Description, { text: "Press \u2318\u21B5 to create the issue." })
+        /* @__PURE__ */ jsx(Form.Description, { text: "Press ⌘↵ to create the issue." })
       ]
     }
   );

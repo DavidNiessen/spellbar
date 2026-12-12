@@ -1,0 +1,71 @@
+/**
+ * `build`: checks the manifest, bundles every command into `dist/<command>.js` for
+ * production and reports capability hints. The output depends only on the sources, so the
+ * marketplace's CI rebuilds the same bytes.
+ */
+
+import { readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { build as esbuild } from "esbuild";
+import { analyse, capabilityProblems } from "./analysis";
+import { MANIFEST_FILE } from "./brand";
+import { bundleOptions, bundleProblems } from "./bundle";
+import { bold, green, type Problem, report, say } from "./output";
+import { entryPoints, findProject, type Project, sourceFiles } from "./project";
+
+export interface BuildResult {
+  ok: boolean;
+  problems: Problem[];
+  /** The modules written, by command. */
+  outputs: Record<string, string>;
+}
+
+/** Builds the plugin for production; prints nothing. */
+export async function buildProject(project: Project): Promise<BuildResult> {
+  const problems = [...project.problems];
+  const { entries, problems: missing } = entryPoints(project);
+  problems.push(...missing);
+  if (problems.some((problem) => problem.severity === "error") || !project.manifest) {
+    return { ok: false, problems, outputs: {} };
+  }
+  const dist = join(project.root, "dist");
+  // Modules of commands that no longer exist must not stay behind.
+  rmSync(dist, { recursive: true, force: true });
+  try {
+    const result = await esbuild(bundleOptions(project.root, entries, { development: false }));
+    problems.push(...bundleProblems(result.warnings, "warning", project.root));
+  } catch (error) {
+    const failure = error as { errors?: Parameters<typeof bundleProblems>[0] };
+    problems.push(...bundleProblems(failure.errors ?? [], "error", project.root));
+    if (!failure.errors) throw error;
+    return { ok: false, problems, outputs: {} };
+  }
+  problems.push(
+    ...capabilityProblems(
+      analyse(sourceFiles(project.root)),
+      project.manifest.capabilities ?? {},
+      join(project.root, MANIFEST_FILE),
+      "warning",
+    ),
+  );
+  const outputs: Record<string, string> = {};
+  for (const name of readdirSync(dist).sort()) {
+    if (name.endsWith(".js")) outputs[name.slice(0, -3)] = join(dist, name);
+  }
+  return { ok: !problems.some((problem) => problem.severity === "error"), problems, outputs };
+}
+
+/** The `build` command. */
+export async function buildCommand(folder: string): Promise<number> {
+  const project = findProject(folder);
+  const result = await buildProject(project);
+  report(result.problems, project.root);
+  if (!result.ok) return 1;
+  const count = Object.keys(result.outputs).length;
+  say(
+    `${green("✓")} built ${bold(project.manifest?.name ?? project.root)}: ${count} ${
+      count === 1 ? "command" : "commands"
+    } in dist/`,
+  );
+  return 0;
+}

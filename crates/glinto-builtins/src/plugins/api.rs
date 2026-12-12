@@ -19,7 +19,7 @@ use serde_json::{Map, Value, json};
 use super::controller::{ViewKind, ViewState};
 use super::preferences::PreferenceStore;
 use super::storage::KeyValues;
-use super::{HttpRequest, PluginUi, Question, QuestionChoice, lock};
+use super::{HttpRequest, PluginLog, PluginUi, Question, QuestionChoice, canonical, lock};
 
 /// What a user-initiated run or action asked the app to do: its outcome.
 #[derive(Debug, Default)]
@@ -55,6 +55,16 @@ pub(super) struct Api {
     pub subtitles: RwLock<HashMap<(PluginId, String), String>>,
     /// One permission question at a time.
     pub asking: Mutex<()>,
+    /// Development sessions that receive what plugins log.
+    pub listeners: Mutex<Vec<LogListener>>,
+}
+
+/// Receives what the plugin in one folder logs.
+pub(super) struct LogListener {
+    pub id: u64,
+    /// The plugin's folder, canonical.
+    pub folder: PathBuf,
+    pub sender: std::sync::mpsc::Sender<PluginLog>,
 }
 
 /// What the user answered to a permission question.
@@ -134,6 +144,29 @@ pub(super) fn is_web_link(target: &str) -> bool {
 }
 
 impl Api {
+    /// Hands a line a plugin logged to the development sessions of its folder.
+    pub fn emit_log(&self, plugin: &PluginId, level: &str, message: &str) {
+        let listeners = lock(&self.listeners);
+        if listeners.is_empty() {
+            return;
+        }
+        let Some(package) = self.package(plugin) else {
+            return;
+        };
+        let folder = canonical(&package.root);
+        for listener in listeners
+            .iter()
+            .filter(|listener| listener.folder == folder)
+        {
+            // A session that ended stops listening when it is dropped.
+            let _ = listener.sender.send(PluginLog {
+                plugin: plugin.to_string(),
+                level: level.to_owned(),
+                message: message.to_owned(),
+            });
+        }
+    }
+
     pub fn package(&self, plugin: &PluginId) -> Option<Arc<Package>> {
         self.packages
             .read()
@@ -673,8 +706,19 @@ impl ApiHandler for Api {
         }
     }
 
+    fn log(&self, plugin: &PluginId, level: &str, message: &str) {
+        match level {
+            "error" => log::error!(target: "plugins", "{plugin}: {message}"),
+            "warn" => log::warn!(target: "plugins", "{plugin}: {message}"),
+            "debug" => log::debug!(target: "plugins", "{plugin}: {message}"),
+            _ => log::info!(target: "plugins", "{plugin}: {message}"),
+        }
+        self.emit_log(plugin, level, message);
+    }
+
     fn disabled(&self, plugin: &PluginId, reason: &str) {
         self.stale.store(true, Ordering::Release);
+        self.emit_log(plugin, "error", reason);
         self.ui.show_failure(&format!("{plugin}: {reason}"));
         self.ui.plugins_changed();
     }

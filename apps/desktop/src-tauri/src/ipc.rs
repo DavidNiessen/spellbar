@@ -4,7 +4,7 @@
 //! bindings in `src/ipc/bindings.gen.ts`. Debug builds regenerate the file on start; the
 //! `bindings_are_up_to_date` test fails when it is stale.
 
-use glinto_core::{Confirmation, Icon, SearchResponse, ViewHandle, ViewId};
+use glinto_core::{Confirmation, Icon, SearchResponse, ToastStyle, ViewHandle, ViewId};
 use serde::{Deserialize, Serialize};
 use tauri_specta::{Builder, Event, collect_commands, collect_events};
 
@@ -97,6 +97,20 @@ pub struct ViewChanged {
     pub view_id: ViewId,
 }
 
+/// Open views that cannot be shown any more, because the plugin that rendered them was
+/// reloaded during development. The bar goes back to the view below the first of them, or to
+/// root search, and shows the toast.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewsClosed {
+    /// The views.
+    pub views: Vec<ViewId>,
+    /// How the toast looks.
+    pub style: ToastStyle,
+    /// What the toast says.
+    pub message: String,
+}
+
 /// Root search results changed on their own, such as the output an inline script command
 /// shows. The bar searches again if it shows root search.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, Event)]
@@ -175,6 +189,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             BarHidden,
             HudMessage,
             ViewChanged,
+            ViewsClosed,
             ResultsChanged,
             SettingsChanged,
             CommandsChanged,

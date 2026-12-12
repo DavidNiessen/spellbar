@@ -71,7 +71,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - 🚧 `@glinto/api`: React reconciler, components, host APIs, hooks (done: List, Grid, Detail, Form, ActionPanel and action presets, navigation, toasts, clipboard, `fetch` through the broker, storage, cache, preferences, environment, `usePromise`, `useFetch`, `useLocalStorage`; to do: `onSelectionChange`, pagination, `DatePicker`/`TagPicker`/`FilePicker`, WebSocket, OAuth, AI) (EXT-1)
 - ✅ Command modes: view, no-view, background on an interval with jitter (subtitle in root search), tray menus with an icon per command (EXT-4)
 - ✅ Preferences with stored values, passwords in the OS keychain, an onboarding form before the first run, and the plugin tree in Settings › Extensions (SET-1)
-- 🚧 Development plugins from `[plugins] dev-folders` with a Reload Plugins command (to do: `@glinto/cli` create, dev with hot reload, build, lint, test) (EXT-6)
+- ✅ Development plugins: `[plugins] dev-folders` with Reload Plugins, and `@glinto/cli` (`glinto-plugin` create from six templates, dev with hot reload over the control socket and source-mapped logs, build, lint, test with `@glinto/api/testing`, pack to `.glinto`; widget and AI tool templates come with those features) (EXT-6)
 - ⏳ Privacy dashboard (EXT-11)
 
 ## M4 · Widgets ⏳

@@ -2270,9 +2270,13 @@ dependencies = [
 name = "glinto-plugin-host"
 version = "0.0.0"
 dependencies = [
+ "glinto-broker",
+ "glinto-builtins",
+ "glinto-core",
  "glinto-plugin",
  "rquickjs",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
