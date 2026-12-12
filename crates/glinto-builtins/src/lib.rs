@@ -9,6 +9,7 @@
 //! | --- | --- | --- |
 //! | `clipboard` | Commands | Clipboard History, Clear Clipboard History ([`clipboard`]) |
 //! | `files`, `search-files` | Files, Commands | The file index in root search, Search Files ([`files`]) |
+//! | `quicklinks`, `quicklink-commands` | Quicklinks, Commands | Saved links, search, create, presets, open the file ([`quicklinks`]) |
 //! | `recent`, `recent-files` | Files, Commands | Recent files and folders, Recent Files ([`recent`]) |
 //! | `scripts`, `script-commands` | Commands | The user's script commands; create, add a folder, open the folder, manage ([`scripts`]) |
 //! | `snippets`, `snippet-commands` | Snippets, Commands | Saved snippets, search, create, import, export ([`snippets`]) |
@@ -18,12 +19,15 @@
 //! | `web` | Commands | Search the Web, also a fallback ([`web`]) |
 //! | `window` | Commands | Window layouts, Restore, displays, Switch Windows ([`window`]) |
 
+mod arguments;
 pub mod clipboard;
 pub mod dialogs;
 pub mod emoji;
 pub mod files;
 mod format;
 pub mod keyboard;
+pub mod placeholders;
+pub mod quicklinks;
 pub mod recent;
 pub mod scripts;
 pub mod settings;
@@ -34,6 +38,7 @@ mod testing;
 pub mod web;
 pub mod window;
 
+pub use arguments::ArgumentsForm;
 use glinto_core::SectionKind;
 use glinto_core::providers::CommandsProvider;
 

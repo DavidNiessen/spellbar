@@ -15,6 +15,7 @@ mod icons;
 mod ipc;
 mod media;
 mod output;
+mod quicklinks;
 mod scripts;
 mod snippets;
 mod state;

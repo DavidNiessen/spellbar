@@ -504,3 +504,54 @@ fn launch_reports_missing_exec() {
     let err = launch(&app, &LaunchOptions::default()).expect_err("no exec");
     assert!(matches!(err, Error::Launch { .. }), "{err}");
 }
+
+#[test]
+fn open_with_puts_the_target_in_place_of_the_field_code() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let out = dir.path().join("out.txt");
+    let desktop = dir.path().join("viewer.desktop");
+    write(
+        &desktop,
+        &format!(
+            "[Desktop Entry]\nType=Application\nName=Viewer\n\
+             Exec=sh -c 'printf \"%%s|\" \"$@\" > {}' sh --view %u\n",
+            out.display()
+        ),
+    );
+    let app = AppEntry {
+        id: AppId::new("viewer.desktop"),
+        name: "Viewer".into(),
+        keywords: Vec::new(),
+        path: desktop,
+        kind: AppKind::DesktopEntry,
+        description: None,
+        icon: IconRef::None,
+    };
+    let file = dir.path().join("a file.txt");
+    write(&file, "x");
+    crate::apps::open_with(&app, OpenTarget::Path(&file)).expect("opened");
+    let expected = format!("--view|{}|", file.display());
+    let mut text = String::new();
+    for _ in 0..100 {
+        text = std::fs::read_to_string(&out).unwrap_or_default();
+        if text == expected {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(text, expected);
+
+    std::fs::remove_file(&out).expect("removed");
+    crate::apps::open_with(&app, OpenTarget::Url("https://example.com/a%20b")).expect("opened");
+    for _ in 0..100 {
+        text = std::fs::read_to_string(&out).unwrap_or_default();
+        if !text.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(text, "--view|https://example.com/a%20b|");
+
+    assert!(crate::apps::open_with(&app, OpenTarget::Url("not a url")).is_err());
+    assert!(crate::apps::open_with(&app, OpenTarget::Path(&dir.path().join("missing"))).is_err());
+}

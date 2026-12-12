@@ -301,6 +301,58 @@ impl Template {
         needs
     }
 
+    /// The template for display, with each placeholder shortened to what it stands for:
+    /// `https://crates.io/search?q={argument name="Crate"}` reads
+    /// `https://crates.io/search?q={Crate}`, `{clipboard | trim}` reads `{Clipboard}`, and
+    /// `{cursor}` is left out. Malformed placeholders stay as written.
+    ///
+    /// ```
+    /// use glinto_placeholders::Template;
+    ///
+    /// let template = Template::parse("{date format=iso}: {argument} for {argument name=To}{cursor}");
+    /// assert_eq!(template.summary(), "{Date}: {Argument 1} for {To}");
+    /// ```
+    pub fn summary(&self) -> String {
+        let mut positions = std::collections::HashMap::new();
+        let mut positional = 0;
+        parse::walk(&self.segments, &mut |placeholder| {
+            if let Kind::Argument(decl) = &placeholder.kind
+                && decl.name.is_none()
+            {
+                positional += 1;
+                positions.insert(placeholder.range.start, positional);
+            }
+        });
+        let mut summary = String::new();
+        for segment in &self.segments {
+            match segment {
+                Segment::Text(text) => summary.push_str(text),
+                Segment::Placeholder(placeholder) => {
+                    let label = match &placeholder.kind {
+                        Kind::Cursor => continue,
+                        Kind::Clipboard { offset: 0 } => "Clipboard".to_owned(),
+                        Kind::Clipboard { offset } => format!("Clipboard {offset}"),
+                        Kind::Selection => "Selection".to_owned(),
+                        Kind::Date { .. } => "Date".to_owned(),
+                        Kind::Uuid => "UUID".to_owned(),
+                        Kind::Random(_) => "Random".to_owned(),
+                        Kind::Argument(decl) => decl.name.clone().unwrap_or_else(|| {
+                            let number = positions.get(&placeholder.range.start).unwrap_or(&0);
+                            format!("Argument {number}")
+                        }),
+                        Kind::Snippet { name } => name.clone(),
+                        Kind::Calculator { .. } => "Calculator".to_owned(),
+                        Kind::Inlined(_) => "Snippet".to_owned(),
+                    };
+                    summary.push('{');
+                    summary.push_str(&label);
+                    summary.push('}');
+                }
+            }
+        }
+        summary
+    }
+
     /// Whether the template has no placeholders, so rendering gives the same text every time
     /// and needs nothing from the [`Context`].
     pub fn is_static(&self) -> bool {

@@ -23,23 +23,22 @@ use std::fmt::Write as _;
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
-use glinto_core::protocol::{
-    Accessory, ActionSpec as Action, ArgumentKind, ArgumentSpec as InlineArgument, Icon,
-};
+use glinto_core::protocol::{Accessory, ActionSpec as Action, Icon};
 use glinto_core::providers::{Command, CommandsProvider};
 use glinto_core::{
-    ActionContext, ActionError, ActionOutcome, Confirmation, DropdownOption, Item, ItemKind,
-    Outcome, Provider, SectionKind, ToastStyle,
+    ActionContext, ActionError, ActionOutcome, Confirmation, Item, ItemKind, Outcome, Provider,
+    SectionKind, ToastStyle,
 };
-use glinto_placeholders::jiff::ZonedDateTime;
-use glinto_placeholders::{ArgumentId, ArgumentSpec, Arguments, Context, Rendered, Template};
+use glinto_placeholders::{Arguments, Rendered, Template};
 
+use crate::arguments::{ArgumentsForm, answers, inline_arguments, needs_form};
 use crate::clipboard::ClipboardService;
 pub use crate::dialogs::FileDialogs;
+use crate::placeholders::PlaceholderSources;
 
 pub use expander::{Expander, KeywordMatcher, Match};
 pub use file::{ExpansionSettings, Problem, Snippet, SnippetFields, Trigger};
-pub use form::{ArgumentsForm, SnippetForm};
+pub use form::SnippetForm;
 pub use store::{ImportReport, SnippetStore, StoreError};
 pub use view::SnippetsView;
 
@@ -81,8 +80,7 @@ pub trait SnippetHost: Send + Sync {
 pub struct Snippets {
     store: Arc<SnippetStore>,
     host: Arc<dyn SnippetHost>,
-    clipboard: Option<Arc<ClipboardService>>,
-    calculator: glinto_calc::Calculator,
+    sources: PlaceholderSources,
     items: RwLock<(usize, Arc<[Item]>)>,
 }
 
@@ -102,10 +100,9 @@ impl Snippets {
         clipboard: Option<Arc<ClipboardService>>,
     ) -> Arc<Self> {
         Arc::new(Self {
+            sources: PlaceholderSources::new(clipboard, Some(Arc::clone(&store))),
             store,
             host,
-            clipboard,
-            calculator: glinto_calc::Calculator::default(),
             items: RwLock::new((0, Arc::from([]))),
         })
     }
@@ -135,7 +132,7 @@ impl Snippets {
         arguments: &Arguments,
     ) -> Result<Rendered, String> {
         template
-            .render(&RenderContext { snippets: self }, arguments)
+            .render(&self.sources.context(&|| self.host.selection()), arguments)
             .map_err(|error| error.to_string())
     }
 
@@ -207,6 +204,41 @@ impl Snippets {
         Ok(ActionOutcome::Close)
     }
 
+    /// Pastes or copies a rendered snippet.
+    fn deliver(
+        self: &Arc<Self>,
+        template: Template,
+        arguments: Arguments,
+        delivery: Delivery,
+    ) -> Result<Outcome, ActionError> {
+        match delivery {
+            Delivery::Paste => {
+                self.insert(template, arguments)?;
+                Ok(ActionOutcome::Close.into())
+            }
+            Delivery::Copy => Ok(self.copy(template, arguments)?.into()),
+        }
+    }
+
+    /// A form that asks for the arguments of `snippet`, whose template is `template`, then
+    /// pastes or copies it.
+    pub(crate) fn arguments_form(
+        self: &Arc<Self>,
+        snippet: &Snippet,
+        template: Template,
+        delivery: Delivery,
+    ) -> ArgumentsForm {
+        let submit = match delivery {
+            Delivery::Paste => "Paste Snippet",
+            Delivery::Copy => "Copy Snippet",
+        };
+        let snippets = Arc::clone(self);
+        let specs = template.arguments();
+        ArgumentsForm::new(snippet.name.clone(), submit, specs, move |arguments| {
+            snippets.deliver(template.clone(), arguments, delivery)
+        })
+    }
+
     /// Runs `action` on a snippet: paste, copy, edit or delete. `values` are the answers to
     /// its arguments, in the order of [`Template::arguments`].
     pub(crate) fn perform(
@@ -218,27 +250,19 @@ impl Snippets {
     ) -> Result<Outcome, ActionError> {
         match action {
             PASTE | COPY => {
+                let delivery = if action == PASTE {
+                    Delivery::Paste
+                } else {
+                    Delivery::Copy
+                };
                 let template = self.template(snippet).map_err(ActionError::Failed)?;
                 let specs = template.arguments();
-                if specs.len() > InlineArgument::MAX_PER_COMMAND && values.is_empty() {
-                    let mode = if action == PASTE {
-                        form::Delivery::Paste
-                    } else {
-                        form::Delivery::Copy
-                    };
-                    return Ok(Outcome::Push(Box::new(ArgumentsForm::new(
-                        Arc::clone(self),
-                        snippet.clone(),
-                        mode,
-                    ))));
+                if needs_form(&specs, values) {
+                    return Ok(Outcome::Push(Box::new(
+                        self.arguments_form(snippet, template, delivery),
+                    )));
                 }
-                let arguments = answers(&specs, values);
-                if action == PASTE {
-                    self.insert(template, arguments)?;
-                    Ok(ActionOutcome::Close.into())
-                } else {
-                    Ok(self.copy(template, arguments)?.into())
-                }
+                self.deliver(template, answers(&specs, values), delivery)
             }
             EDIT => Ok(Outcome::Push(Box::new(SnippetForm::edit(
                 Arc::clone(self),
@@ -302,10 +326,7 @@ impl Snippets {
         }
         item.actions = row_actions();
         if let Ok(template) = self.template(snippet) {
-            let specs = template.arguments();
-            if specs.len() <= InlineArgument::MAX_PER_COMMAND {
-                item.arguments = specs.iter().map(inline_argument).collect();
-            }
+            item.arguments = inline_arguments(&template.arguments());
         }
         item.payload = Some(Arc::from(snippet.id.as_str()));
         item
@@ -363,42 +384,13 @@ fn row_actions() -> Vec<Action> {
     ]
 }
 
-/// How a template argument is asked for in the search bar.
-fn inline_argument(spec: &ArgumentSpec) -> InlineArgument {
-    let placeholder = argument_title(&spec.id);
-    let mut argument = InlineArgument::text(placeholder.clone(), placeholder);
-    if !spec.options.is_empty() {
-        argument = argument.with_kind(ArgumentKind::Dropdown {
-            options: spec
-                .options
-                .iter()
-                .map(|option| DropdownOption::new(option.clone(), option.clone()))
-                .collect(),
-        });
-    }
-    if spec.default.is_some() {
-        argument = argument.optional();
-    }
-    argument
-}
-
-/// What an argument is called where the user answers it.
-pub(crate) fn argument_title(id: &ArgumentId) -> String {
-    match id {
-        ArgumentId::Named(name) => name.clone(),
-        ArgumentId::Positional(number) => format!("Argument {number}"),
-    }
-}
-
-/// The answers by position, as [`Arguments`]. Empty answers fall back to defaults.
-pub(crate) fn answers(specs: &[ArgumentSpec], values: &[String]) -> Arguments {
-    let mut arguments = Arguments::new();
-    for (spec, value) in specs.iter().zip(values) {
-        if !value.is_empty() {
-            arguments.set(spec.id.clone(), value.clone());
-        }
-    }
-    arguments
+/// What happens with a snippet once its arguments are answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Delivery {
+    /// Paste it into the frontmost application.
+    Paste,
+    /// Put it on the clipboard.
+    Copy,
 }
 
 /// The caret position as a byte offset into the rendered text.
@@ -417,63 +409,6 @@ fn spawn(name: &str, job: impl FnOnce() + Send + 'static) {
     if let Err(error) = std::thread::Builder::new().name(name.into()).spawn(job) {
         log::warn!("could not start {name}: {error}");
     }
-}
-
-/// What placeholders read while rendering.
-struct RenderContext<'a> {
-    snippets: &'a Snippets,
-}
-
-impl Context for RenderContext<'_> {
-    fn now(&self) -> ZonedDateTime {
-        jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system())
-    }
-
-    fn clipboard(&self, offset: usize) -> Option<String> {
-        if let Some(history) = &self.snippets.clipboard
-            && history.is_watching()
-        {
-            return history.recent_text(offset);
-        }
-        if offset > 0 {
-            return None;
-        }
-        glinto_platform::clipboard::Clipboard::new()
-            .ok()?
-            .read_text()
-    }
-
-    fn selection(&self) -> Option<String> {
-        self.snippets.host.selection()
-    }
-
-    fn snippet(&self, name: &str) -> Option<String> {
-        self.snippets.store.find(name).map(|snippet| snippet.text)
-    }
-
-    fn calculate(&self, expression: &str) -> Option<String> {
-        self.snippets
-            .calculator
-            .evaluate(expression)
-            .map(|answer| answer.raw)
-    }
-
-    fn random_u64(&self) -> u64 {
-        let mut bytes = [0; 8];
-        if getrandom_fill(&mut bytes).is_err() {
-            // The OS random source failing is next to impossible; fall back to the clock.
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_nanos());
-            #[allow(clippy::cast_possible_truncation, reason = "only the low bits matter")]
-            return nanos as u64;
-        }
-        u64::from_le_bytes(bytes)
-    }
-}
-
-fn getrandom_fill(bytes: &mut [u8]) -> Result<(), ()> {
-    getrandom::fill(bytes).map_err(|_| ())
 }
 
 /// Snippets as root search items.
@@ -799,23 +734,5 @@ mod tests {
             }),
             None
         );
-    }
-
-    #[test]
-    fn inline_arguments_follow_the_template() {
-        let template = Template::parse(
-            "{argument name=\"To\"} {argument name=\"Tone\" options=\"warm,dry\" default=\"warm\"} {argument}",
-        );
-        let specs = template.arguments();
-        let inline: Vec<_> = specs.iter().map(inline_argument).collect();
-        assert_eq!(inline[0].name, "To");
-        assert!(inline[0].required);
-        assert!(!inline[1].required);
-        assert!(matches!(inline[1].kind, ArgumentKind::Dropdown { .. }));
-        assert_eq!(inline[2].name, "Argument 1");
-        let arguments = answers(&specs, &["Ann".into(), String::new(), "x".into()]);
-        assert_eq!(arguments.get(&ArgumentId::from("To")), Some("Ann"));
-        assert_eq!(arguments.get(&ArgumentId::from("Tone")), None);
-        assert_eq!(arguments.get(&ArgumentId::Positional(1)), Some("x"));
     }
 }

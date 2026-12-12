@@ -12,6 +12,7 @@ publish = false
 [dependencies]
 log.workspace = true
 notify.workspace = true
+toml_edit.workspace = true
 
 [lints]
 workspace = true

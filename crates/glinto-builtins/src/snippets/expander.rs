@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use glinto_platform::keyboard::KeyEvent;
 
 use super::file::{ExpansionSettings, Snippet, Trigger};
-use super::{ArgumentsForm, Snippets, caret_byte, form::Delivery};
+use super::{Delivery, Snippets, caret_byte};
 use crate::clipboard::DEFAULT_EXCLUDED_APPS;
 
 /// A keyword that was just typed.
@@ -260,9 +260,9 @@ fn expand(snippets: &Arc<Snippets>, found: &Match, excluded: &[String]) {
         return;
     }
     if needs_answers {
-        host.show_view(Box::new(ArgumentsForm::new(
-            Arc::clone(snippets),
-            snippet,
+        host.show_view(Box::new(snippets.arguments_form(
+            &snippet,
+            template,
             Delivery::Paste,
         )));
         return;

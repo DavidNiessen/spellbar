@@ -1,39 +1,13 @@
 //! The snippets of the snippets file, kept in memory and in step with the file on disk.
 
-use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard};
+use std::sync::Arc;
 
-use glinto_config::{FileWatch, UserFile};
+use glinto_config::{ConfigStore, FileWatch, SaveError, UserFile};
 
 use super::file::{EditError, ExpansionSettings, Problem, Snippet, SnippetFields, SnippetFile};
 
 /// Why a change could not be saved.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StoreError {
-    /// The change itself is not allowed.
-    Edit(EditError),
-    /// The file on disk is not valid TOML; it is left alone until the user fixes it.
-    Invalid(String),
-    /// The file could not be read or written.
-    Io(String),
-}
-
-impl std::fmt::Display for StoreError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Edit(error) => error.fmt(f),
-            Self::Invalid(error) => {
-                write!(f, "The snippets file has an error; fix it first: {error}")
-            }
-            Self::Io(error) => write!(f, "Could not save the snippets: {error}"),
-        }
-    }
-}
-
-impl From<EditError> for StoreError {
-    fn from(error: EditError) -> Self {
-        Self::Edit(error)
-    }
-}
+pub type StoreError = SaveError<EditError>;
 
 /// What an import did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -48,54 +22,18 @@ pub struct ImportReport {
     pub invalid: usize,
 }
 
-struct State {
-    file: SnippetFile,
-    snippets: Arc<[Snippet]>,
-    /// Why the file on disk could not be read; the last good snippets stay in use.
-    error: Option<String>,
-}
-
-type Listener = Box<dyn Fn() + Send + Sync>;
-
 /// The user's snippets. Share it with an `Arc`.
+#[derive(Debug)]
 pub struct SnippetStore {
-    file: UserFile,
-    state: RwLock<State>,
-    /// Serialises read-modify-write cycles.
-    edits: Mutex<()>,
-    listeners: RwLock<Vec<Listener>>,
-}
-
-impl std::fmt::Debug for SnippetStore {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SnippetStore")
-            .field("path", &self.file.path())
-            .field("snippets", &self.state().snippets.len())
-            .finish_non_exhaustive()
-    }
+    store: Arc<ConfigStore<SnippetFile>>,
 }
 
 impl SnippetStore {
     /// The snippets of `file`, read now. A missing file is an empty one.
     pub fn open(file: UserFile) -> Arc<Self> {
-        let store = Arc::new(Self {
-            file,
-            state: RwLock::new(State {
-                file: SnippetFile::default(),
-                snippets: Arc::from([]),
-                error: None,
-            }),
-            edits: Mutex::new(()),
-            listeners: RwLock::new(Vec::new()),
-        });
-        match store.file.read() {
-            Ok(text) => store.load(text),
-            Err(error) => {
-                log::warn!("cannot read {}: {error}", store.file.path().display());
-                store.set_error(error.to_string());
-            }
-        }
-        store
+        Arc::new(Self {
+            store: Arc::new(ConfigStore::open(file)),
+        })
     }
 
     /// Follows edits of the file on disk until the returned value is dropped.
@@ -103,62 +41,52 @@ impl SnippetStore {
     /// # Errors
     ///
     /// Fails when the file's folder cannot be watched.
-    pub fn watch(self: &Arc<Self>) -> std::io::Result<FileWatch> {
-        let store = Arc::downgrade(self);
-        self.file.watch(move |text| {
-            if let Some(store) = store.upgrade() {
-                log::info!("snippets file changed on disk; reloading");
-                store.load(text);
-            }
-        })
+    pub fn watch(&self) -> std::io::Result<FileWatch> {
+        self.store.watch()
     }
 
     /// Calls `listener` after the snippets or settings changed.
     pub fn on_change(&self, listener: impl Fn() + Send + Sync + 'static) {
-        self.listeners
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(Box::new(listener));
+        self.store.on_change(listener);
     }
 
     /// The path of the snippets file.
     pub fn path(&self) -> &std::path::Path {
-        self.file.path()
+        self.store.path()
     }
 
     /// Every snippet, in the order of the file. The same `Arc` until they change.
     pub fn snippets(&self) -> Arc<[Snippet]> {
-        Arc::clone(&self.state().snippets)
+        self.store.entries()
     }
 
     /// The expansion settings.
     pub fn settings(&self) -> ExpansionSettings {
-        self.state().file.settings().clone()
+        self.store.read(|file| file.settings().clone())
     }
 
     /// What is wrong with the file: an error that keeps it from being read at all, or
     /// problems with single entries.
     pub fn problems(&self) -> Vec<Problem> {
-        let state = self.state();
-        match &state.error {
-            Some(error) => vec![Problem::file(error.clone())],
-            None => state.file.problems().to_vec(),
+        match self.store.error() {
+            Some(error) => vec![Problem::file(error)],
+            None => self.store.read(|file| file.problems().to_vec()),
         }
     }
 
     /// The snippet with this identifier.
     pub fn get(&self, id: &str) -> Option<Snippet> {
-        self.state().snippets.iter().find(|s| s.id == id).cloned()
+        self.snippets().iter().find(|s| s.id == id).cloned()
     }
 
     /// The snippet a `{snippet name="..."}` placeholder means: by name, ignoring case, else
     /// by keyword, else by identifier.
     pub fn find(&self, name: &str) -> Option<Snippet> {
-        let state = self.state();
-        let snippets = &state.snippets;
+        let snippets = self.snippets();
+        let lower = name.to_lowercase();
         snippets
             .iter()
-            .find(|s| s.name.to_lowercase() == name.to_lowercase())
+            .find(|s| s.name.to_lowercase() == lower)
             .or_else(|| snippets.iter().find(|s| s.keyword.as_deref() == Some(name)))
             .or_else(|| snippets.iter().find(|s| s.id == name))
             .cloned()
@@ -170,7 +98,7 @@ impl SnippetStore {
     ///
     /// See [`StoreError`].
     pub fn add(&self, fields: &SnippetFields) -> Result<Snippet, StoreError> {
-        self.edit(|file| file.add(fields).map_err(StoreError::from))
+        self.store.edit(|file| file.add(fields))
     }
 
     /// Changes a snippet's name, keyword and text.
@@ -179,7 +107,7 @@ impl SnippetStore {
     ///
     /// See [`StoreError`].
     pub fn update(&self, id: &str, fields: &SnippetFields) -> Result<Snippet, StoreError> {
-        self.edit(|file| file.update(id, fields).map_err(StoreError::from))
+        self.store.edit(|file| file.update(id, fields))
     }
 
     /// Deletes a snippet.
@@ -188,7 +116,7 @@ impl SnippetStore {
     ///
     /// See [`StoreError`].
     pub fn remove(&self, id: &str) -> Result<Snippet, StoreError> {
-        self.edit(|file| file.remove(id).map_err(StoreError::from))
+        self.store.edit(|file| file.remove(id))
     }
 
     /// Adds every snippet of `entries` that is not there yet.
@@ -197,7 +125,7 @@ impl SnippetStore {
     ///
     /// See [`StoreError`]; nothing is added then.
     pub fn import(&self, entries: &[SnippetFields]) -> Result<ImportReport, StoreError> {
-        self.edit(|file| {
+        self.store.edit(|file| {
             let mut report = ImportReport::default();
             for entry in entries {
                 let duplicate = file
@@ -226,89 +154,13 @@ impl SnippetStore {
                     Err(_) => report.invalid += 1,
                 }
             }
-            Ok(report)
+            Ok::<_, EditError>(report)
         })
     }
 
-    /// Reads the file from disk, applies `change` and writes the result.
-    fn edit<T>(
-        &self,
-        change: impl FnOnce(&mut SnippetFile) -> Result<T, StoreError>,
-    ) -> Result<T, StoreError> {
-        let _edit = self.edits.lock().unwrap_or_else(PoisonError::into_inner);
-        // Start from the file on disk, not memory: a hand edit the watcher has not picked up
-        // yet must not be overwritten.
-        let text = self
-            .file
-            .read()
-            .map_err(|error| StoreError::Io(error.to_string()))?;
-        let mut file = match text {
-            Some(text) => SnippetFile::parse(&text).map_err(StoreError::Invalid)?,
-            None => SnippetFile::default(),
-        };
-        let result = change(&mut file)?;
-        self.file
-            .write(&file.to_text())
-            .map_err(|error| StoreError::Io(error.to_string()))?;
-        self.replace(file);
-        Ok(result)
-    }
-
-    /// Takes the file's new text.
+    #[cfg(test)]
     fn load(&self, text: Option<String>) {
-        let parsed = match text {
-            None => SnippetFile::default(),
-            Some(text) => match SnippetFile::parse(&text) {
-                Ok(file) => file,
-                Err(error) => {
-                    log::warn!("cannot read {}: {error}", self.file.path().display());
-                    self.set_error(error);
-                    return;
-                }
-            },
-        };
-        for problem in parsed.problems() {
-            log::warn!("{}: {problem}", self.file.path().display());
-        }
-        self.replace(parsed);
-    }
-
-    fn replace(&self, file: SnippetFile) {
-        {
-            let mut state = self.state.write().unwrap_or_else(PoisonError::into_inner);
-            if state.error.is_none() && state.file.snippets() == file.snippets() {
-                // Same snippets: keep the `Arc` so search indexes stay valid.
-                state.file = file;
-            } else {
-                state.snippets = Arc::from(file.snippets());
-                state.file = file;
-            }
-            state.error = None;
-        }
-        self.notify();
-    }
-
-    fn set_error(&self, error: String) {
-        self.state
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .error = Some(error);
-        self.notify();
-    }
-
-    fn notify(&self) {
-        for listener in self
-            .listeners
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .iter()
-        {
-            listener();
-        }
-    }
-
-    fn state(&self) -> RwLockReadGuard<'_, State> {
-        self.state.read().unwrap_or_else(PoisonError::into_inner)
+        self.store.load(text);
     }
 }
 

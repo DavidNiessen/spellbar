@@ -27,7 +27,7 @@ use objc2_foundation::{
 };
 
 use super::bundle::{self, BundleInfo, Strings};
-use super::{AppEntry, AppId, AppKind, Candidate, IconRef, LaunchOptions, icon};
+use super::{AppEntry, AppId, AppKind, Candidate, IconRef, LaunchOptions, OpenTarget, icon};
 use crate::{Error, Result};
 
 /// Folders scanned for bundles, in priority order.
@@ -181,6 +181,54 @@ fn preferred_languages() -> Vec<String> {
     })
 }
 
+/// Hands a file or URL to the app through Launch Services, which starts the app or passes it
+/// to the running instance.
+pub(crate) fn open_with(app: &AppEntry, target: OpenTarget<'_>) -> Result<()> {
+    let receiver = autoreleasepool(|_| -> Result<_> {
+        let app_url = NSURL::from_file_path(&app.path)
+            .ok_or_else(|| Error::launch(&app.name, "invalid bundle path"))?;
+        let url = match target {
+            OpenTarget::Path(path) => NSURL::from_file_path(path)
+                .ok_or_else(|| Error::launch(&app.name, "invalid file path"))?,
+            OpenTarget::Url(url) => NSURL::URLWithString(&NSString::from_str(url))
+                .ok_or_else(|| Error::InvalidUrl(url.to_owned()))?,
+        };
+        let configuration = NSWorkspaceOpenConfiguration::configuration();
+        configuration.setActivates(true);
+        let (sender, receiver) = mpsc::channel::<Option<String>>();
+        let handler = RcBlock::new(
+            move |_app: *mut NSRunningApplication, error: *mut NSError| {
+                // SAFETY: Launch Services passes either null or a valid NSError.
+                let message =
+                    unsafe { error.as_ref() }.map(|e| e.localizedDescription().to_string());
+                let _ = sender.send(message);
+            },
+        );
+        NSWorkspace::sharedWorkspace()
+            .openURLs_withApplicationAtURL_configuration_completionHandler(
+                &NSArray::from_retained_slice(&[url]),
+                &app_url,
+                &configuration,
+                Some(&handler),
+            );
+        Ok(receiver)
+    })?;
+    wait_for_launch(&app.name, &receiver)
+}
+
+/// Waits for Launch Services to report on a launch. A slow launch is not an error: the app
+/// may still be starting.
+fn wait_for_launch(name: &str, receiver: &mpsc::Receiver<Option<String>>) -> Result<()> {
+    match receiver.recv_timeout(LAUNCH_TIMEOUT) {
+        Ok(None) | Err(mpsc::RecvTimeoutError::Timeout) => Ok(()),
+        Ok(Some(message)) => Err(Error::launch(name, message)),
+        Err(mpsc::RecvTimeoutError::Disconnected) => Err(Error::launch(
+            name,
+            "Launch Services did not report a result",
+        )),
+    }
+}
+
 pub(crate) fn launch(app: &AppEntry, options: &LaunchOptions) -> Result<()> {
     if options.elevated {
         return Err(Error::unsupported("running apps as administrator on macOS"));
@@ -232,14 +280,7 @@ pub(crate) fn launch(app: &AppEntry, options: &LaunchOptions) -> Result<()> {
         );
         Ok(receiver)
     })?;
-    match receiver.recv_timeout(LAUNCH_TIMEOUT) {
-        Ok(None) | Err(mpsc::RecvTimeoutError::Timeout) => Ok(()),
-        Ok(Some(message)) => Err(Error::launch(&app.name, message)),
-        Err(mpsc::RecvTimeoutError::Disconnected) => Err(Error::launch(
-            &app.name,
-            "Launch Services did not report a result",
-        )),
-    }
+    wait_for_launch(&app.name, &receiver)
 }
 
 pub(crate) fn load_icon(icon: &IconRef, size: u32) -> Result<Option<Vec<u8>>> {

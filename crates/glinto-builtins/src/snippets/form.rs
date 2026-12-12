@@ -1,19 +1,16 @@
-//! Forms: creating and editing a snippet, and answering a snippet's arguments when there are
-//! too many for the search bar.
+//! The form that creates and edits a snippet.
 
 use std::sync::Arc;
 
 use glinto_core::protocol::{
-    ActionSpec as Action, Dropdown, FormErrors, FormField, FormView, TextArea, TextField, View,
+    ActionSpec as Action, FormErrors, FormView, TextArea, TextField, View,
 };
-use glinto_core::{
-    ActionContext, ActionError, ActionOutcome, DropdownOption, Outcome, ViewController,
-};
-use glinto_placeholders::{Arguments, Template};
+use glinto_core::{ActionContext, ActionError, ActionOutcome, Outcome, ViewController};
+use glinto_placeholders::Template;
 
 use super::file::{EditError, SnippetFields};
 use super::store::StoreError;
-use super::{Snippet, Snippets, argument_title};
+use super::{Snippet, Snippets};
 
 const SAVE: &str = "save";
 const NAME: &str = "name";
@@ -184,141 +181,12 @@ fn template_errors(text: &str) -> Option<FormErrors> {
     (!messages.is_empty()).then(|| FormErrors::new().with_field(TEXT, messages.join("; ")))
 }
 
-/// What happens with a snippet once its arguments are answered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Delivery {
-    /// Paste it into the frontmost application.
-    Paste,
-    /// Put it on the clipboard.
-    Copy,
-}
-
-/// Asks for a snippet's arguments, then pastes or copies it.
-#[derive(Debug)]
-pub struct ArgumentsForm {
-    snippets: Arc<Snippets>,
-    snippet: Snippet,
-    delivery: Delivery,
-}
-
-impl ArgumentsForm {
-    pub(crate) fn new(snippets: Arc<Snippets>, snippet: Snippet, delivery: Delivery) -> Self {
-        Self {
-            snippets,
-            snippet,
-            delivery,
-        }
-    }
-
-    fn field_id(index: usize) -> String {
-        format!("argument-{index}")
-    }
-}
-
-impl ViewController for ArgumentsForm {
-    fn title(&self) -> String {
-        self.snippet.name.clone()
-    }
-
-    fn render(&mut self, _query: &str) -> View {
-        let specs = self
-            .snippets
-            .template(&self.snippet)
-            .map(|template| template.arguments())
-            .unwrap_or_default();
-        let fields = specs
-            .iter()
-            .enumerate()
-            .map(|(index, spec)| {
-                let title = field_label(&argument_title(&spec.id));
-                let id = Self::field_id(index);
-                if spec.options.is_empty() {
-                    let field = TextField::new(id, title)
-                        .with_value(spec.default.clone().unwrap_or_default());
-                    if spec.default.is_some() {
-                        field
-                    } else {
-                        field.required()
-                    }
-                    .text()
-                } else {
-                    let options = spec
-                        .options
-                        .iter()
-                        .map(|option| DropdownOption::new(option.clone(), option.clone()))
-                        .collect();
-                    let mut dropdown = Dropdown::new(id, title, options);
-                    if let Some(default) = &spec.default {
-                        dropdown = dropdown.with_value(default.clone());
-                    }
-                    FormField::from(dropdown)
-                }
-            })
-            .collect();
-        let submit = match self.delivery {
-            Delivery::Paste => "Paste Snippet",
-            Delivery::Copy => "Copy Snippet",
-        };
-        FormView::new(
-            fields,
-            vec![Action::new(SAVE, submit).with_shortcut("mod+Enter")],
-        )
-        .into()
-    }
-
-    fn perform(
-        &mut self,
-        _item_id: &str,
-        action_id: &str,
-        context: &ActionContext,
-    ) -> Result<Outcome, ActionError> {
-        if action_id != SAVE {
-            return Err(ActionError::Unsupported {
-                item: String::new(),
-                action: action_id.to_owned(),
-            });
-        }
-        let template = self
-            .snippets
-            .template(&self.snippet)
-            .map_err(ActionError::Failed)?;
-        let specs = template.arguments();
-        let mut arguments = Arguments::new();
-        if let Some(values) = &context.form {
-            for (index, spec) in specs.iter().enumerate() {
-                if let Some(value) = values
-                    .text(&Self::field_id(index))
-                    .filter(|v| !v.is_empty())
-                {
-                    arguments.set(spec.id.clone(), value.to_owned());
-                }
-            }
-        }
-        match self.delivery {
-            Delivery::Paste => {
-                self.snippets.insert(template, arguments)?;
-                Ok(ActionOutcome::Close.into())
-            }
-            Delivery::Copy => Ok(self.snippets.copy(template, arguments)?.into()),
-        }
-    }
-}
-
-/// A form label for an argument name: `due-date` and `due_date` become `Due date`.
-fn field_label(name: &str) -> String {
-    let words = name.replace(['-', '_'], " ");
-    let mut chars = words.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use glinto_core::protocol::FormValues;
     use glinto_core::{ActionContext, ActionOutcome, Outcome, ViewController};
 
-    use super::{SAVE, SnippetForm, field_label};
+    use super::{SAVE, SnippetForm};
     use crate::snippets::testing::{FakeHost, snippets_with};
 
     fn submit(form: &mut SnippetForm, name: &str, keyword: &str, text: &str) -> ActionOutcome {
@@ -372,14 +240,5 @@ mod tests {
             (edited.name.as_str(), edited.text.as_str()),
             ("Address", "Main Street")
         );
-    }
-
-    #[test]
-    fn labels_read_like_titles() {
-        assert_eq!(field_label("person"), "Person");
-        assert_eq!(field_label("due-date"), "Due date");
-        assert_eq!(field_label("ünit_size"), "Ünit size");
-        assert_eq!(field_label("Argument 2"), "Argument 2");
-        assert_eq!(field_label(""), "");
     }
 }
