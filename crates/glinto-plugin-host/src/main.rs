@@ -39,8 +39,16 @@ impl Outbox {
     }
 }
 
+/// Who waits for the answer to a host API call.
+pub(crate) enum Waiting {
+    /// A plugin thread blocked in a synchronous call.
+    Sync(Sender<Result<Value, ApiError>>),
+    /// A plugin thread that resolves a promise when the answer arrives as a job.
+    Async(Sender<Job>),
+}
+
 /// Waiting host API calls, by the host's call number.
-pub(crate) type Replies = Arc<Mutex<HashMap<u64, Sender<Result<Value, ApiError>>>>>;
+pub(crate) type Replies = Arc<Mutex<HashMap<u64, Waiting>>>;
 
 fn main() {
     let outbox = Outbox(Arc::new(Mutex::new(BufWriter::new(io::stdout()))));
@@ -104,11 +112,13 @@ fn main() {
                 plugin,
                 view,
                 handler,
+                args,
             } => match workers.get(&plugin) {
                 Some(worker) => worker.send(Job::Action {
                     call,
                     view,
                     handler,
+                    args,
                 }),
                 None => outbox.send(&ToApp::Result {
                     call,
@@ -129,20 +139,29 @@ fn main() {
                 // Dropping the worker closes its queue; the thread ends after its current job.
                 workers.remove(&plugin);
             }
-            ToHost::ApiReply { call, result } => {
-                let waiting = replies
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .remove(&call);
-                if let Some(waiting) = waiting {
-                    // The worker may have given up waiting (timeout); nothing to do then.
-                    let _ = waiting.send(result);
-                }
-            }
+            ToHost::ApiReply { call, result } => route_reply(&replies, call, result),
             ToHost::Shutdown => break,
         }
     }
     // Workers may be busy in plugin code; exiting ends them.
     let _ = io::stdout().flush();
     std::process::exit(0);
+}
+
+/// Hands the answer of a host API call to the plugin thread that waits for it.
+fn route_reply(replies: &Replies, call: u64, result: Result<Value, ApiError>) {
+    let waiting = replies
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&call);
+    // The worker may have given up waiting (timeout) or ended; nothing to do then.
+    match waiting {
+        Some(Waiting::Sync(sender)) => {
+            let _ = sender.send(result);
+        }
+        Some(Waiting::Async(jobs)) => {
+            let _ = jobs.send(Job::Reply { call, result });
+        }
+        None => {}
+    }
 }

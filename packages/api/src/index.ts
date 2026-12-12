@@ -53,6 +53,9 @@ export {
   type ListItemProps,
   type ListProps,
   type Shortcut,
+  Tray,
+  type TrayItemProps,
+  type TrayProps,
 } from "./components";
 export { fetch, Headers, type RequestInit, Response } from "./fetch";
 export {

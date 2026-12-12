@@ -906,10 +906,13 @@ impl ViewController for PluginListView {
                     |package| package.manifest.name.clone(),
                 );
                 inner.api.begin(&self.plugin, &self.command);
-                let result =
-                    inner
-                        .host
-                        .action(&self.plugin, self.view, handler, inner.limits.timeout_ms);
+                let result = inner.host.action(
+                    &self.plugin,
+                    self.view,
+                    handler,
+                    Vec::new(),
+                    inner.limits.timeout_ms,
+                );
                 let effects = inner.api.end(&self.plugin);
                 match result {
                     Ok(RunOutcome::Failed { error }) => {

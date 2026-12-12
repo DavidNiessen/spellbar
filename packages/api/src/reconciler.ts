@@ -60,7 +60,11 @@ export class ViewRoot {
     try {
       const tree = this.children.map((child) => serialize(child, handlers));
       json = JSON.stringify(
-        tree.length === 1 ? tree[0] : { type: "fragment", props: {}, children: tree },
+        tree.length === 0
+          ? null
+          : tree.length === 1
+            ? tree[0]
+            : { type: "fragment", props: {}, children: tree },
       );
     } catch (error) {
       // A prop that cannot be sent: show what is wrong instead of the view.

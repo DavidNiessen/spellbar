@@ -11,8 +11,9 @@
   "types": "./src/index.ts",
   "scripts": {
     "build": "node scripts/build-runtime.mjs",
-    "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "build:examples": "node scripts/build-plugin.mjs ../../examples/plugins/hello ../../examples/plugins/issues",
+    "typecheck": "tsc -p tsconfig.json && tsc -p ../../examples/plugins/hello && tsc -p ../../examples/plugins/issues",
+    "test": "vitest run && node scripts/build-runtime.mjs --check"
   },
   "peerDependencies": {
     "react": "^19.3.0"

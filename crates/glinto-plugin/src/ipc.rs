@@ -20,7 +20,7 @@ use serde_json::Value;
 use crate::manifest::{CommandMode, PluginId};
 
 /// Version of this protocol; both sides must use the same.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// The largest frame either side accepts.
 pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
@@ -91,16 +91,20 @@ pub enum ToHost {
         /// Arguments and context.
         launch: Launch,
     },
-    /// Runs an action handler of a view a run returned.
+    /// Runs a callback of a view: an action's handler, or a handler such as
+    /// `onSearchTextChange` with the arguments it takes.
     Action {
         /// Call number, echoed in the result.
         call: u64,
         /// The plugin.
         plugin: PluginId,
-        /// The view, from [`RunOutcome::View`].
+        /// The view, from [`RunOutcome::View`], an update or a push.
         view: u64,
         /// The handler's number in the view.
         handler: u64,
+        /// The handler's arguments: the search text, the selected row's ID, a form's values.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        args: Vec<Value>,
     },
     /// The app closed a view: the host forgets its handlers.
     Release {
@@ -158,6 +162,16 @@ pub enum ToApp {
         method: String,
         /// Its parameters.
         params: Value,
+    },
+    /// A view the app knows changed: the plugin rendered it again, after a state change of
+    /// its own (data loaded, a timer) or during a callback. Sent before the callback's result.
+    Update {
+        /// The plugin.
+        plugin: PluginId,
+        /// The view.
+        view: u64,
+        /// The whole view as the plugin's renderer serialised it.
+        content: Value,
     },
     /// Something the plugin logged with `console`.
     Log {
@@ -354,6 +368,14 @@ mod tests {
                 plugin: plugin(),
                 view: 1,
                 handler: 2,
+                args: vec![],
+            },
+            ToHost::Action {
+                call: 9,
+                plugin: plugin(),
+                view: 1,
+                handler: 3,
+                args: vec![json!("search text")],
             },
             ToHost::Release {
                 plugin: plugin(),
@@ -399,6 +421,11 @@ mod tests {
                 plugin: plugin(),
                 method: "clipboard.copy".into(),
                 params: json!({ "text": "hi" }),
+            },
+            ToApp::Update {
+                plugin: plugin(),
+                view: 1,
+                content: json!({ "type": "detail", "props": {}, "children": [] }),
             },
             ToApp::Log {
                 plugin: plugin(),

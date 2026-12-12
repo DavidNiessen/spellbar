@@ -547,3 +547,39 @@ export const Form = Object.assign(FormComponent, {
     host("description", { title, text }),
   Separator: () => host("separator", {}),
 });
+
+// ---------------------------------------------------------------------------------------
+// Tray menus
+
+export interface TrayProps {
+  /** Text next to the icon, where the platform shows one (macOS, some Linux panels). */
+  title?: string;
+  /** Tooltip of the icon. */
+  tooltip?: string;
+  isLoading?: boolean;
+  children?: Children;
+}
+
+export interface TrayItemProps {
+  title: string;
+  /** Unavailable items are shown greyed out. */
+  disabled?: boolean;
+  onAction?: () => unknown;
+}
+
+export interface TraySectionProps {
+  title?: string;
+  children?: Children;
+}
+
+function TrayComponent({ children, ...props }: TrayProps): ReactElement {
+  return host("tray", props, children);
+}
+
+/** The menu of a `tray` command, shown from its own icon in the menu bar or tray. */
+export const Tray = Object.assign(TrayComponent, {
+  Item: (props: TrayItemProps) => host("tray-item", props),
+  Section: ({ title, children }: TraySectionProps) => host("tray-section", { title }, children),
+  Submenu: ({ title, children }: TraySectionProps) => host("tray-submenu", { title }, children),
+  Separator: () => host("tray-separator", {}),
+});
