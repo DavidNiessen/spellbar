@@ -301,7 +301,7 @@ pub(crate) fn is_wayland() -> bool {
 }
 
 /// `WM_CLASS` is the instance name and the class name, each terminated by a NUL.
-fn parse_wm_class(value: &[u8]) -> Option<(String, String)> {
+pub(crate) fn parse_wm_class(value: &[u8]) -> Option<(String, String)> {
     let mut parts = value.split(|&b| b == 0);
     let instance = String::from_utf8_lossy(parts.next()?).into_owned();
     let class = String::from_utf8_lossy(parts.next().unwrap_or_default()).into_owned();
