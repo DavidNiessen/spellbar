@@ -83,7 +83,7 @@ export function ActionPanel({ title, actions, platform, onRun, onClose }: Action
             onPointerMove={() => setSelected(index)}
             onClick={() => onRun(action)}
           >
-            <span>{action.title}</span>
+            <span className={styles.title}>{action.title}</span>
             {action.shortcut ? <Kbd shortcut={action.shortcut} platform={platform} /> : null}
           </div>
         ))}
