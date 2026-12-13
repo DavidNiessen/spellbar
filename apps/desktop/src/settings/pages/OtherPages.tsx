@@ -97,7 +97,7 @@ export function SnippetsPage() {
       id="snippets-file"
       label="snippets.toml"
       file="snippets"
-      description="Snippets are saved in snippets.toml; edit it here or in the bar, and changes show at once."
+      description="Your snippets are kept in snippets.toml. Make them with Create Snippet in the bar and change them from Search Snippets, or edit the file; changes apply at once."
       total={(summary) => count(summary.snippets, "snippet", "snippets")}
     />
   );
@@ -109,7 +109,7 @@ export function QuicklinksPage() {
       id="quicklinks-file"
       label="quicklinks.toml"
       file="quicklinks"
-      description="Quicklinks are saved in quicklinks.toml; edit it here or in the bar, and changes show at once."
+      description="Your quicklinks are kept in quicklinks.toml. Make them with Create Quicklink or Browse Quicklink Presets in the bar and change them from Search Quicklinks, or edit the file; changes apply at once."
       total={(summary) => count(summary.quicklinks, "quicklink", "quicklinks")}
     />
   );
