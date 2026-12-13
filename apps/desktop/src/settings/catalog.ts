@@ -388,7 +388,6 @@ export const SETTINGS: readonly SettingEntry[] = [
     "location",
     "synced folder",
     "cloud",
-    "dropbox",
     "path",
   ]),
   entry("sync", "sync-files", "Files That Sync", ["sync", "local", "secret", "excluded"]),
