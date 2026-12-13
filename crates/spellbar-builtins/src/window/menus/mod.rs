@@ -488,9 +488,8 @@ fn empty(title: impl Into<String>, description: impl Into<String>, glyph: &str) 
 fn no_menus(app: &str) -> EmptyView {
     let description = if cfg!(target_os = "linux") {
         format!(
-            "{app} doesn't share its menu bar. On Linux only apps that export a global menu \
-             can be searched: Qt and KDE apps with the global menu on, GTK apps with \
-             appmenu-gtk-module, LibreOffice with its GTK or KDE look."
+            "{app} doesn't share its menus. On Linux only apps with a global menu can be \
+             searched, such as Qt and KDE apps."
         )
     } else {
         format!("{app} has no menu bar, or doesn't show it to other apps.")
