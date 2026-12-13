@@ -22,8 +22,8 @@
       "placeholder": "#786853",
       "accent": "#a6501c",
       "accentContrast": "#ffffff",
-      "success": "#3f7a2a",
-      "warning": "#93600c",
+      "success": "#356a22",
+      "warning": "#85560a",
       "danger": "#b3261e"
     },
     "dark": {
