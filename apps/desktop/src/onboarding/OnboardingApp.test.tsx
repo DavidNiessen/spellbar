@@ -197,9 +197,11 @@ describe("the setting steps", () => {
     await waitFor(() => expect(backend.current().clipboard.history).toBe(false));
 
     await continueTo(user, /On-Device AI/);
-    const model = screen.getByRole("switch", { name: "Download the model when it's available" });
+    const model = screen.getByRole("switch", { name: "Download the model now" });
     expect(model.getAttribute("aria-checked")).toBe("false");
+    expect(await screen.findByText(/downloads Chat \(Small\) \(1\.3 GB\)/)).toBeTruthy();
     await user.click(model);
     await waitFor(() => expect(backend.current().ai.downloadModel).toBe(true));
+    expect(await screen.findByText("Chat (Small): Installed · in use")).toBeTruthy();
   });
 });

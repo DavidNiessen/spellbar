@@ -21,6 +21,7 @@ import {
 } from "./catalog";
 import { SettingsProvider } from "./context";
 import { Banner, Button, rowAnchor } from "./controls";
+import { AiPage } from "./pages/AiPage";
 import { BrowsersPage } from "./pages/BrowsersPage";
 import { ClipboardPage } from "./pages/ClipboardPage";
 import { CommandsPage } from "./pages/CommandsPage";
@@ -56,6 +57,7 @@ const PAGE_COMPONENTS: Record<PageId, () => ReactNode> = {
   snippets: SnippetsPage,
   quicklinks: QuicklinksPage,
   scripts: ScriptsPage,
+  ai: AiPage,
   extensions: ExtensionsPage,
   store: StorePage,
   privacy: PrivacyPage,

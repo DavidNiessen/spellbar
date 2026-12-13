@@ -2,6 +2,9 @@ import type { Platform } from "@spellbar/ui";
 import { deferUnlisten, type Unlisten } from "../ipc/backend";
 import { commands, events } from "../ipc/bindings.gen";
 import type {
+  AiCommandFields,
+  AiCommandRow,
+  AiState,
   AppChoice,
   AppInfo,
   AuditQuery,
@@ -22,6 +25,7 @@ import type {
   Icon,
   InstalledPlugin,
   LibrarySummary,
+  ModelProgress,
   OpenMode,
   PimKind,
   PimStatus,
@@ -146,6 +150,26 @@ export interface SettingsBackend {
   onShowPage(listener: (page: string) => void): Unlisten;
   /** URL of an application or image icon, as the bar draws it; `null` for other icons. */
   iconUrl(icon: Icon, size: number): string | null;
+  /** Settings › AI: the models and where each stands, the hardware, the user's AI commands. */
+  aiState(): Promise<AiState>;
+  /** Starts downloading a model; `onModelProgress` and `onAiChanged` follow. */
+  downloadModel(id: string): Promise<void>;
+  /** Stops a download; what was downloaded is kept for the next try. */
+  cancelModelDownload(id: string): Promise<void>;
+  deleteModel(id: string): Promise<void>;
+  /** Fetches the model list from the project's repository. */
+  refreshModels(): Promise<AiState>;
+  /** Stops the AI runtime now, freeing the model's memory. */
+  unloadModel(): Promise<void>;
+  addAiCommand(fields: AiCommandFields): Promise<AiCommandRow>;
+  updateAiCommand(id: string, fields: AiCommandFields): Promise<AiCommandRow>;
+  removeAiCommand(id: string): Promise<void>;
+  /** Deletes every chat conversation. */
+  clearChats(): Promise<void>;
+  openChat(): Promise<void>;
+  /** Calls `listener` when downloads, models, the runtime or the AI commands changed. */
+  onAiChanged(listener: () => void): Unlisten;
+  onModelProgress(listener: (id: string, progress: ModelProgress) => void): Unlisten;
 }
 
 /** The real backend: typed commands and events from the main process. */
@@ -254,6 +278,38 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     onCommandsChanged: (listener) => deferUnlisten(events.commandsChanged.listen(() => listener())),
     onShowPage: (listener) =>
       deferUnlisten(events.showSettingsPage.listen((event) => listener(event.payload.page))),
+    aiState: () => commands.aiState(),
+    downloadModel: async (id) => {
+      await commands.aiDownloadModel(id);
+    },
+    cancelModelDownload: async (id) => {
+      await commands.aiCancelDownload(id);
+    },
+    deleteModel: async (id) => {
+      await commands.aiDeleteModel(id);
+    },
+    refreshModels: () => commands.aiRefreshManifest(),
+    unloadModel: async () => {
+      await commands.aiUnload();
+    },
+    addAiCommand: (fields) => commands.aiAddCommand(fields),
+    updateAiCommand: (id, fields) => commands.aiUpdateCommand(id, fields),
+    removeAiCommand: async (id) => {
+      await commands.aiRemoveCommand(id);
+    },
+    clearChats: async () => {
+      await commands.chatClearAll();
+    },
+    openChat: async () => {
+      await commands.openChat();
+    },
+    onAiChanged: (listener) => deferUnlisten(events.aiChanged.listen(() => listener())),
+    onModelProgress: (listener) =>
+      deferUnlisten(
+        events.aiDownloadProgress.listen((event) =>
+          listener(event.payload.id, event.payload.progress),
+        ),
+      ),
     iconUrl: (icon, size) => {
       const query = `?size=${size * density}`;
       if (icon.type === "app") return `${iconBase}/app/${encodeURIComponent(icon.appId)}${query}`;

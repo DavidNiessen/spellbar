@@ -35,7 +35,6 @@ export function GeneralPage() {
   const popToRoot = useField("bar.pop-to-root-after");
   const theme = useField("appearance.theme");
   const motion = useField("appearance.reduce-motion");
-  const model = useField("ai.download-model");
 
   const seconds = settings.bar.popToRootAfter ?? 90;
   const popOptions = POP_TO_ROOT.some((option) => option.seconds === seconds)
@@ -160,22 +159,6 @@ export function GeneralPage() {
             checked={settings.appearance.reduceMotion}
             describedBy="general-motion-description"
             onChange={(value) => void motion.save({ setting: "reduceMotion", value })}
-          />
-        </SettingRow>
-      </Section>
-      <Section title="On-Device AI">
-        <SettingRow
-          id="download-model"
-          label="Download the On-Device Model"
-          description="When Spellbar offers its on-device AI model, download it so AI works offline and nothing you ask leaves this computer. The model takes a few gigabytes."
-          controlId="general-model"
-          problem={model.problem}
-        >
-          <Switch
-            id="general-model"
-            checked={settings.ai.downloadModel}
-            describedBy="general-model-description"
-            onChange={(value) => void model.save({ setting: "downloadModel", value })}
           />
         </SettingRow>
       </Section>
