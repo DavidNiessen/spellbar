@@ -83,6 +83,8 @@ impl ViewController for SnippetsView {
                 ],
             });
         }
+        // The Create rows have nothing to preview; problems and snippets do.
+        let show_detail = !items.is_empty() || !sections.is_empty();
         if items.is_empty() {
             // Create is otherwise an action of a snippet's row, so with none to show it
             // would be out of reach.
@@ -117,7 +119,7 @@ impl ViewController for SnippetsView {
                     name: "text".into(),
                 },
             }),
-            show_detail: true,
+            show_detail,
             loading: false,
             selected: None,
             pagination: None,

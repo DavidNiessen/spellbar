@@ -58,6 +58,8 @@ impl ViewController for QuicklinksView {
         if !problems.is_empty() && words.is_empty() {
             sections.push(problems_section(&problems, self.quicklinks.store().path()));
         }
+        // The Create rows have nothing to preview; problems and quicklinks do.
+        let show_detail = !items.is_empty() || !sections.is_empty();
         if items.is_empty() {
             // Create is otherwise an action of a quicklink's row, so with none to show it
             // would be out of reach.
@@ -107,7 +109,7 @@ impl ViewController for QuicklinksView {
                     name: "link".into(),
                 },
             }),
-            show_detail: true,
+            show_detail,
             loading: false,
             selected: None,
             pagination: None,

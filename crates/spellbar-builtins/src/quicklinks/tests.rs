@@ -365,6 +365,7 @@ fn an_empty_list_offers_to_create_a_quicklink_or_browse_presets() {
             .map(|item| item.title.as_str())
             .collect();
         assert_eq!(rows, ["Create Quicklink", "Browse Quicklink Presets"]);
+        assert!(!list.show_detail, "nothing to preview");
         assert_eq!(
             list.sections[0].items[0].actions[0].shortcut.as_deref(),
             Some("mod+n")
