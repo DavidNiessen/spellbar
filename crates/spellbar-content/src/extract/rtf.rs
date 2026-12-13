@@ -28,6 +28,10 @@ const SKIPPED: &[&str] = &[
     "fldinst",
 ];
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one state machine over the bytes reads best in one piece"
+)]
 pub(super) fn to_text(bytes: &[u8]) -> String {
     let mut out = String::new();
     // Per group: whether its text is skipped.

@@ -1,4 +1,4 @@
-//! The text of Office Open XML (`.docx`, `.xlsx`, `.pptx`) and OpenDocument (`.odt`, `.ods`,
+//! The text of Office Open XML (`.docx`, `.xlsx`, `.pptx`) and `OpenDocument` (`.odt`, `.ods`,
 //! `.odp`) files: ZIP archives of XML parts. Only the parts with the document's text are read,
 //! each at most [`MAX_PART_BYTES`] unpacked, so a crafted archive cannot exhaust memory.
 
@@ -26,7 +26,7 @@ struct Layout {
     tabs: &'static [&'static str],
     /// Elements that stand for a line break.
     breaks: &'static [&'static str],
-    /// Elements that stand for a space (OpenDocument's `text:s`).
+    /// Elements that stand for a space (`OpenDocument`'s `text:s`).
     spaces: &'static [&'static str],
 }
 

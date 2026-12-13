@@ -66,6 +66,7 @@ fn setup(available: bool, found: &[(&str, Option<&str>)]) -> Setup {
                 text: text.to_owned(),
                 highlights: Vec::new(),
             }),
+            recognized: false,
         })
         .collect();
     let index = Arc::new(FakeIndex {

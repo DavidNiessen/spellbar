@@ -90,7 +90,7 @@ fn reads_text_in_its_encoding() {
     let dir = tempfile::tempdir().expect("tempdir");
     let utf8 = write(dir.path(), "a.md", "# Café\n\nmarmalade".as_bytes());
     assert_eq!(
-        extract(&utf8, ContentKind::Text, &NONE).unwrap(),
+        extract(&utf8, ContentKind::Text, &NONE).expect("extract"),
         "# Café\n\nmarmalade"
     );
 
@@ -99,11 +99,14 @@ fn reads_text_in_its_encoding() {
         utf16.extend_from_slice(&unit.to_le_bytes());
     }
     let utf16 = write(dir.path(), "b.txt", &utf16);
-    assert_eq!(extract(&utf16, ContentKind::Text, &NONE).unwrap(), "Grüße");
+    assert_eq!(
+        extract(&utf16, ContentKind::Text, &NONE).expect("extract"),
+        "Grüße"
+    );
 
     let latin = write(dir.path(), "c.txt", b"na\xefve \x93quote\x94");
     assert_eq!(
-        extract(&latin, ContentKind::Text, &NONE).unwrap(),
+        extract(&latin, ContentKind::Text, &NONE).expect("extract"),
         "naïve “quote”"
     );
 
@@ -135,7 +138,7 @@ fn reads_rtf() {
         format!("{{{B}rtf1{B}ansi{{{B}fonttbl{{{B}f0 Helvetica;}}}}{{{B}colortbl;{B}red0{B}green0{B}blue0;}}{{{B}*{B}generator Writer}}{B}f0 Dear caf{B}'e9 owner,{B}par The {{{B}b marmalade}} costs {B}u8364? 3.{B}par}}", B = '\\').as_bytes(),
     );
     assert_eq!(
-        extract(&rtf, ContentKind::Text, &NONE).unwrap(),
+        extract(&rtf, ContentKind::Text, &NONE).expect("extract"),
         "Dear café owner,\nThe marmalade costs € 3.\n"
     );
 }
@@ -144,7 +147,7 @@ fn reads_rtf() {
 fn reads_pdf() {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = write(dir.path(), "report.pdf", &pdf("Quarterly marmalade report"));
-    let text = extract(&path, ContentKind::Pdf, &NONE).unwrap();
+    let text = extract(&path, ContentKind::Pdf, &NONE).expect("extract");
     assert_eq!(words(&text), "Quarterly marmalade report");
     let broken = write(dir.path(), "broken.pdf", b"%PDF-1.4 nothing else");
     assert!(matches!(
@@ -171,7 +174,9 @@ fn reads_office_documents() {
         ],
     );
     assert_eq!(
-        extract(&docx, ContentKind::Office, &NONE).unwrap().trim(),
+        extract(&docx, ContentKind::Office, &NONE)
+            .expect("extract")
+            .trim(),
         "Dear Ada & Bob\nSecond\tline\n\nConfidential"
     );
 
@@ -181,7 +186,7 @@ fn reads_office_documents() {
         &[
             (
                 "xl/sharedStrings.xml",
-                r#"<sst><si><t>Item</t></si><si><t>Marmalade</t></si></sst>"#,
+                r"<sst><si><t>Item</t></si><si><t>Marmalade</t></si></sst>",
             ),
             (
                 "xl/worksheets/sheet1.xml",
@@ -189,7 +194,7 @@ fn reads_office_documents() {
             ),
         ],
     );
-    let text = extract(&xlsx, ContentKind::Office, &NONE).unwrap();
+    let text = extract(&xlsx, ContentKind::Office, &NONE).expect("extract");
     assert_eq!(words(&text), "Item Marmalade 42.5 inline note");
     assert!(
         !text.contains("\t0"),
@@ -211,7 +216,7 @@ fn reads_office_documents() {
         ],
     );
     assert_eq!(
-        words(&extract(&pptx, ContentKind::Office, &NONE).unwrap()),
+        words(&extract(&pptx, ContentKind::Office, &NONE).expect("extract")),
         "Second Tenth"
     );
 
@@ -224,7 +229,9 @@ fn reads_office_documents() {
         )],
     );
     assert_eq!(
-        extract(&odt, ContentKind::Office, &NONE).unwrap().trim(),
+        extract(&odt, ContentKind::Office, &NONE)
+            .expect("extract")
+            .trim(),
         "Title\nOne two\nthree"
     );
 
@@ -246,7 +253,7 @@ fn recognises_images_when_it_can() {
     );
     let ocr = FakeRecognizer { available: true };
     assert_eq!(
-        extract(&image, ContentKind::Image, &ocr).unwrap(),
+        extract(&image, ContentKind::Image, &ocr).expect("extract"),
         "Invoice 42"
     );
 }

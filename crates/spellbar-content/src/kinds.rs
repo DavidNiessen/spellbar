@@ -10,7 +10,7 @@ pub enum ContentKind {
     /// PDF documents.
     Pdf,
     /// Word processor documents, spreadsheets and presentations: Office Open XML and
-    /// OpenDocument.
+    /// `OpenDocument`.
     Office,
     /// Images and screenshots, read by text recognition (FILE-5).
     Image,
