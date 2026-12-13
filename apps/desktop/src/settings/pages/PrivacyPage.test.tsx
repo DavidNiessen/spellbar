@@ -140,6 +140,16 @@ describe("privacy dashboard", () => {
     expect(setPolicy).toHaveBeenCalledWith("spellbar:search-files", "ask");
   });
 
+  it("lists external AI providers with the features that use them", async () => {
+    setup();
+    const providers = await section("AI Providers");
+    expect(
+      within(providers).getByText(
+        "On this computer · http://localhost:11434/v1 · Last asked 5 minutes ago · Used by Chat",
+      ),
+    ).toBeTruthy();
+  });
+
   it("shows the app's own data and clears it after asking", async () => {
     const { user } = setup();
     const data = await section("Spellbar's Data");

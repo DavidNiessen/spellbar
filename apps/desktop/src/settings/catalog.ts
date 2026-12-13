@@ -214,6 +214,16 @@ export const SETTINGS: readonly SettingEntry[] = [
   entry("ai", "ai-models", "Models", ["ai", "download", "llm", "gguf", "offline", "delete"]),
   entry("ai", "ai-model", "Model", ["ai", "default", "llm", "assistant"]),
   entry("ai", "translate-to", "Translate To", ["ai", "translate", "translation", "language"]),
+  entry("ai", "ai-providers", "Providers", [
+    "ai",
+    "provider",
+    "api key",
+    "openai",
+    "anthropic",
+    "ollama",
+    "lm studio",
+    "external",
+  ]),
   entry("ai", "context-length", "Context Length", ["ai", "tokens", "window", "memory"]),
   entry("ai", "download-model", "Download the Recommended Model", [
     "ai",

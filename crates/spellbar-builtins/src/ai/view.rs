@@ -179,18 +179,14 @@ impl AnswerView {
                 }
             }
         });
-        let (feature, constraint) = match self.kind {
-            AnswerKind::Question => ("quick-ai", None),
-            AnswerKind::Translation { .. } => (
-                "translate",
-                Some(spellbar_ai::ipc::Constraint::Json {
-                    schema: translate::schema(),
-                }),
-            ),
-            _ => ("commands", None),
+        let constraint = match self.kind {
+            AnswerKind::Translation { .. } => Some(spellbar_ai::ipc::Constraint::Json {
+                schema: translate::schema(),
+            }),
+            _ => None,
         };
         let request = Request {
-            feature: Some(feature.into()),
+            feature: Some(self.feature().into()),
             constraint,
             ..Request::new(self.messages.clone(), self.seed)
         };
@@ -216,6 +212,15 @@ impl AnswerView {
         let call = lock(&self.shared).call.take();
         if let Some(call) = call {
             self.assistant.cancel(call);
+        }
+    }
+
+    /// The feature asking, for the per-feature provider choice.
+    fn feature(&self) -> &'static str {
+        match self.kind {
+            AnswerKind::Question => "quick-ai",
+            AnswerKind::Translation { .. } => "translate",
+            _ => "commands",
         }
     }
 
@@ -319,7 +324,7 @@ impl AnswerView {
 
     fn metadata(&self, status: &Status) -> Vec<Metadata> {
         let mut metadata = Vec::new();
-        if let Some(model) = self.assistant.model_name() {
+        if let Some(model) = self.assistant.model_name(self.feature()) {
             metadata.push(label("Model", model));
         }
         if let AnswerKind::Translation { target, .. } = &self.kind {

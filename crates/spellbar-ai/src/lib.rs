@@ -8,6 +8,7 @@
 //! - [`ipc`]: the framed protocol between the app and the `spellbar-ai-host` sidecar.
 //! - [`engine`]: the sidecar's generation loop, written against a [`engine::Model`] so it is
 //!   tested without one.
+//! - [`providers`]: optional external providers, chosen per feature.
 //! - [`tools`]: tool calling with models that have no native tool format.
 //! - [`supervisor`]: the app's side: starts the sidecar, streams answers, stops it when idle
 //!   and restarts it after a crash.
@@ -21,6 +22,7 @@ pub mod hardware;
 pub mod ipc;
 pub mod manifest;
 pub mod models;
+pub mod providers;
 pub mod supervisor;
 pub mod tools;
 

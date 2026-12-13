@@ -93,7 +93,7 @@ the script recomputes both from the files uploaded.
 | AI-4 | AI commands | Built-ins: fix spelling and grammar, improve, shorter, longer, change tone, summarise, explain, translate. The user's prompts in `ai-commands.toml` with the shared placeholders (edited in Settings › AI); output in a view (rewrites show a word diff), copied, pasted, or replacing the selection. |
 | AI-5 | Tools | Spellbar's own tools (current time, search files, read clipboard history, today's calendar, open a quicklink, create a snippet, list and start timers) and plugin tools, typed functions declared in the manifest (extensions spec §4.4). The model calls them with schema-checked input; each tool has an approval (always ask, ask once per chat, allow, off) set in Settings › AI › Tools, and calls that ask show a card in the chat. Plugin tools run in the plugin host with only `ai.tools` and the capabilities they list, approved on the card when still undecided. Planned: a short list selected by embeddings when there are many tools. |
 | AI-6 | MCP | Client for MCP servers over stdio (a program Spellbar starts, with arguments and environment) or Streamable HTTP (`https://`, or `http://` on this computer, with headers), added in Settings › AI › MCP Servers; their tools join the model's tools, keyed `mcp:<server>/<tool>`, and ask before each call (once per chat for tools the server marks read-only) until the user changes it. Spellbar's own server, off by default, listens on `127.0.0.1` (port 47731) and offers the Spellbar tools the user ticks; clients send the token from the `mcp-token` file and are approved one by one in Settings. Protocol 2025-11-25 with `initialize`; servers without it (the stateless revision) are used without the handshake. |
-| AI-7 | Other providers | Optional OpenAI-compatible endpoint (for example a local inference server on the network). Off by default. Requests are shown in the privacy dashboard. |
+| AI-7 | Other providers | Optional providers added in Settings › AI › Providers: OpenAI-compatible or Anthropic-compatible APIs (base URL, model, API key kept in the system keychain), and Ollama or LM Studio on this computer. Chosen per feature (chat, Quick AI, AI commands, translation); every feature uses the on-device model until the user picks a provider for it. Providers off this computer are marked as leaving it and need `https://`. Each request is in the audit log, and the privacy dashboard lists the providers with the features that use them. |
 | AI-9 | Translation | The Translate command, `translate <text> to <language>` in root search and Translate Selection, with the chat model held to a JSON Schema (the detected language, then the translation), streaming the translation into the bar with Copy, Paste or Replace Selection. The target language is `[ai] translate-to` (Settings › AI), else the system's. Planned: a two-pane translator window. |
 
 ## 5. Hardware handling
@@ -111,8 +111,10 @@ smaller model when the larger one is too slow.
 
 ## 6. Privacy
 
-- Prompts, attachments and answers never leave the machine unless the user configured an
-  external provider (AI-7).
+- Prompts, attachments and answers never leave the machine unless the user picked an
+  external provider (AI-7) for that feature; the provider is then named in the chat composer
+  and in the answer's metadata, and each request is in the audit log under `ai.provider`
+  (provider, model, feature and host, not the text).
 - Chat history can be turned off (`[ai] keep-chats`) or deleted in Settings › AI. Planned:
   deleting it automatically after a period.
 - Every tool call, allowed or not, is in the audit log under `ai.tools`; the privacy

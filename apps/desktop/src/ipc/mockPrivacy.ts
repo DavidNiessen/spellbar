@@ -202,6 +202,15 @@ export function createMockPrivacy(setDisabled: (ids: string[]) => void) {
         auditBytes: audit.length * 180,
         stores: structuredClone(stores),
         aiTools: structuredClone(aiTools),
+        aiProviders: [
+          {
+            name: "Ollama",
+            baseUrl: "http://localhost:11434/v1",
+            leavesDevice: false,
+            features: ["chat"],
+            lastUsed: Date.now() - 5 * 60_000,
+          },
+        ],
       };
     },
     audit(query: AuditQuery, limit: number): AuditRow[] {

@@ -371,6 +371,19 @@ export const commands = {
 	 * the tools anew.
 	 */
 	aiSetToolPolicy: (key: string, policy: Policy | null, options?: InvokeOptions) => __TAURI_INVOKE<ToolInfo[]>("ai_set_tool_policy", { key, policy }, options),
+	/** The providers and which feature uses which. */
+	aiProviders: (options?: InvokeOptions) => __TAURI_INVOKE<ProvidersState_Serialize>("ai_providers", undefined, options),
+	/**
+	 * Adds or changes a provider. `key` replaces its API key when given; an empty one deletes
+	 * it.
+	 */
+	aiSaveProvider: (provider: ProviderFields_Deserialize, key: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ProvidersState_Serialize>("ai_save_provider", { provider, key }, options),
+	/** Removes a provider and its API key; the features that used it go back on the device. */
+	aiRemoveProvider: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ProvidersState_Serialize>("ai_remove_provider", { id }, options),
+	/** Makes a feature answer with a provider, or with the on-device model for `null`. */
+	aiChooseProvider: (feature: string, provider: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ProvidersState_Serialize>("ai_choose_provider", { feature, provider }, options),
+	/** The models a provider offers: a check of its URL and key. */
+	aiProviderModels: (provider: ProviderFields_Deserialize, key: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("ai_provider_models", { provider, key }, options),
 	/** The MCP servers and Spellbar's own server. */
 	mcpState: (options?: InvokeOptions) => __TAURI_INVOKE<McpState_Serialize>("mcp_state", undefined, options),
 	/** Adds a server, or changes the one named `original`, and connects it. */
@@ -394,6 +407,8 @@ export const commands = {
 	openChat: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_chat", undefined, options),
 	/** What the chat window should show: once, after it opened or got [`ShowChat`]. */
 	chatTakeTarget: (options?: InvokeOptions) => __TAURI_INVOKE<ChatTarget_Serialize>("chat_take_target", undefined, options),
+	/** The external provider the chat answers with, or `null` for the on-device model. */
+	chatProvider: (options?: InvokeOptions) => __TAURI_INVOKE<ChatProvider | null>("chat_provider", undefined, options),
 	/** The conversations, newest first; with a query, those whose title or messages contain it. */
 	chatList: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatSummary[]>("chat_list", { query }, options),
 	/** One conversation. */
@@ -808,6 +823,37 @@ export type AiModel_Serialize = {
 	error: string | null,
 	/**  Whether it answers now. */
 	inUse: boolean,
+};
+
+/**  An external AI provider on the dashboard. */
+export type AiProviderRow = AiProviderRow_Serialize | AiProviderRow_Deserialize;
+
+/**  An external AI provider on the dashboard. */
+export type AiProviderRow_Deserialize = {
+	/**  Its name. */
+	name: string,
+	/**  Its base URL. */
+	baseUrl: string,
+	/**  Whether requests to it leave this computer. */
+	leavesDevice: boolean,
+	/**  The features that answer with it: `chat`, `quick-ai`, `commands`, `translate`. */
+	features: string[],
+	/**  When a feature last sent it a request, in milliseconds since the Unix epoch. */
+	lastUsed?: number | null,
+};
+
+/**  An external AI provider on the dashboard. */
+export type AiProviderRow_Serialize = {
+	/**  Its name. */
+	name: string,
+	/**  Its base URL. */
+	baseUrl: string,
+	/**  Whether requests to it leave this computer. */
+	leavesDevice: boolean,
+	/**  The features that answer with it: `chat`, `quick-ai`, `commands`, `translate`. */
+	features: string[],
+	/**  When a feature last sent it a request, in milliseconds since the Unix epoch. */
+	lastUsed: number | null,
 };
 
 /**  Everything Settings › AI shows. */
@@ -1423,6 +1469,14 @@ export type ChatMessage_Serialize = {
 	tool: ToolRun | null,
 	/**  When, in milliseconds since 1970. */
 	created: number | null,
+};
+
+/**  The external provider the chat answers with. */
+export type ChatProvider = {
+	/**  Its name. */
+	name: string,
+	/**  Whether messages to it leave this computer. */
+	leavesDevice: boolean,
 };
 
 /**  More of an answer in the chat window, or its end. */
@@ -2371,6 +2425,25 @@ export type Fallbacks = {
 	disabled: string[],
 };
 
+/**  Which provider a feature answers with. */
+export type FeatureChoice = FeatureChoice_Serialize | FeatureChoice_Deserialize;
+
+/**  Which provider a feature answers with. */
+export type FeatureChoice_Deserialize = {
+	/**  `chat`, `quick-ai`, `commands` or `translate`. */
+	feature: string,
+	/**  The provider's ID, or `null` for the on-device model. */
+	provider?: string | null,
+};
+
+/**  Which provider a feature answers with. */
+export type FeatureChoice_Serialize = {
+	/**  `chat`, `quick-ai`, `commands` or `translate`. */
+	feature: string,
+	/**  The provider's ID, or `null` for the on-device model. */
+	provider: string | null,
+};
+
 /**  What is wrong with one field. */
 export type FieldError = {
 	/**  The field's ID. */
@@ -3183,6 +3256,16 @@ export type Item_Serialize = {
 	arguments: ArgumentSpec[],
 };
 
+/**  A kind of provider Settings offers. */
+export type KindInfo = {
+	/**  The kind. */
+	kind: ProviderKind,
+	/**  Its name. */
+	title: string,
+	/**  The base URL a new provider starts with. */
+	baseUrl: string,
+};
+
 /**  Snippets, quicklinks and script commands at a glance. */
 export type LibrarySummary = LibrarySummary_Serialize | LibrarySummary_Deserialize;
 
@@ -3864,6 +3947,8 @@ export type PrivacyOverview_Deserialize = {
 	stores: DataStore[],
 	/**  The tools the on-device model may call, and when each was last called. */
 	aiTools: AiToolRow_Deserialize[],
+	/**  The external AI providers the user added, and what they are used for. */
+	aiProviders: AiProviderRow_Deserialize[],
 };
 
 /**  Everything the dashboard shows but the audit log itself. */
@@ -3878,6 +3963,8 @@ export type PrivacyOverview_Serialize = {
 	stores: DataStore[],
 	/**  The tools the on-device model may call, and when each was last called. */
 	aiTools: AiToolRow_Serialize[],
+	/**  The external AI providers the user added, and what they are used for. */
+	aiProviders: AiProviderRow_Serialize[],
 };
 
 /**  A setting the file has a problem with: it keeps its default until the user fixes it. */
@@ -3899,6 +3986,112 @@ export type Progress = {
 	total: number | null,
 	/**  True while the finished files are checked. */
 	verifying: boolean,
+};
+
+/**  A provider the user added. */
+export type Provider = {
+	/**  Its ID, unique among the providers; it names the API key in the credential store. */
+	id: string,
+	/**  Its name for the user. */
+	name: string,
+	/**  The API it speaks. */
+	kind: ProviderKind,
+	/**  Where the API is, such as `https://api.openai.com/v1`. */
+	baseUrl: string,
+	/**  The model that answers, as the provider names it. */
+	model: string,
+};
+
+/**  A provider as Settings edits it. */
+export type ProviderFields = ProviderFields_Serialize | ProviderFields_Deserialize;
+
+/**  A provider as Settings edits it. */
+export type ProviderFields_Deserialize = {
+	/**  The provider changed, or `None` to add one. */
+	id?: string | null,
+	/**  Its name. */
+	name: string,
+	/**  The API it speaks. */
+	kind: ProviderKind,
+	/**  Where the API is. */
+	baseUrl: string,
+	/**  The model that answers. */
+	model: string,
+};
+
+/**  A provider as Settings edits it. */
+export type ProviderFields_Serialize = {
+	/**  The provider changed, or `None` to add one. */
+	id: string | null,
+	/**  Its name. */
+	name: string,
+	/**  The API it speaks. */
+	kind: ProviderKind,
+	/**  Where the API is. */
+	baseUrl: string,
+	/**  The model that answers. */
+	model: string,
+};
+
+/**  The API a provider speaks. */
+export type ProviderKind = 
+/**  An OpenAI-compatible chat completions API. */
+"openai" | 
+/**  An Anthropic-compatible messages API. */
+"anthropic" | 
+/**  Ollama on this computer, through its OpenAI-compatible API. */
+"ollama" | 
+/**  LM Studio on this computer, through its OpenAI-compatible API. */
+"lmStudio";
+
+/**  A provider in Settings. */
+export type ProviderRow = ProviderRow_Serialize | ProviderRow_Deserialize;
+
+/**  A provider in Settings. */
+export type ProviderRow_Deserialize = {
+	/**  The provider. */
+	provider: Provider,
+	/**  Whether an API key is kept for it. */
+	hasKey: boolean,
+	/**  Whether requests to it leave this computer. */
+	leavesDevice: boolean,
+	/**  Why it cannot be used. */
+	problem?: string | null,
+};
+
+/**  A provider in Settings. */
+export type ProviderRow_Serialize = {
+	/**  The provider. */
+	provider: Provider,
+	/**  Whether an API key is kept for it. */
+	hasKey: boolean,
+	/**  Whether requests to it leave this computer. */
+	leavesDevice: boolean,
+	/**  Why it cannot be used. */
+	problem: string | null,
+};
+
+/**  Everything Settings › AI › Providers shows. */
+export type ProvidersState = ProvidersState_Serialize | ProvidersState_Deserialize;
+
+/**  Everything Settings › AI › Providers shows. */
+export type ProvidersState_Deserialize = {
+	/**  The providers the user added. */
+	providers: ProviderRow_Deserialize[],
+	/**  The choice of each feature. */
+	features: FeatureChoice_Deserialize[],
+	/**  The kinds of provider. */
+	kinds: KindInfo[],
+};
+
+/**  Everything Settings › AI › Providers shows. */
+export type ProvidersState_Serialize = {
+	/**  The providers the user added. */
+	providers: ProviderRow_Serialize[],
+	/**  The choice of each feature. */
+	features: FeatureChoice_Serialize[],
+	/**  The kinds of provider. */
+	kinds: KindInfo[],
 };
 
 export type Range<T> = {

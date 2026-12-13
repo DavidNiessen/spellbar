@@ -70,6 +70,7 @@ const CAPABILITY_TITLES: Record<string, string> = {
   "system.stats": "System Load",
   ai: "On-Device Model",
   "ai.tools": "Model Tools",
+  "ai.provider": "AI Providers",
   oauth: "Sign In",
 };
 

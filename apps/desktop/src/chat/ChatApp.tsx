@@ -22,6 +22,7 @@ import type {
   Chat,
   ChatBackend,
   ChatMessage,
+  ChatProvider,
   ChatSummary,
   ToolCard,
   ToolChoice,
@@ -87,6 +88,15 @@ export interface ChatAppProps {
   platform: Platform;
 }
 
+/** What the composer asks for, naming who answers. */
+export function composerPlaceholder(replying: boolean, provider: ChatProvider | null): string {
+  if (replying) return provider?.leavesDevice ? `Reply (sent to ${provider.name})…` : "Reply…";
+  if (!provider) return "Ask the on-device model…";
+  return provider.leavesDevice
+    ? `Ask ${provider.name} (leaves this computer)…`
+    : `Ask ${provider.name}…`;
+}
+
 /**
  * The chat window (AI-3): conversations with the on-device model in a sidebar with search,
  * the open one with Markdown answers, and a composer with attachments. Everything works from
@@ -97,6 +107,7 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
   const [summaries, setSummaries] = useState<ChatSummary[]>([]);
   const [query, setQuery] = useState("");
   const [chat, setChat] = useState<Chat | null>(null);
+  const [provider, setProvider] = useState<ChatProvider | null>(null);
   const [streaming, setStreaming] = useState<Streaming | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [needsModel, setNeedsModel] = useState(false);
@@ -156,6 +167,10 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
   // What the app asked the window to show: at start, and each time it is opened again.
   useEffect(() => {
     const take = () => {
+      backend
+        .provider()
+        .then(setProvider)
+        .catch(() => {});
       backend
         .takeTarget()
         .then((target) => {
@@ -706,7 +721,7 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
               ref={composerRef}
               className={styles.input}
               aria-label="Message"
-              placeholder={chat ? "Reply…" : "Ask the on-device model…"}
+              placeholder={composerPlaceholder(chat !== null, provider)}
               rows={Math.min(8, Math.max(1, draft.split("\n").length))}
               value={draft}
               // biome-ignore lint/a11y/noAutofocus: the window opens to write a message.

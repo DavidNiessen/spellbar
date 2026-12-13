@@ -2,6 +2,7 @@ import { deferUnlisten, type Unlisten } from "../ipc/backend";
 import {
   type Attachment,
   type Chat,
+  type ChatProvider,
   type ChatStream_Serialize,
   type ChatSummary,
   type ChatTarget_Serialize,
@@ -12,7 +13,7 @@ import {
   type ToolCard,
 } from "../ipc/bindings.gen";
 
-export type { Attachment, Chat, ChatSummary, ChatView, ToolCard };
+export type { Attachment, Chat, ChatProvider, ChatSummary, ChatView, ToolCard };
 export type ToolChoice = Choice;
 export type ChatStream = ChatStream_Serialize;
 export type ChatTarget = ChatTarget_Serialize;
@@ -43,6 +44,8 @@ export interface ChatBackend {
   copy(text: string): Promise<void>;
   /** What the window should show, once: after it opened and after `onShow`. */
   takeTarget(): Promise<ChatTarget>;
+  /** The external provider the chat answers with; `null` for the on-device model. */
+  provider(): Promise<ChatProvider | null>;
   openUrl(url: string): Promise<void>;
   /** Opens Settings › AI, to download a model. */
   openSettings(): Promise<void>;
@@ -79,6 +82,7 @@ export function createTauriChatBackend(): ChatBackend {
       await commands.chatCopy(text);
     },
     takeTarget: () => commands.chatTakeTarget(),
+    provider: () => commands.chatProvider(),
     openUrl: async (url) => {
       await commands.openUrl(url);
     },

@@ -428,6 +428,28 @@ pub fn chat_take_target() -> ChatTarget {
     chat::take_target()
 }
 
+/// The external provider the chat answers with.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatProvider {
+    /// Its name.
+    pub name: String,
+    /// Whether messages to it leave this computer.
+    pub leaves_device: bool,
+}
+
+/// The external provider the chat answers with, or `null` for the on-device model.
+#[tauri::command]
+pub async fn chat_provider(
+    state: State<'_, AppState>,
+) -> Result<Option<ChatProvider>, CommandError> {
+    let provider = runtime(&state)?.providers.for_feature(Some("chat"));
+    Ok(provider.map(|provider| ChatProvider {
+        leaves_device: provider.leaves_device(),
+        name: provider.name,
+    }))
+}
+
 /// The conversations, newest first; with a query, those whose title or messages contain it.
 #[tauri::command]
 pub async fn chat_list(

@@ -7,6 +7,8 @@ import type {
   McpServerConfig,
   McpState,
   ModelProgress,
+  ProviderFields,
+  ProvidersState,
   ToolInfo,
   ToolPolicy,
 } from "../settings/types";
@@ -123,6 +125,50 @@ export interface MockAiOptions {
   stepMs?: number;
   /** MCP servers and the local server. */
   mcp?: McpState;
+  /** External providers. */
+  providers?: ProvidersState;
+}
+
+const PROVIDER_KINDS: ProvidersState["kinds"] = [
+  { kind: "openai", title: "OpenAI-compatible", baseUrl: "https://api.openai.com/v1" },
+  { kind: "anthropic", title: "Anthropic-compatible", baseUrl: "https://api.anthropic.com" },
+  { kind: "ollama", title: "Ollama", baseUrl: "http://localhost:11434/v1" },
+  { kind: "lmStudio", title: "LM Studio", baseUrl: "http://localhost:1234/v1" },
+];
+
+function isLocalUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+    return (
+      host === "localhost" || host.endsWith(".localhost") || host === "::1" || /^127\./.test(host)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function mockProviders(): ProvidersState {
+  return {
+    providers: [
+      {
+        provider: {
+          id: "ollama",
+          name: "Ollama",
+          kind: "ollama",
+          baseUrl: "http://localhost:11434/v1",
+          model: "llama3.2",
+        },
+        hasKey: false,
+        leavesDevice: false,
+        problem: null,
+      },
+    ],
+    features: ["chat", "quick-ai", "commands", "translate"].map((feature) => ({
+      feature,
+      provider: null,
+    })),
+    kinds: PROVIDER_KINDS,
+  };
 }
 
 function mockMcp(): McpState {
@@ -187,6 +233,8 @@ export function createMockAi(options: MockAiOptions = {}) {
   const tools = mockTools();
   const mcp: McpState = structuredClone(options.mcp ?? mockMcp());
   const mcpState = async () => structuredClone(mcp);
+  const providers: ProvidersState = structuredClone(options.providers ?? mockProviders());
+  const providersState = async () => structuredClone(providers);
   const mcpServer = (name: string) => {
     const server = mcp.servers.find((candidate) => candidate.config.name === name);
     if (!server) throw { kind: "notFound", message: `No server ${name}` };
@@ -358,6 +406,56 @@ export function createMockAi(options: MockAiOptions = {}) {
       return mcpState();
     },
     copyMcpToken: async () => {},
+    aiProviders: providersState,
+    saveAiProvider: async (fields: ProviderFields, key: string | null) => {
+      const url = fields.baseUrl.trim();
+      if (!fields.name.trim())
+        throw { kind: "invalidArgument", message: "Give the provider a name." };
+      if (!fields.model.trim())
+        throw { kind: "invalidArgument", message: "Name the model that answers." };
+      if (url.startsWith("http://") && !isLocalUrl(url))
+        throw {
+          kind: "invalidArgument",
+          message: "A provider on another computer needs an https:// URL.",
+        };
+      let id = fields.id ?? "";
+      if (!id) {
+        const base =
+          fields.name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, "") || "provider";
+        id = base;
+        for (let n = 2; providers.providers.some((row) => row.provider.id === id); n++)
+          id = `${base}-${n}`;
+      }
+      const provider = {
+        id,
+        name: fields.name.trim(),
+        kind: fields.kind,
+        baseUrl: url,
+        model: fields.model.trim(),
+      };
+      const existing = providers.providers.find((row) => row.provider.id === id);
+      const hasKey = key === null ? (existing?.hasKey ?? false) : key.trim() !== "";
+      const row = { provider, hasKey, leavesDevice: !isLocalUrl(url), problem: null };
+      if (existing) Object.assign(existing, row);
+      else providers.providers.push(row);
+      return providersState();
+    },
+    removeAiProvider: async (id: string) => {
+      providers.providers = providers.providers.filter((row) => row.provider.id !== id);
+      for (const choice of providers.features) if (choice.provider === id) choice.provider = null;
+      return providersState();
+    },
+    chooseAiProvider: async (feature: string, provider: string | null) => {
+      const choice = providers.features.find((candidate) => candidate.feature === feature);
+      if (!choice) throw { kind: "invalidArgument", message: `No feature ${feature}` };
+      choice.provider = provider;
+      return providersState();
+    },
+    aiProviderModels: async (fields: ProviderFields) =>
+      fields.kind === "ollama" ? ["llama3.2", "qwen3:8b"] : ["model-large", "model-small"],
     clearChats: async () => {
       chats = 0;
       changed();

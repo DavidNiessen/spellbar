@@ -34,6 +34,8 @@ import type {
   PimKind,
   PimStatus,
   PrivacyOverview,
+  ProviderFields,
+  ProvidersState,
   SettingChange,
   SettingsState,
   StoreCatalogue,
@@ -219,6 +221,15 @@ export interface SettingsBackend {
   /** Approves a client (`true`), takes it back (`false`) or forgets it (`null`). */
   setMcpClient(name: string, approved: boolean | null): Promise<McpState>;
   copyMcpToken(): Promise<void>;
+  /** External providers and which feature answers with which. */
+  aiProviders(): Promise<ProvidersState>;
+  /** Adds or changes a provider; `key` replaces its API key, an empty one deletes it. */
+  saveAiProvider(provider: ProviderFields, key: string | null): Promise<ProvidersState>;
+  removeAiProvider(id: string): Promise<ProvidersState>;
+  /** Makes `feature` answer with provider `provider`, or the on-device model for `null`. */
+  chooseAiProvider(feature: string, provider: string | null): Promise<ProvidersState>;
+  /** The models a provider offers: checks its URL and key. */
+  aiProviderModels(provider: ProviderFields, key: string | null): Promise<string[]>;
   /** Deletes every chat conversation. */
   clearChats(): Promise<void>;
   openChat(): Promise<void>;
@@ -381,6 +392,11 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     copyMcpToken: async () => {
       await commands.mcpCopyToken();
     },
+    aiProviders: () => commands.aiProviders(),
+    saveAiProvider: (provider, key) => commands.aiSaveProvider(provider, key),
+    removeAiProvider: (id) => commands.aiRemoveProvider(id),
+    chooseAiProvider: (feature, provider) => commands.aiChooseProvider(feature, provider),
+    aiProviderModels: (provider, key) => commands.aiProviderModels(provider, key),
     clearChats: async () => {
       await commands.chatClearAll();
     },

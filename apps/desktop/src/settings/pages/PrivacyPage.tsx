@@ -28,6 +28,7 @@ import {
   timeUntil,
 } from "../privacy";
 import type {
+  AiProviderRow,
   AiToolRow,
   AuditQuery,
   AuditRow,
@@ -138,6 +139,16 @@ export function PrivacyPage() {
               now={now}
               onChange={(policy) => change(() => backend.setToolPolicy(tool.key, policy))}
             />
+          ))}
+        </Section>
+      ) : null}
+      {overview.aiProviders.length > 0 ? (
+        <Section
+          title="AI Providers"
+          description="Models outside Spellbar, set up in Settings › AI. A feature that answers with one sends it what you ask and the text it works on; each request is in the audit log under AI Providers."
+        >
+          {overview.aiProviders.map((provider) => (
+            <AiProviderPrivacyRow key={provider.name} provider={provider} now={now} />
           ))}
         </Section>
       ) : null}
@@ -372,6 +383,35 @@ function AiToolPrivacyRow({
         onChange={onChange}
       />
     </SettingRow>
+  );
+}
+
+const FEATURE_NAMES: Record<string, string> = {
+  chat: "Chat",
+  "quick-ai": "Quick AI",
+  commands: "AI Commands",
+  translate: "Translate",
+};
+
+function AiProviderPrivacyRow({ provider, now }: { provider: AiProviderRow; now: number }) {
+  const facts = [
+    provider.leavesDevice ? "Leaves this computer" : "On this computer",
+    provider.baseUrl,
+    provider.lastUsed == null ? "Never asked" : `Last asked ${timeAgo(provider.lastUsed, now)}`,
+  ];
+  const features = provider.features.map((feature) => FEATURE_NAMES[feature] ?? feature);
+  return (
+    <SettingRow
+      id={`privacy-provider-${provider.name}`}
+      label={provider.name}
+      description={
+        <span className={styles.privacyFacts}>
+          {facts.join(" · ")}
+          {" · "}
+          {features.length > 0 ? `Used by ${features.join(", ")}` : "Not used by any feature"}
+        </span>
+      }
+    />
   );
 }
 

@@ -164,7 +164,7 @@ impl AppState {
         let (scripts, automations) = start_automations(app, &engine, &output, &initial);
         let (plugins, store) = start_plugins(app, &engine, &output, &initial);
         if let (Some(ai), Some(plugins)) = (&ai, &plugins) {
-            crate::ai::tools::add_plugin_tools(&ai.tools, plugins);
+            ai.connect_plugins(plugins);
         }
         let widgets = crate::widgets::start(
             app,

@@ -62,8 +62,9 @@ pub use spellbar_ai::agent::{Backend, Request};
 
 /// The model, as the bar's AI features use it: a [`Backend`] that knows its name.
 pub trait Assistant: Backend {
-    /// The name of the model answers come from, for the user.
-    fn model_name(&self) -> Option<String>;
+    /// The name of the model that answers for `feature` (`quick-ai`, `commands`,
+    /// `translate`), for the user.
+    fn model_name(&self, feature: &str) -> Option<String>;
 }
 
 /// What AI commands need from the app.

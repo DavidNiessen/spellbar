@@ -69,6 +69,24 @@ pub struct PrivacyOverview {
     pub stores: Vec<DataStore>,
     /// The tools the on-device model may call, and when each was last called.
     pub ai_tools: Vec<AiToolRow>,
+    /// The external AI providers the user added, and what they are used for.
+    pub ai_providers: Vec<AiProviderRow>,
+}
+
+/// An external AI provider on the dashboard.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiProviderRow {
+    /// Its name.
+    pub name: String,
+    /// Its base URL.
+    pub base_url: String,
+    /// Whether requests to it leave this computer.
+    pub leaves_device: bool,
+    /// The features that answer with it: `chat`, `quick-ai`, `commands`, `translate`.
+    pub features: Vec<String>,
+    /// When a feature last sent it a request, in milliseconds since the Unix epoch.
+    pub last_used: Option<f64>,
 }
 
 /// A tool the on-device model may call.
@@ -452,6 +470,53 @@ fn ai_tools(state: &AppState) -> Vec<AiToolRow> {
         .collect()
 }
 
+/// The external providers, which features use them and when each was last asked.
+fn ai_providers(state: &AppState) -> Vec<AiProviderRow> {
+    let Some(ai) = &state.ai else {
+        return Vec::new();
+    };
+    let config = ai.providers.config();
+    if config.providers.is_empty() {
+        return Vec::new();
+    }
+    let requests = state
+        .plugins
+        .as_ref()
+        .and_then(|plugins| {
+            let filter = AuditFilter {
+                capability: Some(crate::ai::providers::AI_PROVIDER.into()),
+                ..AuditFilter::default()
+            };
+            plugins
+                .audit(&filter, TOOL_AUDIT_PAGE)
+                .inspect_err(|error| log::warn!("cannot read the audit log: {error}"))
+                .ok()
+        })
+        .unwrap_or_default();
+    config
+        .providers
+        .iter()
+        .map(|provider| {
+            let prefix = format!("{} · ", provider.name);
+            AiProviderRow {
+                name: provider.name.clone(),
+                base_url: provider.base_url.clone(),
+                leaves_device: provider.leaves_device(),
+                features: config
+                    .features
+                    .iter()
+                    .filter(|(_, id)| **id == provider.id)
+                    .map(|(feature, _)| feature.clone())
+                    .collect(),
+                last_used: requests
+                    .iter()
+                    .find(|entry| entry.detail.starts_with(&prefix))
+                    .map(|entry| number(entry.time)),
+            }
+        })
+        .collect()
+}
+
 /// Plugins, their capabilities, data and schedules, and Spellbar's own data.
 #[tauri::command]
 pub async fn privacy_overview(
@@ -461,6 +526,7 @@ pub async fn privacy_overview(
     let data_dir: Option<PathBuf> = app.path().app_data_dir().ok();
     let stores = data_stores(&state, data_dir.as_deref());
     let ai_tools = ai_tools(&state);
+    let ai_providers = ai_providers(&state);
     Ok(match &state.plugins {
         Some(plugins) => PrivacyOverview {
             plugins_available: true,
@@ -468,6 +534,7 @@ pub async fn privacy_overview(
             audit_bytes: number(plugins.audit_size()),
             stores,
             ai_tools,
+            ai_providers,
         },
         None => PrivacyOverview {
             plugins_available: false,
@@ -475,6 +542,7 @@ pub async fn privacy_overview(
             audit_bytes: 0.0,
             stores,
             ai_tools,
+            ai_providers,
         },
     })
 }

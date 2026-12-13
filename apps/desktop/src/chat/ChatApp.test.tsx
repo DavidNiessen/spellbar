@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockChatBackend, type MockChatOptions, SAMPLE_CHATS } from "../ipc/mockChat";
-import { ChatApp, updatedText } from "./ChatApp";
+import { ChatApp, composerPlaceholder, updatedText } from "./ChatApp";
 
 afterEach(cleanup);
 
@@ -160,6 +160,24 @@ describe("chat window", () => {
     await user.type(screen.getByLabelText("Instructions for this chat"), "Answer briefly.");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(setPrompt).toHaveBeenCalledWith(2, "Answer briefly."));
+  });
+});
+
+describe("composerPlaceholder", () => {
+  it("names a provider and says when messages leave the computer", () => {
+    expect(composerPlaceholder(false, null)).toBe("Ask the on-device model…");
+    expect(composerPlaceholder(false, { name: "Ollama", leavesDevice: false })).toBe("Ask Ollama…");
+    expect(composerPlaceholder(false, { name: "Cloud", leavesDevice: true })).toBe(
+      "Ask Cloud (leaves this computer)…",
+    );
+    expect(composerPlaceholder(true, { name: "Cloud", leavesDevice: true })).toBe(
+      "Reply (sent to Cloud)…",
+    );
+  });
+
+  it("shows the chat's provider in the composer", async () => {
+    setup({ provider: { name: "Cloud", leavesDevice: true }, chats: [] });
+    expect(await screen.findByPlaceholderText("Ask Cloud (leaves this computer)…")).toBeTruthy();
   });
 });
 

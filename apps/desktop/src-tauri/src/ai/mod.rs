@@ -8,6 +8,7 @@
 pub mod chat;
 pub mod ipc;
 pub mod mcp;
+pub mod providers;
 pub mod tools;
 
 use std::collections::HashMap;
@@ -102,6 +103,8 @@ pub struct AiRuntime {
     pub tools: Arc<ToolHub>,
     /// MCP servers and Spellbar's own server.
     pub mcp: Arc<mcp::McpRuntime>,
+    /// External providers, which features may answer with instead of the on-device model.
+    pub providers: Arc<providers::ProviderRuntime>,
     /// The bar's AI features, for the user's commands in Settings.
     pub ai: Arc<Ai>,
     _commands_watch: Option<FileWatch>,
@@ -150,6 +153,10 @@ pub fn start(
     ))));
     tools::add_spellbar_tools(app, &tools);
     let mcp = mcp::start(app, &config_dir, &tools);
+    let providers = Arc::new(providers::ProviderRuntime::open(
+        &config_dir,
+        spellbar_platform::secrets::Secrets::new(app.config().identifier.clone()),
+    ));
     let chats = open_chats(&chats_path, settings.keep_chats);
 
     let runtime = Arc::new_cyclic(|weak: &std::sync::Weak<AiRuntime>| {
@@ -174,6 +181,7 @@ pub fn start(
             cards: Mutex::new(HashMap::new()),
             tools,
             mcp,
+            providers,
             ai,
             _commands_watch: commands_watch,
         }
@@ -240,6 +248,15 @@ impl AiRuntime {
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// Offers the plugins' tools to the model and records the tool calls and provider
+    /// requests in their audit log.
+    pub fn connect_plugins(&self, plugins: &spellbar_builtins::plugins::Plugins) {
+        tools::add_plugin_tools(&self.tools, plugins);
+        let audit = plugins.clone();
+        self.providers
+            .set_audit(move |entry| audit.record_audit(entry));
     }
 
     /// The manifest in use.
@@ -360,8 +377,12 @@ impl AiRuntime {
         })
     }
 
-    /// Starts an answer with the current model.
+    /// Starts an answer: with the provider the request's feature uses, or else the current
+    /// on-device model.
     pub fn generate(&self, request: Request, sink: Sink) -> Result<u64, String> {
+        if let Some(provider) = self.providers.for_feature(request.feature.as_deref()) {
+            return self.providers.generate(provider, request, sink);
+        }
         let model = self.choose()?;
         let max_tokens = MAX_ANSWER_TOKENS.min(model.context_length / 2);
         let defaults = Sampling::default();
@@ -386,7 +407,18 @@ impl AiRuntime {
 
     /// Stops an answer.
     pub fn cancel(&self, call: u64) {
-        self.host.cancel(call);
+        if !self.providers.cancel(call) {
+            self.host.cancel(call);
+        }
+    }
+
+    /// The name of the model `feature` answers with, for the user.
+    pub fn model_name(&self, feature: &str) -> Option<String> {
+        if let Some(provider) = self.providers.for_feature(Some(feature)) {
+            return Some(format!("{} ({})", provider.model, provider.name));
+        }
+        let model = self.current_model()?;
+        Some(format!("{} ({})", model.family, model.quantization))
     }
 
     /// Stops the sidecar now, freeing the model's memory.
@@ -596,9 +628,8 @@ impl Backend for RuntimeAssistant {
 }
 
 impl Assistant for RuntimeAssistant {
-    fn model_name(&self) -> Option<String> {
-        let model = self.0.upgrade()?.current_model()?;
-        Some(format!("{} ({})", model.family, model.quantization))
+    fn model_name(&self, feature: &str) -> Option<String> {
+        self.0.upgrade()?.model_name(feature)
     }
 }
 

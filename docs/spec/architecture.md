@@ -44,7 +44,7 @@ crates/
   spellbar-broker/         capability model, permission checks, plugins.lock, audit log
   spellbar-market/         marketplaces: formats, built-in git client, packages, signatures, store
   spellbar-plugin-host/    sidecar: QuickJS runtimes, module loader, host API
-  spellbar-ai/             AI: sidecar protocol and supervisor, model manifest and downloads, chat history
+  spellbar-ai/             AI: sidecar protocol and supervisor, model manifest and downloads, chat history, external providers
   spellbar-ai-host/        sidecar: llama.cpp inference
   spellbar-mcp/            Model Context Protocol: client (stdio, Streamable HTTP) and the local server
   spellbar-protocol/       items, arguments and views shared by the app, built-ins and plugins
@@ -276,6 +276,22 @@ token by token; the view reads the translation out of the partial JSON while it 
 shows the detected language as "From". The target is `[ai] translate-to`, else the system's
 language; text already in it goes into English (or, for English, the system's other
 language).
+
+**External providers** (AI-7, `spellbar_ai::providers`) are optional. Settings › AI ›
+Providers adds a provider of one of four kinds: OpenAI-compatible (`POST
+{base}/chat/completions`), Anthropic-compatible (`POST {base}/v1/messages`), and Ollama and LM
+Studio on this computer through their OpenAI-compatible APIs. Each has a name, a base URL and
+a model; its API key lives in the system's credential store (`ai-provider-key:<id>`), never
+in a file. Answer With picks the provider per feature (`chat`, `quick-ai`, `commands`,
+`translate`, the request's `feature`); a feature without one uses the on-device model, which
+stays the default. `AiRuntime::generate` sends a request whose feature has a provider to it
+instead of the sidecar: on its own thread, streaming server-sent events into the same `Sink`,
+with tools in the API's own format and a JSON Schema constraint as `response_format` or
+`output_config.format`. Its call IDs start at 2^48 so cancelling knows where a call runs, and
+cancelling ends the call at once. A provider whose URL's host is not this computer is marked
+"Leaves this computer" in Settings, the chat composer and the privacy dashboard, and must use
+`https://`. Every request is in the audit log under `ai.provider` with the provider, model,
+feature and host, never the text.
 
 **The chat window** (label `chat`, `chat.html`) lists conversations from `ai-chats.sqlite` in
 the data folder (or a database in memory when `[ai] keep-chats` is off), searched by title and
@@ -1370,6 +1386,11 @@ its problem and left out.
 `{ "kind": "stdio", "command", "args", "env" }` or `{ "kind": "http", "url", "headers" }`) and
 `server`, Spellbar's own: `enabled`, `port`, `exposed` (tool keys) and `clients` (`name`,
 `approved`, `lastSeen`). Settings › AI writes it.
+
+**AI providers** (`ai-providers.json`, AI-7) holds `providers` (each with `id`, `name`,
+`kind`: `openai`, `anthropic`, `ollama` or `lmStudio`, `baseUrl` and `model`) and `features`,
+which maps a feature (`chat`, `quick-ai`, `commands`, `translate`) to a provider's `id`.
+Settings › AI writes it; API keys are in the credential store, not here.
 
 **AI tool policies** (`ai-tools.json`, AI-5) map tool keys (`spellbar:search-files`,
 `plugin:acme.issues/create-issue`) to `"allow"`, `"ask-once"`, `"ask"` or `"off"` under

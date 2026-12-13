@@ -3,6 +3,7 @@ import type {
   Chat,
   ChatBackend,
   ChatMessage,
+  ChatProvider,
   ChatStream,
   ChatTarget,
   ToolCard,
@@ -20,6 +21,8 @@ export interface MockChatOptions {
   target?: ChatTarget;
   /** The clipboard's text. */
   clipboard?: string | null;
+  /** The external provider the chat answers with. */
+  provider?: ChatProvider | null;
   /** Answers every question with this; by default a short Markdown answer. */
   answer?: (question: string) => string;
   /**
@@ -334,6 +337,7 @@ export function createMockChatBackend(options: MockChatOptions = {}): ChatBacken
       window.open(url, "_blank", "noopener");
     },
     openSettings: async () => wait(undefined),
+    provider: async () => wait(options.provider ?? null),
     onStream: (listener) => {
       streamListeners.add(listener);
       return () => streamListeners.delete(listener);

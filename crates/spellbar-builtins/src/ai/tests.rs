@@ -67,7 +67,7 @@ impl Backend for FakeAssistant {
 }
 
 impl Assistant for FakeAssistant {
-    fn model_name(&self) -> Option<String> {
+    fn model_name(&self, _feature: &str) -> Option<String> {
         Some("Test Model".into())
     }
 }

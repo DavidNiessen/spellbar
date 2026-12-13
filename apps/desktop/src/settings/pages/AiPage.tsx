@@ -28,6 +28,7 @@ import type {
 import { useField } from "../useField";
 import styles from "./AiPage.module.css";
 import { McpSettings } from "./McpSettings";
+import { ProvidersSettings } from "./ProvidersSettings";
 import pageStyles from "./pages.module.css";
 
 /** "1.3 GB", "540 MB". */
@@ -420,6 +421,7 @@ export function AiPage() {
           onChanged={(tools) => setState((current) => current && { ...current, tools })}
         />
       )}
+      {state && <ProvidersSettings />}
       {state && <McpSettings />}
 
       {deleting && (
