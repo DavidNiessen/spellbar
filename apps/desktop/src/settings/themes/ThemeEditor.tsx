@@ -351,22 +351,24 @@ export function ThemeEditor({ initial, savedId, taken, onClose }: ThemeEditorPro
           <ChevronLeft size={15} aria-hidden="true" /> Themes
         </Button>
         <h2>{theme.name || "Untitled Theme"}</h2>
-        <Button onClick={() => void exportFile()} disabled={!canSave}>
-          Export…
-        </Button>
-        <Button onClick={() => setSubmitting(true)} disabled={!canSave}>
-          Prepare for Submission…
-        </Button>
-        <Button onClick={() => void save(false)} disabled={!canSave || !dirty}>
-          Save
-        </Button>
-        <Button
-          variant="primary"
-          onClick={() => void save(true)}
-          disabled={!canSave || (!dirty && settings.appearance.themeId === saved.id)}
-        >
-          Save and Use
-        </Button>
+        <span className={styles.editorButtons}>
+          <Button onClick={() => void exportFile()} disabled={!canSave}>
+            Export…
+          </Button>
+          <Button onClick={() => setSubmitting(true)} disabled={!canSave}>
+            Prepare for Submission…
+          </Button>
+          <Button onClick={() => void save(false)} disabled={!canSave || !dirty}>
+            Save
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => void save(true)}
+            disabled={!canSave || (!dirty && settings.appearance.themeId === saved.id)}
+          >
+            Save and Use
+          </Button>
+        </span>
       </div>
       {status ? <Banner tone={status.tone}>{status.text}</Banner> : null}
       <div className={styles.editorLayout}>

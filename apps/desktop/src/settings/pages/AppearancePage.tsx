@@ -120,7 +120,7 @@ export function AppearancePage() {
 
   return (
     <>
-      <Section title="Appearance">
+      <Section title="Light and Dark">
         <SettingRow
           id="theme"
           label="Appearance"
@@ -151,9 +151,7 @@ export function AppearancePage() {
       </Section>
       <section id={rowAnchor("themes")} aria-labelledby="appearance-themes">
         <div className={styles.toolbar}>
-          <h2 id="appearance-themes" className={styles.cardName} style={{ margin: 0 }}>
-            Theme
-          </h2>
+          <h2 id="appearance-themes">Theme</h2>
           <span className={styles.spacer} />
           <Button
             onClick={() => {

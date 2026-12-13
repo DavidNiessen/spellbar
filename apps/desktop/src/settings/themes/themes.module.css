@@ -2,8 +2,15 @@
 
 /* --- The preview ------------------------------------------------------------------- */
 
+.stageSlot {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
 .stageBox {
   position: relative;
+  flex: none;
   overflow: hidden;
   border-radius: var(--g-radius-md);
   box-shadow: inset 0 0 0 1px var(--g-separator);
@@ -64,11 +71,11 @@
 }
 
 .previewBar {
-  width: 660px;
+  width: 620px;
 }
 
 .previewForm {
-  width: 380px;
+  width: 420px;
 }
 
 /* The panels as the bar draws them over a translucent material. */
@@ -245,6 +252,13 @@
   flex: 1;
 }
 
+.toolbar h2 {
+  margin: 0 var(--g-space-1);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+  font-weight: var(--g-weight-semibold);
+}
+
 .broken {
   margin: var(--g-space-3) 0 0;
   padding: var(--g-space-3) var(--g-space-4);
@@ -272,13 +286,14 @@
 
 .editorHeader {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--g-space-2);
   align-items: center;
   margin-bottom: var(--g-space-3);
 }
 
 .editorHeader h2 {
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
   margin: 0;
   overflow: hidden;
@@ -616,4 +631,11 @@ textarea.field {
   margin: 2px 0 0;
   color: var(--g-text-secondary);
   font-size: var(--g-text-sm);
+}
+
+.editorButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-2);
+  margin-left: auto;
 }

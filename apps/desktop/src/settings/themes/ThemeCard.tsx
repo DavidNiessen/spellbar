@@ -32,14 +32,16 @@ export function ScaledStage({
     return () => observer.disconnect();
   }, [width]);
   const scale = Math.min(1, available / width, maxHeight ? maxHeight / height : 1);
+  // The box takes the scaled size; the outer element measures what the column offers.
   return (
-    <div
-      ref={boxRef}
-      className={styles.stageBox}
-      style={{ height: Math.round(height * scale), maxWidth: width }}
-    >
-      <div className={styles.stage} style={{ width, height, transform: `scale(${scale})` }}>
-        {children}
+    <div ref={boxRef} className={styles.stageSlot}>
+      <div
+        className={styles.stageBox}
+        style={{ height: Math.round(height * scale), width: Math.round(width * scale) }}
+      >
+        <div className={styles.stage} style={{ width, height, transform: `scale(${scale})` }}>
+          {children}
+        </div>
       </div>
     </div>
   );

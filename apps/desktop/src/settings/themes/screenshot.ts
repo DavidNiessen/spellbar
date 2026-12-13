@@ -344,14 +344,7 @@ function form(context: CanvasRenderingContext2D, tokens: Tokens, font: string, b
     font,
     align: "center",
   });
-  footer(
-    context,
-    tokens,
-    font,
-    box,
-    { message: "Could not reach the calendar", failure: true },
-    "Create Event",
-  );
+  footer(context, tokens, font, box, { message: "Not saved", failure: true }, "Create Event");
 }
 
 /** Draws one screenshot of `theme` in `appearance` on `canvas`. */

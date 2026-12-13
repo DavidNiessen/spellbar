@@ -242,7 +242,7 @@ export function ThemePreview({
                 primaryAction={SAMPLE_FORM.actions[0]}
                 primaryShortcut="mod+Enter"
                 hasActions
-                toast={{ style: "failure", message: "Could not reach the calendar" }}
+                toast={{ style: "failure", message: "Not saved" }}
                 location={null}
                 iconUrl={noIcon}
                 onRunPrimary={noop}
