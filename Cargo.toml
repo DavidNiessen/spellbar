@@ -54,6 +54,7 @@ spellbar-emoji = { path = "crates/spellbar-emoji" }
 spellbar-builtins = { path = "crates/spellbar-builtins" }
 spellbar-placeholders = { path = "crates/spellbar-placeholders" }
 spellbar-index = { path = "crates/spellbar-index" }
+spellbar-content = { path = "crates/spellbar-content" }
 spellbar-plugin = { path = "crates/spellbar-plugin" }
 spellbar-broker = { path = "crates/spellbar-broker" }
 spellbar-market = { path = "crates/spellbar-market" }
@@ -105,6 +106,9 @@ md-5 = "0.11"
 sha1 = "0.11"
 sha2 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+tantivy = { version = "0.27", default-features = false, features = ["mmap", "lz4-compression"] }
+pdf-extract = "0.12"
+rqrr = { version = "0.11", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 semver = { version = "1.0.28", features = ["serde"] }
 regex = "1.13"
