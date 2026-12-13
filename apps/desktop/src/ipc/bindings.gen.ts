@@ -617,6 +617,71 @@ export const commands = {
 	focusSavePreset: (preset: FocusPreset_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<FocusPreset_Serialize>("focus_save_preset", { preset }, options),
 	/** Removes preset `id`. */
 	focusRemovePreset: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("focus_remove_preset", { id }, options),
+	/** Everything Settings › Sync & Backup shows. */
+	syncState: (options?: InvokeOptions) => __TAURI_INVOKE<SyncState_Serialize>("sync_state", undefined, options),
+	/**
+	 * Saves this computer's choices for git sync and backups (not the config folder, which
+	 * moves with [`sync_move`]).
+	 */
+	syncSetSettings: (settings: LocalSettings_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_set_settings", { settings }, options),
+	/** What moving the config folder to `folder` would do. */
+	syncMovePreview: (folder: string, options?: InvokeOptions) => __TAURI_INVOKE<MovePreview_Serialize>("sync_move_preview", { folder }, options),
+	/** Moves the config folder to `folder` and restarts the app. */
+	syncMove: (folder: string, choice: MoveChoice, options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_move", { folder, choice }, options),
+	/**
+	 * Makes the config folder a git repository with `url` as its remote, keeps `token` (when
+	 * given) in the credential store, and syncs.
+	 */
+	syncGitConnect: (url: string, branch: string, token: string | null, options?: InvokeOptions) => __TAURI_INVOKE<SyncOutcome_Serialize>("sync_git_connect", { url, branch, token }, options),
+	/** Syncs now; `decisions` decide the conflicts the last sync found. */
+	syncGitNow: (decisions: ConflictDecision[] | null, options?: InvokeOptions) => __TAURI_INVOKE<SyncOutcome_Serialize>("sync_git_now", { decisions }, options),
+	/** Keeps the HTTPS token for git sync in the credential store, or forgets it (`None`). */
+	syncGitSetToken: (token: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_git_set_token", { token }, options),
+	/** Decides a copy a sync service left: use it in place of the file, or delete it. */
+	syncResolveCopy: (copy: string, useCopy: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_resolve_copy", { copy, useCopy }, options),
+	/** Asks where to save exported settings; `None` when cancelled. */
+	syncPickExport: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("sync_pick_export", undefined, options),
+	/** Asks for a settings file to import; `None` when cancelled. */
+	syncPickImport: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("sync_pick_import", undefined, options),
+	/** Exports the synced files of the config folder to `path`; returns how many. */
+	syncExport: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("sync_export", { path }, options),
+	/** What importing the settings file at `path` would change. */
+	syncImportPreview: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<ImportPreview_Serialize>("sync_import_preview", { path }, options),
+	/**
+	 * Imports the settings file at `path` (only `paths` of its files when given), after a
+	 * backup; returns the files changed.
+	 */
+	syncImport: (path: string, paths: string[] | null, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("sync_import", { path, paths }, options),
+	/** Backs up the config folder now. */
+	backupNow: (options?: InvokeOptions) => __TAURI_INVOKE<BackupInfo | null>("backup_now", undefined, options),
+	/** What restoring backup `id` would change. */
+	backupPreview: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<FileChange_Serialize[]>("backup_preview", { id }, options),
+	/** Restores backup `id` (only `paths` of its files when given); returns the files changed. */
+	backupRestore: (id: string, paths: string[] | null, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("backup_restore", { id, paths }, options),
+	/** Deletes backup `id`. */
+	backupDelete: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("backup_delete", { id }, options),
+	/** Shows the backups folder in the file manager. */
+	backupReveal: (options?: InvokeOptions) => __TAURI_INVOKE<null>("backup_reveal", undefined, options),
+	/** Keeps the settings of `table` in `settings.toml` for this computer, or shares them again. */
+	settingsPinTable: (table: string, pinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("settings_pin_table", { table, pinned }, options),
+	/** Reads the pack at `source` (a git repository or a folder) and previews installing it. */
+	packPreview: (source: string, options?: InvokeOptions) => __TAURI_INVOKE<PackPreview_Serialize>("pack_preview", { source }, options),
+	/** Fetches the installed pack `name` again and previews the update. */
+	packUpdatePreview: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<PackPreview_Serialize>("pack_update_preview", { name }, options),
+	/** Installs the previewed pack; items with a conflict are replaced only when in `replace`. */
+	packInstall: (token: number | null, replace: ItemKey[], autoUpdate: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("pack_install", { token, replace, autoUpdate }, options),
+	/** What removing the pack `name` would do. */
+	packRemoval: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<RemovalPlan>("pack_removal", { name }, options),
+	/** Removes the pack `name` and the items it owns (changed ones too with `remove_changed`). */
+	packRemove: (name: string, removeChanged: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("pack_remove", { name, removeChanged }, options),
+	/** Turns automatic updates of the pack `name` on or off. */
+	packSetAutoUpdate: (name: string, on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("pack_set_auto_update", { name, on }, options),
+	/** Checks every pack for updates now (installing none). */
+	packCheck: (options?: InvokeOptions) => __TAURI_INVOKE<null>("pack_check", undefined, options),
+	/** The items of the config folder that can go into a pack. */
+	packLocalItems: (options?: InvokeOptions) => __TAURI_INVOKE<LocalItem_Serialize[]>("pack_local_items", undefined, options),
+	/** Writes a pack of the chosen items into a folder, commits it and, when asked, pushes it. */
+	packExport: (request: PackExport_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PackExported_Serialize>("pack_export", { request }, options),
 };
 
 /** Events */
@@ -646,6 +711,7 @@ export const events = {
 	showWorkflow: makeEvent<ShowWorkflow, ShowWorkflow>("show-workflow"),
 	storeChanged: makeEvent<StoreChanged, StoreChanged>("store-changed"),
 	storeTargetChanged: makeEvent<StoreTargetChanged_Serialize, StoreTargetChanged_Deserialize>("store-target-changed"),
+	syncChanged: makeEvent<SyncChanged, SyncChanged>("sync-changed"),
 	themesChanged: makeEvent<ThemesChanged, ThemesChanged>("themes-changed"),
 	translatorStream: makeEvent<TranslatorStream_Serialize, TranslatorStream_Deserialize>("translator-stream"),
 	updateChanged: makeEvent<UpdateChanged_Serialize, UpdateChanged_Deserialize>("update-changed"),
@@ -1371,6 +1437,70 @@ export type AuditRow_Serialize = {
 export type AutomationsSettings = {
 	/**  Shortcuts from the macOS Shortcuts app show up in root search. */
 	shortcutsInRoot: boolean,
+};
+
+/**  One backup. */
+export type BackupInfo = {
+	/**  Its file name without the extension. */
+	id: string,
+	/**  When it was made, in milliseconds since the Unix epoch. */
+	createdMs: number | null,
+	/**  Why. */
+	reason: BackupReason,
+	/**  The computer it was made on. */
+	machine: string,
+	/**  How many files it holds. */
+	files: number,
+	/**  The size of the backup file. */
+	size: number | null,
+};
+
+/**  Why a backup was made. */
+export type BackupReason = 
+/**  On the schedule. */
+"scheduled" | 
+/**  By hand; kept until deleted. */
+"manual" | 
+/**  Before an import replaced files. */
+"before-import" | 
+/**  Before a restore replaced files. */
+"before-restore" | 
+/**  Before a sync brought changes from another computer. */
+"before-sync" | 
+/**  Before the config folder moved. */
+"before-move" | 
+/**  Before a pack was installed, updated or removed. */
+"before-pack";
+
+/**  Backups on this computer. */
+export type BackupSettings = BackupSettings_Serialize | BackupSettings_Deserialize;
+
+/**  Backups on this computer. */
+export type BackupSettings_Deserialize = {
+	/**  Whether to back up on a schedule. */
+	enabled?: boolean,
+	/**  Hours between scheduled backups, 1 to 168. */
+	intervalHours?: number,
+	/**  The newest this many are kept. */
+	keepLast?: number,
+	/**  The newest of each of this many days. */
+	days?: number,
+	/**  The newest of each of this many weeks. */
+	weeks?: number,
+};
+
+/**  Backups on this computer. */
+export type BackupSettings_Serialize = {
+	/**  Whether to back up on a schedule. */
+	enabled: boolean,
+	/**  Hours between scheduled backups, 1 to 168. */
+	intervalHours: number,
+	/**  The newest this many are kept. */
+	keepLast: number,
+	/**  The newest of each of this many days. */
+	days: number,
+	/**  The newest of each of this many weeks. */
+	weeks: number,
 };
 
 /**  The bar. */
@@ -2132,6 +2262,15 @@ export type ConfigFile =
 /**  The folder with the app's log files. */
 "logs";
 
+/**  Where the config folder's location came from. */
+export type ConfigSource = 
+/**  The OS's place for app config. */
+"default" | 
+/**  `SPELLBAR_CONFIG_DIR`. */
+"environment" | 
+/**  Chosen in Settings › Sync. */
+"chosen";
+
 /**  A question to confirm before an action with consequences, such as restarting. */
 export type Confirmation = Confirmation_Serialize | Confirmation_Deserialize;
 
@@ -2158,6 +2297,48 @@ export type Confirmation_Serialize = {
 	/**  Draw the confirming button as destructive. */
 	destructive: boolean,
 };
+
+/**  A copy a sync service left. */
+export type ConflictCopy = ConflictCopy_Serialize | ConflictCopy_Deserialize;
+
+/**  A copy a sync service left. */
+export type ConflictCopy_Deserialize = {
+	/**  The copy's path in the config folder. */
+	copy: string,
+	/**  The file it is a copy of. */
+	original: string,
+	/**  How using the copy would change the file. */
+	change?: FileChange_Deserialize | null,
+};
+
+/**  A copy a sync service left. */
+export type ConflictCopy_Serialize = {
+	/**  The copy's path in the config folder. */
+	copy: string,
+	/**  The file it is a copy of. */
+	original: string,
+	/**  How using the copy would change the file. */
+	change: FileChange_Serialize | null,
+};
+
+/**  How the user decided one conflict. */
+export type ConflictDecision = {
+	/**  The file. */
+	path: string,
+	/**  The decision. */
+	resolution: Resolution,
+};
+
+/**  Why a file could not be merged. */
+export type ConflictKind = 
+/**  Both changed the same lines differently, or the file is not text. */
+"both-changed" | 
+/**  Both added a file at this path with different contents. */
+"both-added" | 
+/**  This computer deleted the file, the other side changed it. */
+"deleted-here" | 
+/**  The other side deleted the file, this computer changed it. */
+"deleted-there";
 
 /**  Contacts (CONTACT-1). */
 export type Contacts = {
@@ -2764,6 +2945,61 @@ export type FieldError = {
 	message: string,
 };
 
+/**  One file that changes, with a preview of how. */
+export type FileChange = FileChange_Serialize | FileChange_Deserialize;
+
+/**  How a file changes. */
+export type FileChangeKind = 
+/**  The file is new. */
+"added" | 
+/**  The file is deleted. */
+"removed" | 
+/**  The file's contents change. */
+"modified";
+
+/**  One file that changes, with a preview of how. */
+export type FileChange_Deserialize = {
+	/**  The path relative to the folder. */
+	path: string,
+	/**  How it changes. */
+	kind: FileChangeKind,
+	/**  Lines added. */
+	added: number,
+	/**  Lines removed. */
+	removed: number,
+	/**
+	 *  The changed lines with a little context, `+`/`-`/` ` first on each line and `@@`
+	 *  lines between stretches; `None` for files that are not text.
+	 */
+	preview?: string | null,
+};
+
+/**  One file that changes, with a preview of how. */
+export type FileChange_Serialize = {
+	/**  The path relative to the folder. */
+	path: string,
+	/**  How it changes. */
+	kind: FileChangeKind,
+	/**  Lines added. */
+	added: number,
+	/**  Lines removed. */
+	removed: number,
+	/**
+	 *  The changed lines with a little context, `+`/`-`/` ` first on each line and `@@`
+	 *  lines between stretches; `None` for files that are not text.
+	 */
+	preview: string | null,
+};
+
+/**  How a file of the config folder is treated. */
+export type FileClass = 
+/**  Synced, exported, backed up. */
+"synced" | 
+/**  Backed up, never synced or exported. */
+"local" | 
+/**  Never copied. */
+"secret";
+
 /**  The file index at a glance. */
 export type FileIndexStatus = FileIndexStatus_Serialize | FileIndexStatus_Deserialize;
 
@@ -3303,6 +3539,64 @@ export type General = {
 	checkForUpdates: boolean,
 };
 
+/**  Git sync on this computer. */
+export type GitSettings = GitSettings_Serialize | GitSettings_Deserialize;
+
+/**  Git sync on this computer. */
+export type GitSettings_Deserialize = {
+	/**  Whether to sync on a schedule (and at start). */
+	autoSync?: boolean,
+	/**  Minutes between syncs, 5 to 1440. */
+	intervalMinutes?: number,
+	/**  The user name for HTTPS; most hosts take any with a token. */
+	username?: string | null,
+};
+
+/**  Git sync on this computer. */
+export type GitSettings_Serialize = {
+	/**  Whether to sync on a schedule (and at start). */
+	autoSync: boolean,
+	/**  Minutes between syncs, 5 to 1440. */
+	intervalMinutes: number,
+	/**  The user name for HTTPS; most hosts take any with a token. */
+	username: string | null,
+};
+
+/**  Git sync as the window shows it. */
+export type GitState = GitState_Serialize | GitState_Deserialize;
+
+/**  Git sync as the window shows it. */
+export type GitState_Deserialize = {
+	/**  The repository. */
+	repo: RepoStatus_Deserialize,
+	/**  Whether a token is in the credential store. */
+	hasToken: boolean,
+	/**  When the last sync ran. */
+	lastSyncMs?: number | null,
+	/**  Why it failed. */
+	lastError?: string | null,
+	/**  What it did. */
+	lastSummary?: string | null,
+	/**  Files to decide before the next sync. */
+	conflicts: SyncConflict_Deserialize[],
+};
+
+/**  Git sync as the window shows it. */
+export type GitState_Serialize = {
+	/**  The repository. */
+	repo: RepoStatus_Serialize,
+	/**  Whether a token is in the credential store. */
+	hasToken: boolean,
+	/**  When the last sync ran. */
+	lastSyncMs: number | null,
+	/**  Why it failed. */
+	lastError: string | null,
+	/**  What it did. */
+	lastSummary: string | null,
+	/**  Files to decide before the next sync. */
+	conflicts: SyncConflict_Serialize[],
+};
+
 /**  What a grid tile shows. */
 export type GridContent = 
 /**  A large emoji or text symbol. */
@@ -3595,6 +3889,37 @@ export type ImageFit =
 /**  Fills the card, cropped. */
 "cover";
 
+/**  What importing a settings file would do. */
+export type ImportPreview = ImportPreview_Serialize | ImportPreview_Deserialize;
+
+/**  What importing a settings file would do. */
+export type ImportPreview_Deserialize = {
+	/**  The computer it was exported on. */
+	machine: string,
+	/**  When, in milliseconds since the Unix epoch. */
+	createdMs: number | null,
+	/**  The app version that exported it. */
+	appVersion: string,
+	/**  How many files it holds. */
+	files: number,
+	/**  How the config folder would change. */
+	changes: FileChange_Deserialize[],
+};
+
+/**  What importing a settings file would do. */
+export type ImportPreview_Serialize = {
+	/**  The computer it was exported on. */
+	machine: string,
+	/**  When, in milliseconds since the Unix epoch. */
+	createdMs: number | null,
+	/**  The app version that exported it. */
+	appVersion: string,
+	/**  How many files it holds. */
+	files: number,
+	/**  How the config folder would change. */
+	changes: FileChange_Serialize[],
+};
+
 /**  What the file index is doing. */
 export type IndexPhase = 
 /**  File search could not start. */
@@ -3693,6 +4018,17 @@ export type InstalledThemeInfo_Serialize = {
 /**  One searchable thing: an app, a command, a file, an answer... */
 export type Item = Item_Serialize | Item_Deserialize;
 
+/**  Why an item needs a decision. */
+export type ItemConflict = 
+/**  The user has an item with this ID. */
+{ kind: "exists" } | 
+/**  Another pack owns an item with this ID. */
+{ kind: "ownedBy"; 
+/**  That pack's title. */
+pack: string } | 
+/**  The user changed the item since the pack installed it. */
+{ kind: "changedLocally" };
+
 /**  Detail pane of a list row: Markdown and/or metadata. */
 export type ItemDetail = ItemDetail_Serialize | ItemDetail_Deserialize;
 
@@ -3719,6 +4055,14 @@ export type ItemDetail_Serialize = {
  *  for the same thing across restarts and refreshes.
  */
 export type ItemId = string;
+
+/**  An item's kind and ID, which name it in a pack and in the user's files. */
+export type ItemKey = {
+	/**  The kind. */
+	kind: PackItemKind,
+	/**  The ID: the entry's `id`, or the file name (without `.toml` or `.json`). */
+	id: string,
+};
 
 /**  What an item is. Decides default icons and lets the UI and filters treat kinds differently. */
 export type ItemKind = 
@@ -4050,6 +4394,29 @@ export type ListView_Serialize = {
 	pagination: Pagination | null,
 };
 
+/**  An item of the config folder, for picking what goes into a pack. */
+export type LocalItem = LocalItem_Serialize | LocalItem_Deserialize;
+
+/**  An item of the config folder, for picking what goes into a pack. */
+export type LocalItem_Deserialize = {
+	/**  The kind and ID. */
+	key: ItemKey,
+	/**  The name. */
+	name: string,
+	/**  The title of the pack that installed it, if one did. */
+	pack?: string | null,
+};
+
+/**  An item of the config folder, for picking what goes into a pack. */
+export type LocalItem_Serialize = {
+	/**  The kind and ID. */
+	key: ItemKey,
+	/**  The name. */
+	name: string,
+	/**  The title of the pack that installed it, if one did. */
+	pack: string | null,
+};
+
 /**  The local server's settings, as Settings changes them. */
 export type LocalServerFields = {
 	/**  Turned on. */
@@ -4101,6 +4468,29 @@ export type LocalServerState_Serialize = {
 	clients: ClientEntry_Serialize[],
 	/**  Spellbar's tools it could offer. */
 	tools: ExposableTool[],
+};
+
+/**  This computer's choices, in `sync.json` of the data folder (never synced). */
+export type LocalSettings = LocalSettings_Serialize | LocalSettings_Deserialize;
+
+/**  This computer's choices, in `sync.json` of the data folder (never synced). */
+export type LocalSettings_Deserialize = {
+	/**  The config folder chosen in Settings › Sync; the OS's place when `None`. */
+	configFolder?: string | null,
+	/**  Git sync. */
+	git?: GitSettings_Deserialize,
+	/**  Backups. */
+	backups?: BackupSettings_Deserialize,
+};
+
+/**  This computer's choices, in `sync.json` of the data folder (never synced). */
+export type LocalSettings_Serialize = {
+	/**  The config folder chosen in Settings › Sync; the OS's place when `None`. */
+	configFolder: string | null,
+	/**  Git sync. */
+	git: GitSettings_Serialize,
+	/**  Backups. */
+	backups: BackupSettings_Serialize,
 };
 
 /**  How much the app logs. */
@@ -4185,6 +4575,48 @@ downloaded: number | null } |
 { state: "installed" } | 
 /**  An older version is installed; the manifest has new files. */
 { state: "updateAvailable" };
+
+/**  How the config folder moves. */
+export type MoveChoice = 
+/**  Copy this computer's files there, replacing what is there. */
+"copy-mine" | 
+/**  Use the files there; this computer's are kept in a backup. */
+"use-theirs";
+
+/**  What moving the config folder would do. */
+export type MovePreview = MovePreview_Serialize | MovePreview_Deserialize;
+
+/**  What moving the config folder would do. */
+export type MovePreview_Deserialize = {
+	/**  The folder. */
+	target: string,
+	/**  Whether it holds Spellbar settings already (from another computer, say). */
+	hasSettings: boolean,
+	/**  Whether it is a git repository. */
+	isRepository: boolean,
+	/**  Whether it is the OS's place for the config folder. */
+	isDefault: boolean,
+	/**  How copying this computer's files there would change what is there. */
+	replaced: FileChange_Deserialize[],
+	/**  How many synced files are there. */
+	theirFiles: number,
+};
+
+/**  What moving the config folder would do. */
+export type MovePreview_Serialize = {
+	/**  The folder. */
+	target: string,
+	/**  Whether it holds Spellbar settings already (from another computer, say). */
+	hasSettings: boolean,
+	/**  Whether it is a git repository. */
+	isRepository: boolean,
+	/**  Whether it is the OS's place for the config folder. */
+	isDefault: boolean,
+	/**  How copying this computer's files there would change what is there. */
+	replaced: FileChange_Serialize[],
+	/**  How many synced files are there. */
+	theirFiles: number,
+};
 
 /**  A note with its text. */
 export type NoteFile = {
@@ -4335,6 +4767,21 @@ export type Output =
 /**  Copied, with a HUD. */
 "copy";
 
+/**  A setting whose value for this computer comes from an override. */
+export type Override = {
+	/**  The setting, as `table.key`. */
+	key: string,
+	/**  Where its value comes from. */
+	layer: OverrideLayer,
+};
+
+/**  Where a value for this computer comes from. */
+export type OverrideLayer = 
+/**  `[machine.<this computer>.<table>]`. */
+"machine" | 
+/**  `[os.<this system>.<table>]`. */
+"os";
+
 /**  Spellbar's own content index at a glance. */
 export type OwnContentIndexStatus = {
 	/**  What it is doing. */
@@ -4347,6 +4794,204 @@ export type OwnContentIndexStatus = {
 	failed: number | null,
 	/**  Bytes on disk. */
 	diskBytes: number | null,
+};
+
+/**  What to put in a new pack and where. */
+export type PackExport = PackExport_Serialize | PackExport_Deserialize;
+
+/**  What to put in a new pack and where. */
+export type PackExport_Deserialize = {
+	/**  The manifest. */
+	manifest: PackManifest_Deserialize,
+	/**  The items. */
+	items: ItemKey[],
+	/**  The folder to write the pack to: a git repository's, or one that becomes one. */
+	folder: string,
+	/**  The repository to publish to; the folder's `origin` stays when empty. */
+	remote?: string | null,
+	/**  Whether to push to the remote. */
+	publish: boolean,
+};
+
+/**  What to put in a new pack and where. */
+export type PackExport_Serialize = {
+	/**  The manifest. */
+	manifest: PackManifest_Serialize,
+	/**  The items. */
+	items: ItemKey[],
+	/**  The folder to write the pack to: a git repository's, or one that becomes one. */
+	folder: string,
+	/**  The repository to publish to; the folder's `origin` stays when empty. */
+	remote: string | null,
+	/**  Whether to push to the remote. */
+	publish: boolean,
+};
+
+/**  What making a pack did. */
+export type PackExported = PackExported_Serialize | PackExported_Deserialize;
+
+/**  What making a pack did. */
+export type PackExported_Deserialize = {
+	/**  Files written or deleted in the folder. */
+	changed: string[],
+	/**  The commit made, abbreviated; `None` when nothing changed. */
+	commit?: string | null,
+	/**  Whether it was pushed. */
+	published: boolean,
+};
+
+/**  What making a pack did. */
+export type PackExported_Serialize = {
+	/**  Files written or deleted in the folder. */
+	changed: string[],
+	/**  The commit made, abbreviated; `None` when nothing changed. */
+	commit: string | null,
+	/**  Whether it was pushed. */
+	published: boolean,
+};
+
+/**  An installed pack. */
+export type PackInfo = PackInfo_Serialize | PackInfo_Deserialize;
+
+/**  An installed pack. */
+export type PackInfo_Deserialize = {
+	/**  Its name. */
+	name: string,
+	/**  Its title. */
+	title: string,
+	/**  Where it comes from, for people. */
+	source: string,
+	/**  The branch or tag it follows. */
+	reference?: string | null,
+	/**  The commit installed, abbreviated. */
+	commit: string,
+	/**  When it was installed or updated. */
+	updatedMs: number | null,
+	/**  Whether updates install on their own. */
+	autoUpdate: boolean,
+	/**  How many items it owns. */
+	items: number,
+	/**  Whether the repository has a newer commit. */
+	updateAvailable: boolean,
+	/**  Why it could not be checked. */
+	problem?: string | null,
+};
+
+/**  An installed pack. */
+export type PackInfo_Serialize = {
+	/**  Its name. */
+	name: string,
+	/**  Its title. */
+	title: string,
+	/**  Where it comes from, for people. */
+	source: string,
+	/**  The branch or tag it follows. */
+	reference: string | null,
+	/**  The commit installed, abbreviated. */
+	commit: string,
+	/**  When it was installed or updated. */
+	updatedMs: number | null,
+	/**  Whether updates install on their own. */
+	autoUpdate: boolean,
+	/**  How many items it owns. */
+	items: number,
+	/**  Whether the repository has a newer commit. */
+	updateAvailable: boolean,
+	/**  Why it could not be checked. */
+	problem: string | null,
+};
+
+/**  The kinds of items a pack holds. */
+export type PackItemKind = 
+/**  `[[quicklinks]]` in `quicklinks.toml`. */
+"quicklink" | 
+/**  `[[snippets]]` in `snippets.toml`. */
+"snippet" | 
+/**  A file in `scripts/`. */
+"script" | 
+/**  `[[commands]]` in `ai-commands.toml`. */
+"ai-command" | 
+/**  A file in `workflows/`. */
+"workflow" | 
+/**  `[[commands]]` in `window-layouts.toml`. */
+"window-command" | 
+/**  `[[layouts]]` in `window-layouts.toml`. */
+"window-layout" | 
+/**  A file in `themes/`. */
+"theme";
+
+/**  What `spellbar-pack.json` says. */
+export type PackManifest = PackManifest_Serialize | PackManifest_Deserialize;
+
+/**  What `spellbar-pack.json` says. */
+export type PackManifest_Deserialize = {
+	/**  The schema, for editors. */
+	$schema?: string | null,
+	/**  Lowercase letters, digits and dashes; unique among the packs a person adds. */
+	name: string,
+	/**  The pack's name for people. */
+	title: string,
+	/**  What it is for. */
+	description?: string,
+	/**  Who keeps it. */
+	author?: string | null,
+	/**  A version for people; updates follow the repository's commits. */
+	version?: string | null,
+};
+
+/**  What `spellbar-pack.json` says. */
+export type PackManifest_Serialize = {
+	/**  The schema, for editors. */
+	$schema?: string,
+	/**  Lowercase letters, digits and dashes; unique among the packs a person adds. */
+	name: string,
+	/**  The pack's name for people. */
+	title: string,
+	/**  What it is for. */
+	description?: string,
+	/**  Who keeps it. */
+	author?: string,
+	/**  A version for people; updates follow the repository's commits. */
+	version?: string,
+};
+
+/**  A preview of installing or updating a pack. */
+export type PackPreview = PackPreview_Serialize | PackPreview_Deserialize;
+
+/**  A preview of installing or updating a pack. */
+export type PackPreview_Deserialize = {
+	/**  Hand back to [`pack_install`]. */
+	token: number | null,
+	/**  The pack's manifest. */
+	manifest: PackManifest_Deserialize,
+	/**  Where it comes from, for people. */
+	source: string,
+	/**  The commit, abbreviated; empty for a folder. */
+	commit: string,
+	/**  Whether it is installed already. */
+	update: boolean,
+	/**  The items. */
+	items: PlanItem_Deserialize[],
+	/**  Items that could not be read. */
+	problems: string[],
+};
+
+/**  A preview of installing or updating a pack. */
+export type PackPreview_Serialize = {
+	/**  Hand back to [`pack_install`]. */
+	token: number | null,
+	/**  The pack's manifest. */
+	manifest: PackManifest_Serialize,
+	/**  Where it comes from, for people. */
+	source: string,
+	/**  The commit, abbreviated; empty for a folder. */
+	commit: string,
+	/**  Whether it is installed already. */
+	update: boolean,
+	/**  The items. */
+	items: PlanItem_Serialize[],
+	/**  Items that could not be read. */
+	problems: string[],
 };
 
 /**  How a list or grid that loads in pages stands. */
@@ -4509,6 +5154,54 @@ export type PimStatus_Serialize = {
 	defaultContactFolders: string[],
 	/**  The folders read for iCalendar files when the settings name none. */
 	defaultCalendarFolders: string[],
+};
+
+/**  What installing a pack does to one item. */
+export type PlanAction = 
+/**  It is new. */
+"add" | 
+/**  The pack changed it. */
+"update" | 
+/**  It is the same already. */
+"unchanged" | 
+/**  The pack no longer has it. */
+"remove";
+
+/**  One item of an install or update preview. */
+export type PlanItem = PlanItem_Serialize | PlanItem_Deserialize;
+
+/**  One item of an install or update preview. */
+export type PlanItem_Deserialize = {
+	/**  The kind and ID. */
+	key: ItemKey,
+	/**  The name for people. */
+	name: string,
+	/**  What happens. */
+	action: PlanAction,
+	/**
+	 *  Why it needs a decision: unless the user chooses to replace it, the user's item
+	 *  stays.
+	 */
+	conflict?: ItemConflict | null,
+	/**  How the user's item would change. */
+	change?: FileChange_Deserialize | null,
+};
+
+/**  One item of an install or update preview. */
+export type PlanItem_Serialize = {
+	/**  The kind and ID. */
+	key: ItemKey,
+	/**  The name for people. */
+	name: string,
+	/**  What happens. */
+	action: PlanAction,
+	/**
+	 *  Why it needs a decision: unless the user chooses to replace it, the user's item
+	 *  stays.
+	 */
+	conflict: ItemConflict | null,
+	/**  How the user's item would change. */
+	change: FileChange_Serialize | null,
 };
 
 /**  A plugin on the dashboard. */
@@ -5045,6 +5738,54 @@ export type Range<T> = {
 	start: T,
 	end: T,
 };
+
+/**  What removing a pack does. */
+export type RemovalPlan = {
+	/**  Items that go. */
+	removed: ItemKey[],
+	/**  Items the user changed since they were installed: they stay unless asked. */
+	changed: ItemKey[],
+};
+
+/**  The repository as the settings window shows it. */
+export type RepoStatus = RepoStatus_Serialize | RepoStatus_Deserialize;
+
+/**  The repository as the settings window shows it. */
+export type RepoStatus_Deserialize = {
+	/**  Whether the config folder is a git repository. */
+	initialized: boolean,
+	/**  The remote's URL. */
+	remote?: string | null,
+	/**  The branch. */
+	branch: string,
+	/**  The last commit, abbreviated. */
+	head?: string | null,
+	/**  Synced files changed since the last commit. */
+	changes: FileChange_Deserialize[],
+};
+
+/**  The repository as the settings window shows it. */
+export type RepoStatus_Serialize = {
+	/**  Whether the config folder is a git repository. */
+	initialized: boolean,
+	/**  The remote's URL. */
+	remote: string | null,
+	/**  The branch. */
+	branch: string,
+	/**  The last commit, abbreviated. */
+	head: string | null,
+	/**  Synced files changed since the last commit. */
+	changes: FileChange_Serialize[],
+};
+
+/**  How the user decided a conflict. */
+export type Resolution = 
+/**  Keep this computer's version (or its deletion). */
+{ kind: "ours" } | 
+/**  Take the other side's version (or its deletion). */
+{ kind: "theirs" } | 
+/**  Use this text, edited by hand; it must not hold conflict markers. */
+{ kind: "edited"; text: string };
 
 /**
  *  Root search results changed on their own, such as the output an inline script command
@@ -5819,6 +6560,10 @@ export type SettingsState_Deserialize = {
 	error?: string | null,
 	/**  The file's path. */
 	path: string,
+	/**  The tables kept for this computer (`[machine.<name>.<table>]`). */
+	pinned: string[],
+	/**  Settings whose value here comes from a table for this computer or system. */
+	overrides: Override[],
 };
 
 /**  The settings file as the window shows it. */
@@ -5834,6 +6579,10 @@ export type SettingsState_Serialize = {
 	error: string | null,
 	/**  The file's path. */
 	path: string,
+	/**  The tables kept for this computer (`[machine.<name>.<table>]`). */
+	pinned: string[],
+	/**  Settings whose value here comes from a table for this computer or system. */
+	overrides: Override[],
 };
 
 /**  The chat window should show what [`chat_take_target`] answers. */
@@ -6628,6 +7377,150 @@ export type SubmissionWritten = {
 	folder: string,
 	/**  The line to add under `themes` in `spellbar-marketplace.json`. */
 	entry: string,
+};
+
+/**  Something about sync, backups or packs changed: the settings window asks again. */
+export type SyncChanged = null;
+
+/**  A file both computers changed, for the user to decide. */
+export type SyncConflict = SyncConflict_Serialize | SyncConflict_Deserialize;
+
+/**  A file both computers changed, for the user to decide. */
+export type SyncConflict_Deserialize = {
+	/**  The path in the config folder. */
+	path: string,
+	/**  What happened. */
+	kind: ConflictKind,
+	/**  This computer's text; `None` when deleted or not text. */
+	ours?: string | null,
+	/**  The other computer's text; `None` when deleted or not text. */
+	theirs?: string | null,
+	/**  Both texts merged with conflict markers, to edit by hand; `None` when not text. */
+	marked?: string | null,
+	/**  Whether the file is not text, so only a side can be picked. */
+	binary: boolean,
+};
+
+/**  A file both computers changed, for the user to decide. */
+export type SyncConflict_Serialize = {
+	/**  The path in the config folder. */
+	path: string,
+	/**  What happened. */
+	kind: ConflictKind,
+	/**  This computer's text; `None` when deleted or not text. */
+	ours: string | null,
+	/**  The other computer's text; `None` when deleted or not text. */
+	theirs: string | null,
+	/**  Both texts merged with conflict markers, to edit by hand; `None` when not text. */
+	marked: string | null,
+	/**  Whether the file is not text, so only a side can be picked. */
+	binary: boolean,
+};
+
+/**  What a sync did. */
+export type SyncOutcome = SyncOutcome_Serialize | SyncOutcome_Deserialize;
+
+/**  What a sync did. */
+export type SyncOutcome_Deserialize = 
+/**  Both sides had the same files. */
+{ kind: "upToDate" } | 
+/**  Changes went one or both ways. */
+{ kind: "synced"; 
+/**  Files of the config folder that changed (brought from the other side). */
+pulled: string[]; 
+/**  Whether commits were pushed. */
+pushed: boolean } | 
+/**  Both sides changed the same files: nothing was written or pushed. */
+{ kind: "conflicts"; 
+/**  The files to decide. */
+conflicts: SyncConflict_Deserialize[] };
+
+/**  What a sync did. */
+export type SyncOutcome_Serialize = 
+/**  Both sides had the same files. */
+{ kind: "upToDate" } | 
+/**  Changes went one or both ways. */
+{ kind: "synced"; 
+/**  Files of the config folder that changed (brought from the other side). */
+pulled: string[]; 
+/**  Whether commits were pushed. */
+pushed: boolean } | 
+/**  Both sides changed the same files: nothing was written or pushed. */
+{ kind: "conflicts"; 
+/**  The files to decide. */
+conflicts: SyncConflict_Serialize[] };
+
+/**  One rule: a file or a folder (ending in `/`) and its class. */
+export type SyncRule = {
+	/**  A file name, or a folder ending in `/` whose files (at any depth) the rule covers. */
+	pattern: string,
+	/**  How the files are treated. */
+	class: FileClass,
+	/**  What the files hold, for people. */
+	what: string,
+};
+
+/**  Everything Settings › Sync & Backup shows. */
+export type SyncState = SyncState_Serialize | SyncState_Deserialize;
+
+/**  Everything Settings › Sync & Backup shows. */
+export type SyncState_Deserialize = {
+	/**  The config folder in use. */
+	configDir: string,
+	/**  The OS's place for it. */
+	defaultConfigDir: string,
+	/**  Where its location comes from. */
+	configSource: ConfigSource,
+	/**  The data folder. */
+	dataDir: string,
+	/**  Where backups go. */
+	backupsDir: string,
+	/**  This computer's host name. */
+	machine: string,
+	/**  Its name in `[machine.<name>]` tables of `settings.toml`. */
+	machineKey?: string | null,
+	/**  This computer's choices. */
+	settings: LocalSettings_Deserialize,
+	/**  Which files sync. */
+	rules: SyncRule[],
+	/**  Git sync. */
+	git: GitState_Deserialize,
+	/**  Copies a sync service left. */
+	conflictCopies: ConflictCopy_Deserialize[],
+	/**  The backups, newest first. */
+	backups: BackupInfo[],
+	/**  The installed packs. */
+	packs: PackInfo_Deserialize[],
+};
+
+/**  Everything Settings › Sync & Backup shows. */
+export type SyncState_Serialize = {
+	/**  The config folder in use. */
+	configDir: string,
+	/**  The OS's place for it. */
+	defaultConfigDir: string,
+	/**  Where its location comes from. */
+	configSource: ConfigSource,
+	/**  The data folder. */
+	dataDir: string,
+	/**  Where backups go. */
+	backupsDir: string,
+	/**  This computer's host name. */
+	machine: string,
+	/**  Its name in `[machine.<name>]` tables of `settings.toml`. */
+	machineKey: string | null,
+	/**  This computer's choices. */
+	settings: LocalSettings_Serialize,
+	/**  Which files sync. */
+	rules: SyncRule[],
+	/**  Git sync. */
+	git: GitState_Serialize,
+	/**  Copies a sync service left. */
+	conflictCopies: ConflictCopy_Serialize[],
+	/**  The backups, newest first. */
+	backups: BackupInfo[],
+	/**  The installed packs. */
+	packs: PackInfo_Serialize[],
 };
 
 /**  What the system lets Spellbar do, for the permissions step. */

@@ -39,7 +39,7 @@ pub fn start(
     output: Arc<Output>,
     clipboard: Option<Arc<ClipboardService>>,
 ) -> Result<SnippetsRuntime, Box<dyn std::error::Error>> {
-    let path = snippets_path(app)?;
+    let path = snippets_path()?;
     let store = SnippetStore::open(UserFile::new(path));
     let file_watch = store
         .watch()
@@ -64,8 +64,8 @@ pub fn start(
     })
 }
 
-fn snippets_path(app: &AppHandle) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let dir = app.path().app_config_dir()?;
+fn snippets_path() -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let dir = crate::paths::config_dir()?;
     std::fs::create_dir_all(&dir)?;
     Ok(dir.join(SNIPPETS_FILE))
 }

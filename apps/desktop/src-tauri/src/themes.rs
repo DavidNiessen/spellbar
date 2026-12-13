@@ -84,8 +84,8 @@ impl std::fmt::Debug for ThemesRuntime {
 impl ThemesRuntime {
     /// Opens the themes folders of `app` and starts following them.
     pub fn start(app: &AppHandle) -> Result<Self, Box<dyn std::error::Error>> {
-        let user = app.path().app_config_dir()?.join(THEMES_FOLDER);
-        let installed = app.path().app_data_dir()?.join(THEMES_FOLDER);
+        let user = crate::paths::config_dir()?.join(THEMES_FOLDER);
+        let installed = crate::paths::data_dir()?.join(THEMES_FOLDER);
         let mut watches = Vec::new();
         for (folder, recursive) in [(&user, false), (&installed, true)] {
             let handle = app.clone();

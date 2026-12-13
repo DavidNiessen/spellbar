@@ -8,7 +8,7 @@ use spellbar_builtins::timers::{
 };
 use spellbar_config::UserFile;
 use spellbar_core::SearchEngine;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use crate::alert::Action;
 use crate::notifications::{self, Notice};
@@ -22,7 +22,7 @@ pub fn start(
     app: &AppHandle,
     engine: &SearchEngine,
 ) -> Result<Arc<Timers>, Box<dyn std::error::Error>> {
-    let file = UserFile::new(app.path().app_data_dir()?.join(TIMERS_FILE));
+    let file = UserFile::new(crate::paths::data_dir()?.join(TIMERS_FILE));
     let host = Arc::new(DesktopHost {
         app: app.clone(),
         timers: OnceLock::new(),

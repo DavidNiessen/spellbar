@@ -30,6 +30,7 @@ spellbar-builtins = { workspace = true, features = ["specta"] }
 spellbar-config.workspace = true
 spellbar-emoji.workspace = true
 spellbar-flows = { workspace = true, features = ["specta"] }
+spellbar-sync = { workspace = true, features = ["specta"] }
 spellbar-index.workspace = true
 spellbar-content.workspace = true
 spellbar-platform.workspace = true
@@ -39,6 +40,7 @@ spellbar-market.workspace = true
 spellbar-store.workspace = true
 interprocess.workspace = true
 jiff.workspace = true
+sysinfo.workspace = true
 log.workspace = true
 lru.workspace = true
 percent-encoding.workspace = true

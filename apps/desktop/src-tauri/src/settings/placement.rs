@@ -3,7 +3,7 @@
 //! users sync.
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder, Wry};
+use tauri::{AppHandle, WebviewWindow, WebviewWindowBuilder, Wry};
 
 /// File in the app's data folder.
 const FILE: &str = "settings-window.json";
@@ -33,7 +33,7 @@ impl Placement {
 
 /// The saved frame, if it is still on one of the displays.
 pub fn load(app: &AppHandle) -> Option<Placement> {
-    let path = app.path().app_data_dir().ok()?.join(FILE);
+    let path = crate::paths::data_dir().ok()?.join(FILE);
     let text = std::fs::read_to_string(path).ok()?;
     let placement: Placement = serde_json::from_str(&text).ok()?;
     if !(placement.width.is_finite() && placement.height.is_finite())
@@ -55,7 +55,7 @@ pub fn load(app: &AppHandle) -> Option<Placement> {
 }
 
 /// Saves the window's frame.
-pub fn save(app: &AppHandle, window: &WebviewWindow) {
+pub fn save(window: &WebviewWindow) {
     let Ok(scale) = window.scale_factor() else {
         return;
     };
@@ -72,7 +72,7 @@ pub fn save(app: &AppHandle, window: &WebviewWindow) {
         height: size.height,
         maximized,
     };
-    let Ok(dir) = app.path().app_data_dir() else {
+    let Ok(dir) = crate::paths::data_dir() else {
         return;
     };
     let written = serde_json::to_string(&placement)

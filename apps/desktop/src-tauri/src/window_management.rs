@@ -18,7 +18,7 @@ use spellbar_core::{Icon, SearchEngine};
 use spellbar_platform::apps::AppEntry;
 use spellbar_platform::window::WindowApp;
 use spellbar_platform::window::region::display_numbers;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
 use crate::error::CommandError;
 use crate::state::AppState;
@@ -57,9 +57,7 @@ pub fn start(
         apps,
     });
     let manager = WindowManager::new(Arc::new(SystemWindows), host);
-    let store = app
-        .path()
-        .app_config_dir()
+    let store = crate::paths::config_dir()
         .map(|dir| {
             Arc::new(WindowLayoutStore::open(UserFile::new(
                 dir.join(LAYOUTS_FILE),

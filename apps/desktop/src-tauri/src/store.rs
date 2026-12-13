@@ -68,15 +68,9 @@ pub fn start(
 ) -> Result<Arc<StoreRuntime>, Box<dyn std::error::Error>> {
     spellbar_market::install_tls_provider();
     let paths = MarketPaths {
-        plugins: app
-            .path()
-            .app_data_dir()?
-            .join(crate::plugins::INSTALLED_FOLDER),
+        plugins: crate::paths::data_dir()?.join(crate::plugins::INSTALLED_FOLDER),
         cache: app.path().app_cache_dir()?.join("store"),
-        themes: app
-            .path()
-            .app_data_dir()?
-            .join(crate::themes::THEMES_FOLDER),
+        themes: crate::paths::data_dir()?.join(crate::themes::THEMES_FOLDER),
     };
     std::fs::create_dir_all(&paths.plugins)?;
     let market = Market::new(

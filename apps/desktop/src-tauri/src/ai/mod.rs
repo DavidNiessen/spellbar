@@ -141,8 +141,8 @@ pub fn start(
     sources: PlaceholderSources,
     settings: &AiSettings,
 ) -> Result<Arc<AiRuntime>, Box<dyn std::error::Error>> {
-    let data_dir = app.path().app_data_dir()?;
-    let config_dir = app.path().app_config_dir()?;
+    let data_dir = crate::paths::data_dir()?;
+    let config_dir = crate::paths::config_dir()?;
     let models = ModelStore::new(data_dir.join("models"));
     let (manifest, custom_manifest) = load_manifest(models.dir());
 
@@ -166,7 +166,7 @@ pub fn start(
         config_dir.join(TOOLS_FILE),
     ))));
     tools::add_spellbar_tools(app, &tools);
-    let mcp = mcp::start(app, &config_dir, &tools);
+    let mcp = mcp::start(app, &config_dir, &data_dir, &tools);
     let providers = Arc::new(providers::ProviderRuntime::open(
         &config_dir,
         spellbar_platform::secrets::Secrets::new(app.config().identifier.clone()),

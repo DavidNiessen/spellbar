@@ -43,7 +43,7 @@ pub fn due_at_start(app: &AppHandle) -> bool {
     if std::env::var_os(SKIP_ENV).is_some() {
         return false;
     }
-    let Ok(data_dir) = app.path().app_data_dir() else {
+    let Ok(data_dir) = crate::paths::data_dir() else {
         return false;
     };
     let version = app.package_info().version.to_string();
@@ -53,7 +53,7 @@ pub fn due_at_start(app: &AppHandle) -> bool {
 /// Records how onboarding ended, unless it is recorded at this version already (a run from
 /// the settings closes without changing the record).
 fn record(app: &AppHandle, outcome: first_run::Outcome) {
-    let Ok(data_dir) = app.path().app_data_dir() else {
+    let Ok(data_dir) = crate::paths::data_dir() else {
         return;
     };
     if outcome == first_run::Outcome::Dismissed && !first_run::pending(&data_dir) {

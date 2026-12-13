@@ -10,7 +10,7 @@ use spellbar_config::{FileWatch, UserFile};
 use spellbar_core::SearchEngine;
 use spellbar_core::providers::ApplicationsProvider;
 use spellbar_platform::selection::{Fallback, selected_text};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use crate::{bar, hud};
 
@@ -31,7 +31,7 @@ pub fn start(
     sources: PlaceholderSources,
     apps: Arc<ApplicationsProvider>,
 ) -> Result<QuicklinksRuntime, Box<dyn std::error::Error>> {
-    let dir = app.path().app_config_dir()?;
+    let dir = crate::paths::config_dir()?;
     std::fs::create_dir_all(&dir)?;
     let store = Arc::new(QuicklinkStore::open(UserFile::new(
         dir.join(QUICKLINKS_FILE),

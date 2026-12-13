@@ -9,7 +9,7 @@ use spellbar_builtins::scripts::{
 };
 use spellbar_config::UserFile;
 use spellbar_core::SearchEngine;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use crate::dialogs::DesktopDialogs;
 use crate::{bar, hud};
@@ -39,7 +39,7 @@ pub fn start(
 ) -> Result<ScriptsRuntime, Box<dyn std::error::Error>> {
     // Scripts get the login shell's PATH; ask for it before the first one runs.
     spellbar_platform::script::prepare_environment();
-    let dir = app.path().app_config_dir()?;
+    let dir = crate::paths::config_dir()?;
     std::fs::create_dir_all(&dir)?;
     let library = ScriptLibrary::open(
         UserFile::new(dir.join(CONFIG_FILE)),

@@ -19,7 +19,7 @@ use crate::state::AppState;
 
 /// The servers and the local server's settings, in the config folder.
 const CONFIG_FILE: &str = "mcp.json";
-/// The local server's token, in the config folder.
+/// The local server's token, in the data folder.
 const TOKEN_FILE: &str = "mcp-token";
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -45,8 +45,25 @@ impl std::fmt::Debug for McpRuntime {
 }
 
 /// Opens `mcp.json`, offers the servers' tools through `hub` and connects them in the
-/// background; starts the local server when it is on.
-pub fn start(app: &AppHandle, config_dir: &Path, hub: &Arc<ToolHub>) -> Arc<McpRuntime> {
+/// background; starts the local server when it is on. The token lives in the data folder,
+/// which never syncs; one left in the config folder by an earlier version moves there.
+pub fn start(
+    app: &AppHandle,
+    config_dir: &Path,
+    data_dir: &Path,
+    hub: &Arc<ToolHub>,
+) -> Arc<McpRuntime> {
+    let token_path = data_dir.join(TOKEN_FILE);
+    let old_token = config_dir.join(TOKEN_FILE);
+    if old_token != token_path
+        && old_token.exists()
+        && !token_path.exists()
+        && let Err(error) = std::fs::create_dir_all(data_dir)
+            .and_then(|()| std::fs::copy(&old_token, &token_path).map(|_| ()))
+            .and_then(|()| std::fs::remove_file(&old_token))
+    {
+        log::warn!("could not move the MCP token to the data folder: {error}");
+    }
     let options = ConnectOptions {
         client_version: app.package_info().version.to_string(),
         ..ConnectOptions::default()
@@ -56,7 +73,7 @@ pub fn start(app: &AppHandle, config_dir: &Path, hub: &Arc<ToolHub>) -> Arc<McpR
     let runtime = Arc::new(McpRuntime {
         manager: Arc::clone(&manager),
         hub: Arc::clone(hub),
-        token_path: config_dir.join(TOKEN_FILE),
+        token_path,
         server: Mutex::new(Ok(None)),
     });
     let weak = Arc::downgrade(&runtime);

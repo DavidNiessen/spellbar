@@ -104,12 +104,10 @@ fn with_windows<T>(change: impl FnOnce(&mut Windows) -> T) -> T {
 }
 
 /// The notes folder the settings name: `[notes] folder`, else the data folder's `notes`.
-pub fn folder_of(app: &AppHandle, setting: &str) -> PathBuf {
+pub fn folder_of(setting: &str) -> PathBuf {
     let setting = setting.trim();
     if setting.is_empty() {
-        return app
-            .path()
-            .app_data_dir()
+        return crate::paths::data_dir()
             .unwrap_or_else(|_| PathBuf::from("."))
             .join("notes");
     }
@@ -124,9 +122,9 @@ pub fn start(
     output: Arc<Output>,
     settings: &spellbar_builtins::general::NotesSettings,
 ) -> Result<NotesRuntime, Box<dyn std::error::Error>> {
-    let folder = folder_of(app, &settings.folder);
+    let folder = folder_of(&settings.folder);
     std::fs::create_dir_all(&folder)?;
-    let pins = UserFile::new(app.path().app_data_dir()?.join(PINS_FILE));
+    let pins = UserFile::new(crate::paths::data_dir()?.join(PINS_FILE));
     let host = Arc::new(DesktopHost {
         app: app.clone(),
         output,
@@ -146,7 +144,7 @@ impl NotesRuntime {
     /// Follows changed settings: another folder, or notes in root search or not.
     pub fn apply(&self, app: &AppHandle, settings: &spellbar_builtins::general::NotesSettings) {
         self.notes.set_in_root(settings.in_root);
-        let folder = folder_of(app, &settings.folder);
+        let folder = folder_of(&settings.folder);
         if folder != self.notes.library().folder() {
             if let Err(error) = std::fs::create_dir_all(&folder) {
                 log::warn!(
