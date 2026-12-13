@@ -5,7 +5,7 @@ with `spellbar://settings`. The sidebar has a search that finds every setting by
 
 Pages: General, Appearance, Commands, Fallback Commands, Clipboard, Files, Browsers, Developer,
 Contacts & Calendar, Window Management, Notes, Focus, Snippets, Quicklinks, Scripts &
-Automations, AI, Extensions, Store, Privacy, Advanced and About.
+Automations, Workflows, AI, Extensions, Store, Privacy, Advanced and About.
 
 ## Your configuration is files
 
@@ -21,6 +21,7 @@ parse is never overwritten, and the last good version stays in use until you fix
 | `snippets.toml` | [snippets](snippets.md) and text expansion |
 | `quicklinks.toml` | [quicklinks](quicklinks.md) |
 | `scripts.toml` | folders of [script commands](script-commands.md) |
+| `workflows/` | your [workflows](workflows.md), one TOML file each |
 | `ai-commands.toml` | your [AI commands](ai.md#ai-commands) |
 | `window-layouts.toml` | [custom window commands and layouts](window-management.md#the-layouts-file) |
 | `widgets.toml` | the [widget](widgets.md) row, desktop widgets and the dock |

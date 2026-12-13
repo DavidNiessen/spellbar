@@ -34,6 +34,7 @@
 //! | `system` | System | Lock, sleep, restart, shut down, log out, trash, appearance, eject ([`system`]) |
 //! | `web` | Commands | Search the Web, also a fallback ([`web`]) |
 //! | `window` | Commands | Window layouts, Restore, displays, Switch Windows ([`window`]) |
+//! | `workflows`, `workflow-commands` | Commands | The user's workflows with keyword or hotkey triggers; Workflows, Create Workflow, Workflow Run History ([`workflows`]) |
 //!
 //! Besides commands, [`customize`] keeps the user's favorites, aliases, hotkeys and hidden
 //! items in the commands file and applies them to the engine, and [`general`] reads the
@@ -76,6 +77,7 @@ pub mod timers;
 pub mod web;
 pub mod widgets;
 pub mod window;
+pub mod workflows;
 
 pub use arguments::ArgumentsForm;
 use spellbar_core::providers::CommandsProvider;

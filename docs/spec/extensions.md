@@ -910,14 +910,99 @@ entry to add to `spellbar-marketplace.json`.
 
 ## 8. Protocol adapters (EXT-9)
 
-For users with existing scripts, Spellbar accepts four plain protocols without writing a plugin:
+Existing scripts work without a plugin. Every adapter is a script command: an executable in a
+script folder with an `@spellbar.` comment header (see the
+[script commands guide](../guide/script-commands.md)); `@spellbar.mode` says which protocol it
+speaks. The views they produce are ordinary list and detail views of the view protocol, so
+they look and behave like built-in ones (filtering, actions, ⌘K, shortcuts).
 
-| Adapter | Contract |
-| --- | --- |
-| Script commands | A script with an `@spellbar.` comment header (`title`, `mode`, `icon`, `argument1..3`, …); see the [script commands guide](../guide/script-commands.md). |
-| JSON list script | Executable prints `{ "items": [...] }` with title, subtitle, arg, icon. |
-| JSON-RPC | Long-running process speaking JSON-RPC 2.0 over stdio (`query`, `action`). |
-| dmenu | `spellbar choose` (alias `spellbar dmenu`) reads choices from stdin and prints the selection; see [architecture](architecture.md#31-deep-links-and-the-command-line). |
+| Adapter | `@spellbar.mode` | Contract |
+| --- | --- | --- |
+| Script command | `full`, `compact`, `silent`, `inline` | Runs once per use; output in a view, the HUD, nowhere, or the root search subtitle. |
+| JSON list script | `list` | Prints a JSON item list (§8.1); Spellbar shows and filters it. `@spellbar.filter script` runs it again for every query instead. |
+| dmenu script | `dmenu` | Prints one choice per line; the chosen line goes back to a second run (§8.2). |
+| JSON-RPC | `jsonrpc` | A process that stays up while its list is shown and answers JSON-RPC 2.0 over stdio (§8.3). |
+| dmenu from outside | (none) | `spellbar choose` (alias `spellbar dmenu`) reads choices from stdin and prints the selection, for scripts that run outside Spellbar; see [architecture](architecture.md#31-deep-links-and-the-command-line). |
 
-Script-based adapters run outside the sandbox and are labelled as such; they are local only and
-not accepted in the marketplace.
+Adapter scripts take arguments like any script command (`@spellbar.argument1..3`), passed as
+their first arguments. Every run gets `SPELLBAR_ADAPTER` (`list`, `dmenu` or `jsonrpc`) in its
+environment. They run outside the plugin sandbox, with the user's rights, exactly like other
+script commands; they are local only and not accepted in the marketplace. Examples are in
+`examples/scripts/`.
+
+### 8.1 JSON item lists
+
+What `list` scripts print and JSON-RPC scripts answer `query` with:
+
+```json
+{
+  "placeholder": "Search issues",
+  "empty": "No issues",
+  "items": [
+    {
+      "id": "42",
+      "title": "Fix the build",
+      "subtitle": "#42 · open",
+      "arg": "42",
+      "url": "https://example.com/issues/42",
+      "path": "~/code/app",
+      "icon": "🐛",
+      "keywords": ["ci"],
+      "accessory": "today",
+      "detail": "## Fix the build\n\nMarkdown beside the list",
+      "actions": [
+        { "title": "Close Issue", "type": "run", "value": "close 42", "shortcut": "mod+d" }
+      ]
+    }
+  ]
+}
+```
+
+A bare array of items is accepted, and a string stands for an item with that title. Only
+`title` is required; `uid` is read as `id`; at most 10,000 items are kept. `icon` is an emoji,
+`glyph:<name>`, or an image file (relative to the script). Action `type`s are `copy`, `paste`,
+`open` (a web or mail link, else a file or folder), `reveal` and `run`; `value` defaults to the
+item's `arg`, else its `url`, `path` or title. Without `actions`, a row opens its `url` or
+`path` (and offers Reveal for a path), then offers Copy and Paste (⌘⇧↵) of its value.
+
+`run` hands the row back to the script: it runs again with `SPELLBAR_ACTION=run`,
+`SPELLBAR_ARG=<value>` and the value as its last argument. What it prints then decides what
+happens: nothing closes the bar, another item list opens as the next view, anything else is
+shown in the HUD (last line). A non-zero exit shows a failure toast with its error output.
+
+With `@spellbar.filter script` (also `rerun`), Spellbar runs the script for every query
+(as `SPELLBAR_QUERY` and as the last argument, after the declared arguments) and shows its
+items unfiltered. Runs for an outdated query are stopped. Without it (or with `spellbar`,
+also `client`), the script runs once when the view opens and Spellbar ranks the items as the
+user types. The header warns when `filter` is set on a script that is not a `list` script.
+
+### 8.2 dmenu scripts
+
+The first run prints one choice per line (blank lines skipped); Spellbar shows them as a list.
+The chosen line is passed to a second run as `SPELLBAR_CHOICE`, as the last argument and on
+standard input. That run's output: nothing closes the bar, one line is shown in the HUD,
+several lines are the next choices (and their choice runs the script again).
+
+### 8.3 JSON-RPC over stdio
+
+Spellbar starts the process when the command opens and stops it when the view closes: it
+sends the `shutdown` notification, closes stdin, stops the process after one second and kills
+it after two more. Messages are JSON-RPC 2.0, one JSON object per line in each direction;
+lines that are not JSON are ignored, and standard error is kept (the last 20 lines) to explain
+failures.
+
+| Method (Spellbar → script) | Params | Result |
+| --- | --- | --- |
+| `initialize` | `{ "protocolVersion": 1, "adapter": "jsonrpc", "arguments": [...] }` | optional `{ "title", "placeholder" }`; an error `-32601` is accepted |
+| `query` | `{ "query": "text", "arguments": [...] }` | a JSON item list (§8.1), shown unfiltered; asked again as the user types, 15 s timeout |
+| `action` | `{ "item": { "id", "title", "arg" }, "action": "<title>", "value": "…", "query": "text" }` | an action result, below; 30 s timeout |
+| `shutdown` (notification) | none | none; the process should exit |
+
+Action results, by `type`: `close`; `hud` (`message`); `toast` (`message`, `style`:
+`success` or `failure`); `copy` and `paste` (`text`); `open` (`target`); `refresh` (query
+again); `query` (`query`: the new search text, which is then asked for); `items` (an item list, opened as the next view, which keeps talking to the same
+process; optional `title`); `detail` (`markdown`, optional `title`); anything else keeps the
+view as it is. The script may send the notifications `refresh` (query again now) and `log`
+(`{ "message" }`, into Spellbar's log). Requests from the script are answered with
+`-32601`. If the process exits or cannot be started, the view shows why with the end of its
+error output.

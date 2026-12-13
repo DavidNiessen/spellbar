@@ -36,7 +36,11 @@ pub(super) fn spawn(launch: &Launch<'_>) -> Result<(Child, Tree), LaunchError> {
     command
         .args(launch.args)
         .current_dir(launch.working_dir)
-        .stdin(Stdio::null())
+        .stdin(if launch.stdin {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0);

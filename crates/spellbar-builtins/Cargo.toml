@@ -12,7 +12,7 @@ publish = false
 
 [features]
 ## Derive `specta::Type` for the settings types, for generated TypeScript bindings.
-specta = ["dep:specta", "spellbar-core/specta", "spellbar-ai/specta", "spellbar-mcp/specta"]
+specta = ["dep:specta", "spellbar-core/specta", "spellbar-ai/specta", "spellbar-mcp/specta", "spellbar-flows/specta"]
 
 [dependencies]
 spellbar-ai.workspace = true
@@ -47,6 +47,8 @@ unicode-segmentation.workspace = true
 toml_edit = { workspace = true, features = ["serde"] }
 zip.workspace = true
 specta = { workspace = true, optional = true }
+spellbar-flows.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
 qrcode.workspace = true

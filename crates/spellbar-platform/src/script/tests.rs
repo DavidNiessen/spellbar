@@ -43,6 +43,7 @@ fn missing_scripts_and_folders_are_reported() {
         args: &[],
         working_dir: dir.path(),
         env: &[],
+        stdin: false,
     })
     .expect_err("must fail");
     assert!(matches!(error, LaunchError::NotFound(_)), "{error}");
@@ -54,6 +55,7 @@ fn missing_scripts_and_folders_are_reported() {
         args: &[],
         working_dir: &dir.path().join("gone"),
         env: &[],
+        stdin: false,
     })
     .expect_err("must fail");
     assert!(matches!(error, LaunchError::NoWorkingDir(_)), "{error}");
@@ -76,6 +78,7 @@ fn scripts_run_through_their_shebang_with_arguments_folder_and_environment() {
         args: &args,
         working_dir: dir.path(),
         env: &env,
+        stdin: false,
     })
     .expect("spawned");
     let (stdout, stderr) = read_all(&mut process);
@@ -98,6 +101,7 @@ fn scripts_without_the_executable_bit_are_refused_until_fixed() {
         args: &[],
         working_dir: dir.path(),
         env: &[],
+        stdin: false,
     };
     let error = spawn(&launch).expect_err("must fail");
     assert!(matches!(error, LaunchError::NotExecutable(_)), "{error}");
@@ -143,6 +147,7 @@ fn terminating_stops_the_script_and_what_it_started() {
         args: &[],
         working_dir: dir.path(),
         env: &[],
+        stdin: false,
     })
     .expect("spawned");
     let started = Instant::now();

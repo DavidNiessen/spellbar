@@ -60,6 +60,7 @@ spellbar-broker = { path = "crates/spellbar-broker" }
 spellbar-market = { path = "crates/spellbar-market" }
 spellbar-ai = { path = "crates/spellbar-ai" }
 spellbar-mcp = { path = "crates/spellbar-mcp" }
+spellbar-flows = { path = "crates/spellbar-flows" }
 ignore = "0.4.35"
 memchr = "2.8"
 notify = "8.2"

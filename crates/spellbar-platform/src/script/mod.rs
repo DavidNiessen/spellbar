@@ -17,7 +17,7 @@
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStderr, ChildStdout, ExitStatus};
+use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, ExitStatus};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -46,6 +46,9 @@ pub struct Launch<'a> {
     pub working_dir: &'a Path,
     /// Variables set on top of the inherited environment.
     pub env: &'a [(String, String)],
+    /// Give the script a pipe for its standard input ([`ScriptProcess::take_stdin`]);
+    /// otherwise it reads nothing (the null device).
+    pub stdin: bool,
 }
 
 /// Why a script could not be started.
@@ -89,6 +92,12 @@ pub struct ScriptProcess {
 }
 
 impl ScriptProcess {
+    /// The script's standard input, when it was started with [`Launch::stdin`]; `None` once
+    /// taken or without it. Dropping it closes the pipe, so the script reads its end.
+    pub fn take_stdin(&mut self) -> Option<ChildStdin> {
+        self.child.stdin.take()
+    }
+
     /// The script's standard output; `None` once taken.
     pub fn take_stdout(&mut self) -> Option<ChildStdout> {
         self.child.stdout.take()

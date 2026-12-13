@@ -44,6 +44,7 @@ import {
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { StorePage } from "./pages/StorePage";
 import { WindowManagementPage } from "./pages/WindowManagementPage";
+import { WorkflowsPage } from "./pages/WorkflowsPage";
 import styles from "./SettingsApp.module.css";
 import type { SettingsState } from "./types";
 
@@ -63,6 +64,7 @@ const PAGE_COMPONENTS: Record<PageId, () => ReactNode> = {
   snippets: SnippetsPage,
   quicklinks: QuicklinksPage,
   scripts: ScriptsPage,
+  workflows: WorkflowsPage,
   ai: AiPage,
   extensions: ExtensionsPage,
   store: StorePage,

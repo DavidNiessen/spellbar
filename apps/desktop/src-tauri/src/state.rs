@@ -70,6 +70,8 @@ pub struct AppState {
     /// On-device AI: models, the sidecar, AI commands and chats; `None` when its folders
     /// could not be opened.
     pub ai: Option<Arc<crate::ai::AiRuntime>>,
+    /// Workflows and their folder; `None` when the workflows folder could not be made.
+    pub workflows: Option<crate::workflows::WorkflowsRuntime>,
     /// Notes and their folder; `None` when the notes folder could not be made.
     pub notes: Option<crate::notes::NotesRuntime>,
     /// Focus sessions, ticking; `None` when they could not start.
@@ -186,6 +188,9 @@ impl AppState {
                 plugins: plugins.as_ref(),
             },
         );
+        let workflows = crate::workflows::start(app, &engine, clipboard.as_ref())
+            .inspect_err(|error| log::error!("workflows are unavailable: {error}"))
+            .ok();
         notify_view_changes(app, &engine);
         let customize = crate::customize::start(app, &engine)
             .inspect_err(|error| {
@@ -212,6 +217,7 @@ impl AppState {
             store,
             ai,
             notes,
+            workflows,
             focus,
             timers,
             widgets,
@@ -222,6 +228,9 @@ impl AppState {
             recent_watcher: Mutex::new(None),
             clipboard_watcher: Mutex::new(None),
         };
+        if let Some(workflows) = &state.workflows {
+            workflows.sync_hotkeys(&state, false);
+        }
         state.load_applications_in_background(app.clone());
         load_recent_files_in_background(app.clone(), recent);
         Ok(state)
@@ -294,6 +303,11 @@ impl AppState {
                 log::info!("clipboard history is off");
             }
             _ => {}
+        }
+        drop(watcher);
+        // Clipboard triggers need copies even with history off.
+        if let Some(workflows) = &self.workflows {
+            workflows.sync_clipboard(service, settings.history);
         }
     }
 

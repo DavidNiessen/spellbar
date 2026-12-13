@@ -77,6 +77,26 @@ pub fn start(
     })
 }
 
+/// The commands file's hotkeys, then the others' whose chord the file does not use.
+fn merged(file: &[Wanted], extra: &[Wanted]) -> Vec<Wanted> {
+    let mut all = file.to_vec();
+    for wanted in extra {
+        if all.iter().any(|(_, hotkey, _)| *hotkey == wanted.1) {
+            log::warn!(
+                "{} is the hotkey of {} in the commands file; not giving it to {}",
+                wanted.1,
+                all.iter()
+                    .find(|(_, hotkey, _)| *hotkey == wanted.1)
+                    .map_or("", |(item, _, _)| item.as_str()),
+                wanted.0
+            );
+            continue;
+        }
+        all.push(wanted.clone());
+    }
+    all
+}
+
 /// What a registered hotkey runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Binding {
@@ -85,11 +105,17 @@ struct Binding {
     mode: HotkeyMode,
 }
 
-/// The global hotkeys that run items.
+/// A hotkey wanted for an item.
+type Wanted = (ItemId, Hotkey, HotkeyMode);
+
+/// The global hotkeys that run items: those of the commands file, and those other features
+/// add (workflow hotkey triggers). The commands file wins when both want the same chord.
 pub struct Hotkeys {
     app: AppHandle,
     /// Registered hotkeys by shortcut ID.
     bindings: Mutex<HashMap<u32, (Shortcut, Binding)>>,
+    /// What the commands file and the other features want: (file, others).
+    wanted: Mutex<(Vec<Wanted>, Vec<Wanted>)>,
 }
 
 impl std::fmt::Debug for Hotkeys {
@@ -111,13 +137,38 @@ impl Hotkeys {
         Self {
             app,
             bindings: Mutex::new(HashMap::new()),
+            wanted: Mutex::new((Vec::new(), Vec::new())),
         }
+    }
+
+    /// Sets the hotkeys of the commands file and registers them with the others.
+    fn sync(&self, file: &[Wanted], report: bool) {
+        let all = {
+            let mut wanted = self.wanted.lock().unwrap_or_else(PoisonError::into_inner);
+            wanted.0 = file.to_vec();
+            merged(&wanted.0, &wanted.1)
+        };
+        self.register(&all, report);
+    }
+
+    /// Sets the hotkeys other features want (workflow hotkey triggers) and registers them
+    /// with the commands file's.
+    pub fn set_extra(&self, extra: Vec<Wanted>, report: bool) {
+        let all = {
+            let mut wanted = self.wanted.lock().unwrap_or_else(PoisonError::into_inner);
+            if wanted.1 == extra {
+                return;
+            }
+            wanted.1 = extra;
+            merged(&wanted.0, &wanted.1)
+        };
+        self.register(&all, report);
     }
 
     /// Registers exactly these hotkeys: new ones are registered, removed and changed ones
     /// unregistered. Hotkeys the operating system refuses are logged, and shown in the HUD
     /// when `report` is set (after an edit, rather than at start).
-    fn sync(&self, wanted: &[(ItemId, Hotkey, HotkeyMode)], report: bool) {
+    fn register(&self, wanted: &[Wanted], report: bool) {
         let mut wanted_by_id: HashMap<u32, (Shortcut, Binding)> = HashMap::new();
         for (item, hotkey, mode) in wanted {
             match shortcut(hotkey) {
@@ -275,6 +326,27 @@ fn run_item(app: &AppHandle, binding: &Binding) {
     }
     // A command that needs its arguments opens the bar on them, prefilled with the values it
     // last ran with, as a link without values would.
+    // A workflow's hotkey trigger runs it as such, unless its keyword wants arguments.
+    if item.id.provider() == spellbar_builtins::workflows::PROVIDER
+        && item.arguments.is_empty()
+        && let Some(workflows) = &state.workflows
+    {
+        match workflows.workflows.run_by_hotkey(item.id.key()) {
+            Ok(spellbar_core::Outcome::Push(view)) => {
+                let view = engine.views().open(view);
+                bar::present(
+                    app,
+                    PresentedView {
+                        view,
+                        icon: item.icon.clone(),
+                    },
+                );
+            }
+            Ok(_) => {}
+            Err(error) => hud::show_failure(app, &error.to_string()),
+        }
+        return;
+    }
     let remembered = engine.remembered_arguments(&item.id);
     if let Ok(Plan::Present {
         arguments, missing, ..

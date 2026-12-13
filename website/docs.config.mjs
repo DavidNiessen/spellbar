@@ -51,6 +51,7 @@ export const sections = [
       { source: "docs/guide/store.md", slug: "docs/guide/store" },
       { source: "docs/guide/privacy.md", slug: "docs/guide/privacy" },
       { source: "docs/guide/script-commands.md", slug: "docs/guide/script-commands" },
+      { source: "docs/guide/workflows.md", slug: "docs/guide/workflows" },
       { source: "docs/guide/deep-links.md", slug: "docs/guide/deep-links" },
     ],
   },

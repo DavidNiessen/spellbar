@@ -37,7 +37,9 @@ Spellbar.
 - per plugin, what it declares beside what you granted, and when each permission was last
   used;
 - the audit log of every decision, filtered by plugin, permission and period, exportable as
-  JSON. Web requests show the method, host, status and size, never their content;
+  JSON. Web requests show the method, host, status and size, never their content. The
+  commands, scripts, AI requests, clipboard writes, files and links of
+  [workflow](workflows.md) runs are there too, under `workflow:<id>`;
 - what each plugin stores, and its schedule of background runs;
 - actions to revoke a permission, clear a plugin's data, or turn a plugin off;
 - Spellbar's own data: clipboard history, the file index, the content index (the text read
@@ -53,5 +55,7 @@ The clipboard history is encrypted on disk with a key in your system's credentia
 including the text read from copied images. The content index is not encrypted: it holds text
 from files that are on your disk anyway, in Spellbar's data folder, and turning it off deletes
 it.
+The workflow run history (`workflow-runs.jsonl`) keeps how each run and step went, never
+the text a workflow handled.
 Passwords that plugins ask for are kept in the credential store too, never in files. See
 [Settings](settings.md#where-files-live) for where everything is.

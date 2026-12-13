@@ -7156,6 +7156,7 @@ dependencies = [
  "spellbar-content",
  "spellbar-core",
  "spellbar-emoji",
+ "spellbar-flows",
  "spellbar-index",
  "spellbar-mcp",
  "spellbar-placeholders",
@@ -7247,6 +7248,7 @@ dependencies = [
  "spellbar-content",
  "spellbar-core",
  "spellbar-emoji",
+ "spellbar-flows",
  "spellbar-index",
  "spellbar-market",
  "spellbar-mcp",
@@ -7282,6 +7284,26 @@ dependencies = [
  "serde_json",
  "specta",
  "unicode-normalization",
+]
+
+[[package]]
+name = "spellbar-flows"
+version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "globset",
+ "jiff 1.1.1",
+ "jsonschema",
+ "log",
+ "regex",
+ "serde",
+ "serde_json",
+ "specta",
+ "spellbar-config",
+ "spellbar-protocol",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml_edit",
 ]
 
 [[package]]

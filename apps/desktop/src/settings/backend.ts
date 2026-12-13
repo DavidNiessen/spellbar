@@ -44,6 +44,7 @@ import type {
   ProviderFields,
   ProvidersState,
   QuickKeyRow,
+  RunRecord,
   SettingChange,
   SettingsState,
   StoreCatalogue,
@@ -61,6 +62,13 @@ import type {
   WindowCommandFields,
   WindowLayoutFields,
   WindowLayouts,
+  WorkflowDocument,
+  WorkflowProblem,
+  WorkflowSpec,
+  WorkflowsList,
+  WorkflowsMeta,
+  WorkflowTarget,
+  WorkflowTestEvent,
 } from "./types";
 
 /**
@@ -294,6 +302,49 @@ export interface SettingsBackend {
   /** Calls `listener` when downloads, models, the runtime or the AI commands changed. */
   onAiChanged(listener: () => void): Unlisten;
   onModelProgress(listener: (id: string, progress: ModelProgress) => void): Unlisten;
+  /** The workflows folder and its workflows (FLOW-1). */
+  workflowsList(): Promise<WorkflowsList>;
+  /** What the workflow editor offers: text operations and the `mod` key. */
+  workflowsMeta(): Promise<WorkflowsMeta>;
+  /** A workflow's file: its text, what it says and its problems. */
+  workflow(id: string): Promise<WorkflowDocument>;
+  /** The problems of a workflow as the editor holds it. */
+  checkWorkflow(spec: WorkflowSpec): Promise<WorkflowProblem[]>;
+  /** Saves the editor's workflow to its file; resolves with the file as read back. */
+  saveWorkflow(id: string, spec: WorkflowSpec): Promise<WorkflowDocument>;
+  /** Saves a workflow file's text as typed. */
+  saveWorkflowSource(id: string, source: string): Promise<WorkflowDocument>;
+  /** Makes a workflow with a keyword trigger and a first step. */
+  createWorkflow(name: string): Promise<WorkflowDocument>;
+  deleteWorkflow(id: string): Promise<void>;
+  setWorkflowEnabled(id: string, enabled: boolean): Promise<void>;
+  /** Stops every run of a workflow. */
+  stopWorkflow(id: string): Promise<void>;
+  /**
+   * Test-runs what the editor holds, numbered `run`; `onWorkflowTest` reports each step.
+   * Copy, paste, notify, open and show are only reported unless `perform` is set.
+   */
+  testWorkflow(
+    run: number,
+    id: string,
+    spec: WorkflowSpec,
+    input: string,
+    args: string[],
+    perform: boolean,
+  ): Promise<void>;
+  stopWorkflowTest(run: number): Promise<void>;
+  /** The newest runs of a workflow, or of all of them for `null`. */
+  workflowHistory(id: string | null, limit: number): Promise<RunRecord[]>;
+  clearWorkflowHistory(id: string | null): Promise<void>;
+  /** Shows a workflow's file, or the workflows folder for `null`, in the file manager. */
+  revealWorkflow(id: string | null): Promise<void>;
+  /** The workflow the bar asked the editor to show, once. */
+  takeWorkflowTarget(): Promise<WorkflowTarget | null>;
+  /** Calls `listener` when workflow files changed or a run started or ended. */
+  onWorkflowsChanged(listener: () => void): Unlisten;
+  /** Calls `listener` when the bar asks the open editor to show a workflow. */
+  onShowWorkflow(listener: () => void): Unlisten;
+  onWorkflowTest(listener: (event: WorkflowTestEvent) => void): Unlisten;
 }
 
 /** The real backend: typed commands and events from the main process. */
@@ -504,6 +555,41 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     openChat: async () => {
       await commands.openChat();
     },
+    workflowsList: () => commands.workflowsList(),
+    workflowsMeta: () => commands.workflowsMeta(),
+    workflow: (id) => commands.workflowsGet(id),
+    checkWorkflow: (spec) => commands.workflowsCheck(spec),
+    saveWorkflow: (id, spec) => commands.workflowsSave(id, spec),
+    saveWorkflowSource: (id, source) => commands.workflowsSaveSource(id, source),
+    createWorkflow: (name) => commands.workflowsCreate(name),
+    deleteWorkflow: async (id) => {
+      await commands.workflowsDelete(id);
+    },
+    setWorkflowEnabled: async (id, enabled) => {
+      await commands.workflowsSetEnabled(id, enabled);
+    },
+    stopWorkflow: async (id) => {
+      await commands.workflowsStop(id);
+    },
+    testWorkflow: async (run, id, spec, input, args, perform) => {
+      await commands.workflowsTest(run, id, spec, input, args, perform);
+    },
+    stopWorkflowTest: async (run) => {
+      await commands.workflowsStopTest(run);
+    },
+    workflowHistory: (id, limit) => commands.workflowsHistory(id, limit),
+    clearWorkflowHistory: async (id) => {
+      await commands.workflowsClearHistory(id);
+    },
+    revealWorkflow: async (id) => {
+      await commands.workflowsReveal(id);
+    },
+    takeWorkflowTarget: () => commands.workflowsTakeTarget(),
+    onWorkflowsChanged: (listener) =>
+      deferUnlisten(events.workflowsChanged.listen(() => listener())),
+    onShowWorkflow: (listener) => deferUnlisten(events.showWorkflow.listen(() => listener())),
+    onWorkflowTest: (listener) =>
+      deferUnlisten(events.workflowTestEvent.listen((event) => listener(event.payload))),
     onAiChanged: (listener) => deferUnlisten(events.aiChanged.listen(() => listener())),
     onModelProgress: (listener) =>
       deferUnlisten(

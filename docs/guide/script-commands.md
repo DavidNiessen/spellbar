@@ -57,7 +57,8 @@ uses: `#`, `//`, `--`, `;`, `%`, `'`, `REM` or `::` lines, or lines inside `<# �
 | --- | --- | --- |
 | `schemaVersion` | yes | `1` |
 | `title` | yes | The command's name in search. |
-| `mode` | no | `full` (default), `compact`, `silent` or `inline`; see below. |
+| `mode` | no | `full` (default), `compact`, `silent` or `inline`; see below. `list`, `dmenu` and `jsonrpc` turn the script into a list in the bar; see [Lists and choices](#lists-and-choices). |
+| `filter` | no | For `list` scripts: `spellbar` (default) to let Spellbar filter the items, `script` to run the script again for every query. |
 | `packageName` | no | A group name shown under the title, such as `Developer Tools`. |
 | `description` | no | What the script does. Shown when it asks for confirmation. |
 | `icon` | no | An emoji (`🚀`), a glyph name (`terminal` or `glyph:terminal`), or a PNG image (SVG on Linux) by path, relative to the script or starting with `~`. Icons are never downloaded: a URL is ignored. |
@@ -108,7 +109,7 @@ the next time.
 | `silent` | Like `compact`, but the HUD only appears when the script fails. |
 | `inline` | The first line of output becomes the command's subtitle in search. With `refreshTime` the script runs again at that interval while Spellbar runs; without it, when it is loaded or changed and when you run it. Inline scripts take no arguments and may run for 10 seconds. |
 
-Scripts of every mode can also be run with **Run and Show Output** (⌘↵ or Ctrl+↵) to see
+Scripts of these modes can also be run with **Run and Show Output** (⌘↵ or Ctrl+↵) to see
 what they print, which helps when writing them.
 
 A script **fails** when it exits with a code other than 0. Colours and other terminal escape
@@ -120,6 +121,107 @@ An inline script that fails shows the error as its subtitle with a *Failed* tag 
 again after twice its interval, then four times, and so on up to an hour. After five
 failures in a row it is no longer run on its own (*Refresh Paused*) until you run it or
 change the file.
+
+## Lists and choices
+
+Three more modes show what a script prints as a list in the bar, so scripts written for
+other tools work with a header added. Every run gets `SPELLBAR_ADAPTER` (`list`, `dmenu` or
+`jsonrpc`) in its environment, and the command's arguments come first, as with every script.
+The examples in `examples/scripts/` of the repository show each one.
+
+### JSON lists (`list`)
+
+The script prints a JSON item list. Spellbar shows the items and filters them as you type:
+
+```bash
+#!/bin/bash
+# @spellbar.schemaVersion 1
+# @spellbar.title Open Pull Requests
+# @spellbar.mode list
+gh pr list --json number,title,url \
+  --jq '{items: map({title, subtitle: "#\(.number)", url, arg: (.number|tostring)})}'
+```
+
+```json
+{
+  "placeholder": "Search pull requests",
+  "empty": "Nothing open",
+  "items": [
+    {
+      "title": "Fix the build",
+      "subtitle": "#42",
+      "arg": "42",
+      "url": "https://github.com/acme/app/pull/42",
+      "icon": "🔀",
+      "keywords": ["ci"],
+      "accessory": "today",
+      "detail": "Markdown shown beside the list",
+      "actions": [{ "title": "Merge", "type": "run", "value": "merge 42", "shortcut": "mod+m" }]
+    }
+  ]
+}
+```
+
+Only `title` is needed; a plain array of items, or of strings, works too. An item with a
+`url` opens it on ↵, one with a `path` opens the file or folder and can be revealed, and
+every item can be copied and pasted (⌘⇧↵). `actions` replace those: each has a `title`, a
+`type` (`copy`, `paste`, `open`, `reveal` or `run`), a `value` (the item's `arg` when
+missing) and an optional `shortcut`. The first action is ↵.
+
+A `run` action hands the item back: the script runs again with `SPELLBAR_ACTION=run`,
+`SPELLBAR_ARG` set to the value, and the value as its last argument. If it prints nothing,
+the bar closes; if it prints another item list, that list opens; anything else is shown in
+the HUD.
+
+With `@spellbar.filter script`, the script runs again for every query, with the text in
+`SPELLBAR_QUERY` and as its last argument, and Spellbar shows its items as they are. Use it
+for searches the script does better itself, such as an API or `find`.
+
+### Choices, dmenu style (`dmenu`)
+
+The script prints one choice per line. When you pick one, it runs again with the choice in
+`SPELLBAR_CHOICE`, as its last argument and on standard input, so a script that reads the
+choice from a dmenu-like program works with a small change:
+
+```bash
+#!/bin/bash
+# @spellbar.schemaVersion 1
+# @spellbar.title Switch Branch
+# @spellbar.mode dmenu
+if [ -z "$SPELLBAR_CHOICE" ]; then git branch --format='%(refname:short)'; exit; fi
+git switch "$SPELLBAR_CHOICE" && echo "On $SPELLBAR_CHOICE"
+```
+
+Nothing printed closes the bar, one line is shown in the HUD, and several lines are the next
+choices. Scripts that run outside Spellbar can use `spellbar choose` the other way round:
+it shows lines from standard input in the bar and prints the one you pick (see
+[choosing from a list](deep-links.md#choosing-from-a-list)).
+
+### Long-running scripts (`jsonrpc`)
+
+A `jsonrpc` script starts when the command opens and keeps running while its list is shown,
+so it can hold a connection or a cache. Spellbar and the script exchange JSON-RPC 2.0
+messages, one JSON object per line on its standard input and output:
+
+| Spellbar asks | With | The script answers |
+| --- | --- | --- |
+| `initialize` | `protocolVersion` (1), `arguments` | optionally `{ "title", "placeholder" }` |
+| `query` | `query`, `arguments` | a JSON item list, as above; asked again as you type |
+| `action` | `item` (`id`, `title`, `arg`), `action` (its title), `value`, `query` | what to do next, below |
+| `shutdown` | (a notification) | nothing; exit |
+
+An action answer has a `type`: `close`, `hud` (with `message`), `toast` (`message`, and
+`style` `failure` for a failure), `copy` or `paste` (`text`), `open` (`target`), `refresh`
+(ask `query` again), `query` (replace the search text with `query`, such as `""` to clear
+it after adding what was typed), `items` (a new list, which opens as the next view), `detail`
+(`markdown`) or anything else to keep the list as it is. The script can send `refresh` on its
+own to update the list, and `log` (`{ "message": "…" }`) to write to Spellbar's log. When the
+list closes, Spellbar sends `shutdown`, closes standard input and stops the script a second
+later. Lines that are not JSON are ignored; if the script ends early, the list says why with
+the end of its error output. `examples/scripts/todo-server.py` is a complete example.
+
+The [extensions specification](../spec/extensions.md#8-protocol-adapters-ext-9) describes
+these protocols in full.
 
 ## How scripts run
 
@@ -148,5 +250,6 @@ window:
 
 Stopping a script ends everything it started.
 
-Standard input is empty. The environment is Spellbar's, with the `PATH` described above.
+Standard input is empty, except for the choice of a `dmenu` script and the messages of a
+`jsonrpc` script. The environment is Spellbar's, with the `PATH` described above.
 **Edit Script** opens the file in your text editor, never running it.

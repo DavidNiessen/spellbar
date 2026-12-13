@@ -1,0 +1,42 @@
+#:schema https://davidniessen.github.io/spellbar/schemas/workflow.v1.json
+# Every weekday at 9:00, write yesterday's commits of a project into a notes file and say
+# so. Nothing happens on days without commits: the condition stops the run quietly.
+
+name = "Standup Notes"
+description = "Start a notes file from yesterday's commits"
+icon = "📝"
+timeout = "1m"
+
+[[triggers]]
+type = "schedule"
+cron = "0 9 * * 1-5"
+
+[[steps]]
+type = "script"
+id = "commits"
+name = "Yesterday's commits"
+shell = "git -C ~/code/spellbar log --since=yesterday.midnight --until=midnight --pretty='- %s'"
+
+[[steps]]
+type = "condition"
+name = "Only when there were commits"
+condition = { op = "not-empty" }
+
+[[steps]]
+type = "write-file"
+path = "~/Notes/standup-{{date}}.md"
+text = """
+# Standup {{date}}
+
+## Yesterday
+
+{{steps.commits}}
+
+## Today
+
+"""
+
+[[steps]]
+type = "notify"
+title = "Standup notes are ready"
+text = "{{steps.commits | first-line}}"

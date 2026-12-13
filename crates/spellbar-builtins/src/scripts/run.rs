@@ -23,7 +23,7 @@ const KILL_AFTER: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(50);
 
 /// What to run.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Invocation {
     /// The script file.
     pub script: PathBuf,
@@ -31,6 +31,10 @@ pub struct Invocation {
     pub args: Vec<String>,
     /// The folder it runs in.
     pub working_dir: PathBuf,
+    /// Variables set for it on top of Spellbar's environment.
+    pub env: Vec<(String, String)>,
+    /// Text written to its standard input, which is then closed; `None`: it reads nothing.
+    pub stdin: Option<String>,
 }
 
 /// How a run went.
@@ -95,6 +99,8 @@ type Listener = Arc<dyn Fn(&ScriptRun, Event) + Send + Sync>;
 #[derive(Debug)]
 struct State {
     output: Output,
+    /// Standard output alone, for adapters that read what the script prints.
+    stdout_text: Output,
     stdout: Lines,
     stderr: Lines,
     status: Status,
@@ -163,6 +169,7 @@ impl ScriptRun {
             invocation,
             state: Mutex::new(State {
                 output: Output::default(),
+                stdout_text: Output::default(),
                 stdout: Lines::default(),
                 stderr: Lines::default(),
                 status: Status::Running,
@@ -223,6 +230,16 @@ impl ScriptRun {
         lock(&self.state).output.text()
     }
 
+    /// Standard output alone, without terminal escape sequences, and whether its start was
+    /// dropped for being too long.
+    pub fn stdout(&self) -> (String, bool) {
+        let state = lock(&self.state);
+        (
+            state.stdout_text.raw().to_owned(),
+            state.stdout_text.truncated(),
+        )
+    }
+
     /// The last `lines` lines of output, and whether earlier output is left out.
     pub fn tail(&self, lines: usize) -> (String, bool) {
         lock(&self.state).output.tail(lines)
@@ -263,7 +280,8 @@ impl ScriptRun {
             script: &self.invocation.script,
             args: &self.invocation.args,
             working_dir: &self.invocation.working_dir,
-            env: &[],
+            env: &self.invocation.env,
+            stdin: self.invocation.stdin.is_some(),
         };
         let mut process = match script::spawn(&launch) {
             Ok(process) => process,
@@ -271,6 +289,20 @@ impl ScriptRun {
         };
         let handle = process.handle();
         *lock(&self.process) = Some(handle.clone());
+        if let (Some(text), Some(mut pipe)) = (self.invocation.stdin.clone(), process.take_stdin())
+        {
+            // On a thread: a script that prints before it reads would otherwise wait on us.
+            let spawned = std::thread::Builder::new()
+                .name("script-input".into())
+                .spawn(move || {
+                    use std::io::Write as _;
+                    // A script that exits without reading closes the pipe; that is its choice.
+                    let _ = pipe.write_all(text.as_bytes());
+                });
+            if let Err(error) = spawned {
+                log::warn!("could not give a script its input: {error}");
+            }
+        }
         if self.stop.load(Ordering::Acquire) {
             handle.terminate();
         }
@@ -354,7 +386,10 @@ impl ScriptRun {
         let mut state = lock(&self.state);
         state.output.push(text);
         match stream {
-            Stream::Out => state.stdout.push(text),
+            Stream::Out => {
+                state.stdout.push(text);
+                state.stdout_text.push(text);
+            }
             Stream::Err => state.stderr.push(text),
         }
     }
@@ -482,7 +517,24 @@ mod tests {
             script: path,
             args: vec!["arg".into()],
             working_dir: dir.to_path_buf(),
+            ..Invocation::default()
         }
+    }
+
+    #[test]
+    fn passes_input_and_variables_and_keeps_standard_output_apart() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut invocation = script(
+            dir.path(),
+            "read line\necho \"got $line and $GREETING\"\necho noise >&2\n",
+        );
+        invocation.stdin = Some("piped text\n".into());
+        invocation.env = vec![("GREETING".into(), "hello".into())];
+        let run = ScriptRun::start(invocation, None, |_, _| {});
+        assert!(run.wait(Duration::from_secs(10)));
+        assert_eq!(run.status(), Status::Succeeded);
+        assert_eq!(run.stdout().0, "got piped text and hello\n");
+        assert!(run.output().contains("noise"));
     }
 
     #[test]

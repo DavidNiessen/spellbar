@@ -1,0 +1,27 @@
+#:schema https://davidniessen.github.io/spellbar/schemas/workflow.v1.json
+# When an invoice PDF lands in Downloads, note it in a list and show it.
+
+name = "Collect Invoices"
+description = "Note every invoice PDF that lands in Downloads"
+icon = "🧾"
+
+[[triggers]]
+type = "file"
+folder = "~/Downloads"
+pattern = "*invoice*.pdf"
+events = ["created"]
+
+[[steps]]
+type = "write-file"
+path = "~/Documents/invoices.txt"
+text = "{{date}}\t{{trigger.path}}\n"
+append = true
+
+[[steps]]
+type = "notify"
+title = "Invoice downloaded"
+text = "{{trigger.path}}"
+
+[[steps]]
+type = "open"
+target = "{{trigger.path}}"
