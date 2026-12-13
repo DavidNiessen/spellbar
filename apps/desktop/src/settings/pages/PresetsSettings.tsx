@@ -166,6 +166,11 @@ export function PresetsSettings({ models, tools }: { models: AiModel[]; tools: T
       description="Named assistants with their own instructions, model, temperature and tools. Each one is a chat option and an “Ask …” command in the bar."
     >
       <div id={rowAnchor("ai-presets")}>
+        {state.error && (
+          <p className={pageStyles.problemLine} role="alert">
+            The presets file has an error, so the last good presets stay in use: {state.error}
+          </p>
+        )}
         {state.presets.map(({ preset, problems }) => (
           <div className={styles.command} key={preset.id}>
             <div className={styles.modelText}>

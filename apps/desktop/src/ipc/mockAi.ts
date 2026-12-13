@@ -149,6 +149,7 @@ function mockPresets(): PresetsState {
       },
     ],
     path: "/home/ada/.config/spellbar/ai-presets.json",
+    error: null,
   };
 }
 
@@ -193,6 +194,7 @@ function mockProviders(): ProvidersState {
       provider: null,
     })),
     kinds: PROVIDER_KINDS,
+    error: null,
   };
 }
 
@@ -323,6 +325,14 @@ export function createMockAi(options: MockAiOptions = {}) {
     tools: structuredClone(tools),
     languages: ["English", "French", "German", "Japanese", "Spanish"],
     systemLanguage: "English",
+    routes: providers.features.map((choice) => {
+      const row = providers.providers.find((entry) => entry.provider.id === choice.provider);
+      return {
+        feature: choice.feature,
+        provider: row?.provider.name ?? null,
+        leavesDevice: row?.leavesDevice ?? false,
+      };
+    }),
   });
 
   return {
@@ -490,12 +500,14 @@ export function createMockAi(options: MockAiOptions = {}) {
     removeAiProvider: async (id: string) => {
       providers.providers = providers.providers.filter((row) => row.provider.id !== id);
       for (const choice of providers.features) if (choice.provider === id) choice.provider = null;
+      changed();
       return providersState();
     },
     chooseAiProvider: async (feature: string, provider: string | null) => {
       const choice = providers.features.find((candidate) => candidate.feature === feature);
       if (!choice) throw { kind: "invalidArgument", message: `No feature ${feature}` };
       choice.provider = provider;
+      changed();
       return providersState();
     },
     aiPresets: presetsState,

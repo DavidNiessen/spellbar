@@ -78,7 +78,7 @@ struct FakeHost {
     clipboard: Option<String>,
     events: Mutex<Vec<String>>,
     presented: Mutex<Vec<Box<dyn ViewController>>>,
-    chats: Mutex<Vec<Vec<Message>>>,
+    chats: Mutex<Vec<(Vec<Message>, Option<String>)>>,
 }
 
 impl FakeHost {
@@ -126,9 +126,16 @@ impl AiCommandHost for FakeHost {
     fn show_failure(&self, message: &str) {
         self.log(format!("failure {message}"));
     }
-    fn open_chat(&self, messages: Vec<Message>) {
+    fn open_chat(&self, messages: Vec<Message>, preset: Option<String>) {
         self.log("chat");
-        self.chats.lock().expect("lock").push(messages);
+        self.chats.lock().expect("lock").push((messages, preset));
+    }
+    fn open_translator(&self, text: Option<String>, target: Option<String>) {
+        self.log(format!(
+            "translator {} {}",
+            text.unwrap_or_default(),
+            target.unwrap_or_default()
+        ));
     }
     fn open_settings(&self) {
         self.log("settings");
@@ -226,8 +233,9 @@ fn quick_ai_continues_in_chat_and_copies() {
         .perform(handle.id, "", "chat", &ActionContext::default())
         .expect("chat");
     let chats = host.chats.lock().expect("lock").clone();
-    assert_eq!(chats[0].len(), 3);
-    assert_eq!(chats[0][2], Message::new(Role::Assistant, "Paris."));
+    assert_eq!(chats[0].0.len(), 3);
+    assert_eq!(chats[0].0[2], Message::new(Role::Assistant, "Paris."));
+    assert_eq!(chats[0].1, None, "the default assistant");
 }
 
 #[test]
@@ -427,7 +435,7 @@ fn every_glyph_is_known() {
 #[test]
 fn translations_answer_json_and_show_the_translation_alone() {
     let reply = r#"{"detected":"English","translation":"Guten Morgen"}"#;
-    let (ai, assistant, _host) = ai(FakeAssistant::replying(reply), FakeHost::default(), "");
+    let (ai, assistant, host) = ai(FakeAssistant::replying(reply), FakeHost::default(), "");
     ai.set_translate_to("German");
     let provider = TranslateProvider::new(&ai);
     assert!(provider.answer("translate this").is_none());
@@ -488,6 +496,13 @@ fn translations_answer_json_and_show_the_translation_alone() {
     ));
     assert!(request.messages[1].content.contains("into German"));
     assert!(ai.translate("x", Some("Klingon"), Source::Typed).is_err());
+
+    // The translator window takes over with the same text and language.
+    assert!(action_ids(&view).contains(&"translator".to_owned()));
+    views
+        .perform(handle.id, "", "translator", &ActionContext::default())
+        .expect("opened");
+    assert_eq!(host.wait_for(1), ["translator good morning German"]);
 }
 
 #[test]
@@ -516,7 +531,7 @@ fn translate_selection_reads_the_selection() {
 
 #[test]
 fn a_preset_is_a_command_that_answers_with_its_instructions() {
-    let (ai, assistant, _host) = ai(FakeAssistant::replying("Arr."), FakeHost::default(), "");
+    let (ai, assistant, host) = ai(FakeAssistant::replying("Arr."), FakeHost::default(), "");
     ai.set_presets(vec![spellbar_ai::presets::Preset {
         id: "pirate".into(),
         name: "Pirate".into(),
@@ -540,7 +555,7 @@ fn a_preset_is_a_command_that_answers_with_its_instructions() {
         panic!("not a view");
     };
     let views = ViewHost::new(Weights::default());
-    views.open(view);
+    let handle = views.open(view);
     let request = assistant.requests.lock().expect("lock")[0].clone();
     assert_eq!(request.preset.as_deref(), Some("pirate"));
     assert_eq!(request.feature.as_deref(), Some("quick-ai"));
@@ -551,4 +566,12 @@ fn a_preset_is_a_command_that_answers_with_its_instructions() {
             .perform(&items[0], "ask", &ActionContext::default())
             .is_err()
     );
+
+    // Continue in Chat keeps the preset: the chat answers with it from then on.
+    views
+        .perform(handle.id, "", "chat", &ActionContext::default())
+        .expect("chat");
+    let chats = host.chats.lock().expect("lock").clone();
+    assert_eq!(chats[0].1.as_deref(), Some("pirate"));
+    assert_eq!(chats[0].0[2], Message::new(Role::Assistant, "Arr."));
 }

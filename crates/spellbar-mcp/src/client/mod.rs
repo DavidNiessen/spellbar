@@ -53,7 +53,8 @@ pub struct ConnectOptions {
     pub client_version: String,
     /// How long one request may take.
     pub timeout: Duration,
-    /// Hears the server's notifications (stdio only; Streamable HTTP has no stream open).
+    /// Hears the server's notifications: on stdio, and on Streamable HTTP in the streams
+    /// that answer requests and in the server's own stream.
     pub on_notification: Option<NotificationListener>,
 }
 
@@ -91,6 +92,13 @@ pub(crate) trait Channel: Send + Sync {
     fn notify(&self, message: &Value) -> Result<(), McpError>;
     /// The protocol version agreed on, for transports that send it along.
     fn set_version(&self, _version: &str) {}
+    /// The handshake is done: the transport may open what it listens on.
+    fn ready(&self) {}
+    /// Whether the server ended the session since the last call, so that a new one must
+    /// start with `initialize`.
+    fn take_expired(&self) -> bool {
+        false
+    }
     /// Ends the session.
     fn close(&self) {}
 }
@@ -122,6 +130,8 @@ pub struct CallResult {
 /// A connection to one server.
 pub struct Client {
     channel: Box<dyn Channel>,
+    /// What `initialize` sends, also when a new session starts.
+    init_params: Value,
     next_id: AtomicU64,
     version: String,
     server_name: String,
@@ -160,7 +170,12 @@ impl Client {
                 if let Some(problem) = config.problem() {
                     return Err(McpError::Transport(problem));
                 }
-                Box::new(http::HttpChannel::new(url, headers, options.timeout))
+                Box::new(http::HttpChannel::new(
+                    url,
+                    headers,
+                    options.timeout,
+                    options.on_notification.clone(),
+                ))
             }
         };
         Self::over(channel, options)
@@ -172,40 +187,32 @@ impl Client {
     ) -> Result<Self, McpError> {
         let mut client = Self {
             channel,
+            init_params: json!({
+                "protocolVersion": PROTOCOL_VERSION,
+                "capabilities": {},
+                "clientInfo": {
+                    "name": options.client_name,
+                    "title": "Spellbar",
+                    "version": options.client_version,
+                },
+            }),
             next_id: AtomicU64::new(1),
             version: PROTOCOL_VERSION.into(),
             server_name: String::new(),
             instructions: None,
             timeout: options.timeout,
         };
-        let params = json!({
-            "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": {},
-            "clientInfo": {
-                "name": options.client_name,
-                "title": "Spellbar",
-                "version": options.client_version,
-            },
-        });
-        match client.request("initialize", Some(params), &never) {
+        match client.initialize() {
             Ok(result) => {
-                let version = result["protocolVersion"].as_str().unwrap_or_default();
-                if !SUPPORTED_VERSIONS.contains(&version) {
-                    client.channel.close();
-                    return Err(McpError::Transport(format!(
-                        "The server speaks MCP {version}, which Spellbar does not know"
-                    )));
-                }
-                version.clone_into(&mut client.version);
+                result["protocolVersion"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .clone_into(&mut client.version);
                 result["serverInfo"]["name"]
                     .as_str()
                     .unwrap_or_default()
                     .clone_into(&mut client.server_name);
                 client.instructions = result["instructions"].as_str().map(str::to_owned);
-                client.channel.set_version(&client.version);
-                client
-                    .channel
-                    .notify(&jsonrpc::notification("notifications/initialized", None))?;
             }
             // The stateless revision has no handshake.
             Err(McpError::Rpc(error)) if error.code == METHOD_NOT_FOUND => {
@@ -235,7 +242,44 @@ impl Client {
         self.instructions.as_deref()
     }
 
+    /// The handshake: `initialize`, then `notifications/initialized`. Answers the server's
+    /// result.
+    fn initialize(&self) -> Result<Value, McpError> {
+        let result = self.send_request("initialize", Some(self.init_params.clone()), &never)?;
+        let version = result["protocolVersion"].as_str().unwrap_or_default();
+        if !SUPPORTED_VERSIONS.contains(&version) {
+            return Err(McpError::Transport(format!(
+                "The server speaks MCP {version}, which Spellbar does not know"
+            )));
+        }
+        self.channel.set_version(version);
+        self.channel
+            .notify(&jsonrpc::notification("notifications/initialized", None))?;
+        self.channel.ready();
+        Ok(result)
+    }
+
+    /// Sends a request; when the server ended the session, starts a new one and sends it
+    /// again.
     fn request(
+        &self,
+        method: &str,
+        params: Option<Value>,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Value, McpError> {
+        let answer = self.send_request(method, params.clone(), cancelled);
+        if answer.is_err() && self.channel.take_expired() && self.version != STATELESS_VERSION {
+            log::info!(
+                "MCP server {} ended the session; starting a new one",
+                self.server_name
+            );
+            self.initialize()?;
+            return self.send_request(method, params, cancelled);
+        }
+        answer
+    }
+
+    fn send_request(
         &self,
         method: &str,
         params: Option<Value>,

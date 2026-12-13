@@ -64,7 +64,7 @@ pub fn initialization_script_with(
         "view": view,
         "platform": platform,
         "vibrancy": cfg!(any(target_os = "macos", target_os = "windows"))
-            && !matches!(view, "settings" | "onboarding" | "chat"),
+            && !matches!(view, "settings" | "onboarding" | "chat" | "translator"),
         "appearance": appearance,
         "themeSource": theme_source,
         "extra": extra,
