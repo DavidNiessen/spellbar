@@ -46,7 +46,6 @@ const highlight = HighlightStyle.define([
   { tag: tags.quote, color: "var(--g-text-secondary)", fontStyle: "italic" },
   { tag: tags.processingInstruction, color: "var(--g-text-tertiary)" },
   { tag: [tags.meta, tags.contentSeparator], color: "var(--g-text-tertiary)" },
-  { tag: tags.list, color: "var(--g-accent-strong)" },
 ]);
 
 const theme = EditorView.theme({
@@ -82,6 +81,7 @@ const theme = EditorView.theme({
     cursor: "pointer",
   },
   ".cm-codeLine": {
+    padding: "0 var(--g-space-2) !important",
     fontFamily: "var(--g-font-mono)",
     fontSize: "0.9em",
     backgroundColor: "var(--g-surface)",
@@ -159,18 +159,19 @@ function decorate(view: EditorView): DecorationSet {
         } else if (node.name === "TaskMarker") {
           const done = /x/i.test(doc.sliceString(node.from, node.to));
           const line = doc.lineAt(node.from);
-          if (done) {
-            marks.push({
-              from: line.from,
-              to: line.from,
-              deco: Decoration.line({ class: "cm-taskDone" }),
-            });
-          }
           marks.push({
             from: node.from,
             to: node.to,
             deco: Decoration.replace({ widget: new TaskBox(done, node.from) }),
           });
+          // A done task's text is struck through; its bullet and box are not.
+          if (done && line.to > node.to + 1) {
+            marks.push({
+              from: node.to + 1,
+              to: line.to,
+              deco: Decoration.mark({ class: "cm-taskDone" }),
+            });
+          }
         }
         return undefined;
       },

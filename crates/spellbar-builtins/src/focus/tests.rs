@@ -459,10 +459,7 @@ fn root_search_answers_and_session_commands_come_and_go() {
         .answer("focus 45m write the report")
         .expect("answer");
     assert_eq!(answer.title, "write the report");
-    assert_eq!(
-        answer.subtitle.as_deref(),
-        Some("Focus for 45 min · Deep Work")
-    );
+    assert_eq!(answer.subtitle.as_deref(), Some("45 min · Deep Work"));
     let answer = provider.answer("focus on taxes").expect("answer");
     assert_eq!(answer.title, "taxes");
     provider
@@ -561,6 +558,16 @@ fn history_view_sums_up_sessions() {
         [Accessory::Text {
             text: "25 min".into()
         }]
+    );
+    let detail = today.detail.as_ref().expect("summary detail");
+    assert_eq!(detail.markdown.as_deref(), Some("## 25 min focused"));
+    assert!(
+        detail
+            .metadata
+            .contains(&spellbar_core::protocol::Metadata::Label {
+                title: "Average Session".into(),
+                text: "13 min".into()
+            })
     );
     let rows = &list.sections[1].items;
     assert_eq!(rows.len(), 2);

@@ -101,7 +101,7 @@ describe("focus bar", () => {
         goal: "Write the report",
       }),
     );
-    await user.click(screen.getByRole("button", { name: "Allow This Session" }));
+    await user.click(screen.getByRole("button", { name: "Allow Slack" }));
     expect(backend.calls).toEqual(["quit:42", "allow:slack"]);
   });
 

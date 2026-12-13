@@ -52,11 +52,37 @@ fn strip_line(line: &str) -> String {
     {
         return String::new();
     }
-    rest.chars()
+    without_link_targets(rest)
+        .chars()
         .filter(|c| !matches!(c, '*' | '_' | '`' | '~'))
         .collect::<String>()
         .trim()
         .to_owned()
+}
+
+/// `text` with links and images (`[text](url)`, `![alt](src)`) reduced to their text.
+fn without_link_targets(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('[') {
+        let label_and_more = &rest[open + 1..];
+        let target = label_and_more.find("](").and_then(|close| {
+            label_and_more[close + 2..]
+                .find(')')
+                .map(|end| (close, close + 2 + end + 1))
+        });
+        let Some((close, after)) = target else {
+            out.push_str(&rest[..=open]);
+            rest = label_and_more;
+            continue;
+        };
+        let before = &rest[..open];
+        out.push_str(before.strip_suffix('!').unwrap_or(before));
+        out.push_str(&label_and_more[..close]);
+        rest = &label_and_more[after..];
+    }
+    out.push_str(rest);
+    out
 }
 
 fn truncate(text: &str, max: usize) -> String {
@@ -304,6 +330,10 @@ mod tests {
             "Pack bags · passport"
         );
         assert_eq!(excerpt("Only a title"), "");
+        assert_eq!(
+            excerpt("# Ideas\nA [scratchpad](https://example.com) and ![a cat](cat.png) [x] [y](z"),
+            "A scratchpad and a cat [x] [y](z"
+        );
         let long = format!("# T\n{}", "word ".repeat(100));
         assert!(excerpt(&long).chars().count() <= EXCERPT_CHARS);
         assert!(excerpt(&long).ends_with('…'));

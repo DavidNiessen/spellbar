@@ -141,6 +141,20 @@ describe("note window", () => {
     expect(noteText().value).toBe("# Ideas\n\nChanged again.\n");
   });
 
+  it("names a new note after its title without calling it deleted", async () => {
+    const { backend, user } = setup({ target: "Ideas.md" });
+    await waitFor(() => expect(heading().textContent).toContain("Ideas"));
+    await user.keyboard("{Control>}n{/Control}");
+    await waitFor(() => expect(heading().textContent).toContain("Untitled"));
+    await user.click(noteText());
+    await user.type(noteText(), "Groceries");
+    await user.keyboard("{Control>}s{/Control}");
+    await waitFor(() => expect([...backend.notes.keys()]).toContain("Groceries.md"));
+    expect(backend.notes.has("Untitled.md")).toBe(false);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(heading().textContent).toContain("Groceries");
+  });
+
   it("opens today's note with Ctrl+Shift+D", async () => {
     const { backend, user } = setup({ target: "Ideas.md" });
     await waitFor(() => expect(heading().textContent).toContain("Ideas"));

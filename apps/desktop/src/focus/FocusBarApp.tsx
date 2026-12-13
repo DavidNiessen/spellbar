@@ -6,8 +6,12 @@ import styles from "./FocusBarApp.module.css";
 
 /** The bar's height without a note under it; matches the window the main process opens. */
 export const BAR_HEIGHT = 56;
-/** The bar's height with a note or a question under it. */
+/** The bar's height with a note or a question under it, where it can't be measured. */
 export const EXPANDED_HEIGHT = 156;
+/** The tallest the window gets, as the main process allows. */
+const MAX_HEIGHT = 200;
+/** Room around the panel for its shadow; matches `.window` in the CSS. */
+const WINDOW_PADDING = 4;
 /** How long a note about a blocked app stays when nothing is done about it. */
 const NUDGE_MS = 20_000;
 /** Minutes the extend button adds. */
@@ -90,9 +94,29 @@ export function FocusBarApp({
     return () => clearInterval(timer);
   }, [state, now]);
 
+  // The window follows the panel's height: the bar alone, or with the note under it. Where
+  // panels can't be measured, the usual heights.
+  const panel = useRef<HTMLDivElement | null>(null);
+  const [panelHeight, setPanelHeight] = useState<number | null>(null);
+  const showing = state !== null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the panel comes and goes with the session.
   useEffect(() => {
-    void backend.resize(expanded ? EXPANDED_HEIGHT : BAR_HEIGHT).catch(() => undefined);
-  }, [backend, expanded]);
+    const element = panel.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() =>
+      setPanelHeight(Math.ceil(element.getBoundingClientRect().height)),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [showing]);
+  const height = panelHeight
+    ? Math.min(MAX_HEIGHT, panelHeight + 2 * WINDOW_PADDING)
+    : expanded
+      ? EXPANDED_HEIGHT
+      : BAR_HEIGHT;
+  useEffect(() => {
+    void backend.resize(height).catch(() => undefined);
+  }, [backend, height]);
 
   useEffect(() => {
     clearTimeout(nudgeTimer.current);
@@ -129,7 +153,7 @@ export function FocusBarApp({
 
   return (
     <div className={styles.window}>
-      <div className={styles.panel} data-paused={state.paused || undefined}>
+      <div ref={panel} className={styles.panel} data-paused={state.paused || undefined}>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: dragging the bar by its body; every action has a button. */}
         {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: as above. */}
         <div className={styles.bar} onMouseDown={onBarMouseDown}>
@@ -279,8 +303,13 @@ function NudgeNote({
       </p>
       <div className={styles.noteButtons}>
         {nudge.app && (
-          <button type="button" className={styles.action} onClick={() => onAllow(nudge.app ?? "")}>
-            Allow This Session
+          <button
+            type="button"
+            className={styles.action}
+            title={`Let ${nudge.name} through until this session ends`}
+            onClick={() => onAllow(nudge.app ?? "")}
+          >
+            Allow {nudge.name}
           </button>
         )}
         {nudge.window && nudge.done !== "quit" && !nudge.site && (

@@ -39,7 +39,7 @@
   width: 100%;
   height: 30px;
   padding: 0 var(--g-space-2) 0 28px;
-  border: 1px solid var(--g-border);
+  border: 1px solid var(--g-panel-border);
   border-radius: var(--g-radius-sm);
   background: var(--g-panel);
   color: var(--g-text-primary);
@@ -93,13 +93,16 @@
   min-height: 0;
   margin: 0;
   padding: 0 var(--g-space-2) var(--g-space-3);
+  overflow-x: hidden;
   overflow-y: auto;
   list-style: none;
 }
 
 .row {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
+  min-width: 0;
   padding: 7px var(--g-space-2);
   border-radius: var(--g-radius-md);
   cursor: default;
@@ -156,14 +159,15 @@
 }
 
 .main {
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
 }
 
 .toolbar {
   display: flex;
+  flex: none;
   gap: var(--g-space-1);
   align-items: center;
   height: 44px;
@@ -269,6 +273,7 @@
 
 .banner {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: var(--g-space-2);
   align-items: center;
@@ -285,7 +290,7 @@
 .banner button {
   height: 26px;
   padding: 0 var(--g-space-3);
-  border: 1px solid var(--g-border);
+  border: 1px solid var(--g-panel-border);
   border-radius: var(--g-radius-sm);
   background: var(--g-panel);
   color: var(--g-text-primary);
@@ -302,6 +307,7 @@
 
 .body {
   position: relative;
+  flex: 1;
   min-height: 0;
 }
 
@@ -314,6 +320,7 @@
 }
 
 .preview {
+  box-sizing: border-box;
   height: 100%;
   padding: var(--g-space-3) var(--g-space-5) var(--g-space-8);
   overflow-y: auto;
@@ -323,6 +330,7 @@
 
 .footer {
   display: flex;
+  flex: none;
   gap: var(--g-space-3);
   align-items: center;
   height: 28px;

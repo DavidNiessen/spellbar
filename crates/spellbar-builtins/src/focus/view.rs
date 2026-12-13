@@ -45,7 +45,7 @@ fn totals(sessions: &[&Session], now: i64) -> (u64, usize, usize) {
 fn summary_row(id: &str, title: &str, sessions: &[&Session], now: i64) -> ListItem {
     let (focused, count, completed) = totals(sessions, now);
     let distractions: u32 = sessions.iter().map(|session| session.distractions).sum();
-    ListItem::new(format!("{SUMMARY}{id}"), title)
+    let mut item = ListItem::new(format!("{SUMMARY}{id}"), title)
         .with_subtitle(format!(
             "{} session{}, {completed} completed · {distractions} distraction{}",
             count,
@@ -57,7 +57,34 @@ fn summary_row(id: &str, title: &str, sessions: &[&Session], now: i64) -> ListIt
         })
         .with_accessory(Accessory::Text {
             text: model::describe(focused),
-        })
+        });
+    let average = u64::try_from(count)
+        .ok()
+        .filter(|count| *count > 0)
+        .map_or(0, |count| focused / count);
+    let detail = ItemDetail {
+        markdown: Some(format!("## {} focused", model::describe(focused))),
+        metadata: vec![
+            Metadata::Label {
+                title: "Sessions".into(),
+                text: count.to_string(),
+            },
+            Metadata::Label {
+                title: "Completed".into(),
+                text: completed.to_string(),
+            },
+            Metadata::Label {
+                title: "Average Session".into(),
+                text: model::describe(average),
+            },
+            Metadata::Label {
+                title: "Distractions".into(),
+                text: distractions.to_string(),
+            },
+        ],
+    };
+    item.detail = Some(detail);
+    item
 }
 
 fn row(session: &Session, now: i64) -> ListItem {
@@ -77,8 +104,13 @@ fn row(session: &Session, now: i64) -> ListItem {
             if session.distractions == 1 { "" } else { "s" }
         ));
     }
+    // Today's sessions by their time, earlier ones by their day; the detail has both.
+    let today = day(session.started_ms) == day(now);
     let when = crate::format::local(session.started_ms)
-        .map(|at| at.strftime("%b %-d, %H:%M").to_string())
+        .map(|at| {
+            at.strftime(if today { "%H:%M" } else { "%b %-d" })
+                .to_string()
+        })
         .unwrap_or_default();
     let mut item = ListItem::new(session.id.to_string(), session.title())
         .with_subtitle(parts.join(" · "))

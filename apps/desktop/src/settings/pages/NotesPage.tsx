@@ -30,10 +30,7 @@ export function NotesPage() {
   };
 
   return (
-    <Section
-      title="Notes"
-      description="Notes are plain Markdown files. Edit them here or in any editor; Spellbar picks up changes made outside."
-    >
+    <Section description="Notes are plain Markdown files. Edit them here or in any editor; Spellbar picks up changes made outside.">
       <SettingRow
         id="notes-folder"
         label="Notes Folder"

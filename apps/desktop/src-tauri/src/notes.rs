@@ -32,7 +32,7 @@ use crate::state::AppState;
 pub const LABEL: &str = "notes";
 /// The file in the data folder that remembers pinned notes.
 const PINS_FILE: &str = "notes.json";
-const WIDTH: f64 = 460.0;
+const WIDTH: f64 = 680.0;
 const HEIGHT: f64 = 540.0;
 const MIN_WIDTH: f64 = 300.0;
 const MIN_HEIGHT: f64 = 220.0;

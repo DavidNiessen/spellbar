@@ -21,6 +21,8 @@ export interface NotesAppProps {
 }
 
 const noMedia = () => null;
+/** Narrower windows start with the list of notes hidden, as a single note. */
+const SIDEBAR_MIN_WIDTH = 600;
 
 function relative(ms: number | null, now: number): string {
   if (ms === null) return "";
@@ -62,7 +64,7 @@ export function NotesApp({ backend, platform }: NotesAppProps) {
   const [text, setText] = useState("");
   const [status, setStatus] = useState<Status>("saved");
   const [banner, setBanner] = useState<Banner>(null);
-  const [sidebar, setSidebar] = useState(() => window.innerWidth >= 640);
+  const [sidebar, setSidebar] = useState(() => window.innerWidth >= SIDEBAR_MIN_WIDTH);
   const [preview, setPreview] = useState(false);
   const [menu, setMenu] = useState(false);
   const [query, setQuery] = useState("");
@@ -196,6 +198,9 @@ export function NotesApp({ backend, platform }: NotesAppProps) {
     () =>
       backend.onChanged(async (changes) => {
         void refreshList();
+        // A save that renames an untitled note reports the old name as removed: wait for it,
+        // so the open note's name is the new one.
+        if (saving.current) await saving.current;
         const id = idRef.current;
         if (id === null) return;
         if (changes.removed.includes(id) && !changes.changed.includes(id)) {
@@ -645,7 +650,7 @@ export function NotesApp({ backend, platform }: NotesAppProps) {
               initialText={loaded.text}
               onChange={edited}
               onSave={() => void save()}
-              hint="Start with a title, then write. ⌘↵ ticks a task."
+              hint={`Start with a title, then write. ${shortcutLabel("mod+enter", platform)} ticks a task.`}
               className={preview ? styles.hidden : styles.editor}
             />
           )}

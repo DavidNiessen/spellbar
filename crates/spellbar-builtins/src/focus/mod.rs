@@ -1018,7 +1018,7 @@ impl Provider for FocusProvider {
             .flatten()
             .map_or_else(|| "no blocking".to_owned(), |preset| preset.name);
         let mut item = Item::new(ItemId::from(ANSWER_ID), title)
-            .with_subtitle(format!("Focus for {} · {preset}", model::describe(planned)))
+            .with_subtitle(format!("{} · {preset}", model::describe(planned)))
             .with_kind(ItemKind::Answer)
             .with_icon(glyph("target"))
             .with_action(Action::new("start", "Start Focus Session").with_shortcut("Enter"));

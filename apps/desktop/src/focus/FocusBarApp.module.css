@@ -160,8 +160,12 @@
 }
 
 .action {
+  overflow: hidden;
+  max-width: 140px;
   height: 26px;
   padding: 0 var(--g-space-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
   border: none;
   border-radius: var(--g-radius-sm);
   background: var(--g-surface-raised);

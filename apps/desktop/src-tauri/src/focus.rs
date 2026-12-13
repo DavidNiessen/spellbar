@@ -21,9 +21,7 @@ use spellbar_config::{FileWatch, UserFile};
 use spellbar_core::SearchEngine;
 use spellbar_platform::system::automation;
 use spellbar_platform::window::{self, WindowId};
-use tauri::{
-    AppHandle, LogicalSize, Manager, PhysicalPosition, State, WebviewUrl, WebviewWindowBuilder,
-};
+use tauri::{AppHandle, Manager, PhysicalPosition, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_specta::Event as _;
 
 use crate::error::CommandError;
@@ -379,7 +377,11 @@ fn ensure_bar(app: &AppHandle) {
         let built = WebviewWindowBuilder::new(&handle, LABEL, WebviewUrl::App("index.html".into()))
             .title("Focus")
             .inner_size(WIDTH, HEIGHT)
-            .resizable(false)
+            // GTK keeps a window that is not resizable at its first size; on Linux the size
+            // constraints pin the focus bar instead (see `bar::set_size`).
+            .resizable(cfg!(target_os = "linux"))
+            .maximizable(false)
+            .minimizable(false)
             .decorations(false)
             .transparent(true)
             .shadow(false)
@@ -392,6 +394,8 @@ fn ensure_bar(app: &AppHandle) {
             .build();
         match built {
             Ok(window) => {
+                crate::bar::allow_small(&window);
+                crate::bar::set_size(&window, WIDTH, HEIGHT);
                 if let Some(monitor) = crate::bar::monitor_with_cursor(&handle) {
                     let scale = monitor.scale_factor();
                     let x = f64::from(monitor.position().x)
@@ -504,9 +508,8 @@ pub fn focus_bar_resize(app: AppHandle, height: f64) -> Result<(), CommandError>
     } else {
         HEIGHT
     };
-    window
-        .set_size(LogicalSize::new(WIDTH, height))
-        .map_err(|error| CommandError::Failed(error.to_string()))
+    crate::bar::set_size(&window, WIDTH, height);
+    Ok(())
 }
 
 /// The presets and categories, for Settings › Focus.
