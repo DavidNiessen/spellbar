@@ -469,6 +469,25 @@ export const commands = {
 	chatClipboard: (options?: InvokeOptions) => __TAURI_INVOKE<Attachment | null>("chat_clipboard", undefined, options),
 	/** Copies an answer or a message. */
 	chatCopy: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_copy", { text }, options),
+	/** What the window should show, once: after it opened and after [`ShowTranslator`]. */
+	translatorTakeTarget: (options?: InvokeOptions) => __TAURI_INVOKE<TranslatorTarget_Serialize>("translator_take_target", undefined, options),
+	/** The languages, the target language and who translates. */
+	translatorState: (options?: InvokeOptions) => __TAURI_INVOKE<TranslatorState_Serialize>("translator_state", undefined, options),
+	/**
+	 * Translates `text` into `target` (from `source`, else detected); [`TranslatorStream`]
+	 * events with `run` follow, and the translation before stops.
+	 */
+	translatorTranslate: (run: number, text: string, source: string | null, target: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("translator_translate", { run, text, source, target }, options),
+	/** Stops the translation. */
+	translatorStop: (options?: InvokeOptions) => __TAURI_INVOKE<null>("translator_stop", undefined, options),
+	/** Remembers `language` as the one translations go into (`[ai] translate-to`). */
+	translatorSetTarget: (language: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("translator_set_target", { language }, options),
+	/** Copies the translation. */
+	translatorCopy: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("translator_copy", { text }, options),
+	/** Hides the window and pastes the translation into the application in front. */
+	translatorPaste: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("translator_paste", { text }, options),
+	/** The clipboard's text, to translate. */
+	translatorClipboard: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("translator_clipboard", undefined, options),
 };
 
 /** Events */
@@ -490,9 +509,11 @@ export const events = {
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	showChat: makeEvent<ShowChat, ShowChat>("show-chat"),
 	showSettingsPage: makeEvent<ShowSettingsPage, ShowSettingsPage>("show-settings-page"),
+	showTranslator: makeEvent<ShowTranslator, ShowTranslator>("show-translator"),
 	storeChanged: makeEvent<StoreChanged, StoreChanged>("store-changed"),
 	storeTargetChanged: makeEvent<StoreTargetChanged_Serialize, StoreTargetChanged_Deserialize>("store-target-changed"),
 	themesChanged: makeEvent<ThemesChanged, ThemesChanged>("themes-changed"),
+	translatorStream: makeEvent<TranslatorStream_Serialize, TranslatorStream_Deserialize>("translator-stream"),
 	viewChanged: makeEvent<ViewChanged, ViewChanged>("view-changed"),
 	viewToast: makeEvent<ViewToast_Serialize, ViewToast_Deserialize>("view-toast"),
 	viewsClosed: makeEvent<ViewsClosed, ViewsClosed>("views-closed"),
@@ -929,6 +950,8 @@ export type AiState_Deserialize = {
 	languages: string[],
 	/**  The system's language, which Translate writes unless the user picks one. */
 	systemLanguage?: string | null,
+	/**  Who answers for each feature: the on-device model or an external provider. */
+	routes: FeatureRoute_Deserialize[],
 };
 
 /**  Everything Settings › AI shows. */
@@ -965,6 +988,8 @@ export type AiState_Serialize = {
 	languages: string[],
 	/**  The system's language, which Translate writes unless the user picks one. */
 	systemLanguage: string | null,
+	/**  Who answers for each feature: the on-device model or an external provider. */
+	routes: FeatureRoute_Serialize[],
 };
 
 /**  A tool the on-device model may call. */
@@ -2510,6 +2535,29 @@ export type FeatureChoice_Serialize = {
 	feature: string,
 	/**  The provider's ID, or `null` for the on-device model. */
 	provider: string | null,
+};
+
+/**  Who answers for one feature. */
+export type FeatureRoute = FeatureRoute_Serialize | FeatureRoute_Deserialize;
+
+/**  Who answers for one feature. */
+export type FeatureRoute_Deserialize = {
+	/**  `chat`, `quick-ai`, `commands` or `translate`. */
+	feature: string,
+	/**  The name of the external provider that answers, or `null` for the on-device model. */
+	provider?: string | null,
+	/**  Whether that provider is off this computer. */
+	leavesDevice: boolean,
+};
+
+/**  Who answers for one feature. */
+export type FeatureRoute_Serialize = {
+	/**  `chat`, `quick-ai`, `commands` or `translate`. */
+	feature: string,
+	/**  The name of the external provider that answers, or `null` for the on-device model. */
+	provider: string | null,
+	/**  Whether that provider is off this computer. */
+	leavesDevice: boolean,
 };
 
 /**  What is wrong with one field. */
@@ -4157,6 +4205,8 @@ export type PresetsState_Deserialize = {
 	presets: PresetRow_Deserialize[],
 	/**  The path of `ai-presets.json`. */
 	path: string,
+	/**  Why `ai-presets.json` cannot be read; the last good presets stay in use. */
+	error?: string | null,
 };
 
 /**  Everything Settings › AI › Presets shows. */
@@ -4165,6 +4215,8 @@ export type PresetsState_Serialize = {
 	presets: PresetRow_Serialize[],
 	/**  The path of `ai-presets.json`. */
 	path: string,
+	/**  Why `ai-presets.json` cannot be read; the last good presets stay in use. */
+	error: string | null,
 };
 
 /**  Everything the dashboard shows but the audit log itself. */
@@ -4317,6 +4369,8 @@ export type ProvidersState_Deserialize = {
 	features: FeatureChoice_Deserialize[],
 	/**  The kinds of provider. */
 	kinds: KindInfo[],
+	/**  Why `ai-providers.json` cannot be read; the last good providers stay in use. */
+	error?: string | null,
 };
 
 /**  Everything Settings › AI › Providers shows. */
@@ -4327,6 +4381,8 @@ export type ProvidersState_Serialize = {
 	features: FeatureChoice_Serialize[],
 	/**  The kinds of provider. */
 	kinds: KindInfo[],
+	/**  Why `ai-providers.json` cannot be read; the last good providers stay in use. */
+	error: string | null,
 };
 
 /**  A short alias Spellbar suggests for an item the user often finds by typing (BAR-16). */
@@ -5073,6 +5129,9 @@ export type ShowSettingsPage = {
 	/**  The page, one of [`PAGES`]. */
 	page: string,
 };
+
+/**  The window should show what [`translator_take_target`] answers. */
+export type ShowTranslator = null;
 
 /**  One big number with a label. */
 export type StatBody = StatBody_Serialize | StatBody_Deserialize;
@@ -5990,6 +6049,103 @@ export type ToolStatus =
 "failed" | 
 /**  The user, or the tool's policy, refused it. */
 "denied";
+
+/**  A language the window offers. */
+export type TranslatorLanguage = {
+	/**  Its English name, which the settings keep. */
+	name: string,
+	/**  Its own name for itself. */
+	native: string,
+	/**  Its ISO 639-1 code. */
+	code: string,
+};
+
+/**  Everything the window needs besides the text. */
+export type TranslatorState = TranslatorState_Serialize | TranslatorState_Deserialize;
+
+/**  Everything the window needs besides the text. */
+export type TranslatorState_Deserialize = {
+	/**  The languages, by English name. */
+	languages: TranslatorLanguage[],
+	/**  The language translations go into: `[ai] translate-to`, else the system's. */
+	target: string,
+	/**
+	 *  Who translates, for the user: the model, and the provider when it is not on the
+	 *  device.
+	 */
+	model?: string | null,
+	/**  The external provider that translates, when it is one. */
+	provider?: ChatProvider | null,
+};
+
+/**  Everything the window needs besides the text. */
+export type TranslatorState_Serialize = {
+	/**  The languages, by English name. */
+	languages: TranslatorLanguage[],
+	/**  The language translations go into: `[ai] translate-to`, else the system's. */
+	target: string,
+	/**
+	 *  Who translates, for the user: the model, and the provider when it is not on the
+	 *  device.
+	 */
+	model: string | null,
+	/**  The external provider that translates, when it is one. */
+	provider: ChatProvider | null,
+};
+
+/**  More of a translation, or its end. */
+export type TranslatorStream = TranslatorStream_Serialize | TranslatorStream_Deserialize;
+
+/**  More of a translation, or its end. */
+export type TranslatorStream_Deserialize = {
+	/**  The run the window started. */
+	run: number,
+	/**  The translation so far. */
+	text: string,
+	/**  The language the model read, once it said. */
+	detected?: string | null,
+	/**  The translation ended. */
+	done: boolean,
+	/**  Why it failed. */
+	error?: string | null,
+};
+
+/**  More of a translation, or its end. */
+export type TranslatorStream_Serialize = {
+	/**  The run the window started. */
+	run: number,
+	/**  The translation so far. */
+	text: string,
+	/**  The language the model read, once it said. */
+	detected: string | null,
+	/**  The translation ended. */
+	done: boolean,
+	/**  Why it failed. */
+	error: string | null,
+};
+
+/**  What the window should show next: set when it is opened, taken by the window. */
+export type TranslatorTarget = TranslatorTarget_Serialize | TranslatorTarget_Deserialize;
+
+/**  What the window should show next: set when it is opened, taken by the window. */
+export type TranslatorTarget_Deserialize = {
+	/**  Text to translate; the window keeps what it has when `None`. */
+	text?: string | null,
+	/**  Where the text came from: `selection`, `bar`, or `None`. */
+	from?: string | null,
+	/**  The language to translate into, by English name, for this time only. */
+	target?: string | null,
+};
+
+/**  What the window should show next: set when it is opened, taken by the window. */
+export type TranslatorTarget_Serialize = {
+	/**  Text to translate; the window keeps what it has when `None`. */
+	text: string | null,
+	/**  Where the text came from: `selection`, `bar`, or `None`. */
+	from: string | null,
+	/**  The language to translate into, by English name, for this time only. */
+	target: string | null,
+};
 
 /**  How to reach a server. */
 export type Transport = Transport_Serialize | Transport_Deserialize;

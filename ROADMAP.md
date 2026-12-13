@@ -100,10 +100,10 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ AI commands: built-in writing tools with a word diff, and the user's prompt templates in `ai-commands.toml`, edited in Settings › AI (AI-4)
 - GPU builds for Windows and Linux (Vulkan) in release packaging
 - ✅ Tool calling: grammar-constrained calls, the tool loop with a step limit, tool cards in chat with approval, Spellbar's own tools and plugin tools (`defineTool`, manifest `tools`, the `ai-tool` template) with capability checks, per-tool approval, audit log and privacy dashboard rows (AI-5)
-- ✅ MCP: client for stdio and Streamable HTTP servers in Settings › AI with their tools and approval policies, and Spellbar's own local server (off by default, 127.0.0.1 only, token file, per-client approval) (AI-6)
-- ✅ Translation: Translate command, inline `translate … to …`, Translate Selection, language detection and JSON-constrained output, `[ai] translate-to` (AI-9)
-- ✅ Optional external providers: OpenAI-compatible and Anthropic-compatible APIs with keys in the keychain, Ollama and LM Studio, chosen per feature (on-device by default), marked when they leave the computer, with audit entries and privacy dashboard rows (AI-7)
-- ✅ Presets: instructions, model or provider, temperature and allowed tools, as “Ask …” commands in the bar and a choice per chat, shared through the clipboard (AI-11)
+- ✅ MCP: client for stdio and Streamable HTTP servers (event streams with notifications and server requests, sessions started again after a 404, the server's own GET stream, resuming with `Last-Event-ID`) in Settings › AI with their tools and approval policies, and Spellbar's own local server (off by default, 127.0.0.1 only, token file, per-client approval) (AI-6)
+- ✅ Translation: Translate command, inline `translate … to …`, Translate Selection, language detection and JSON-constrained output, `[ai] translate-to`, and the two-pane Translator window (detected or picked source language, remembered target, swap, copy and paste, streaming, opened with the selection or from a bar translation) (AI-9)
+- ✅ Optional external providers: OpenAI-compatible and Anthropic-compatible APIs with keys in the keychain, Ollama and LM Studio, chosen per feature (on-device by default), marked when they leave the computer, with audit entries and privacy dashboard rows; Settings › AI asks for a model only for features that answer on the device; `ai-providers.json` applies hand edits live (AI-7)
+- ✅ Presets: instructions, model or provider, temperature and allowed tools, as “Ask …” commands in the bar and a choice per chat (Continue in Chat keeps the preset), shared through the clipboard; `ai-presets.json` applies hand edits live (AI-11)
 - ✅ Evaluation suite: writing, translation and tool-calling suites built with the app's own prompts, `pnpm ai:eval` with pass rates for the sidecar or a provider, and an optional workflow
 
 ## M7 · Website ✅

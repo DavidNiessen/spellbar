@@ -63,6 +63,8 @@ export interface ChatBackend {
   onChatsChanged(listener: () => void): Unlisten;
   /** The app asks the open window to show what `takeTarget` answers. */
   onShow(listener: () => void): Unlisten;
+  /** The presets or the providers changed, in Settings or in their files. */
+  onAiChanged(listener: () => void): Unlisten;
 }
 
 /** The real backend: typed commands and events from the main process. */
@@ -107,5 +109,6 @@ export function createTauriChatBackend(): ChatBackend {
       deferUnlisten(events.chatStream.listen((event) => listener(event.payload))),
     onChatsChanged: (listener) => deferUnlisten(events.chatsChanged.listen(() => listener())),
     onShow: (listener) => deferUnlisten(events.showChat.listen(() => listener())),
+    onAiChanged: (listener) => deferUnlisten(events.aiChanged.listen(() => listener())),
   };
 }

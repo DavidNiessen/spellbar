@@ -193,6 +193,35 @@ pub struct ProvidersConfig {
     pub features: BTreeMap<String, String>,
 }
 
+/// `ai-providers.json` kept in step with the disk by a
+/// [`ConfigStore`](spellbar_config::ConfigStore).
+impl spellbar_config::ConfigDocument for ProvidersConfig {
+    type Entry = Provider;
+
+    fn parse(text: &str) -> Result<Self, String> {
+        crate::presets::parse_json(text)
+    }
+
+    fn to_text(&self) -> String {
+        crate::presets::json_text(self)
+    }
+
+    fn entries(&self) -> &[Provider] {
+        &self.providers
+    }
+
+    fn warnings(&self) -> Vec<String> {
+        self.providers
+            .iter()
+            .filter_map(|provider| {
+                provider
+                    .problem()
+                    .map(|problem| format!("provider “{}”: {problem}", provider.id))
+            })
+            .collect()
+    }
+}
+
 impl ProvidersConfig {
     /// The provider with ID `id`.
     pub fn provider(&self, id: &str) -> Option<&Provider> {

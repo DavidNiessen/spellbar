@@ -318,6 +318,14 @@ pub fn builder() -> Builder<tauri::Wry> {
             ai::chat_clear_all,
             ai::chat_clipboard,
             ai::chat_copy,
+            crate::ai::translator::translator_take_target,
+            crate::ai::translator::translator_state,
+            crate::ai::translator::translator_translate,
+            crate::ai::translator::translator_stop,
+            crate::ai::translator::translator_set_target,
+            crate::ai::translator::translator_copy,
+            crate::ai::translator::translator_paste,
+            crate::ai::translator::translator_clipboard,
         ])
         .events(collect_events![
             BarShown,
@@ -343,6 +351,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             ChatStream,
             ChatsChanged,
             ShowChat,
+            crate::ai::translator::TranslatorStream,
+            crate::ai::translator::ShowTranslator,
             ThemesChanged
         ]);
 

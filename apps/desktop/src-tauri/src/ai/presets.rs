@@ -2,11 +2,11 @@
 //! bar commands and in the chat window.
 
 use std::path::Path;
-use std::sync::{PoisonError, RwLock};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use spellbar_ai::presets::{Preset, PresetsFile};
-use spellbar_config::UserFile;
+use spellbar_config::{ConfigStore, FileWatch, UserFile};
 use spellbar_platform::clipboard::Clipboard;
 use tauri::State;
 
@@ -18,74 +18,65 @@ use crate::state::AppState;
 /// The presets, in the config folder.
 const CONFIG_FILE: &str = "ai-presets.json";
 
-/// The presets as the app keeps them.
+/// The presets as the app keeps them: in step with `ai-presets.json`, also when it is edited
+/// by hand.
 #[derive(Debug)]
 pub struct PresetStore {
-    file: UserFile,
-    presets: RwLock<PresetsFile>,
+    store: Arc<ConfigStore<PresetsFile>>,
+    _watch: Option<FileWatch>,
 }
 
 impl PresetStore {
-    /// Reads `ai-presets.json` in `config_dir`.
+    /// Reads `ai-presets.json` in `config_dir` and follows its edits on disk.
     pub fn open(config_dir: &Path) -> Self {
-        let file = UserFile::new(config_dir.join(CONFIG_FILE));
-        let presets = file
-            .read()
-            .ok()
-            .flatten()
-            .and_then(|text| {
-                serde_json::from_str(&text)
-                    .inspect_err(|error| log::warn!("{CONFIG_FILE} is not valid: {error}"))
-                    .ok()
-            })
-            .unwrap_or_default();
+        let store = Arc::new(ConfigStore::open(UserFile::new(
+            config_dir.join(CONFIG_FILE),
+        )));
+        let watch = store
+            .watch()
+            .inspect_err(|error| log::warn!("not watching {CONFIG_FILE}: {error}"))
+            .ok();
         Self {
-            file,
-            presets: RwLock::new(presets),
+            store,
+            _watch: watch,
         }
+    }
+
+    /// Calls `listener` after the presets changed, in the app or on disk.
+    pub fn on_change(&self, listener: impl Fn() + Send + Sync + 'static) {
+        self.store.on_change(listener);
     }
 
     /// Every preset.
     pub fn all(&self) -> Vec<Preset> {
-        self.presets
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .presets
-            .clone()
+        self.store.entries().to_vec()
     }
 
     /// The preset with ID `id`.
     pub fn get(&self, id: &str) -> Option<Preset> {
-        self.presets
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(id)
-            .cloned()
+        self.store.read(|file| file.get(id).cloned())
     }
 
     /// The file's path.
     pub fn path(&self) -> &Path {
-        self.file.path()
+        self.store.path()
     }
 
-    /// Changes the presets with `edit` and saves them.
+    /// Why the file cannot be read, if it cannot; the last good presets stay in use.
+    pub fn error(&self) -> Option<String> {
+        self.store.error()
+    }
+
+    /// Changes the presets with `edit` and saves them, starting from the file on disk.
     ///
     /// # Errors
     ///
-    /// What `edit` refused, or the file could not be written.
+    /// What `edit` refused, the file has an error, or it could not be written.
     pub fn change<T>(
         &self,
         edit: impl FnOnce(&mut PresetsFile) -> Result<T, String>,
     ) -> Result<T, String> {
-        let mut presets = self.presets.write().unwrap_or_else(PoisonError::into_inner);
-        let mut changed = presets.clone();
-        let value = edit(&mut changed)?;
-        let text = serde_json::to_string_pretty(&changed).map_err(|error| error.to_string())?;
-        self.file
-            .write(&format!("{text}\n"))
-            .map_err(|error| format!("Could not save {CONFIG_FILE}: {error}"))?;
-        *presets = changed;
-        Ok(value)
+        self.store.edit(edit).map_err(|error| error.to_string())
     }
 }
 
@@ -127,6 +118,8 @@ pub struct PresetsState {
     pub presets: Vec<PresetRow>,
     /// The path of `ai-presets.json`.
     pub path: String,
+    /// Why `ai-presets.json` cannot be read; the last good presets stay in use.
+    pub error: Option<String>,
 }
 
 /// A preset the chat window offers.
@@ -188,16 +181,16 @@ impl AiRuntime {
                 })
                 .collect(),
             path: self.presets.path().display().to_string(),
+            error: self.presets.error(),
         }
     }
 
+    /// Changes the presets; the store's listener gives the bar and the windows the new ones.
     fn change_presets<T>(
         &self,
         edit: impl FnOnce(&mut PresetsFile) -> Result<T, String>,
     ) -> Result<T, String> {
-        let value = self.presets.change(edit)?;
-        self.publish_presets();
-        Ok(value)
+        self.presets.change(edit)
     }
 }
 
@@ -370,5 +363,36 @@ mod tests {
         assert_eq!(preset.name, "Reviewer");
         assert_eq!(preset.model, None);
         assert_eq!(preset.tools, Some(vec![]));
+    }
+
+    #[test]
+    fn edits_on_disk_apply_without_a_restart() {
+        let dir = tempfile::tempdir().expect("dir");
+        let store = PresetStore::open(dir.path());
+        let (sender, receiver) = std::sync::mpsc::channel();
+        store.on_change(move || {
+            let _ = sender.send(());
+        });
+        std::fs::write(
+            dir.path().join(CONFIG_FILE),
+            r#"{ "presets": [{ "id": "pirate", "name": "Pirate", "instructions": "Arr." }] }"#,
+        )
+        .expect("written");
+        receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the change was heard");
+        assert_eq!(store.get("pirate").expect("preset").instructions, "Arr.");
+
+        // A broken file keeps the last good presets and says what is wrong.
+        std::fs::write(dir.path().join(CONFIG_FILE), "{ not json").expect("written");
+        receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the error was heard");
+        assert!(store.error().is_some());
+        assert_eq!(store.all().len(), 1);
+        assert!(
+            store.change(|_| Ok(())).is_err(),
+            "no edit over a broken file"
+        );
     }
 }

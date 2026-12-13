@@ -12,6 +12,7 @@ export type View =
   | "settings"
   | "onboarding"
   | "chat"
+  | "translator"
   | "picker"
   | "alert"
   | "desktop-widget"
@@ -130,6 +131,7 @@ function viewOf(pathname: string, asked: string | null): View {
   if (pathname.endsWith("/settings.html") || asked === "settings") return "settings";
   if (pathname.endsWith("/onboarding.html") || asked === "onboarding") return "onboarding";
   if (pathname.endsWith("/chat.html") || asked === "chat") return "chat";
+  if (pathname.endsWith("/translator.html") || asked === "translator") return "translator";
   return asked === "hud" ||
     asked === "picker" ||
     asked === "alert" ||
