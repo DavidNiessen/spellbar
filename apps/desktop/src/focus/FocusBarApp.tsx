@@ -96,7 +96,7 @@ export function FocusBarApp({
 
   // The window follows the panel's height: the bar alone, or with the note under it. Where
   // panels can't be measured, the usual heights.
-  const panel = useRef<HTMLDivElement | null>(null);
+  const panel = useRef<HTMLElement | null>(null);
   const [panelHeight, setPanelHeight] = useState<number | null>(null);
   const showing = state !== null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the panel comes and goes with the session.
@@ -153,7 +153,12 @@ export function FocusBarApp({
 
   return (
     <div className={styles.window}>
-      <div ref={panel} className={styles.panel} data-paused={state.paused || undefined}>
+      <main
+        ref={panel}
+        className={styles.panel}
+        aria-label="Focus session"
+        data-paused={state.paused || undefined}
+      >
         {/* biome-ignore lint/a11y/noStaticElementInteractions: dragging the bar by its body; every action has a button. */}
         {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: as above. */}
         <div className={styles.bar} onMouseDown={onBarMouseDown}>
@@ -277,7 +282,7 @@ export function FocusBarApp({
             ) : null}
           </div>
         )}
-      </div>
+      </main>
     </div>
   );
 }

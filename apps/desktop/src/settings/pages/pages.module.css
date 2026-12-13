@@ -104,6 +104,18 @@
   font-size: var(--g-text-sm);
 }
 
+/* A narrow window, or text zoomed to 200 %: the table keeps its columns and scrolls
+   sideways instead of squeezing them over each other (a data table may, WCAG 1.4.10). */
+@media (max-width: 760px) {
+  .tableScroll {
+    overflow-x: auto;
+  }
+
+  .tableScroll .table {
+    min-width: 560px;
+  }
+}
+
 .table thead th {
   position: sticky;
   top: 0;
@@ -251,6 +263,16 @@
 
 .quickKey .alias[aria-invalid] {
   box-shadow: inset 0 0 0 1px var(--g-danger);
+}
+
+@media (max-width: 760px) {
+  .quickKey {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .quickKey > :first-child {
+    grid-column: 1 / -1;
+  }
 }
 
 .quickKeyProblem {
@@ -828,6 +850,21 @@
   flex: 1;
 }
 
+@media (max-width: 760px) {
+  .storeFilters {
+    flex-wrap: wrap;
+  }
+
+  .storeFilters .filter {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .extensions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .storeList {
   display: flex;
   flex-direction: column;
@@ -909,8 +946,8 @@
 }
 
 .storeBadge[data-tone="accent"] {
-  background: var(--g-accent-soft);
-  color: var(--g-accent);
+  background: var(--g-tag-purple);
+  color: var(--g-tag-purple-text);
 }
 
 .storeBadge[data-tone="warning"] {

@@ -15,6 +15,8 @@ edit it.
 - [The bar](the-bar.md): root search, actions, favorites, aliases, hotkeys, arguments,
   fallbacks and scopes.
 - [Keyboard shortcuts](keyboard.md): every key in one table.
+- [Accessibility](accessibility.md): keyboard-only use, screen readers, high contrast, reduced
+  motion and text size.
 
 Built-in commands:
 [applications](applications.md), [files](files.md), [calculator](calculator.md),

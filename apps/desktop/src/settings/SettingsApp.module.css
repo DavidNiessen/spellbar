@@ -104,7 +104,7 @@
   height: 22px;
   border-radius: 6px;
   background: var(--g-accent-soft);
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
 }
 
 .main {
@@ -191,5 +191,12 @@
   from {
     opacity: 0;
     transform: translateY(4px);
+  }
+}
+
+/* A narrow window, or text zoomed to 200 %: a narrower sidebar leaves the page room. */
+@media (max-width: 640px) {
+  .window {
+    grid-template-columns: 172px minmax(0, 1fr);
   }
 }

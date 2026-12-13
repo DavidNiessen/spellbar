@@ -1,5 +1,5 @@
 import type { Platform } from "@spellbar/ui";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { Icon } from "../ipc/types";
 import { AnswerCard } from "./AnswerCard";
 import type { Row } from "./model";
@@ -70,7 +70,50 @@ export function ResultList({
     [onSelect],
   );
 
+  // Each section is a group named by its header, so screen readers say which section an
+  // option is in; options keep their flat order for `aria-activedescendant`.
   let quickKey = 0;
+  const renderItem = (row: Extract<Row, { type: "item" }>) => {
+    const rowId = optionId(id, row.index);
+    if (row.section === "answer") {
+      return (
+        <div key={row.key} className={styles.answer} role="presentation">
+          <AnswerCard
+            id={rowId}
+            entry={row.entry}
+            index={row.index}
+            selected={row.index === selected}
+            onHover={hover}
+            onRun={onRun}
+          />
+        </div>
+      );
+    }
+    quickKey += 1;
+    return (
+      <ResultRow
+        key={row.key}
+        id={rowId}
+        entry={row.entry}
+        index={row.index}
+        selected={row.index === selected}
+        quickKey={quickKey <= 9 ? quickKey : null}
+        showQuickKey={showQuickKeys}
+        platform={platform}
+        iconUrl={iconUrl}
+        onHover={hover}
+        onRun={onRun}
+      />
+    );
+  };
+  const sections: { header: Extract<Row, { type: "header" }> | null; items: Row[] }[] = [];
+  for (const row of rows) {
+    if (row.type === "header") sections.push({ header: row, items: [] });
+    else {
+      if (sections.length === 0) sections.push({ header: null, items: [] });
+      sections.at(-1)?.items.push(row);
+    }
+  }
   return (
     <div
       ref={listRef}
@@ -93,44 +136,18 @@ export function ResultList({
           aria-hidden="true"
         />
       ) : null}
-      {rows.map((row) => {
-        if (row.type === "header") {
-          return (
-            <div key={row.key} className={styles.header} role="presentation">
-              {row.title}
-            </div>
-          );
-        }
-        const rowId = optionId(id, row.index);
-        if (row.section === "answer") {
-          return (
-            <div key={row.key} className={styles.answer} role="presentation">
-              <AnswerCard
-                id={rowId}
-                entry={row.entry}
-                index={row.index}
-                selected={row.index === selected}
-                onHover={hover}
-                onRun={onRun}
-              />
-            </div>
-          );
-        }
-        quickKey += 1;
+      {sections.map(({ header, items }) => {
+        const content = items.map((row) => (row.type === "item" ? renderItem(row) : null));
+        if (!header) return <Fragment key="ungrouped">{content}</Fragment>;
+        const headerId = `${id}-${header.key}`;
         return (
-          <ResultRow
-            key={row.key}
-            id={rowId}
-            entry={row.entry}
-            index={row.index}
-            selected={row.index === selected}
-            quickKey={quickKey <= 9 ? quickKey : null}
-            showQuickKey={showQuickKeys}
-            platform={platform}
-            iconUrl={iconUrl}
-            onHover={hover}
-            onRun={onRun}
-          />
+          // biome-ignore lint/a11y/useSemanticElements: a group of options inside a listbox; a fieldset groups form controls.
+          <div key={header.key} role="group" aria-labelledby={headerId}>
+            <div id={headerId} className={styles.header}>
+              {header.title}
+            </div>
+            {content}
+          </div>
         );
       })}
     </div>

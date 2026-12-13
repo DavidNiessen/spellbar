@@ -20,6 +20,10 @@
   scrollbar-width: none;
 }
 
+.item {
+  flex: none;
+}
+
 .card {
   display: grid;
   flex: none;
@@ -44,7 +48,7 @@
   height: 36px;
   border-radius: 50%;
   background: var(--g-accent-soft);
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
   animation: ring 900ms var(--g-ease-standard) 240ms 2;
 }
 

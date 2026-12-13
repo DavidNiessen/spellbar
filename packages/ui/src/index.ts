@@ -1,3 +1,12 @@
+export {
+  type Announcer,
+  announce,
+  countMessage,
+  createAnnouncer,
+  createStreamAnnouncer,
+  type Politeness,
+  type StreamAnnouncer,
+} from "./announce";
 export { type AppearancePreference, applyAppearance, applyReducedMotion } from "./appearance";
 export { Glyph, type GlyphName, type GlyphProps, isGlyphName } from "./components/Glyph";
 export { HotkeyRecorder, type HotkeyRecorderProps } from "./components/HotkeyRecorder";

@@ -30,9 +30,11 @@ export function ViewEmpty({ query, empty }: { query: string; empty: EmptyView | 
  */
 export function EmptyResults({ query, scope }: { query: string; scope?: string | null }) {
   const trimmed = query.trim();
+  // "No results" for a query is announced by the bar with the result count, so only the
+  // states without a query are status messages of their own.
   if (scope) {
     return (
-      <div className={styles.empty} role="status">
+      <div className={styles.empty} role={trimmed ? undefined : "status"}>
         {trimmed ? (
           <SearchX size={28} strokeWidth={1.5} aria-hidden="true" />
         ) : (
@@ -61,7 +63,7 @@ export function EmptyResults({ query, scope }: { query: string; scope?: string |
     );
   }
   return (
-    <div className={styles.empty} role="status">
+    <div className={styles.empty}>
       <SearchX size={28} strokeWidth={1.5} aria-hidden="true" />
       <p className={styles.title}>No results for “{trimmed}”</p>
       <p className={styles.hint}>Try a shorter query, an app name, or a calculation like 12 * 7.</p>

@@ -273,7 +273,7 @@ export function SettingsApp({ backend, platform, initialPage = null }: SettingsA
             type="search"
             placeholder="Search settings"
             aria-label="Search settings"
-            aria-controls="settings-results"
+            aria-controls={searching ? "settings-results" : undefined}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={onSearchKeyDown}

@@ -20,15 +20,19 @@ function list() {
 }
 
 /** Headings and result titles of the list, in order; headings in brackets. */
+/** The list's lines: section headers as `[Title]`, then each option's title. */
 function lines(): string[] {
-  return Array.from(list().children).flatMap((child) => {
-    if (child.getAttribute("role") === "presentation" && child.textContent)
-      return [`[${child.textContent}]`];
+  const line = (child: Element): string[] => {
+    if (child.getAttribute("role") === "group") {
+      const header = document.getElementById(child.getAttribute("aria-labelledby") ?? "");
+      return [`[${header?.textContent}]`, ...Array.from(child.children).flatMap(line)];
+    }
     const option =
       child.getAttribute("role") === "option" ? child : child.querySelector('[role="option"]');
     const title = option?.querySelector("[class*=title]")?.textContent;
     return title ? [title] : [];
-  });
+  };
+  return Array.from(list().children).flatMap(line);
 }
 
 function selectedTitle() {

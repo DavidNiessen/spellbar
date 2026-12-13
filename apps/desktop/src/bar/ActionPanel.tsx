@@ -52,6 +52,10 @@ export function ActionPanel({ title, actions, platform, onRun, onClose }: Action
         event.stopPropagation();
         onClose();
         break;
+      case "Tab":
+        // The filter is the panel's only stop; arrows move through the actions.
+        event.preventDefault();
+        break;
       case "k":
         if (event.metaKey || event.ctrlKey) {
           event.preventDefault();

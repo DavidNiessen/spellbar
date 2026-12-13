@@ -1,3 +1,4 @@
+import { announce } from "@spellbar/ui";
 import { CircleAlert, CircleCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Backend } from "../ipc/backend";
@@ -18,6 +19,9 @@ export function HudApp({ backend }: { backend: Backend }) {
   useEffect(
     () =>
       backend.onHudMessage((text, failed) => {
+        // Through the window's lasting live region: a region shown together with its text
+        // is not read by every screen reader. Failures interrupt, confirmations wait.
+        announce(text, failed ? "assertive" : "polite");
         setLeaving(false);
         setMessage((current) => ({ text, failed, id: (current?.id ?? 0) + 1 }));
       }),
@@ -45,7 +49,7 @@ export function HudApp({ backend }: { backend: Backend }) {
           className={styles.pill}
           data-leaving={leaving || undefined}
           data-failed={message.failed || undefined}
-          role={message.failed ? "alert" : "status"}
+          aria-hidden="true"
         >
           {message.failed ? (
             <CircleAlert size={16} strokeWidth={2} aria-hidden="true" />

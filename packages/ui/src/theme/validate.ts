@@ -3,9 +3,11 @@
  *
  * Errors keep a theme from being used, saved for the store or installed; warnings are shown
  * in the editor and by `spellbar-plugin marketplace check`. Contrast follows WCAG 2.2: text
- * meets AA (4.5:1) on the panel, raised surfaces and the selection, other text and colored
- * accents at least 3:1. Themes marked `highContrast` must meet AAA (7:1) for text and 4.5:1
- * for everything else (SET-9).
+ * meets AA (4.5:1) on the panel, raised surfaces and the selection. Tertiary text (section
+ * headers, kinds, hints) and placeholders are text too, so they are held to 4.5:1 on the panel
+ * and, for tertiary text, on the selection, but only with a warning. Colored accents need 3:1.
+ * Themes marked `highContrast` must meet AAA (7:1) for text and 4.5:1 for everything else
+ * (SET-9).
  */
 
 import { parseColor } from "./color";
@@ -48,8 +50,9 @@ export const CONTRAST_CHECKS: readonly ContrastCheck[] = [
   { role: "text", ground: "selection", minimum: 4.5, required: 4.5, high: 7 },
   { role: "textSecondary", ground: "panel", minimum: 4.5, required: 3, high: 7 },
   { role: "textSecondary", ground: "selection", minimum: 4.5, required: 3, high: 7 },
-  { role: "textTertiary", ground: "panel", minimum: 3, required: null, high: 4.5 },
-  { role: "placeholder", ground: "panel", minimum: 3, required: null, high: 4.5 },
+  { role: "textTertiary", ground: "panel", minimum: 4.5, required: null, high: 4.5 },
+  { role: "textTertiary", ground: "selection", minimum: 4.5, required: null, high: 4.5 },
+  { role: "placeholder", ground: "panel", minimum: 4.5, required: null, high: 4.5 },
   { role: "accentContrast", ground: "accent", minimum: 4.5, required: 3, high: 7 },
   { role: "accent", ground: "panel", minimum: 3, required: null, high: 4.5 },
   { role: "success", ground: "panel", minimum: 3, required: null, high: 4.5 },

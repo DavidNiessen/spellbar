@@ -62,13 +62,11 @@ export function DockApp({ backend }: { backend: Backend }) {
 
   const nextEdge = EDGES[(EDGES.indexOf(state.edge) + 1) % EDGES.length] ?? "bottom";
   return (
-    <div
+    <main
       className={styles.dock}
       data-edge={state.edge}
       data-vertical={vertical || undefined}
-      role="toolbar"
       aria-label="Widget dock"
-      aria-orientation={vertical ? "vertical" : "horizontal"}
       onPointerEnter={() => reveal(true)}
       onPointerLeave={() => {
         if (!state.autoHide) return;
@@ -76,6 +74,7 @@ export function DockApp({ backend }: { backend: Backend }) {
         hideTimer.current = setTimeout(() => reveal(false), HIDE_AFTER_MS);
       }}
     >
+      <h1 className="visually-hidden">Widget Dock</h1>
       {state.items.map((item) => {
         const title = catalog.find((info) => info.id === item.widget)?.title ?? "Widget";
         return (
@@ -136,6 +135,6 @@ export function DockApp({ backend }: { backend: Backend }) {
           ×
         </button>
       </div>
-    </div>
+    </main>
   );
 }

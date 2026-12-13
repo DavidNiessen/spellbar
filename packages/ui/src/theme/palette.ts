@@ -23,9 +23,22 @@ export type ResolvedPalette = Record<ColorRole, Rgba>;
 
 /** The semantic colors of the default theme, for palettes that leave them out. */
 const SEMANTIC: Record<Appearance, Record<"success" | "warning" | "danger", string>> = {
-  light: { success: "#15803d", warning: "#b45309", danger: "#dc2626" },
+  light: { success: "#166534", warning: "#92400e", danger: "#b91c1c" },
   dark: { success: "#4ade80", warning: "#fbbf24", danger: "#f87171" },
 };
+
+/**
+ * `from` faded toward `to` by `amount`, or by less where that would bring it under WCAG AA
+ * (4.5:1) on one of `grounds`: derived tertiary text and placeholders stay readable (SET-9).
+ * Stays at `from` when even that does not reach 4.5:1.
+ */
+export function fadeReadable(from: Rgba, to: Rgba, amount: number, grounds: Rgba[]): Rgba {
+  for (let step = Math.round(amount * 50); step > 0; step--) {
+    const color = mix(from, to, step / 50);
+    if (grounds.every((ground) => contrastRatio(color, ground) >= 4.5)) return color;
+  }
+  return from;
+}
 
 /** The backdrop the panel is measured on. */
 export function backdrop(appearance: Appearance): Rgba {
@@ -56,6 +69,9 @@ export function resolvePalette(
     const value = read(role);
     return value === null ? null : (value ?? fallback());
   };
+  const selection = or("selection", () => tint(dark ? 0.1 : 0.075));
+  const secondaryShown = composite(secondary, solidPanel);
+  const textGrounds = selection ? [solidPanel, composite(selection, solidPanel)] : [solidPanel];
   const parts = {
     panel,
     surface: or("surface", () => tint(dark ? 0.04 : 0.03)),
@@ -65,11 +81,15 @@ export function resolvePalette(
     border: or("border", () => tint(0.1)),
     separator: or("separator", () => tint(0.08)),
     hover: or("hover", () => tint(dark ? 0.05 : 0.04)),
-    selection: or("selection", () => tint(dark ? 0.1 : 0.075)),
+    selection,
     text,
     textSecondary: secondary,
-    textTertiary: or("textTertiary", () => mix(composite(secondary, solidPanel), solidPanel, 0.22)),
-    placeholder: or("placeholder", () => mix(composite(secondary, solidPanel), solidPanel, 0.3)),
+    textTertiary: or("textTertiary", () =>
+      fadeReadable(secondaryShown, solidPanel, 0.22, textGrounds),
+    ),
+    placeholder: or("placeholder", () =>
+      fadeReadable(secondaryShown, solidPanel, 0.3, [solidPanel]),
+    ),
     accent,
     accentContrast: or("accentContrast", () => readableOn(composite(accent, solidPanel))),
     success: or("success", () => parseColor(SEMANTIC[appearance].success) as Rgba),
