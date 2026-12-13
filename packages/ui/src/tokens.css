@@ -166,6 +166,7 @@
 [data-theme-switching] *,
 [data-theme-switching] *::before,
 [data-theme-switching] *::after {
+  /* biome-ignore-start lint/complexity/noImportantStyles: for the moment of a switch, every element's own transition gives way to the fade */
   transition:
     background-color 180ms var(--g-ease-standard),
     border-color 180ms var(--g-ease-standard),
@@ -173,6 +174,7 @@
     fill 180ms var(--g-ease-standard),
     stroke 180ms var(--g-ease-standard),
     box-shadow 180ms var(--g-ease-standard) !important;
+  /* biome-ignore-end lint/complexity/noImportantStyles: see above */
 }
 
 /* Reduced motion: from the system, or from Spellbar's own setting (`applyReducedMotion`). */
