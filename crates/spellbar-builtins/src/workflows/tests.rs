@@ -16,6 +16,7 @@ struct TestApp {
     presented: AtomicUsize,
     edited: Mutex<Vec<Option<String>>>,
     runs: Mutex<Vec<RunRecord>>,
+    audit: Mutex<Vec<spellbar_broker::AuditEntry>>,
 }
 
 impl WorkflowApp for TestApp {
@@ -58,8 +59,9 @@ impl WorkflowApp for TestApp {
 
     fn changed(&self) {}
 
-    fn ran(&self, record: &RunRecord) {
+    fn ran(&self, record: &RunRecord, audit: Vec<spellbar_broker::AuditEntry>) {
         lock(&self.runs).push(record.clone());
+        lock(&self.audit).extend(audit);
     }
 }
 
@@ -169,7 +171,10 @@ fn keyword_workflows_are_commands_with_arguments_and_hotkeys() {
     assert!(item.keywords.contains(&"shout".to_owned()));
     assert_eq!(
         fixture.workflows.hotkeys(),
-        [(item_id("shout"), "mod+shift+y".to_owned())]
+        [(
+            item_id("shout"),
+            spellbar_flows::hotkey("mod+shift+y").expect("a hotkey")
+        )]
     );
 
     let outcome = fixture
@@ -298,6 +303,47 @@ type = "copy"
     assert_eq!(copied.len(), 1);
     assert!(copied[0].starts_with("CREATED "), "{copied:?}");
     assert!(copied[0].ends_with("NOTE.TXT"), "{copied:?}");
+    // The script and the copy are in the audit log, under the workflow, without the text.
+    let audit = lock(&fixture.app.audit).clone();
+    let kinds: Vec<(&str, &str)> = audit
+        .iter()
+        .map(|entry| (entry.plugin.as_str(), entry.capability.as_str()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("workflow:files", "workflow.script"),
+            ("workflow:files", "clipboard")
+        ]
+    );
+    assert!(audit.iter().all(|entry| !entry.detail.contains("NOTE")));
+}
+
+#[test]
+fn hotkeys_run_workflows_with_their_trigger() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "greet",
+        r#"
+name = "Greet"
+[[triggers]]
+type = "hotkey"
+hotkey = "ctrl+alt+g"
+[[steps]]
+type = "template"
+text = "hi from {{trigger.type}}"
+[[steps]]
+type = "copy"
+"#,
+    );
+    assert_eq!(
+        fixture.workflows.hotkeys(),
+        [(item_id("greet"), "Ctrl+Alt+G".to_owned())]
+    );
+    fixture.workflows.run_by_hotkey("greet").expect("started");
+    let runs = fixture.wait_for_runs(1);
+    assert_eq!(runs[0].trigger, Some(TriggerType::Hotkey));
+    assert_eq!(*lock(&fixture.app.copied), ["hi from hotkey"]);
 }
 
 #[test]
@@ -373,6 +419,8 @@ type = "copy"
     assert_eq!(record.status, RunStatus::Succeeded);
     assert_eq!(*lock(&seen), [Effect::Copy("good morning".into())]);
     assert!(lock(&fixture.app.copied).is_empty());
+    // Only reported, so not in the audit log either.
+    assert!(lock(&fixture.app.audit).is_empty());
 }
 
 #[test]

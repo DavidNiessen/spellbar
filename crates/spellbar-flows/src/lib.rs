@@ -45,7 +45,7 @@ pub mod spec;
 pub mod template;
 pub mod transform;
 
-pub use compile::{FileEvents, Plan, Problem, Severity, Step, Trigger, compile};
+pub use compile::{FileEvents, Plan, Problem, Severity, Step, Trigger, compile, hotkey};
 pub use engine::{
     AiCall, Cancel, Effect, Host, NoObserver, Observer, Outcome, RunRecord, RunStatus, ScriptCall,
     Shown, Start, StepRecord, StepStatus, run,

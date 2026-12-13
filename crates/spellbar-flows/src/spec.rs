@@ -139,6 +139,7 @@ pub struct TriggerSpec {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "WorkflowArgument")] // Its name in the app's TypeScript bindings.
 pub struct ArgumentSpec {
     /// Its variable: `{{arguments.name}}`.
     pub name: String,

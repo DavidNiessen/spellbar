@@ -20,6 +20,7 @@ export type PageId =
   | "snippets"
   | "quicklinks"
   | "scripts"
+  | "workflows"
   | "ai"
   | "extensions"
   | "store"
@@ -51,6 +52,7 @@ export const PAGES: readonly Page[] = [
   { id: "snippets", title: "Snippets", glyph: "text" },
   { id: "quicklinks", title: "Quicklinks", glyph: "globe" },
   { id: "scripts", title: "Scripts & Automations", glyph: "script" },
+  { id: "workflows", title: "Workflows", glyph: "workflow" },
   { id: "ai", title: "AI", glyph: "sparkles" },
   { id: "extensions", title: "Extensions", glyph: "blocks" },
   { id: "store", title: "Store", glyph: "store" },

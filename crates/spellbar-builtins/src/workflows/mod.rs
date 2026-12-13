@@ -32,7 +32,7 @@ use spellbar_core::{
 };
 use spellbar_flows::{
     AiCall, Cancel, Effect, History, Library, NoObserver, Observer, Plan, RunRecord, RunStatus,
-    Start, Trigger, TriggerType, Workflow, WorkflowSpec,
+    Start, StepStatus, StepType, Trigger, TriggerType, Workflow, WorkflowSpec,
 };
 
 pub use view::{HistoryView, RunView, ShownView, WorkflowsView};
@@ -86,8 +86,8 @@ pub trait WorkflowApp: Send + Sync {
     fn edit(&self, workflow: Option<&str>);
     /// The workflows changed: hotkeys, root search and the editor need to know.
     fn changed(&self);
-    /// A run ended.
-    fn ran(&self, record: &RunRecord);
+    /// A run ended; `audit` holds its entries for the audit log (see [`audit_entries`]).
+    fn ran(&self, record: &RunRecord, audit: Vec<spellbar_broker::AuditEntry>);
 }
 
 /// A test run from the editor.
@@ -257,14 +257,16 @@ impl Workflows {
         run
     }
 
-    fn end(&self, id: &str, run: u64, record: &RunRecord) {
+    /// A run ended: forgets it, keeps it in the history and tells the app. `performed`:
+    /// copy, paste and open really happened (not a test run that only reported them).
+    fn end(&self, id: &str, run: u64, record: &RunRecord, performed: bool) {
         if let Some(runs) = lock(&self.running).get_mut(id) {
             runs.retain(|running| running.run != run);
         }
         if let Err(error) = self.history.add(record) {
             log::warn!("could not write the workflow run history: {error}");
         }
-        self.app.ran(record);
+        self.app.ran(record, audit_entries(record, performed));
     }
 
     /// The host of one run; `effects` decides what happens with copy, paste, show and the
@@ -332,7 +334,7 @@ impl Workflows {
                             .unwrap_or_else(|| "Failed".into())
                     ));
                 }
-                workflows.end(&id, run, &outcome.record);
+                workflows.end(&id, run, &outcome.record, true);
             });
         if let Err(error) = spawned {
             log::warn!("could not run workflow {}: {error}", workflow.id);
@@ -365,6 +367,25 @@ impl Workflows {
         }
         self.run_in_background(workflow, start, false);
         Ok(ActionOutcome::Close.into())
+    }
+
+    /// Runs workflow `id` because its hotkey was pressed: like [`Self::run_from_bar`], with
+    /// `trigger.type` set to `hotkey`. A workflow whose keyword takes arguments is not run
+    /// here; the app opens the bar on its item instead.
+    ///
+    /// # Errors
+    ///
+    /// When the workflow is gone or has problems.
+    pub fn run_by_hotkey(self: &Arc<Self>, id: &str) -> Result<Outcome, ActionError> {
+        let workflow = self
+            .library
+            .get(id)
+            .ok_or_else(|| ActionError::ItemNotFound(item_id(id).to_string()))?;
+        let start = Start {
+            trigger: Some(TriggerType::Hotkey),
+            ..Start::default()
+        };
+        self.run_from_bar(&workflow, start)
     }
 
     /// Runs a workflow the editor holds (saved or not) as a test: `observer` hears about
@@ -407,7 +428,7 @@ impl Workflows {
                 let mut outcome =
                     spellbar_flows::run(&id, &plan, &start, &host, observer.as_ref(), &token);
                 outcome.record.test = true;
-                workflows.end(&id, run, &outcome.record);
+                workflows.end(&id, run, &outcome.record, perform);
                 done(&outcome);
             });
         if let Err(error) = spawned {
@@ -800,6 +821,51 @@ fn schedule_loop(workflows: &Weak<Workflows>, wake: &(Mutex<bool>, Condvar)) {
             .unwrap_or_else(PoisonError::into_inner);
         *guard = false;
     }
+}
+
+/// The audit log's identity for workflow `id`'s steps: `workflow:<id>`.
+pub fn audit_id(id: &str) -> String {
+    format!("workflow:{id}")
+}
+
+/// The audit log entries for a run: one per step that reached outside Spellbar's own text
+/// handling (a command, a script, the AI model, the clipboard, a file or link), whether it
+/// worked or failed. Skipped steps and pure text steps are left out, and so are copy,
+/// paste and open in a test run that only reported them. Entries name the target, never
+/// the text.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a time in milliseconds since 1970, positive and far below 2^53"
+)]
+pub fn audit_entries(record: &RunRecord, performed: bool) -> Vec<spellbar_broker::AuditEntry> {
+    let time = record.started.max(0.0) as u64;
+    record
+        .steps
+        .iter()
+        .filter(|step| matches!(step.status, StepStatus::Succeeded | StepStatus::Failed))
+        .filter_map(|step| {
+            let (capability, detail) = match step.kind {
+                StepType::Command => ("workflow.command", step.target.clone()?),
+                StepType::Script => ("workflow.script", step.target.clone()?),
+                StepType::Ai => ("workflow.ai", step.target.clone().unwrap_or_default()),
+                StepType::WriteFile => ("workflow.file", step.target.clone()?),
+                StepType::Copy if performed => ("clipboard", "write".to_owned()),
+                StepType::Paste if performed => ("clipboard", "paste".to_owned()),
+                StepType::Open if performed => ("workflow.open", step.target.clone()?),
+                _ => return None,
+            };
+            Some(spellbar_broker::AuditEntry {
+                time,
+                plugin: audit_id(&record.workflow),
+                capability: capability.into(),
+                detail,
+                allowed: true,
+                error: step.error.clone(),
+                ..spellbar_broker::AuditEntry::default()
+            })
+        })
+        .collect()
 }
 
 /// The item ID of workflow `id`.

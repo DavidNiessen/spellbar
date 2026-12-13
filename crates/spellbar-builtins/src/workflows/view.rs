@@ -266,7 +266,7 @@ impl RunView {
                     progress.output = outcome.output;
                 }
                 notify(&notifier);
-                workflows.end(&id, run, &outcome.record);
+                workflows.end(&id, run, &outcome.record, true);
             });
         if let Err(error) = spawned {
             log::warn!("could not run workflow {}: {error}", self.workflow.id);

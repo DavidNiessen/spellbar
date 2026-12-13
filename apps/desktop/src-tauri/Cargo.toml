@@ -29,6 +29,7 @@ spellbar-core = { workspace = true, features = ["specta"] }
 spellbar-builtins = { workspace = true, features = ["specta"] }
 spellbar-config.workspace = true
 spellbar-emoji.workspace = true
+spellbar-flows = { workspace = true, features = ["specta"] }
 spellbar-index.workspace = true
 spellbar-content.workspace = true
 spellbar-platform.workspace = true

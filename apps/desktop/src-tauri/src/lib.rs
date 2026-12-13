@@ -55,6 +55,7 @@ mod tray;
 mod updates;
 mod widgets;
 mod window_management;
+mod workflows;
 
 use std::sync::Arc;
 

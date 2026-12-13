@@ -25,6 +25,7 @@ serde.workspace = true
 serde_json.workspace = true
 specta = { workspace = true, optional = true }
 spellbar-config.workspace = true
+spellbar-protocol.workspace = true
 thiserror.workspace = true
 toml_edit = { workspace = true, features = ["serde"] }
 

@@ -13,6 +13,33 @@ use crate::transform::{CompareOp, JsonPath, RegexMode, TextOp};
 
 /// How long a run may take when the file does not say.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_mins(5);
+/// Reads a hotkey, where `mod` is Command on macOS and Control elsewhere, as in the bar's
+/// own shortcuts. Answers the hotkey in its normal spelling, such as `Ctrl+Shift+K`.
+///
+/// # Errors
+///
+/// When the text is not a hotkey, for the user.
+pub fn hotkey(text: &str) -> Result<String, spellbar_protocol::HotkeyError> {
+    let primary = if cfg!(target_os = "macos") {
+        "cmd"
+    } else {
+        "ctrl"
+    };
+    text.trim()
+        .split('+')
+        .map(|token| {
+            if token.trim().eq_ignore_ascii_case("mod") {
+                primary
+            } else {
+                token
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("+")
+        .parse::<spellbar_protocol::Hotkey>()
+        .map(|hotkey| hotkey.to_string())
+}
+
 /// The most arguments a keyword trigger takes.
 pub const MAX_ARGUMENTS: usize = 3;
 
@@ -20,6 +47,7 @@ pub const MAX_ARGUMENTS: usize = 3;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "ProblemSeverity")] // Its name in the app's TypeScript bindings.
 pub enum Severity {
     /// Something is ignored or may not do what was meant; the workflow still runs.
     Warning,
@@ -31,6 +59,7 @@ pub enum Severity {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "WorkflowProblem")] // Its name in the app's TypeScript bindings.
 pub struct Problem {
     /// How bad it is.
     pub severity: Severity,
@@ -428,7 +457,13 @@ fn compile_trigger(checker: &mut Checker, spec: &TriggerSpec) -> Option<Trigger>
                 checker.error("A hotkey trigger needs a hotkey, such as mod+shift+k");
                 return None;
             }
-            Some(Trigger::Hotkey(spec.hotkey.trim().to_owned()))
+            match hotkey(&spec.hotkey) {
+                Ok(hotkey) => Some(Trigger::Hotkey(hotkey)),
+                Err(error) => {
+                    checker.error(format!("“{}” is not a hotkey: {error}", spec.hotkey.trim()));
+                    None
+                }
+            }
         }
         TriggerType::Schedule => compile_schedule(checker, spec).map(Trigger::Schedule),
         TriggerType::File => {

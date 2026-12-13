@@ -604,3 +604,27 @@ fn history_keeps_the_newest_runs() {
     assert!(reopened.is_empty());
     assert!(!path.exists());
 }
+
+#[test]
+fn hotkeys_are_checked_and_mod_is_the_platform_key() {
+    let expected = if cfg!(target_os = "macos") {
+        "Super+Shift+K"
+    } else {
+        "Ctrl+Shift+K"
+    };
+    assert_eq!(hotkey("mod+shift+k").expect("a hotkey"), expected);
+    assert_eq!(hotkey(" Alt+ctrl+t ").expect("a hotkey"), "Ctrl+Alt+T");
+    assert!(hotkey("k").is_err(), "a letter alone fires while typing");
+    let (plan, problems) = compile(
+        &spec::parse(
+            "name = \"x\"\n[[triggers]]\ntype = \"hotkey\"\nhotkey = \"ctrl+nope\"\n\
+             [[steps]]\ntype = \"hud\"\n",
+        )
+        .expect("read"),
+    );
+    assert!(plan.is_none());
+    assert!(
+        problems[0].message.contains("is not a hotkey"),
+        "{problems:?}"
+    );
+}

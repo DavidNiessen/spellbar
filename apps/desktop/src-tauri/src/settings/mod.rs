@@ -55,6 +55,7 @@ pub const PAGES: &[&str] = &[
     "snippets",
     "quicklinks",
     "scripts",
+    "workflows",
     "ai",
     "extensions",
     "store",
