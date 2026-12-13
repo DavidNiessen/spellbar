@@ -60,6 +60,7 @@ pub mod insert;
 pub mod keyboard;
 #[cfg(target_os = "macos")]
 mod main_thread;
+pub mod menus;
 pub mod notifications;
 pub mod ocr;
 pub mod permissions;

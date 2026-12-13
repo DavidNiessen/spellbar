@@ -47,7 +47,7 @@ fn window_id(pid: i32, number: u32) -> WindowId {
 
 /// The process and the window number of an identifier; number 0 stands for the focused
 /// window of the process.
-fn split(window: WindowId) -> (i32, u32) {
+pub(crate) fn split(window: WindowId) -> (i32, u32) {
     let raw = window.raw();
     #[allow(
         clippy::cast_possible_truncation,
@@ -61,7 +61,7 @@ fn own_pid() -> i32 {
     i32::try_from(std::process::id()).unwrap_or(i32::MAX)
 }
 
-fn ensure_trusted() -> Result<()> {
+pub(crate) fn ensure_trusted() -> Result<()> {
     // SAFETY: takes no arguments.
     if unsafe { AXIsProcessTrusted() } {
         Ok(())
@@ -259,7 +259,7 @@ fn regular_app(pid: i32) -> Option<WindowApp> {
 }
 
 /// The accessibility element of an application, with the shorter messaging timeout.
-fn application(pid: i32) -> CFRetained<AXUIElement> {
+pub(crate) fn application(pid: i32) -> CFRetained<AXUIElement> {
     // SAFETY: creating an element for a process ID has no preconditions.
     let app = unsafe { AXUIElement::new_application(pid) };
     // SAFETY: a plain setter on a valid element.
@@ -443,7 +443,7 @@ pub(super) fn quit_app(window: WindowId) -> Result<()> {
 }
 
 /// The value of an element's attribute.
-fn attribute(element: &AXUIElement, name: &str) -> Result<CFRetained<CFType>, AXError> {
+pub(crate) fn attribute(element: &AXUIElement, name: &str) -> Result<CFRetained<CFType>, AXError> {
     let name = CFString::from_str(name);
     let mut value: *const CFType = std::ptr::null();
     // SAFETY: `value` is a valid place for the result, which the call leaves null or sets to
@@ -457,7 +457,7 @@ fn attribute(element: &AXUIElement, name: &str) -> Result<CFRetained<CFType>, AX
     Ok(unsafe { CFRetained::from_raw(value) })
 }
 
-fn bool_attribute(element: &AXUIElement, name: &str) -> Option<bool> {
+pub(crate) fn bool_attribute(element: &AXUIElement, name: &str) -> Option<bool> {
     Some(
         attribute(element, name)
             .ok()?
@@ -467,7 +467,7 @@ fn bool_attribute(element: &AXUIElement, name: &str) -> Option<bool> {
     )
 }
 
-fn string_attribute(element: &AXUIElement, name: &str) -> Option<String> {
+pub(crate) fn string_attribute(element: &AXUIElement, name: &str) -> Option<String> {
     Some(
         attribute(element, name)
             .ok()?
@@ -487,7 +487,7 @@ fn set_attribute(element: &AXUIElement, name: &str, value: &CFType) -> Result<()
     }
 }
 
-fn perform(element: &AXUIElement, action: &str) -> Result<(), AXError> {
+pub(crate) fn perform(element: &AXUIElement, action: &str) -> Result<(), AXError> {
     // SAFETY: a valid element and action name.
     let err = unsafe { element.perform_action(&CFString::from_str(action)) };
     if err == AXError::Success {
@@ -520,7 +520,7 @@ fn write_value<T>(element: &AXUIElement, name: &str, kind: AXValueType, value: &
     set_attribute(element, name, &wrapped).map_err(ax_error)
 }
 
-fn ax_error(err: AXError) -> Error {
+pub(crate) fn ax_error(err: AXError) -> Error {
     match err {
         AXError::APIDisabled => Error::PermissionDenied(Permission::Accessibility),
         AXError::InvalidUIElement => Error::WindowNotFound,

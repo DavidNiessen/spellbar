@@ -691,8 +691,8 @@ waits for focus to return and then moves that window. Layouts (halves, thirds an
 thirds, quarters, sixths, maximize, almost maximize, maximize height, center, reasonable
 size) are computed in the platform layer from the work area of the display the window is
 on (its frame minus docks, task bars and panels), so thirds and sixths follow a portrait
-display. A gap between windows and the screen edges comes from `WindowPreferences`, which
-defaults to no gap until the settings window can change it. Each placement records the
+display. A gap between windows and the screen edges comes from `WindowPreferences`, set from
+`[window-management] gap` in `settings.toml`. Each placement records the
 frame it replaced in an in-memory history of 128 windows; Restore puts that frame back while
 the window still has the frame Spellbar gave it (within 32 pixels). Next and Previous Display
 move the window to the neighbouring display by position, scaled to keep its relative place
@@ -700,6 +700,53 @@ and size. Toggle Full Screen uses the system's full screen on macOS and X11; Win
 shared one, so the command is not listed there. macOS needs the Accessibility permission
 for every command; without it the HUD says so. Wayland gives applications no way to move
 other windows, so the commands report that they are not available there.
+
+**Custom window commands and layouts** (WIN-3, `spellbar_builtins::window::custom`) live in
+`window-layouts.toml`, a `ConfigDocument` with `[[commands]]` and `[[layouts]]` lists (and
+`[[layouts.slots]]` inside a layout) edited in place through `ListDocument`, so hand-written
+comments survive; a `ConfigStore` watches the file and refreshes root search on every change.
+An entry with a problem is left out and reported by list and name rather than failing the
+file. Geometry is in `spellbar_platform::window::region`: a `Length` is a fraction or pixels,
+a `Region` is resolved against a display's work area with the gap (full gap on outer edges,
+half on inner ones, so neighbouring regions meet with one gap), and `Region::from_frame`
+turns a window's frame back into a region, snapping to the edges and rounding to 0.1 %.
+Displays are numbered 1 for the primary, then left to right and top to bottom. A command
+places the window that was in front like the built-in layouts (and is undone by Restore). A
+layout hides the bar and runs on a worker: it matches each slot to an open window (an app
+slot by installed-app identity, name or `WM_CLASS`, narrowed by a title substring; a file
+slot by its file name in the title; a URL slot only by its title), opens what is missing
+through the host (`launch_app`, `open_path`, `open_url`), polls the window list every 250 ms
+for up to 15 s for new windows, places each one on its display (the primary one when the
+display is gone) and focuses them in reverse order so the first slot ends on top. File and
+URL slots without a title take the front window once the launch settles, which is a
+heuristic. Save Window Layout and the editor's Use Current Windows capture the open windows
+of the current desktop front-most first, adding a title only when one app has several. Each
+command and layout is an item `window-custom:command/<id>` or `window-custom:layout/<id>`,
+so aliases, hotkeys and ranking apply as to any command. The settings page draws each
+display's work area to scale and edits regions by dragging (5 % steps, 1 % with Shift).
+
+**Menu search** (MENU-1) reads the menus of the front window through
+`spellbar_platform::menus`, which returns a flat list of `MenuItem`s (path, enabled, checked,
+shortcut, an opaque id) capped at 3000 items and 8 levels and chooses one by id:
+
+| System | Source | Limits |
+| --- | --- | --- |
+| macOS | Accessibility: the `AXMenuBar` of the app, without the Apple menu; shortcuts from `AXMenuItemCmdChar`/`CmdVirtualKey`/`CmdModifiers` | needs the Accessibility permission; an id is the index path plus the title, checked again before `AXPress` |
+| Windows | the window's Win32 menu (`GetMenu`, with `WM_INITMENU`/`WM_INITMENUPOPUP` so dynamic menus fill in), chosen by posting `WM_COMMAND`; otherwise UI Automation menu items and the buttons of tool bars, menu bars and tabs (ribbons), chosen by Invoke, Toggle or Expand | apps that draw their own menus without UI Automation expose nothing |
+| Linux (X11) | `com.canonical.dbusmenu`, found from the window's `_KDE_NET_WM_APPMENU_*` properties or the `com.canonical.AppMenu.Registrar`; `AboutToShow` is sent to each top menu so lazy submenus fill in; chosen with an `Event(id, "clicked")` | only apps that export a global menu (Qt/KDE with a global menu, GTK 3 with `appmenu-gtk-module`); GTK's own `org.gtk.Menus` export and Wayland are not supported |
+
+`spellbar_builtins::window::menus::MenuSearch` caches the items per app (by process id, else
+app id) for 10 minutes and drops them when choosing an item fails. With menu items in root
+search on, each time the bar opens over a window it reads that window's menus in the
+background unless they were read in the last 20 s, so root search has them by the time the
+user types. Search Menu
+Items is a List view that loads in the background with an empty state for each outcome
+(loading, no front window, no items, permission missing with a row that asks for it through
+the `permissions` module, unsupported with the reason, window closed). Choosing an item hides
+the bar, focuses the window, waits briefly and then presses the item; disabled items are not
+pressed. With `[window-management] menu-items-in-root` on, the `menu-items` provider answers
+root queries of two or more characters from the cache only, never reading menus on the
+typing path.
 
 The **window switcher** (WIN-2) lists every normal window, on all desktops, in stacking
 order: title, the icon and name of the installed application it belongs to (matched by

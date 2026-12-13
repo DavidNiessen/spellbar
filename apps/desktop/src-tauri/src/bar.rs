@@ -315,7 +315,7 @@ fn show_with(app: &AppHandle, mut shown: BarShown) {
     if !window.is_visible().unwrap_or(false)
         && let Some(state) = app.try_state::<crate::state::AppState>()
     {
-        state.windows.note_front_window();
+        state.windows.manager.note_front_window();
         crate::context::capture(app);
     }
     let presented = shown.view.is_some() || shown.search.is_some();
