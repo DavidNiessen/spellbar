@@ -108,6 +108,12 @@ impl ProviderRuntime {
         config.for_feature(feature?).cloned()
     }
 
+    /// The provider with ID `id`.
+    pub fn provider(&self, id: &str) -> Option<Provider> {
+        let config = self.config.read().unwrap_or_else(PoisonError::into_inner);
+        config.provider(id).cloned()
+    }
+
     /// Provider `id`'s API key.
     fn key(&self, id: &str) -> Option<String> {
         self.secrets

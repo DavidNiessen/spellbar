@@ -67,7 +67,7 @@ impl Backend for FakeAssistant {
 }
 
 impl Assistant for FakeAssistant {
-    fn model_name(&self, _feature: &str) -> Option<String> {
+    fn model_name(&self, _feature: &str, _preset: Option<&str>) -> Option<String> {
         Some("Test Model".into())
     }
 }
@@ -512,4 +512,43 @@ fn translate_selection_reads_the_selection() {
     };
     provider.perform(&item, "open", &context).expect("ran");
     assert_eq!(host.wait_for(2), ["hide", "present Translate to English"]);
+}
+
+#[test]
+fn a_preset_is_a_command_that_answers_with_its_instructions() {
+    let (ai, assistant, _host) = ai(FakeAssistant::replying("Arr."), FakeHost::default(), "");
+    ai.set_presets(vec![spellbar_ai::presets::Preset {
+        id: "pirate".into(),
+        name: "Pirate".into(),
+        instructions: "Answer like a pirate.".into(),
+        model: None,
+        provider: None,
+        temperature: Some(0.9),
+        tools: None,
+    }]);
+    let provider = PresetsProvider::new(&ai);
+    let items = provider.items();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].title, "Ask Pirate");
+    assert_eq!(items[0].arguments.len(), 1);
+    let context = ActionContext {
+        arguments: vec!["Where is the treasure?".into()],
+        ..ActionContext::default()
+    };
+    let outcome = provider.perform(&items[0], "ask", &context).expect("asked");
+    let Outcome::Push(view) = outcome else {
+        panic!("not a view");
+    };
+    let views = ViewHost::new(Weights::default());
+    views.open(view);
+    let request = assistant.requests.lock().expect("lock")[0].clone();
+    assert_eq!(request.preset.as_deref(), Some("pirate"));
+    assert_eq!(request.feature.as_deref(), Some("quick-ai"));
+    assert_eq!(request.messages[0].content, "Answer like a pirate.");
+    assert_eq!(request.messages[1].content, "Where is the treasure?");
+    assert!(
+        provider
+            .perform(&items[0], "ask", &ActionContext::default())
+            .is_err()
+    );
 }

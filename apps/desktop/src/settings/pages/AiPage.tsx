@@ -28,6 +28,7 @@ import type {
 import { useField } from "../useField";
 import styles from "./AiPage.module.css";
 import { McpSettings } from "./McpSettings";
+import { PresetsSettings } from "./PresetsSettings";
 import { ProvidersSettings } from "./ProvidersSettings";
 import pageStyles from "./pages.module.css";
 
@@ -421,6 +422,7 @@ export function AiPage() {
           onChanged={(tools) => setState((current) => current && { ...current, tools })}
         />
       )}
+      {state && <PresetsSettings models={state.models} tools={state.tools} />}
       {state && <ProvidersSettings />}
       {state && <McpSettings />}
 

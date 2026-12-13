@@ -3,6 +3,7 @@ import type {
   Chat,
   ChatBackend,
   ChatMessage,
+  ChatPreset,
   ChatProvider,
   ChatStream,
   ChatTarget,
@@ -23,6 +24,8 @@ export interface MockChatOptions {
   clipboard?: string | null;
   /** The external provider the chat answers with. */
   provider?: ChatProvider | null;
+  /** The presets a chat can answer with. */
+  presets?: ChatPreset[];
   /** Answers every question with this; by default a short Markdown answer. */
   answer?: (question: string) => string;
   /**
@@ -67,6 +70,7 @@ export const SAMPLE_CHATS: Chat[] = [
     id: 2,
     title: "Regex for ISO dates",
     systemPrompt: "",
+    preset: null,
     messages: [
       {
         id: 3,
@@ -93,6 +97,7 @@ export const SAMPLE_CHATS: Chat[] = [
     id: 1,
     title: "Polish the release notes",
     systemPrompt: "You are a careful technical editor.",
+    preset: null,
     messages: [
       {
         id: 1,
@@ -272,13 +277,14 @@ export function createMockChatBackend(options: MockChatOptions = {}): ChatBacken
         answering: answering.has(id),
         card: waitingCards.get(id) ?? null,
       }),
-    send: async (id, text, attachments) => {
+    send: async (id, text, attachments, preset) => {
       let chat: Chat;
       if (id === null) {
         chat = {
           id: nextId++,
           title: (text.trim() || attachments[0]?.text || "New Chat").slice(0, 60),
           systemPrompt: "",
+          preset,
           messages: [],
         };
         chats.push(chat);
@@ -338,6 +344,12 @@ export function createMockChatBackend(options: MockChatOptions = {}): ChatBacken
     },
     openSettings: async () => wait(undefined),
     provider: async () => wait(options.provider ?? null),
+    presets: async () => wait(structuredClone(options.presets ?? [])),
+    setPreset: async (id, preset) => {
+      find(id).preset = preset;
+      changed();
+      return wait(undefined);
+    },
     onStream: (listener) => {
       streamListeners.add(listener);
       return () => streamListeners.delete(listener);

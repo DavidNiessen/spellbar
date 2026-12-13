@@ -293,6 +293,18 @@ cancelling ends the call at once. A provider whose URL's host is not this comput
 `https://`. Every request is in the audit log under `ai.provider` with the provider, model,
 feature and host, never the text.
 
+**Presets** (AI-11, `spellbar_ai::presets`) are named assistants in `ai-presets.json`: a name,
+instructions (the system prompt), an on-device model or an external provider, a temperature
+and the tools the model may call in chat (all when not listed). Each is an "Ask <name>"
+command in the bar (`ai-presets:<id>`, Quick AI with the preset) and a choice in the chat
+window's header, kept with the conversation (`conversations.preset`, schema 3). A request
+carries the preset's ID; `AiRuntime::generate` answers it with the preset's provider, else its
+model, else the feature's provider or the default model, and uses the preset's temperature
+unless the request sets one. A chat's own instructions win over the preset's. Share copies a
+preset as a JSON document (`"kind": "spellbar-ai-preset"`, without its ID) to the clipboard;
+Import from Clipboard adds it under a new ID, and Settings names what it refers to that this
+computer lacks (a provider, a model or tools), which then fall back to the defaults.
+
 **The chat window** (label `chat`, `chat.html`) lists conversations from `ai-chats.sqlite` in
 the data folder (or a database in memory when `[ai] keep-chats` is off), searched by title and
 message text. A message is saved before the model starts and the answer when it ends, also
@@ -1386,6 +1398,11 @@ its problem and left out.
 `{ "kind": "stdio", "command", "args", "env" }` or `{ "kind": "http", "url", "headers" }`) and
 `server`, Spellbar's own: `enabled`, `port`, `exposed` (tool keys) and `clients` (`name`,
 `approved`, `lastSeen`). Settings › AI writes it.
+
+**AI presets** (`ai-presets.json`, AI-11) holds `presets`, each with `id`, `name`,
+`instructions` and optionally `model` (a manifest ID), `provider` (a provider's ID),
+`temperature` (0 to 2) and `tools` (tool keys; every tool when absent). Settings › AI writes
+it.
 
 **AI providers** (`ai-providers.json`, AI-7) holds `providers` (each with `id`, `name`,
 `kind`: `openai`, `anthropic`, `ollama` or `lmStudio`, `baseUrl` and `model`) and `features`,

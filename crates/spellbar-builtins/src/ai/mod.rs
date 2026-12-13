@@ -18,6 +18,7 @@ pub mod builtin;
 pub mod diff;
 pub mod file;
 pub mod mcp;
+pub mod presets;
 pub mod tools;
 pub mod translate;
 mod view;
@@ -41,6 +42,7 @@ use crate::placeholders::PlaceholderSources;
 use crate::text::Source;
 use builtin::{Builtin, Kind};
 pub use file::{AiCommand, AiCommandFields, AiCommandFile, EditError, Output, Problem};
+pub use presets::{PRESETS_PROVIDER, PresetsProvider};
 pub use view::{AnswerKind, AnswerView};
 
 /// Provider ID of the built-in AI commands: `ai:ask`, `ai:fix-grammar`…
@@ -63,8 +65,8 @@ pub use spellbar_ai::agent::{Backend, Request};
 /// The model, as the bar's AI features use it: a [`Backend`] that knows its name.
 pub trait Assistant: Backend {
     /// The name of the model that answers for `feature` (`quick-ai`, `commands`,
-    /// `translate`), for the user.
-    fn model_name(&self, feature: &str) -> Option<String>;
+    /// `translate`), or for preset `preset`, for the user.
+    fn model_name(&self, feature: &str, preset: Option<&str>) -> Option<String>;
 }
 
 /// What AI commands need from the app.
@@ -109,6 +111,8 @@ pub struct Ai {
     items: RwLock<(usize, Arc<[Item]>)>,
     /// The language Translate writes; empty for the system's.
     translate_to: RwLock<String>,
+    /// The presets, as bar commands offer them.
+    presets: RwLock<Arc<[spellbar_ai::presets::Preset]>>,
 }
 
 impl std::fmt::Debug for Ai {
@@ -134,7 +138,38 @@ impl Ai {
             sources,
             items: RwLock::new((0, Arc::from([]))),
             translate_to: RwLock::new(String::new()),
+            presets: RwLock::new(Arc::from([])),
         })
+    }
+
+    /// Sets the presets the bar offers as commands.
+    pub fn set_presets(&self, presets: Vec<spellbar_ai::presets::Preset>) {
+        *self.presets.write().unwrap_or_else(PoisonError::into_inner) = Arc::from(presets);
+    }
+
+    /// The presets the bar offers.
+    pub fn presets(&self) -> Arc<[spellbar_ai::presets::Preset]> {
+        Arc::clone(&self.presets.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Quick AI with `preset`: its instructions, model or provider and temperature.
+    pub fn ask_preset(&self, question: &str, preset: &spellbar_ai::presets::Preset) -> AnswerView {
+        let system = if preset.instructions.trim().is_empty() {
+            builtin::ASSISTANT_SYSTEM
+        } else {
+            preset.instructions.as_str()
+        };
+        AnswerView::new(
+            question_title(question),
+            AnswerKind::Question,
+            vec![
+                Message::new(spellbar_ai::ipc::Role::System, system),
+                Message::new(spellbar_ai::ipc::Role::User, question.trim()),
+            ],
+            Arc::clone(&self.assistant),
+            Arc::clone(&self.host),
+        )
+        .with_preset(preset.id.clone())
     }
 
     /// The user's commands.

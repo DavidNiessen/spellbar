@@ -33,6 +33,8 @@ import type {
   OpenMode,
   PimKind,
   PimStatus,
+  PresetFields,
+  PresetsState,
   PrivacyOverview,
   ProviderFields,
   ProvidersState,
@@ -230,6 +232,14 @@ export interface SettingsBackend {
   chooseAiProvider(feature: string, provider: string | null): Promise<ProvidersState>;
   /** The models a provider offers: checks its URL and key. */
   aiProviderModels(provider: ProviderFields, key: string | null): Promise<string[]>;
+  /** The presets: named assistants for chat and the bar. */
+  aiPresets(): Promise<PresetsState>;
+  saveAiPreset(preset: PresetFields): Promise<PresetsState>;
+  removeAiPreset(id: string): Promise<PresetsState>;
+  /** Copies a preset to share to the clipboard; answers the text. */
+  shareAiPreset(id: string): Promise<string>;
+  /** Adds a shared preset from `text`, or from the clipboard for `null`. */
+  importAiPreset(text: string | null): Promise<PresetsState>;
   /** Deletes every chat conversation. */
   clearChats(): Promise<void>;
   openChat(): Promise<void>;
@@ -397,6 +407,11 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     removeAiProvider: (id) => commands.aiRemoveProvider(id),
     chooseAiProvider: (feature, provider) => commands.aiChooseProvider(feature, provider),
     aiProviderModels: (provider, key) => commands.aiProviderModels(provider, key),
+    aiPresets: () => commands.aiPresets(),
+    saveAiPreset: (preset) => commands.aiSavePreset(preset),
+    removeAiPreset: (id) => commands.aiRemovePreset(id),
+    shareAiPreset: (id) => commands.aiSharePreset(id),
+    importAiPreset: (text) => commands.aiImportPreset(text),
     clearChats: async () => {
       await commands.chatClearAll();
     },

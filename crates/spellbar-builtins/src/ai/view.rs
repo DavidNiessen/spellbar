@@ -84,6 +84,8 @@ pub struct AnswerView {
     host: Arc<dyn AiCommandHost>,
     shared: Arc<Mutex<Shared>>,
     seed: u32,
+    /// The preset that answers, by ID.
+    preset: Option<String>,
 }
 
 impl std::fmt::Debug for AnswerView {
@@ -119,7 +121,15 @@ impl AnswerView {
                 notified: None,
             })),
             seed: 0x5eed,
+            preset: None,
         }
+    }
+
+    /// The same view, answered by preset `id`: its model or provider and temperature.
+    #[must_use]
+    pub fn with_preset(mut self, id: impl Into<String>) -> Self {
+        self.preset = Some(id.into());
+        self
     }
 
     /// The answer so far: for a translation, the translated text.
@@ -187,6 +197,7 @@ impl AnswerView {
         };
         let request = Request {
             feature: Some(self.feature().into()),
+            preset: self.preset.clone(),
             constraint,
             ..Request::new(self.messages.clone(), self.seed)
         };
@@ -324,7 +335,10 @@ impl AnswerView {
 
     fn metadata(&self, status: &Status) -> Vec<Metadata> {
         let mut metadata = Vec::new();
-        if let Some(model) = self.assistant.model_name(self.feature()) {
+        if let Some(model) = self
+            .assistant
+            .model_name(self.feature(), self.preset.as_deref())
+        {
             metadata.push(label("Model", model));
         }
         if let AnswerKind::Translation { target, .. } = &self.kind {

@@ -407,14 +407,31 @@ export const commands = {
 	openChat: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_chat", undefined, options),
 	/** What the chat window should show: once, after it opened or got [`ShowChat`]. */
 	chatTakeTarget: (options?: InvokeOptions) => __TAURI_INVOKE<ChatTarget_Serialize>("chat_take_target", undefined, options),
-	/** The external provider the chat answers with, or `null` for the on-device model. */
-	chatProvider: (options?: InvokeOptions) => __TAURI_INVOKE<ChatProvider | null>("chat_provider", undefined, options),
+	/**
+	 * The external provider the chat answers with (with preset `preset`), or `null` for the
+	 * on-device model.
+	 */
+	chatProvider: (preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ChatProvider | null>("chat_provider", { preset }, options),
+	/** The presets the chat window offers. */
+	chatPresets: (options?: InvokeOptions) => __TAURI_INVOKE<ChatPreset[]>("chat_presets", undefined, options),
+	/** Makes a preset answer in a conversation from now on; the default assistant for `null`. */
+	chatSetPreset: (id: number, preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_set_preset", { id, preset }, options),
+	/** The presets. */
+	aiPresets: (options?: InvokeOptions) => __TAURI_INVOKE<PresetsState_Serialize>("ai_presets", undefined, options),
+	/** Adds or changes a preset. */
+	aiSavePreset: (preset: PresetFields_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PresetsState_Serialize>("ai_save_preset", { preset }, options),
+	/** Removes a preset; chats that used it go back to the default assistant. */
+	aiRemovePreset: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<PresetsState_Serialize>("ai_remove_preset", { id }, options),
+	/** Copies a preset, as a document to share, to the clipboard; answers the document. */
+	aiSharePreset: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("ai_share_preset", { id }, options),
+	/** Adds a shared preset; `text` is the document, else the clipboard's text. */
+	aiImportPreset: (text: string | null, options?: InvokeOptions) => __TAURI_INVOKE<PresetsState_Serialize>("ai_import_preset", { text }, options),
 	/** The conversations, newest first; with a query, those whose title or messages contain it. */
 	chatList: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatSummary[]>("chat_list", { query }, options),
 	/** One conversation. */
 	chatGet: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<ChatView_Serialize>("chat_get", { id }, options),
 	/** Sends a message, in a new conversation when `id` is `null`, and starts the answer. */
-	chatSend: (id: number | null, text: string, attachments: Attachment[], options?: InvokeOptions) => __TAURI_INVOKE<Chat_Serialize>("chat_send", { id, text, attachments }, options),
+	chatSend: (id: number | null, text: string, attachments: Attachment[], preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Chat_Serialize>("chat_send", { id, text, attachments, preset }, options),
 	/** Answers the last question again. */
 	chatRegenerate: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<Chat_Serialize>("chat_regenerate", { id }, options),
 	/** Stops the answer; what was written so far is kept. */
@@ -1471,6 +1488,14 @@ export type ChatMessage_Serialize = {
 	created: number | null,
 };
 
+/**  A preset the chat window offers. */
+export type ChatPreset = {
+	/**  Its ID. */
+	id: string,
+	/**  Its name. */
+	name: string,
+};
+
 /**  The external provider the chat answers with. */
 export type ChatProvider = {
 	/**  Its name. */
@@ -1578,8 +1603,10 @@ export type Chat_Deserialize = {
 	id: number,
 	/**  Its title. */
 	title: string,
-	/**  Instructions for the model in this chat; empty for the default ones. */
+	/**  Instructions for the model in this chat; empty for the preset's or the default ones. */
 	systemPrompt: string,
+	/**  The preset that answers, by ID; the default assistant when `None`. */
+	preset?: string | null,
 	/**  Its messages, oldest first. */
 	messages: ChatMessage_Deserialize[],
 };
@@ -1590,8 +1617,10 @@ export type Chat_Serialize = {
 	id: number,
 	/**  Its title. */
 	title: string,
-	/**  Instructions for the model in this chat; empty for the default ones. */
+	/**  Instructions for the model in this chat; empty for the preset's or the default ones. */
 	systemPrompt: string,
+	/**  The preset that answers, by ID; the default assistant when `None`. */
+	preset: string | null,
 	/**  Its messages, oldest first. */
 	messages: ChatMessage_Serialize[],
 };
@@ -3930,6 +3959,122 @@ export type PresentedView_Serialize = {
 	view: ViewHandle_Serialize,
 	/**  Icon shown next to its title. */
 	icon: Icon,
+};
+
+/**  A named assistant. */
+export type Preset = Preset_Serialize | Preset_Deserialize;
+
+/**  A preset as Settings edits it. */
+export type PresetFields = PresetFields_Serialize | PresetFields_Deserialize;
+
+/**  A preset as Settings edits it. */
+export type PresetFields_Deserialize = {
+	/**  The preset changed, or `None` to add one. */
+	id?: string | null,
+	/**  Its name. */
+	name: string,
+	/**  Instructions for the model; empty for the default ones. */
+	instructions: string,
+	/**  The on-device model, by ID; the default one when `None`. */
+	model?: string | null,
+	/**  The external provider, by ID. */
+	provider?: string | null,
+	/**  Sampling temperature, 0 to 2. */
+	temperature?: number | null,
+	/**  The tools the model may call in chat; all when `None`. */
+	tools?: string[] | null,
+};
+
+/**  A preset as Settings edits it. */
+export type PresetFields_Serialize = {
+	/**  The preset changed, or `None` to add one. */
+	id: string | null,
+	/**  Its name. */
+	name: string,
+	/**  Instructions for the model; empty for the default ones. */
+	instructions: string,
+	/**  The on-device model, by ID; the default one when `None`. */
+	model: string | null,
+	/**  The external provider, by ID. */
+	provider: string | null,
+	/**  Sampling temperature, 0 to 2. */
+	temperature: number | null,
+	/**  The tools the model may call in chat; all when `None`. */
+	tools: string[] | null,
+};
+
+/**  A preset in Settings, with what this computer lacks of it. */
+export type PresetRow = PresetRow_Serialize | PresetRow_Deserialize;
+
+/**  A preset in Settings, with what this computer lacks of it. */
+export type PresetRow_Deserialize = {
+	/**  The preset. */
+	preset: Preset_Deserialize,
+	/**  What it names that is not here: a model, a provider or tools. */
+	problems: string[],
+};
+
+/**  A preset in Settings, with what this computer lacks of it. */
+export type PresetRow_Serialize = {
+	/**  The preset. */
+	preset: Preset_Serialize,
+	/**  What it names that is not here: a model, a provider or tools. */
+	problems: string[],
+};
+
+/**  A named assistant. */
+export type Preset_Deserialize = {
+	/**  Its ID, unique among the presets. */
+	id: string,
+	/**  Its name, as the bar and the chat window show it. */
+	name: string,
+	/**  Instructions for the model (its system prompt); empty for the default ones. */
+	instructions?: string,
+	/**  The on-device model that answers, by manifest ID; the default one when `None`. */
+	model?: string | null,
+	/**  The external provider that answers, by ID; it wins over `model`. */
+	provider?: string | null,
+	/**  Sampling temperature, 0 to 2; the provider's default when `None`. */
+	temperature?: number | null,
+	/**  Keys of the tools the model may call in chat; every tool when `None`. */
+	tools?: string[] | null,
+};
+
+/**  A named assistant. */
+export type Preset_Serialize = {
+	/**  Its ID, unique among the presets. */
+	id: string,
+	/**  Its name, as the bar and the chat window show it. */
+	name: string,
+	/**  Instructions for the model (its system prompt); empty for the default ones. */
+	instructions: string,
+	/**  The on-device model that answers, by manifest ID; the default one when `None`. */
+	model?: string,
+	/**  The external provider that answers, by ID; it wins over `model`. */
+	provider?: string,
+	/**  Sampling temperature, 0 to 2; the provider's default when `None`. */
+	temperature?: number | null,
+	/**  Keys of the tools the model may call in chat; every tool when `None`. */
+	tools?: string[],
+};
+
+/**  Everything Settings › AI › Presets shows. */
+export type PresetsState = PresetsState_Serialize | PresetsState_Deserialize;
+
+/**  Everything Settings › AI › Presets shows. */
+export type PresetsState_Deserialize = {
+	/**  The presets. */
+	presets: PresetRow_Deserialize[],
+	/**  The path of `ai-presets.json`. */
+	path: string,
+};
+
+/**  Everything Settings › AI › Presets shows. */
+export type PresetsState_Serialize = {
+	/**  The presets. */
+	presets: PresetRow_Serialize[],
+	/**  The path of `ai-presets.json`. */
+	path: string,
 };
 
 /**  Everything the dashboard shows but the audit log itself. */

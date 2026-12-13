@@ -214,6 +214,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   entry("ai", "ai-models", "Models", ["ai", "download", "llm", "gguf", "offline", "delete"]),
   entry("ai", "ai-model", "Model", ["ai", "default", "llm", "assistant"]),
   entry("ai", "translate-to", "Translate To", ["ai", "translate", "translation", "language"]),
+  entry("ai", "ai-presets", "Presets", ["ai", "preset", "assistant", "persona", "instructions"]),
   entry("ai", "ai-providers", "Providers", [
     "ai",
     "provider",

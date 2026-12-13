@@ -194,6 +194,7 @@ impl AiRuntime {
         id: Option<i64>,
         text: &str,
         attachments: &[Attachment],
+        preset: Option<&str>,
     ) -> Result<Chat, String> {
         if text.trim().is_empty() && attachments.is_empty() {
             return Err("Type a message".into());
@@ -212,9 +213,15 @@ impl AiRuntime {
             } else {
                 title_from(text)
             };
-            store
+            let id = store
                 .create(&title, "")
-                .map_err(|error| error.to_string())?
+                .map_err(|error| error.to_string())?;
+            if let Some(preset) = preset.filter(|preset| self.presets.get(preset).is_some()) {
+                store
+                    .set_preset(id, Some(preset))
+                    .map_err(|error| error.to_string())?;
+            }
+            id
         };
         store
             .append(id, Role::User, text.trim(), attachments)
@@ -270,14 +277,23 @@ impl AiRuntime {
         let id = chat.id;
         let cancel = CancelToken::default();
         super::lock(&self.chat_calls).insert(id, cancel.clone());
+        // A preset brings its instructions (unless the chat has its own) and its tools.
+        let preset = chat.preset.as_deref().and_then(|id| self.presets.get(id));
+        let system = preset
+            .as_ref()
+            .map(|preset| preset.instructions.as_str())
+            .filter(|instructions| !instructions.trim().is_empty())
+            .unwrap_or(ASSISTANT_SYSTEM);
         let request = Request {
             feature: Some("chat".into()),
-            ..Request::new(chat.transcript(ASSISTANT_SYSTEM), fresh_seed())
+            preset: preset.as_ref().map(|preset| preset.id.clone()),
+            ..Request::new(chat.transcript(system), fresh_seed())
         };
+        let allowed = preset.and_then(|preset| preset.tools);
         let runtime = Arc::clone(self);
         let spawned = std::thread::Builder::new()
             .name("chat-answer".into())
-            .spawn(move || runtime.run_answer(id, request, &cancel));
+            .spawn(move || runtime.run_answer(id, request, allowed.as_deref(), &cancel));
         if let Err(error) = spawned {
             super::lock(&self.chat_calls).remove(&id);
             self.stream(&ChatStream::ended(id, Some(error.to_string())));
@@ -287,12 +303,18 @@ impl AiRuntime {
     }
 
     /// The answer's thread: the tool loop, saving each message as it ends.
-    fn run_answer(self: &Arc<Self>, id: i64, mut request: Request, cancel: &CancelToken) {
+    fn run_answer(
+        self: &Arc<Self>,
+        id: i64,
+        mut request: Request,
+        allowed: Option<&[String]>,
+        cancel: &CancelToken,
+    ) {
         let approver = WindowApprover {
             runtime: Arc::clone(self),
             conversation: id,
         };
-        let tools = self.tools.offered(None);
+        let tools = self.tools.offered(allowed);
         let toolbox = self.tools.toolbox(id, tools, &approver);
         request.tools = toolbox.specs();
         let backend = RuntimeBackend(Arc::downgrade(self));

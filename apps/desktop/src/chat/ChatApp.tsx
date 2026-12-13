@@ -22,6 +22,7 @@ import type {
   Chat,
   ChatBackend,
   ChatMessage,
+  ChatPreset,
   ChatProvider,
   ChatSummary,
   ToolCard,
@@ -108,6 +109,9 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
   const [query, setQuery] = useState("");
   const [chat, setChat] = useState<Chat | null>(null);
   const [provider, setProvider] = useState<ChatProvider | null>(null);
+  const [presets, setPresets] = useState<ChatPreset[]>([]);
+  /** The preset of the next new chat. */
+  const [newPreset, setNewPreset] = useState<string | null>(null);
   const [streaming, setStreaming] = useState<Streaming | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [needsModel, setNeedsModel] = useState(false);
@@ -168,8 +172,8 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
   useEffect(() => {
     const take = () => {
       backend
-        .provider()
-        .then(setProvider)
+        .presets()
+        .then(setPresets)
         .catch(() => {});
       backend
         .takeTarget()
@@ -230,6 +234,29 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
     setTimeout(() => setNotice((current) => (current === message ? null : current)), 1800);
   }, []);
 
+  const activePreset = chat ? (chat.preset ?? null) : newPreset;
+  // Who answers: the composer names an external provider.
+  useEffect(() => {
+    backend
+      .provider(activePreset)
+      .then(setProvider)
+      .catch(() => {});
+  }, [backend, activePreset]);
+
+  const choosePreset = useCallback(
+    (preset: string | null) => {
+      if (!chat) {
+        setNewPreset(preset);
+        return;
+      }
+      backend
+        .setPreset(chat.id, preset)
+        .then(() => setChat((current) => (current ? { ...current, preset } : current)))
+        .catch((error: unknown) => setProblem(errorMessage(error)));
+    },
+    [backend, chat],
+  );
+
   const send = useCallback(async () => {
     const text = draft.trim();
     if ((!text && attachments.length === 0) || streaming) return;
@@ -240,6 +267,7 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
         chatId,
         text,
         attachments.map(({ title, text: body }) => ({ title, text: body })),
+        chatId === null ? newPreset : null,
       );
       setDraft("");
       setAttachments([]);
@@ -260,7 +288,7 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
     } catch (error) {
       setProblem(errorMessage(error));
     }
-  }, [attachments, backend, chatId, draft, streaming]);
+  }, [attachments, backend, chatId, draft, newPreset, streaming]);
 
   const decideTool = useCallback(
     (choice: ToolChoice) => {
@@ -534,6 +562,21 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
             />
           ) : (
             <h1 className={styles.title}>{chat?.title ?? "New Chat"}</h1>
+          )}
+          {presets.length > 0 && (
+            <select
+              className={styles.presetSelect}
+              aria-label="Preset"
+              value={activePreset ?? ""}
+              onChange={(event) => choosePreset(event.target.value || null)}
+            >
+              <option value="">Default assistant</option>
+              {presets.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.name}
+                </option>
+              ))}
+            </select>
           )}
           {chat && (
             <div className={styles.headerActions}>

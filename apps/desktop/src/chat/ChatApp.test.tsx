@@ -41,7 +41,7 @@ describe("chat window", () => {
     expect(composer().value).toBe("Capital of France?\nShort please");
     await user.keyboard("{Enter}");
     await waitFor(() =>
-      expect(send).toHaveBeenCalledWith(null, "Capital of France?\nShort please", []),
+      expect(send).toHaveBeenCalledWith(null, "Capital of France?\nShort please", [], null),
     );
     expect(await screen.findByText("capital", { selector: "strong" })).toBeTruthy();
     expect(composer().value).toBe("");
@@ -97,9 +97,12 @@ describe("chat window", () => {
     await user.click(screen.getByRole("button", { name: "Remove Selected text" }));
     await user.type(composer(), "Summarise{Enter}");
     await waitFor(() =>
-      expect(send).toHaveBeenCalledWith(null, "Summarise", [
-        { title: "Clipboard", text: "from the clipboard" },
-      ]),
+      expect(send).toHaveBeenCalledWith(
+        null,
+        "Summarise",
+        [{ title: "Clipboard", text: "from the clipboard" }],
+        null,
+      ),
     );
   });
 
@@ -173,6 +176,22 @@ describe("composerPlaceholder", () => {
     expect(composerPlaceholder(true, { name: "Cloud", leavesDevice: true })).toBe(
       "Reply (sent to Cloud)…",
     );
+  });
+
+  it("starts a chat with a preset and changes it later", async () => {
+    const { user, backend } = setup({
+      chats: [],
+      presets: [{ id: "pirate", name: "Pirate" }],
+    });
+    const send = vi.spyOn(backend, "send");
+    const setPreset = vi.spyOn(backend, "setPreset");
+    const picker = (await screen.findByRole("combobox", { name: "Preset" })) as HTMLSelectElement;
+    await user.selectOptions(picker, "pirate");
+    await user.type(screen.getByRole("textbox", { name: "Message" }), "Ahoy{Enter}");
+    await waitFor(() => expect(send).toHaveBeenCalledWith(null, "Ahoy", [], "pirate"));
+    await waitFor(() => expect(picker.value).toBe("pirate"));
+    await user.selectOptions(picker, "");
+    await waitFor(() => expect(setPreset).toHaveBeenCalledWith(expect.any(Number), null));
   });
 
   it("shows the chat's provider in the composer", async () => {

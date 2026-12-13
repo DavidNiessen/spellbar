@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::ipc::{Message, Role, ToolCall};
 
 /// The schema version this code writes.
-const SCHEMA: i64 = 2;
+const SCHEMA: i64 = 3;
 
 /// Longest title, in characters.
 const TITLE_CHARS: usize = 60;
@@ -119,8 +119,10 @@ pub struct Chat {
     pub id: i64,
     /// Its title.
     pub title: String,
-    /// Instructions for the model in this chat; empty for the default ones.
+    /// Instructions for the model in this chat; empty for the preset's or the default ones.
     pub system_prompt: String,
+    /// The preset that answers, by ID; the default assistant when `None`.
+    pub preset: Option<String>,
     /// Its messages, oldest first.
     pub messages: Vec<ChatMessage>,
 }
@@ -279,6 +281,12 @@ impl ChatStore {
                 PRAGMA user_version = 2;",
             )?;
         }
+        if version < 3 {
+            connection.execute_batch(
+                "ALTER TABLE conversations ADD COLUMN preset TEXT;
+                PRAGMA user_version = 3;",
+            )?;
+        }
         Ok(Self {
             connection: Mutex::new(connection),
         })
@@ -351,11 +359,17 @@ impl ChatStore {
     /// When it does not exist or the database fails.
     pub fn get(&self, id: i64) -> Result<Chat, ChatError> {
         let connection = self.lock();
-        let (title, system_prompt) = connection
+        let (title, system_prompt, preset) = connection
             .query_row(
-                "SELECT title, system_prompt FROM conversations WHERE id = ?1",
+                "SELECT title, system_prompt, preset FROM conversations WHERE id = ?1",
                 params![id],
-                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                    ))
+                },
             )
             .optional()?
             .ok_or_else(|| ChatError("this chat was deleted".into()))?;
@@ -383,6 +397,7 @@ impl ChatStore {
             id,
             title,
             system_prompt,
+            preset,
             messages,
         })
     }
@@ -499,6 +514,19 @@ impl ChatStore {
         Ok(())
     }
 
+    /// Makes preset `preset` answer in conversation `id`; the default assistant for `None`.
+    ///
+    /// # Errors
+    ///
+    /// When the database fails.
+    pub fn set_preset(&self, id: i64, preset: Option<&str>) -> Result<(), ChatError> {
+        self.lock().execute(
+            "UPDATE conversations SET preset = ?2 WHERE id = ?1",
+            params![id, preset],
+        )?;
+        Ok(())
+    }
+
     /// Changes a conversation's instructions.
     ///
     /// # Errors
@@ -549,6 +577,20 @@ impl ChatStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_conversation_remembers_its_preset() {
+        let store = ChatStore::in_memory().expect("store");
+        let id = store.create("Review", "").expect("created");
+        assert_eq!(store.get(id).expect("chat").preset, None);
+        store.set_preset(id, Some("reviewer")).expect("set");
+        assert_eq!(
+            store.get(id).expect("chat").preset.as_deref(),
+            Some("reviewer")
+        );
+        store.set_preset(id, None).expect("cleared");
+        assert_eq!(store.get(id).expect("chat").preset, None);
+    }
 
     #[test]
     fn conversations_keep_their_messages_in_order() {

@@ -438,12 +438,14 @@ pub struct ChatProvider {
     pub leaves_device: bool,
 }
 
-/// The external provider the chat answers with, or `null` for the on-device model.
+/// The external provider the chat answers with (with preset `preset`), or `null` for the
+/// on-device model.
 #[tauri::command]
 pub async fn chat_provider(
     state: State<'_, AppState>,
+    preset: Option<String>,
 ) -> Result<Option<ChatProvider>, CommandError> {
-    let provider = runtime(&state)?.providers.for_feature(Some("chat"));
+    let provider = runtime(&state)?.chat_provider(preset.as_deref());
     Ok(provider.map(|provider| ChatProvider {
         leaves_device: provider.leaves_device(),
         name: provider.name,
@@ -498,12 +500,13 @@ pub async fn chat_send(
     id: Option<u32>,
     text: String,
     attachments: Vec<Attachment>,
+    preset: Option<String>,
 ) -> Result<Chat, CommandError> {
     let runtime = runtime(&state)?;
     let id = id.map(i64::from);
     blocking(move || {
         runtime
-            .send(id, &text, &attachments)
+            .send(id, &text, &attachments, preset.as_deref())
             .map_err(CommandError::InvalidArgument)
     })
     .await
