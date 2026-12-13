@@ -1004,6 +1004,16 @@ impl Provider for FocusProvider {
     }
 
     fn answer(&self, query: &str) -> Option<Item> {
+        // “focus hist” is someone typing Focus History, not a session about “hist”: ↵ would
+        // start a session instead of opening the command.
+        let typed = query.trim().to_lowercase();
+        if self
+            .items()
+            .iter()
+            .any(|item| item.title.to_lowercase().starts_with(&typed))
+        {
+            return None;
+        }
         let (goal, ms) = answer_query(query)?;
         let planned = ms.unwrap_or_else(|| u64::from(self.0.options().default_minutes) * 60_000);
         // Like a timer's answer: “45 min Focus · write the report” ends at 10:45, with the

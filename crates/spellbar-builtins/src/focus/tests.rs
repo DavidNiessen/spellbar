@@ -455,6 +455,11 @@ fn root_search_answers_and_session_commands_come_and_go() {
     );
     assert!(provider.answer("focus").is_none());
     assert!(provider.answer("focused work").is_none());
+    // Typing a command's name opens the command rather than starting a session.
+    assert!(provider.answer("focus hist").is_none());
+    assert!(provider.answer("Focus History").is_none());
+    assert!(provider.answer("focus presets").is_none());
+    assert!(provider.answer("focus histology").is_some());
     let answer = provider
         .answer("focus 45m write the report")
         .expect("answer");
