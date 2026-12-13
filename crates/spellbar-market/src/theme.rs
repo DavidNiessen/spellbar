@@ -536,6 +536,7 @@ const CHECKS: &[(&str, Ground, Option<f64>, f64)] = &[
     ("textSecondary", Ground::Panel, Some(3.0), 7.0),
     ("textSecondary", Ground::Selection, Some(3.0), 7.0),
     ("textTertiary", Ground::Panel, None, 4.5),
+    ("textTertiary", Ground::Selection, None, 4.5),
     ("placeholder", Ground::Panel, None, 4.5),
     ("accentContrast", Ground::Accent, Some(3.0), 7.0),
     ("accent", Ground::Panel, None, 4.5),

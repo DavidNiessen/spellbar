@@ -100,7 +100,16 @@ describe("validation", () => {
         message: "Secondary Text on the panel is 4.00:1; WCAG AA asks for 4.5:1",
       },
       expect.objectContaining({ severity: "warning", path: "colors.light.textSecondary" }),
-      expect.objectContaining({ severity: "warning", path: "colors.light.textTertiary" }),
+      expect.objectContaining({
+        severity: "warning",
+        path: "colors.light.textTertiary",
+        message: expect.stringContaining("on the panel"),
+      }),
+      expect.objectContaining({
+        severity: "warning",
+        path: "colors.light.textTertiary",
+        message: expect.stringContaining("on the selection"),
+      }),
       expect.objectContaining({ severity: "warning", path: "colors.light.placeholder" }),
       expect.objectContaining({ severity: "warning", path: "colors.light.accent" }),
     ]);

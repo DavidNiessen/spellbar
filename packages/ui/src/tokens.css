@@ -73,8 +73,8 @@
   --g-separator: rgb(255 255 255 / 0.08);
   --g-text-primary: rgb(255 255 255 / 0.94);
   --g-text-secondary: rgb(255 255 255 / 0.64);
-  --g-text-tertiary: rgb(255 255 255 / 0.46);
-  --g-text-placeholder: rgb(255 255 255 / 0.42);
+  --g-text-tertiary: rgb(255 255 255 / 0.54);
+  --g-text-placeholder: rgb(255 255 255 / 0.48);
   --g-accent: #8b7bff;
   --g-accent-strong: #a395ff;
   --g-accent-contrast: #14102e;
@@ -117,8 +117,8 @@
   --g-separator: rgb(0 0 0 / 0.08);
   --g-text-primary: rgb(0 0 0 / 0.88);
   --g-text-secondary: rgb(0 0 0 / 0.6);
-  --g-text-tertiary: rgb(0 0 0 / 0.5);
-  --g-text-placeholder: rgb(0 0 0 / 0.46);
+  --g-text-tertiary: rgb(0 0 0 / 0.57);
+  --g-text-placeholder: rgb(0 0 0 / 0.56);
   --g-accent: #6a4fe8;
   --g-accent-strong: #5a3fd8;
   --g-accent-contrast: #ffffff;
