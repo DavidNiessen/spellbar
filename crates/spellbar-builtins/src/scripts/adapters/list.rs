@@ -237,7 +237,13 @@ impl AdapterListView {
         if output.trim().is_empty() {
             return ActionOutcome::Close.into();
         }
-        if let Ok(list) = self.format.parse(&output) {
+        // One line from a dmenu script is a message; more lines are the next choices.
+        let lines = output
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .count();
+        let message = self.format == Format::Lines && lines == 1;
+        if !message && let Ok(list) = self.format.parse(&output) {
             return Outcome::Push(Box::new(Self::with_list(
                 Arc::clone(&self.script),
                 self.args.clone(),

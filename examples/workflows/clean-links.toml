@@ -1,0 +1,33 @@
+#:schema https://davidniessen.github.io/spellbar/schemas/workflow.v1.json
+# Copy a link with tracking parameters (utm_source and friends): a clean copy replaces it.
+# Clipboard triggers skip passwords and the apps excluded in Settings › Clipboard, and do
+# not fire again for the text the workflow copies itself.
+
+name = "Clean Copied Links"
+description = "Drop tracking parameters from links as you copy them"
+icon = "glyph:link"
+
+[[triggers]]
+type = "clipboard"
+pattern = '^https?://\S+[?&](utm_|fbclid=|gclid=)'
+
+[[steps]]
+type = "regex"
+name = "Drop the tracking parameters"
+pattern = '([?&])(utm_[^&#]*|fbclid=[^&#]*|gclid=[^&#]*)&?'
+mode = "replace"
+replace = "$1"
+
+[[steps]]
+type = "regex"
+name = "Drop a dangling ? or &"
+pattern = '[?&]+(#|$)'
+mode = "replace"
+replace = "$1"
+
+[[steps]]
+type = "copy"
+
+[[steps]]
+type = "hud"
+text = "Link Cleaned"

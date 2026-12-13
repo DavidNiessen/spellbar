@@ -901,3 +901,47 @@ fn a_json_rpc_script_that_cannot_start_says_so() {
     );
     let _ = path;
 }
+
+/// The example scripts in `examples/scripts` read as adapter commands without problems,
+/// and the ones that need only a shell work.
+#[cfg(unix)]
+#[test]
+fn the_example_adapter_scripts_work() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/scripts");
+    let fixture = Fixture::new();
+    let mut modes = Vec::new();
+    for entry in std::fs::read_dir(&examples).expect("examples/scripts") {
+        let path = entry.expect("entry").path();
+        let text = std::fs::read_to_string(&path).expect("read");
+        let parsed = header::parse(&text).expect("a script command");
+        assert_eq!(parsed.problems, [], "{}", path.display());
+        modes.push(parsed.header.expect("runs").mode);
+        let copy = fixture.folder().join(path.file_name().expect("a name"));
+        std::fs::copy(&path, &copy).expect("copied");
+        set_executable(&copy, true);
+    }
+    for mode in [Mode::List, Mode::Dmenu, Mode::JsonRpc] {
+        assert!(modes.contains(&mode), "no example of {}", mode.name());
+    }
+    fixture.scripts.library().rescan();
+
+    let mut codes = pushed(fixture.perform("HTTP Status Codes", RUN, &[], false));
+    let rows = list_rows(codes.as_mut(), "");
+    assert_eq!(rows.len(), 18);
+    assert_eq!(rows[9].1, "404 Not Found");
+
+    let mut cities = pushed(fixture.perform("Time In…", RUN, &[], false));
+    let rows = list_rows(cities.as_mut(), "");
+    assert!(rows.iter().any(|(_, title)| title == "Tokyo"), "{rows:?}");
+    let tokyo = rows
+        .iter()
+        .find(|(_, title)| title == "Tokyo")
+        .expect("Tokyo");
+    let chosen = cities
+        .perform(&tokyo.0, "0:run", &ActionContext::default())
+        .expect("chosen");
+    assert!(
+        matches!(&chosen, Outcome::Action(ActionOutcome::Hud { message }) if message.starts_with("Tokyo: ")),
+        "{chosen:?}"
+    );
+}

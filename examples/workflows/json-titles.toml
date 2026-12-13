@@ -1,0 +1,31 @@
+#:schema https://davidniessen.github.io/spellbar/schemas/workflow.v1.json
+# Copy some JSON such as {"items": [{"title": "…"}, …]}, press the hotkey (or type
+# "titles"): its titles are listed in the bar, where Enter copies one.
+
+name = "List Titles in Copied JSON"
+description = "Pick the item titles out of the JSON on the clipboard"
+icon = "🗂️"
+
+[[triggers]]
+type = "keyword"
+keyword = "titles"
+
+[[triggers]]
+type = "hotkey"
+hotkey = "mod+alt+j"
+
+[[steps]]
+type = "json"
+name = "Every title"
+input = "{{clipboard}}"
+query = "$.items[*].title"
+
+[[steps]]
+type = "filter"
+name = "Without empty lines"
+pattern = '\S'
+
+[[steps]]
+type = "show"
+title = "Titles"
+view = "list"

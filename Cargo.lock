@@ -7293,6 +7293,7 @@ dependencies = [
  "base64 0.23.1",
  "globset",
  "jiff 1.1.1",
+ "jsonschema",
  "log",
  "regex",
  "serde",

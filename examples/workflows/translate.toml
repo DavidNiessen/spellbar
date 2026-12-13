@@ -1,0 +1,52 @@
+#:schema https://davidniessen.github.io/spellbar/schemas/workflow.v1.json
+# Type "tr" and some text in the bar, or press the hotkey with text on the clipboard: the
+# text is tidied, translated by the AI model and shown in the bar.
+
+name = "Translate to German"
+description = "Ask the AI model for a German version of the text"
+icon = "🌍"
+
+[[triggers]]
+type = "keyword"
+keyword = "tr"
+arguments = [{ name = "text", placeholder = "Text, or nothing for the clipboard", optional = true }]
+
+[[triggers]]
+type = "hotkey"
+hotkey = "mod+shift+g"
+
+[[steps]]
+type = "template"
+name = "The typed text"
+text = "{{arguments.text}}"
+
+# Skipped (passing the typed text on) unless nothing was typed.
+[[steps]]
+type = "template"
+name = "Or the clipboard"
+text = "{{clipboard}}"
+when = { value = "{{arguments.text}}", op = "empty" }
+
+[[steps]]
+type = "condition"
+condition = { op = "not-empty" }
+otherwise = "fail"
+message = "Type some text or copy it first"
+
+[[steps]]
+type = "text"
+id = "clean"
+name = "Tidy the text"
+op = "trim"
+
+[[steps]]
+type = "ai"
+id = "german"
+name = "Translate"
+system = "You translate text into German. Answer with the translation only."
+prompt = "{{steps.clean}}"
+
+[[steps]]
+type = "show"
+title = "German"
+text = "{{steps.german}}"

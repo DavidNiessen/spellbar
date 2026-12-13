@@ -1,0 +1,384 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://davidniessen.github.io/spellbar/schemas/workflow.v1.json",
+  "title": "Spellbar workflow, version 1",
+  "description": "A workflow file: <id>.toml in the workflows folder (Settings › Workflows). It is TOML; this schema describes the document a TOML reader makes of it, so editors with TOML schema support can check it (add `#:schema https://davidniessen.github.io/spellbar/schemas/workflow.v1.json` as the first line). The app checks more than a schema can: templates and the step IDs they name, regular expressions, file patterns, hotkeys, cron fields and JSON paths. Text fields marked as templates take {{placeholders}}: input, output, steps.<id>, arguments.<name> or arguments.<n>, trigger.type, trigger.path, trigger.event, trigger.text, workflow.name, workflow.id, clipboard, date, time, now; with filters such as {{input | trim | upper}} (trim, upper, lower, first-line, last-line, json, url, shell, default:\"text\", truncate:N).",
+  "type": "object",
+  "required": ["name", "steps"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "The name shown in the bar and in settings."
+    },
+    "description": {
+      "type": "string",
+      "description": "What it does, shown under its name."
+    },
+    "icon": {
+      "type": "string",
+      "description": "An emoji, or a glyph as glyph:<name>."
+    },
+    "enabled": {
+      "type": "boolean",
+      "default": true,
+      "description": "Off: no trigger starts it and it is not in the bar."
+    },
+    "timeout": {
+      "$ref": "#/$defs/duration",
+      "description": "The longest a run may take; 5m when missing."
+    },
+    "triggers": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/trigger" },
+      "description": "What starts it. Without a keyword or hotkey trigger it is not in the bar; it still runs on its schedule, files or the clipboard, and from the editor."
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/step" },
+      "description": "What it does, in order. Each step gets the previous step's output as its input."
+    }
+  },
+  "$defs": {
+    "duration": {
+      "type": "string",
+      "pattern": "^\\s*(\\d+|(\\d+\\s*[smhd]\\s*)+)$",
+      "description": "A length of time: 30s, 5m, 1h30m, 1d, or a number of seconds."
+    },
+    "template": {
+      "type": "string",
+      "description": "Text with {{placeholders}}."
+    },
+    "condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/template",
+          "description": "What is tested; the previous step's output when missing."
+        },
+        "op": {
+          "enum": [
+            "not-empty",
+            "empty",
+            "equals",
+            "contains",
+            "starts-with",
+            "ends-with",
+            "matches",
+            "greater",
+            "less"
+          ],
+          "default": "not-empty",
+          "description": "The test: matches takes a regular expression; greater and less compare numbers."
+        },
+        "operand": {
+          "$ref": "#/$defs/template",
+          "description": "What the value is compared with."
+        },
+        "negate": {
+          "type": "boolean",
+          "description": "Turn the result around."
+        }
+      }
+    },
+    "argument": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Its variable: {{arguments.<name>}}."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Shown in the empty field."
+        },
+        "optional": {
+          "type": "boolean",
+          "description": "The workflow also runs without it."
+        }
+      }
+    },
+    "trigger": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": ["keyword", "hotkey", "schedule", "file", "clipboard"]
+        },
+        "keyword": {
+          "type": "string",
+          "description": "keyword: a word that finds it in the bar besides its name."
+        },
+        "arguments": {
+          "type": "array",
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/argument" },
+          "description": "keyword: up to three arguments typed after it in the bar."
+        },
+        "hotkey": {
+          "type": "string",
+          "description": "hotkey: a key chord such as mod+shift+k; mod is Command on macOS and Control elsewhere."
+        },
+        "every": {
+          "$ref": "#/$defs/duration",
+          "description": "schedule: an interval, one minute at least."
+        },
+        "at": {
+          "type": "string",
+          "pattern": "^([01]?\\d|2[0-3]):[0-5]\\d$",
+          "description": "schedule: a time of day, HH:MM, local time."
+        },
+        "days": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] },
+          "description": "schedule: the days `at` applies to; every day when missing."
+        },
+        "cron": {
+          "type": "string",
+          "pattern": "^\\s*\\S+(\\s+\\S+){4}\\s*$",
+          "description": "schedule: five fields, minute hour day-of-month month day-of-week, local time."
+        },
+        "folder": {
+          "type": "string",
+          "description": "file: the folder to watch; ~ is the home folder."
+        },
+        "pattern": {
+          "type": "string",
+          "description": "file: a file name pattern such as *.pdf. clipboard: a regular expression the copied text must match."
+        },
+        "events": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["created", "changed", "removed"] },
+          "description": "file: which changes count; created and changed when missing."
+        },
+        "recursive": {
+          "type": "boolean",
+          "description": "file: also watch the folders inside."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "hotkey" } } },
+          "then": { "required": ["hotkey"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "file" } } },
+          "then": { "required": ["folder"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "schedule" } } },
+          "then": {
+            "oneOf": [
+              {
+                "required": ["every"],
+                "not": { "anyOf": [{ "required": ["at"] }, { "required": ["cron"] }] }
+              },
+              {
+                "required": ["at"],
+                "not": { "anyOf": [{ "required": ["every"] }, { "required": ["cron"] }] }
+              },
+              {
+                "required": ["cron"],
+                "not": { "anyOf": [{ "required": ["every"] }, { "required": ["at"] }] }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "step": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": [
+            "command",
+            "script",
+            "ai",
+            "text",
+            "regex",
+            "json",
+            "template",
+            "filter",
+            "condition",
+            "copy",
+            "paste",
+            "notify",
+            "hud",
+            "open",
+            "write-file",
+            "show"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "A name for its output, {{steps.<id>}}; step1, step2… when missing. Later steps only."
+        },
+        "name": {
+          "type": "string",
+          "description": "A label for the editor and the run log."
+        },
+        "when": {
+          "$ref": "#/$defs/condition",
+          "description": "Run the step only when this holds; a skipped step passes its input on."
+        },
+        "timeout": {
+          "$ref": "#/$defs/duration",
+          "description": "The longest the step may take."
+        },
+        "continue-on-error": {
+          "type": "boolean",
+          "description": "A failure does not end the run; the step's output is then empty."
+        },
+        "command": {
+          "type": "string",
+          "pattern": "^[^:\\s]+:\\S+$",
+          "description": "command: the command's ID as Settings › Commands shows it (provider:command). Extension commands run through the extension's capability checks."
+        },
+        "action": {
+          "type": "string",
+          "description": "command: the action to run instead of the primary one."
+        },
+        "arguments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/template" },
+          "description": "command and script: the arguments."
+        },
+        "path": {
+          "$ref": "#/$defs/template",
+          "description": "script: the script file. write-file: the file to write."
+        },
+        "shell": {
+          "$ref": "#/$defs/template",
+          "description": "script: a command line for the shell (sh on macOS and Linux, cmd on Windows), instead of a file."
+        },
+        "input": {
+          "$ref": "#/$defs/template",
+          "description": "The text the step works on (script: its standard input); the previous step's output when missing."
+        },
+        "prompt": { "$ref": "#/$defs/template", "description": "ai: the prompt." },
+        "system": { "$ref": "#/$defs/template", "description": "ai: instructions for the model." },
+        "preset": { "type": "string", "description": "ai: the AI preset to answer with." },
+        "op": {
+          "enum": [
+            "trim",
+            "upper",
+            "lower",
+            "title",
+            "slug",
+            "sort-lines",
+            "unique-lines",
+            "reverse-lines",
+            "remove-empty-lines",
+            "count",
+            "url-encode",
+            "url-decode",
+            "base64-encode",
+            "base64-decode",
+            "json-pretty",
+            "json-minify",
+            "first-line",
+            "last-line"
+          ],
+          "description": "text: the operation."
+        },
+        "pattern": { "type": "string", "description": "regex and filter: the regular expression." },
+        "mode": {
+          "enum": ["match", "all", "replace", "split", "test", "keep", "drop"],
+          "description": "regex: match (default), all, replace, split or test. filter: keep (default) or drop."
+        },
+        "replace": {
+          "$ref": "#/$defs/template",
+          "description": "regex: the replacement, with $1 or ${name} for groups."
+        },
+        "flags": {
+          "type": "string",
+          "pattern": "^[imsx]*$",
+          "description": "regex and filter: i ignores case, m makes ^ and $ match at line breaks, s lets . match line breaks, x allows spaces and comments."
+        },
+        "query": {
+          "type": "string",
+          "description": "json: a path such as $.items[0].title, items[*].name or $[\"a key\"]."
+        },
+        "text": {
+          "$ref": "#/$defs/template",
+          "description": "template: the text. copy, paste, notify, hud, write-file and show: the text; the previous output when missing."
+        },
+        "title": { "$ref": "#/$defs/template", "description": "notify and show: the title." },
+        "target": {
+          "$ref": "#/$defs/template",
+          "description": "open: the link, file or folder; the previous output when missing."
+        },
+        "append": { "type": "boolean", "description": "write-file: add to the end of the file." },
+        "view": {
+          "enum": ["detail", "list"],
+          "description": "show: detail (Markdown, the default) or list (one row per line, or a JSON item list)."
+        },
+        "condition": { "$ref": "#/$defs/condition", "description": "condition: what must hold." },
+        "otherwise": {
+          "enum": ["stop", "fail"],
+          "description": "condition: stop the run quietly (the default) or fail it."
+        },
+        "message": { "$ref": "#/$defs/template", "description": "condition: the failure message." }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "command" } } },
+          "then": { "required": ["command"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "script" } } },
+          "then": {
+            "oneOf": [
+              { "required": ["path"], "not": { "required": ["shell"] } },
+              { "required": ["shell"], "not": { "required": ["path"] } }
+            ]
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ai" } } },
+          "then": { "required": ["prompt"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "text" } } },
+          "then": { "required": ["op"] }
+        },
+        {
+          "if": { "properties": { "type": { "enum": ["regex", "filter"] } } },
+          "then": { "required": ["pattern"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "regex" } } },
+          "then": {
+            "properties": { "mode": { "enum": ["match", "all", "replace", "split", "test"] } }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "filter" } } },
+          "then": { "properties": { "mode": { "enum": ["keep", "drop"] } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "json" } } },
+          "then": { "required": ["query"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "template" } } },
+          "then": { "required": ["text"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "write-file" } } },
+          "then": { "required": ["path"] }
+        }
+      ]
+    }
+  }
+}
