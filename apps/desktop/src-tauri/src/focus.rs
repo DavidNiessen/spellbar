@@ -131,8 +131,8 @@ pub fn start(
     engine: &SearchEngine,
     settings: &spellbar_builtins::general::FocusSettings,
 ) -> Result<FocusRuntime, Box<dyn std::error::Error>> {
-    let sessions = UserFile::new(app.path().app_data_dir()?.join(SESSIONS_FILE));
-    let presets = UserFile::new(app.path().app_config_dir()?.join(PRESETS_FILE));
+    let sessions = UserFile::new(crate::paths::data_dir()?.join(SESSIONS_FILE));
+    let presets = UserFile::new(crate::paths::config_dir()?.join(PRESETS_FILE));
     let host = Arc::new(DesktopHost {
         app: app.clone(),
         focus: OnceLock::new(),
@@ -514,14 +514,9 @@ pub fn focus_bar_resize(app: AppHandle, height: f64) -> Result<(), CommandError>
 
 /// The presets and categories, for Settings › Focus.
 #[tauri::command]
-pub async fn focus_presets(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<FocusPresets, CommandError> {
+pub async fn focus_presets(state: State<'_, AppState>) -> Result<FocusPresets, CommandError> {
     let focus = runtime(&state)?;
-    let file = app
-        .path()
-        .app_config_dir()
+    let file = crate::paths::config_dir()
         .map(|dir| dir.join(PRESETS_FILE).display().to_string())
         .unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || FocusPresets {

@@ -53,8 +53,8 @@ export interface SettingRowProps {
   /** Lay the control out under the text instead of beside it (lists, text areas). */
   stacked?: boolean;
   /**
-   * The key in `settings.toml` (`bar.hotkey`), so the row can say when this system's
-   * `[os.<os>]` table overrides it (SET-3).
+   * The key in `settings.toml` (`bar.hotkey`), so the row can say when an
+   * `[os.<os>.<table>]` or `[machine.<name>.<table>]` table overrides it here (SET-3, SET-4).
    */
   setting?: string;
   children?: ReactNode;
@@ -67,23 +67,31 @@ const SYSTEM_NAMES: Record<string, string> = {
 };
 
 /**
- * Says that a setting comes from this system's override in `settings.toml`, and offers to
- * use the value shared by every system instead.
+ * Says that a setting comes from an override in `settings.toml`, for this system or this
+ * computer, and offers to use the shared value instead.
  */
 function OverrideNote({ setting }: { setting: string }) {
   const context = useOptionalSettings();
   const [problem, setProblem] = useState<string | null>(null);
-  if (!context?.overridden(setting)) return null;
-  const os = context.state.os;
+  const found = context?.overrideOf(setting);
+  if (!context || !found) return null;
+  const { os, machine } = context.state;
   const table = setting.split(".")[0];
   const system = SYSTEM_NAMES[os] ?? os;
+  const [tag, title] =
+    found.layer === "machine"
+      ? [
+          "This computer only",
+          `Set in [machine.${machine ?? "…"}.${table}] of settings.toml, which wins over [${table}] on this computer`,
+        ]
+      : [
+          `${system} only`,
+          `Set in [os.${os}.${table}] of settings.toml, which wins over [${table}] on ${system}`,
+        ];
   return (
     <span className={styles.override}>
-      <span
-        className={styles.overrideTag}
-        title={`Set in [os.${os}.${table}] of settings.toml, which wins over [${table}] on ${system}`}
-      >
-        {system} only
+      <span className={styles.overrideTag} title={title}>
+        {tag}
       </span>
       <button
         type="button"
@@ -253,6 +261,8 @@ export function Segmented<T extends string>({
   id,
 }: SegmentedProps<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  /** With nothing chosen yet, Tab still reaches the first option. */
+  const chosen = options.some((option) => option.value === value);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
     if (!step) return;
@@ -284,7 +294,7 @@ export function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={selected}
-            tabIndex={selected ? 0 : -1}
+            tabIndex={selected || (!chosen && index === 0) ? 0 : -1}
             className={styles.segment}
             onClick={() => onChange(option.value)}
           >
@@ -428,6 +438,10 @@ export interface ConfirmDialogProps {
   message?: ReactNode;
   confirmLabel: string;
   destructive?: boolean;
+  /** Turns the confirm button off, such as while a choice is missing. */
+  confirmDisabled?: boolean;
+  /** A wider dialog that scrolls, for previews of what changes. */
+  wide?: boolean;
   /** Extra controls, such as an option for what to keep. */
   children?: ReactNode;
   onConfirm(): void;
@@ -443,6 +457,8 @@ export function ConfirmDialog({
   message,
   confirmLabel,
   destructive = false,
+  confirmDisabled = false,
+  wide = false,
   children,
   onConfirm,
   onCancel,
@@ -486,6 +502,7 @@ export function ConfirmDialog({
       <div
         ref={dialogRef}
         className={styles.dialog}
+        data-wide={wide || undefined}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -505,7 +522,11 @@ export function ConfirmDialog({
           <Button ref={cancelRef} onClick={onCancel}>
             Cancel
           </Button>
-          <Button variant={destructive ? "danger" : "primary"} onClick={onConfirm}>
+          <Button
+            variant={destructive ? "danger" : "primary"}
+            disabled={confirmDisabled}
+            onClick={onConfirm}
+          >
             {confirmLabel}
           </Button>
         </div>

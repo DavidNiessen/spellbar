@@ -7259,6 +7259,8 @@ dependencies = [
  "spellbar-platform",
  "spellbar-plugin",
  "spellbar-store",
+ "spellbar-sync",
+ "sysinfo",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",
@@ -7478,6 +7480,28 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "zeroize",
+]
+
+[[package]]
+name = "spellbar-sync"
+version = "0.0.0"
+dependencies = [
+ "flate2",
+ "gix",
+ "jiff 1.1.1",
+ "jsonschema",
+ "log",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2 0.11.3",
+ "specta",
+ "spellbar-config",
+ "spellbar-market",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml_edit",
+ "zip",
 ]
 
 [[package]]

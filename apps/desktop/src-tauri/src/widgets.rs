@@ -74,9 +74,7 @@ pub struct Sources<'a> {
 /// Opens the widgets file, starts rendering and tells every window when something changed.
 /// `None` when the config folder cannot be found.
 pub fn start(app: &AppHandle, sources: Sources<'_>) -> Option<Widgets> {
-    let config_dir = app
-        .path()
-        .app_config_dir()
+    let config_dir = crate::paths::config_dir()
         .inspect_err(|error| log::error!("widgets are unavailable: {error}"))
         .ok()?;
     let store = Arc::new(WidgetsStore::open(UserFile::new(

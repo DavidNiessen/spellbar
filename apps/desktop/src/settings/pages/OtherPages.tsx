@@ -210,7 +210,7 @@ const LOG_LEVELS: readonly { value: LogLevel; label: string }[] = [
 ];
 
 export function AdvancedPage() {
-  const { backend, settings, state } = useSettings();
+  const { backend, settings, state, openPage } = useSettings();
   const logLevel = useField("advanced.log-level");
   const { open, failure } = useOpenFile();
   const [info, setInfo] = useState<AppInfo | null>(null);
@@ -241,8 +241,8 @@ export function AdvancedPage() {
           label="Configuration Folder"
           description={
             <>
-              Every setting is a TOML file here, safe to edit by hand and to sync between computers.
-              Edits show at once. <Path>{info?.configDir ?? ""}</Path>
+              Every setting is a TOML file here, safe to edit by hand. Edits show at once. Sync &
+              Backup moves it, syncs it and keeps backups. <Path>{info?.configDir ?? ""}</Path>
             </>
           }
           problem={failure}
@@ -250,6 +250,9 @@ export function AdvancedPage() {
           <Button onClick={() => open("folder", "reveal")}>Reveal</Button>
           <Button variant="quiet" onClick={() => open("settings", "edit")}>
             Edit settings.toml
+          </Button>
+          <Button variant="quiet" onClick={() => openPage("sync")}>
+            Sync & Backup
           </Button>
         </SettingRow>
         <SettingRow

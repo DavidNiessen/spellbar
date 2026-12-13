@@ -1307,7 +1307,7 @@ fn config_path(
     state: &AppState,
     file: ConfigFile,
 ) -> Result<PathBuf, CommandError> {
-    let dir = app.path().app_config_dir().map_err(failed)?;
+    let dir = crate::paths::config_dir().map_err(failed)?;
     Ok(match file {
         ConfigFile::Folder => dir,
         ConfigFile::Settings => state.settings_runtime().store.path().to_path_buf(),
@@ -1381,14 +1381,14 @@ pub struct AppInfo {
 /// The app's version and folders.
 #[tauri::command]
 pub async fn app_info(app: AppHandle) -> Result<AppInfo, CommandError> {
-    let path = |result: tauri::Result<PathBuf>| {
+    let path = |result: std::io::Result<PathBuf>| {
         result
             .map(|path| path.display().to_string())
             .unwrap_or_default()
     };
     Ok(AppInfo {
         version: app.package_info().version.to_string(),
-        config_dir: path(app.path().app_config_dir()),
-        data_dir: path(app.path().app_data_dir()),
+        config_dir: path(crate::paths::config_dir()),
+        data_dir: path(crate::paths::data_dir()),
     })
 }

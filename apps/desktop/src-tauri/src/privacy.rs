@@ -541,11 +541,8 @@ fn ai_providers(state: &AppState) -> Vec<AiProviderRow> {
 
 /// Plugins, their capabilities, data and schedules, and Spellbar's own data.
 #[tauri::command]
-pub async fn privacy_overview(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<PrivacyOverview, CommandError> {
-    let data_dir: Option<PathBuf> = app.path().app_data_dir().ok();
+pub async fn privacy_overview(state: State<'_, AppState>) -> Result<PrivacyOverview, CommandError> {
+    let data_dir: Option<PathBuf> = crate::paths::data_dir().ok();
     let stores = data_stores(&state, data_dir.as_deref());
     let ai_tools = ai_tools(&state);
     let ai_providers = ai_providers(&state);

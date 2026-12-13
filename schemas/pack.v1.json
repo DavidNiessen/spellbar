@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://davidniessen.github.io/spellbar/schemas/pack.v1.json",
+  "title": "Spellbar pack, version 1",
+  "description": "spellbar-pack.json at the root of a pack: a git repository (or a folder) laid out like the config folder, with quicklinks.toml, snippets.toml, ai-commands.toml and window-layouts.toml holding their usual [[lists]], and workflows/*.toml, scripts/* and themes/*.json. Teammates add the repository in Settings › Store › Packs; Spellbar installs each item into their own files and keeps track of the items the pack owns, so updates and removal touch only those. Make one with Settings › Store › Packs › Make a Pack.",
+  "type": "object",
+  "required": ["name", "title"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "This schema, for editors."
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+      "description": "Lowercase letters, digits and dashes. Two packs with the same name cannot be added together."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\n\\r]*\\S[^\\n\\r]*$",
+      "description": "The pack's name for people, on one line."
+    },
+    "description": {
+      "type": "string",
+      "description": "What the pack is for, shown before installing it."
+    },
+    "author": {
+      "type": "string",
+      "description": "Who keeps the pack."
+    },
+    "version": {
+      "type": "string",
+      "description": "A version for people. Updates follow the repository's commits, not this field."
+    }
+  }
+}

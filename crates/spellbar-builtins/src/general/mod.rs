@@ -101,9 +101,11 @@
 //! log-level = "info"
 //! ```
 //!
-//! Any of these tables can be overridden for one operating system under `[os.macos]`,
-//! `[os.windows]` or `[os.linux]` (SET-3). A key there wins over the same key in the shared
-//! table on that system, and other systems' overrides are kept but not used:
+//! **Overrides** (SET-3, SET-4). `[os.<macos|windows|linux>.<table>]` and
+//! `[machine.<name>.<table>]` hold values for one system or one computer (the name is the
+//! computer's host name, lowercase with dashes, see [`machine_key`]). A key there wins over
+//! the same key in `[<table>]`; the computer's value wins over the system's, which wins over
+//! the shared one. Other systems' and computers' tables are kept but not used:
 //!
 //! ```toml
 //! [bar]
@@ -111,11 +113,17 @@
 //!
 //! [os.macos.bar]
 //! hotkey = "Super+Space"      # only on macOS
+//!
+//! [machine.ada-s-laptop.files]
+//! roots = ["~/Work"]          # only on the computer called "Ada's Laptop"
 //! ```
 //!
-//! The settings window edits a key where its value comes from: the override for this system
-//! when there is one, else the shared table; it marks overridden settings and can remove the
-//! override.
+//! A table pinned to this computer ([`SettingsFile::pin`]) keeps every edit of its settings
+//! on this computer, so a synced settings file can hold the hotkey or the file search folders
+//! of each computer. Otherwise an edit goes where this computer's value comes from: the
+//! override that has the key, else the shared table. The settings window marks settings
+//! whose value comes from an override ([`SettingsFile::overrides`]) and can remove the
+//! override ([`SettingsFile::remove_override`]) so the shared value applies again.
 //!
 //! Reading never fails as a whole once the TOML parses: a setting with a problem keeps its
 //! default and the problem is reported with the setting's key, so the settings window can
@@ -152,8 +160,21 @@ pub const MAX_GAP: u32 = 64;
 /// The theme windows show until the user picks another one.
 pub const DEFAULT_THEME_ID: &str = "spellbar.default";
 
-/// The table of per-OS overrides.
-const OS: &str = "os";
+/// The tables of the file, which [`SettingsFile::pin`] can keep for one computer.
+pub fn tables() -> Vec<&'static str> {
+    let mut tables: Vec<&'static str> = Vec::new();
+    for (table, _) in keys::ALL {
+        if !tables.contains(table) {
+            tables.push(table);
+        }
+    }
+    tables
+}
+
+/// The table of values for one computer.
+const MACHINE_TABLE: &str = "machine";
+/// The table of values for one system.
+const OS_TABLE: &str = "os";
 /// The systems that can have overrides.
 pub const SYSTEMS: [&str; 3] = ["macos", "windows", "linux"];
 
@@ -165,6 +186,124 @@ pub const CURRENT_OS: &str = if cfg!(target_os = "macos") {
 } else {
     "linux"
 };
+
+static MACHINE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Names this computer for `[machine.<name>]` tables; once, at start, before the settings
+/// file is read.
+pub fn set_machine(host_name: &str) {
+    let _ = MACHINE.set(machine_key(host_name));
+}
+
+/// This computer's name in `[machine.<name>]` tables, once set.
+pub fn machine() -> Option<&'static str> {
+    MACHINE
+        .get()
+        .map(String::as_str)
+        .filter(|name| !name.is_empty())
+}
+
+/// A host name as a key: lowercase letters, digits and dashes (`Ada's MacBook.local` is
+/// `ada-s-macbook`).
+pub fn machine_key(host_name: &str) -> String {
+    let name = host_name.trim();
+    let name = name.strip_suffix(".local").unwrap_or(name);
+    let mut key = String::new();
+    for character in name.chars() {
+        if character.is_ascii_alphanumeric() {
+            key.push(character.to_ascii_lowercase());
+        } else if !key.ends_with('-') {
+            key.push('-');
+        }
+    }
+    key.trim_matches('-').to_owned()
+}
+
+/// Where a value for this computer comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "kebab-case")]
+pub enum OverrideLayer {
+    /// `[machine.<this computer>.<table>]`.
+    Machine,
+    /// `[os.<this system>.<table>]`.
+    Os,
+}
+
+/// A setting whose value for this computer comes from an override.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Override {
+    /// The setting, as `table.key`.
+    pub key: String,
+    /// Where its value comes from.
+    pub layer: OverrideLayer,
+}
+
+/// The override tables that apply on `os`, most specific first: `["machine", name]`,
+/// `["os", os]`.
+fn overlay_paths(os: &'static str) -> Vec<(OverrideLayer, [&'static str; 2])> {
+    let mut paths = Vec::new();
+    if let Some(machine) = machine() {
+        paths.push((OverrideLayer::Machine, [MACHINE_TABLE, machine]));
+    }
+    paths.push((OverrideLayer::Os, [OS_TABLE, os]));
+    paths
+}
+
+/// The table at `path` of `document`, if each part is a table.
+fn nested<'d>(document: &'d DocumentMut, path: &[&str]) -> Option<&'d dyn TableLike> {
+    let mut table: &dyn TableLike = document.as_table();
+    for part in path {
+        table = table.get(part)?.as_table_like()?;
+    }
+    Some(table)
+}
+
+/// The table at `path`, created (with implicit parents) when `create`.
+fn nested_mut<'d>(
+    document: &'d mut DocumentMut,
+    path: &[&str],
+    create: bool,
+) -> Result<Option<&'d mut dyn TableLike>, EditError> {
+    let mut table: &mut dyn TableLike = document.as_table_mut();
+    for (index, part) in path.iter().enumerate() {
+        if table.get(part).is_none() {
+            if !create {
+                return Ok(None);
+            }
+            let mut new = Table::new();
+            new.set_implicit(index + 1 < path.len());
+            table.insert(part, Item::Table(new));
+        }
+        table = table
+            .get_mut(part)
+            .and_then(Item::as_table_like_mut)
+            .ok_or_else(|| {
+                EditError::Malformed(format!(
+                    "`{}` in the settings file is not a table; fix it by hand first",
+                    path[..=index].join(".")
+                ))
+            })?;
+    }
+    Ok(Some(table))
+}
+
+/// The override of `table.key` that applies on `os`, with its layer and where it is
+/// (`os.linux.bar`).
+fn overlay_value<'d>(
+    document: &'d DocumentMut,
+    os: &'static str,
+    table: &str,
+    key: &str,
+) -> Option<(OverrideLayer, String, &'d Value)> {
+    overlay_paths(os).into_iter().find_map(|(layer, path)| {
+        let value = nested(document, &[path[0], path[1], table])?
+            .get(key)?
+            .as_value()?;
+        Some((layer, format!("{}.{}.{table}", path[0], path[1]), value))
+    })
+}
 
 /// Header of a new settings file.
 const HEADER: &str = "\
@@ -1343,10 +1482,10 @@ pub struct SettingsFile {
     document: DocumentMut,
     settings: Settings,
     problems: Vec<Problem>,
-    /// The system whose overrides apply.
+    /// The system whose overrides apply, one of [`SYSTEMS`].
     os: &'static str,
-    /// The keys (`bar.hotkey`) whose value comes from this system's override.
-    overrides: Vec<String>,
+    /// The settings whose value comes from an override, by `table.key`.
+    overrides: Vec<Override>,
 }
 
 impl Default for SettingsFile {
@@ -1397,8 +1536,13 @@ impl SettingsFile {
         }
     }
 
+    /// Reads `document` again after a change, keeping the system.
+    fn replace(&mut self, document: DocumentMut) {
+        *self = Self::from_document_for(document, self.os);
+    }
+
     /// Parses the file as `os` (one of [`SYSTEMS`]) would read it, with that system's
-    /// overrides.
+    /// overrides (and this computer's).
     ///
     /// # Errors
     ///
@@ -1414,48 +1558,10 @@ impl SettingsFile {
         self.os
     }
 
-    /// The settings whose value comes from this system's override, as `table.key`.
-    pub fn overrides(&self) -> &[String] {
+    /// The settings whose value here comes from an override, by key, with the layer it
+    /// comes from. Keys Spellbar does not know are left out (they are problems).
+    pub fn overrides(&self) -> &[Override] {
         &self.overrides
-    }
-
-    /// Removes this system's override of `key` (`bar.hotkey`), so the shared value applies
-    /// again. Empty override tables go with it. Returns whether there was one.
-    ///
-    /// # Errors
-    ///
-    /// Fails for a key Spellbar does not know.
-    pub fn remove_override(&mut self, key: &str) -> Result<bool, EditError> {
-        let (table, name) = keys::ALL
-            .iter()
-            .find(|(table, name)| format!("{table}.{name}") == key)
-            .copied()
-            .ok_or_else(|| EditError::Invalid(format!("`{key}` is not a setting")))?;
-        let os = self.os;
-        let mut document = self.document.clone();
-        let Some(systems) = document.get_mut(OS).and_then(Item::as_table_like_mut) else {
-            return Ok(false);
-        };
-        let Some(system) = systems.get_mut(os).and_then(Item::as_table_like_mut) else {
-            return Ok(false);
-        };
-        let Some(section) = system.get_mut(table).and_then(Item::as_table_like_mut) else {
-            return Ok(false);
-        };
-        if section.remove(name).is_none() {
-            return Ok(false);
-        }
-        if section.is_empty() {
-            system.remove(table);
-        }
-        if system.is_empty() {
-            systems.remove(os);
-        }
-        if systems.is_empty() {
-            document.remove(OS);
-        }
-        *self = Self::from_document_for(document, os);
-        Ok(true)
     }
 
     /// The settings, with defaults where the file has none or a wrong value.
@@ -1477,13 +1583,24 @@ impl SettingsFile {
     pub fn apply(&mut self, change: &SettingChange) -> Result<(), EditError> {
         let (table, key) = change.location();
         let mut document = self.document.clone();
-        // A setting overridden for this system is changed in its override, where its value
-        // comes from.
-        let overridden = self.overrides.iter().any(|at| *at == change.key());
-        let section = if overridden {
-            override_table_mut(&mut document, self.os, table)?
-        } else {
-            table_mut(&mut document, table)?
+        // An edit goes where this computer's value comes from: a table pinned to this
+        // computer, else the most specific override that has the key, else the shared table.
+        let pinned = machine()
+            .filter(|machine| nested(&document, &[MACHINE_TABLE, machine, table]).is_some());
+        let target: Option<[&str; 2]> = match pinned {
+            Some(machine) => Some([MACHINE_TABLE, machine]),
+            None => overlay_paths(self.os)
+                .into_iter()
+                .find(|(_, path)| {
+                    nested(&document, &[path[0], path[1], table])
+                        .is_some_and(|section| section.contains_key(key))
+                })
+                .map(|(_, path)| path),
+        };
+        let section = match target {
+            Some(path) => nested_mut(&mut document, &[path[0], path[1], table], true)?
+                .ok_or_else(|| EditError::Malformed(format!("`{table}` cannot be written")))?,
+            None => table_mut(&mut document, table)?,
         };
         match change.value() {
             Some(mut value) => {
@@ -1515,6 +1632,119 @@ impl SettingsFile {
     }
 }
 
+impl SettingsFile {
+    /// The tables pinned to this computer.
+    pub fn pinned(&self) -> Vec<String> {
+        let Some(machine) = machine() else {
+            return Vec::new();
+        };
+        nested(&self.document, &[MACHINE_TABLE, machine]).map_or_else(Vec::new, |tables| {
+            tables
+                .iter()
+                .filter(|(_, item)| item.is_table_like())
+                .map(|(name, _)| name.to_owned())
+                .collect()
+        })
+    }
+
+    /// Removes the override this computer's value of `key` (`bar.hotkey`) comes from, so the
+    /// next one applies again: the system's after the computer's, the shared value after
+    /// the system's. An emptied `[os.<os>.<table>]` goes with it; a table pinned to this
+    /// computer stays pinned, so later edits of its settings still stay on this computer.
+    /// Returns whether there was an override.
+    ///
+    /// # Errors
+    ///
+    /// Fails for a key Spellbar does not know, and for override tables that are not tables.
+    pub fn remove_override(&mut self, key: &str) -> Result<bool, EditError> {
+        let (table, name) = keys::ALL
+            .iter()
+            .find(|(table, name)| format!("{table}.{name}") == key)
+            .copied()
+            .ok_or_else(|| EditError::Invalid(format!("`{key}` is not a setting")))?;
+        let Some((layer, [root, target])) = overlay_paths(self.os).into_iter().find(|(_, path)| {
+            nested(&self.document, &[path[0], path[1], table])
+                .is_some_and(|section| section.contains_key(name))
+        }) else {
+            return Ok(false);
+        };
+        let mut document = self.document.clone();
+        if let Some(section) = nested_mut(&mut document, &[root, target, table], false)? {
+            section.remove(name);
+            if layer == OverrideLayer::Os && section.is_empty() {
+                prune(&mut document, &[root, target, table])?;
+            }
+        }
+        self.replace(document);
+        Ok(true)
+    }
+
+    /// Keeps the settings of `table` for this computer (`pinned`): the values that apply
+    /// here now (this system's override, else the shared value) are copied to
+    /// `[machine.<this computer>.<table>]`, and edits go there from now on. Unpinning
+    /// removes that table, so the system's and the shared values apply again.
+    ///
+    /// # Errors
+    ///
+    /// Fails when this computer has no name, `table` is not a table of the file, or the
+    /// file's tables are not shaped as expected.
+    pub fn pin(&mut self, table: &str, pinned: bool) -> Result<(), EditError> {
+        let Some(machine) = machine() else {
+            return Err(EditError::Invalid(
+                "This computer has no name to keep settings under".into(),
+            ));
+        };
+        if !tables().contains(&table) {
+            return Err(EditError::Invalid(format!(
+                "There are no settings called \"{table}\""
+            )));
+        }
+        let mut document = self.document.clone();
+        if pinned {
+            // The shared values, then this system's over them: what applies here now.
+            let mut current: Vec<(String, Item)> = Vec::new();
+            for path in [vec![table], vec![OS_TABLE, self.os, table]] {
+                let Some(section) = nested(&document, &path) else {
+                    continue;
+                };
+                for (key, item) in section.iter().filter(|(_, item)| item.is_value()) {
+                    current.retain(|(known, _)| known != key);
+                    current.push((key.to_owned(), item.clone()));
+                }
+            }
+            let section = nested_mut(&mut document, &[MACHINE_TABLE, machine, table], true)?
+                .ok_or_else(|| EditError::Malformed(format!("`{table}` cannot be written")))?;
+            for (key, item) in current {
+                if !section.contains_key(&key) {
+                    section.insert(&key, item);
+                }
+            }
+        } else if nested(&document, &[MACHINE_TABLE, machine, table]).is_some() {
+            prune(&mut document, &[MACHINE_TABLE, machine, table])?;
+        }
+        self.replace(document);
+        Ok(())
+    }
+}
+
+/// Removes the table at `path` and then each parent it leaves empty.
+fn prune(document: &mut DocumentMut, path: &[&str]) -> Result<(), EditError> {
+    for depth in (1..=path.len()).rev() {
+        let (parents, last) = path[..depth].split_at(depth - 1);
+        let emptied = nested(document, &path[..depth])
+            .is_none_or(|table| table.is_empty() || depth == path.len());
+        if !emptied {
+            break;
+        }
+        if parents.is_empty() {
+            document.remove(last[0]);
+        } else if let Some(parent) = nested_mut(document, parents, false)? {
+            parent.remove(last[0]);
+        }
+    }
+    Ok(())
+}
+
 /// The table `name`, created at the end of the file when missing.
 fn table_mut<'a>(
     document: &'a mut DocumentMut,
@@ -1539,26 +1769,6 @@ fn table_mut<'a>(
         .ok_or_else(|| {
             EditError::Malformed(format!(
                 "`{name}` in the settings file is not a table; fix it by hand first"
-            ))
-        })
-}
-
-/// The override table `[os.<os>.<name>]`, which must exist already.
-fn override_table_mut<'a>(
-    document: &'a mut DocumentMut,
-    os: &str,
-    name: &str,
-) -> Result<&'a mut dyn TableLike, EditError> {
-    document
-        .get_mut(OS)
-        .and_then(Item::as_table_like_mut)
-        .and_then(|systems| systems.get_mut(os))
-        .and_then(Item::as_table_like_mut)
-        .and_then(|system| system.get_mut(name))
-        .and_then(Item::as_table_like_mut)
-        .ok_or_else(|| {
-            EditError::Malformed(format!(
-                "`{OS}.{os}.{name}` in the settings file is not a table; fix it by hand first"
             ))
         })
 }
@@ -1594,7 +1804,7 @@ fn string_array(items: &[String]) -> Array {
 struct Read {
     settings: Settings,
     problems: Vec<Problem>,
-    overrides: Vec<String>,
+    overrides: Vec<Override>,
 }
 
 /// Reads the settings from a document as `os` sees them, collecting problems instead of
@@ -1605,7 +1815,7 @@ fn read(document: &DocumentMut, os: &'static str) -> Read {
         problems: Vec::new(),
         os,
         overrides: Vec::new(),
-        from_override: false,
+        from_override: None,
     };
     let defaults = Settings::default();
     let settings = Settings {
@@ -1687,6 +1897,7 @@ fn read(document: &DocumentMut, os: &'static str) -> Read {
         },
     };
     reader.unknown_keys();
+    reader.overrides.sort_by(|a, b| a.key.cmp(&b.key));
     Read {
         settings,
         problems: reader.problems,
@@ -1880,34 +2091,26 @@ struct Reader<'a> {
     problems: Vec<Problem>,
     /// The system whose overrides apply.
     os: &'static str,
-    /// Keys whose value came from the override.
-    overrides: Vec<String>,
-    /// Whether the value [`Reader::value`] returned last came from the override, for
-    /// [`Reader::report`].
-    from_override: bool,
+    /// Settings whose value came from an override.
+    overrides: Vec<Override>,
+    /// The override table (`os.linux.bar`) the value [`Reader::value`] returned last came
+    /// from, for [`Reader::report`].
+    from_override: Option<String>,
 }
 
 impl<'a> Reader<'a> {
-    /// The value at `table.key`: this system's override (`[os.<os>.<table>]`) when it has
-    /// the key, else the shared table's. Reports a table that is not one (once).
+    /// The value at `table.key`: the most specific override that has the key
+    /// (`[machine.<this computer>.<table>]`, then `[os.<os>.<table>]`), else the shared
+    /// table's. Reports a table that is not one (once).
     fn value(&mut self, (table, key): (&str, &str)) -> Option<&'a Value> {
-        self.from_override = false;
         let document: &'a DocumentMut = self.document;
-        let overriding = document
-            .get(OS)
-            .and_then(Item::as_table_like)
-            .and_then(|systems| systems.get(self.os))
-            .and_then(Item::as_table_like)
-            .and_then(|system| system.get(table))
-            .and_then(Item::as_table_like)
-            .and_then(|section| section.get(key))
-            .and_then(Item::as_value);
-        if let Some(value) = overriding {
-            self.from_override = true;
+        self.from_override = None;
+        if let Some((layer, at, value)) = overlay_value(document, self.os, table, key) {
             let full = format!("{table}.{key}");
-            if !self.overrides.contains(&full) {
-                self.overrides.push(full);
+            if !self.overrides.iter().any(|known| known.key == full) {
+                self.overrides.push(Override { key: full, layer });
             }
+            self.from_override = Some(at);
             return Some(value);
         }
         let section = document.get(table)?;
@@ -1924,10 +2127,9 @@ impl<'a> Reader<'a> {
     }
 
     fn report(&mut self, (table, key): (&str, &str), message: String) {
-        let message = if self.from_override {
-            format!("in [{OS}.{}.{table}]: {message}", self.os)
-        } else {
-            message
+        let message = match &self.from_override {
+            Some(at) => format!("in [{at}]: {message}"),
+            None => message,
         };
         self.problems.push(Problem {
             key: format!("{table}.{key}"),
@@ -2111,11 +2313,11 @@ impl<'a> Reader<'a> {
     }
 
     /// Reports keys Spellbar does not know, in known tables, at the top and in the
-    /// overrides of every system.
+    /// overrides of every system and computer.
     fn unknown_keys(&mut self) {
         for (name, item) in self.document.iter() {
-            if name == OS {
-                self.unknown_override_keys(item);
+            if name == MACHINE_TABLE || name == OS_TABLE {
+                self.unknown_override_keys(name, item);
                 continue;
             }
             let Some(table) = item.as_table_like() else {
@@ -2147,20 +2349,26 @@ impl<'a> Reader<'a> {
 }
 
 impl Reader<'_> {
-    /// Reports what `[os]` holds besides `[os.macos]`, `[os.windows]` and `[os.linux]` tables
-    /// of known tables, and keys in them Spellbar does not know.
-    fn unknown_override_keys(&mut self, item: &Item) {
+    /// Reports what `[machine]` and `[os]` hold besides tables of known tables
+    /// (`[machine.<name>.<table>]`, `[os.<macos|windows|linux>.<table>]`), and keys in them
+    /// Spellbar does not know. Every system's and computer's tables are checked, wherever
+    /// the file is read.
+    fn unknown_override_keys(&mut self, layer: &str, item: &Item) {
         let unknown = "is not a setting Spellbar knows; it is kept as it is";
-        let Some(systems) = item.as_table_like() else {
+        let Some(targets) = item.as_table_like() else {
             self.problems.push(Problem {
-                key: OS.to_owned(),
-                message: "must hold [os.macos], [os.windows] or [os.linux] tables".into(),
+                key: layer.to_owned(),
+                message: if layer == OS_TABLE {
+                    "must hold [os.macos], [os.windows] or [os.linux] tables".into()
+                } else {
+                    format!("must be a table: [{layer}.<name>.<table>]")
+                },
             });
             return;
         };
-        for (system, item) in systems.iter() {
-            let at = format!("{OS}.{system}");
-            if !SYSTEMS.contains(&system) {
+        for (target, item) in targets.iter() {
+            let at = format!("{layer}.{target}");
+            if layer == OS_TABLE && !SYSTEMS.contains(&target) {
                 self.problems.push(Problem {
                     key: at,
                     message: "is not a system Spellbar knows (macos, windows or linux); it is \
@@ -2173,7 +2381,7 @@ impl Reader<'_> {
                 self.problems.push(Problem {
                     key: at,
                     message: format!(
-                        "must be a table of settings tables, such as [{OS}.{system}.bar]"
+                        "must be a table of settings tables, such as [{layer}.{target}.bar]"
                     ),
                 });
                 continue;

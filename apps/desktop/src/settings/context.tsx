@@ -2,7 +2,7 @@ import type { Platform } from "@spellbar/ui";
 import { createContext, type ReactNode, useCallback, useContext, useMemo } from "react";
 import { errorMessage } from "../ipc/backend";
 import type { SettingsBackend } from "./backend";
-import type { SettingChange, Settings, SettingsState } from "./types";
+import type { Override, SettingChange, Settings, SettingsState } from "./types";
 
 /** What every page needs: the backend, the platform, and the settings file's state. */
 export interface SettingsContextValue {
@@ -16,9 +16,15 @@ export interface SettingsContextValue {
   problem(key: string): string | null;
   /** Shows another page of the window. */
   openPage(page: string): void;
-  /** Whether a key's value comes from this system's `[os.<os>]` override (SET-3). */
-  overridden(key: string): boolean;
-  /** Removes this system's override of a key; resolves to `null`, or why it failed. */
+  /**
+   * The override a key's value comes from here: `[machine.<this computer>.<table>]` or
+   * `[os.<this system>.<table>]` of settings.toml (SET-3, SET-4); `null` for the shared value.
+   */
+  overrideOf(key: string): Override | null;
+  /**
+   * Removes the override a key's value comes from, so the next layer (in the end the shared
+   * value) applies; resolves to `null`, or why it failed.
+   */
   removeOverride(key: string): Promise<string | null>;
 }
 
@@ -70,7 +76,7 @@ export function SettingsProvider({
       update,
       problem: (key) => state.problems.find((problem) => problem.key === key)?.message ?? null,
       openPage,
-      overridden: (key) => state.overrides.includes(key),
+      overrideOf: (key) => state.overrides.find((entry) => entry.key === key) ?? null,
       removeOverride,
     }),
     [backend, platform, state, update, openPage, removeOverride],

@@ -27,11 +27,14 @@ import type {
   StorePlan,
   StoreTarget,
 } from "../types";
+import { PacksPanel } from "./PacksPanel";
 import styles from "./pages.module.css";
 
 /** The tab of all marketplaces' plugins, and the one that manages marketplaces. */
 const ALL = "";
 const MANAGE = "\u0000manage";
+/** The tab of shared packs (SET-11). */
+const PACKS = "\u0000packs";
 
 /** Set by "Get More Themes": the store opens at its themes. */
 let themesNext = false;
@@ -171,6 +174,7 @@ export function StorePage() {
       value: marketplace.name,
       label: marketplace.title,
     })),
+    { value: PACKS, label: "Packs" },
     { value: MANAGE, label: "Manage" },
   ];
 
@@ -194,7 +198,9 @@ export function StorePage() {
         ))}
       </div>
       {notice ? <Banner tone="danger">{notice}</Banner> : null}
-      {tab === MANAGE ? (
+      {tab === PACKS ? (
+        <PacksPanel />
+      ) : tab === MANAGE ? (
         <ManageMarketplaces
           marketplaces={catalogue.marketplaces}
           onChanged={() => void load()}

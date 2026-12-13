@@ -376,16 +376,25 @@ describe("hotkeys on Wayland", () => {
   });
 });
 
-describe("per-system overrides", () => {
+describe("per-system and per-computer overrides", () => {
   it("marks a setting this system overrides and uses the shared value on request", async () => {
     const { user, backend } = setup();
     expect(screen.queryByText("Linux only")).toBeNull();
-    act(() => backend.handEdit({ overrides: ["bar.hotkey"] }));
+    act(() => backend.handEdit({ overrides: [{ key: "bar.hotkey", layer: "os" }] }));
     const tag = await screen.findByText("Linux only");
     expect(tag.getAttribute("title")).toContain("[os.linux.bar]");
     await user.click(screen.getByRole("button", { name: "Use Shared Value" }));
     await waitFor(() => expect(screen.queryByText("Linux only")).toBeNull());
     expect((await backend.state()).overrides).toEqual([]);
+  });
+
+  it("marks a setting kept for this computer", async () => {
+    const { user, backend } = setup();
+    act(() => backend.handEdit({ overrides: [{ key: "bar.hotkey", layer: "machine" }] }));
+    const tag = await screen.findByText("This computer only");
+    expect(tag.getAttribute("title")).toContain("[machine.ada-laptop.bar]");
+    await user.click(screen.getByRole("button", { name: "Use Shared Value" }));
+    await waitFor(() => expect(screen.queryByText("This computer only")).toBeNull());
   });
 });
 

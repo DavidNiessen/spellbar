@@ -391,6 +391,12 @@
   animation: dialog-in var(--g-duration-normal) var(--g-ease-out);
 }
 
+.dialog[data-wide] {
+  width: min(720px, 92vw);
+  max-height: 86vh;
+  overflow-y: auto;
+}
+
 .dialogTitle {
   margin: 0;
   font-size: var(--g-text-lg);

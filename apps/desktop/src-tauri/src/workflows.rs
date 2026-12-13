@@ -222,9 +222,9 @@ pub fn start(
     engine: &Arc<SearchEngine>,
     clipboard: Option<&Arc<ClipboardService>>,
 ) -> Result<WorkflowsRuntime, Box<dyn std::error::Error>> {
-    let folder = app.path().app_config_dir()?.join(workflows::FOLDER);
+    let folder = crate::paths::config_dir()?.join(workflows::FOLDER);
     std::fs::create_dir_all(&folder)?;
-    let history = app.path().app_data_dir()?.join(workflows::HISTORY_FILE);
+    let history = crate::paths::data_dir()?.join(workflows::HISTORY_FILE);
     let library = Library::open(folder);
     let watch = library
         .watch()

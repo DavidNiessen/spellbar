@@ -73,7 +73,7 @@ pub fn start(
     engine: &SearchEngine,
     output: Arc<Output>,
 ) -> Result<Arc<Colors>, Box<dyn std::error::Error>> {
-    let file = UserFile::new(app.path().app_data_dir()?.join(HISTORY_FILE));
+    let file = UserFile::new(crate::paths::data_dir()?.join(HISTORY_FILE));
     let colors = Colors::new(
         Arc::new(DesktopHost {
             app: app.clone(),
