@@ -1,6 +1,6 @@
 /**
  * What a plugin's sources do, found without running them: the modules they import, the SDK
- * APIs they call, the web hosts they fetch from and `eval`. Detection is textual, so it sees
+ * APIs they call, the web hosts they fetch from or open WebSockets to, and `eval`. Detection is textual, so it sees
  * what is written plainly (`fetch("https://api.example.com/…")`) and stays quiet about what
  * it cannot know (`fetch(url)`).
  */
@@ -23,7 +23,7 @@ export interface Usage {
   imports: (Place & { specifier: string })[];
   /** SDK and web APIs that need a capability, by capability key. */
   capabilities: Map<string, Place[]>;
-  /** Hosts of URLs passed to `fetch` or `useFetch` as literals. */
+  /** Hosts of URLs passed to `fetch`, `useFetch` or `new WebSocket` as literals. */
   hosts: (Place & { host: string; port: number | null })[];
   evals: (Place & { what: string })[];
 }
@@ -81,10 +81,13 @@ const SDK_CAPABILITIES: [RegExp, string][] = [
   [/\bclipboard\s*\.\s*readText\s*\(/g, "clipboard.read"],
   [/\bgetSelectedText\s*\(/g, "selection"],
   [/\bgetSystemStats\s*\(|\bspellbar\s*\.\s*system\s*\.\s*stats\s*\(/g, "system.stats"],
-  [/(?<![.\w])(fetch|useFetch)\s*\(/g, "network"],
+  [/(?<![.\w])(fetch|useFetch)\s*\(|\bnew\s+WebSocket\s*\(/g, "network"],
+  [/\bAI\s*\.\s*(ask|stream)\s*\(|(?<![.\w])useAI\s*\(/g, "ai"],
+  [/\bnew\s+OAuthClient\s*\(/g, "oauth"],
 ];
 
-const URL_CALL = /(?<![.\w])(fetch|useFetch)\s*\(\s*(["'`])(https?):\/\/([^/"'`?#\s$]+)/g;
+const URL_CALL =
+  /(?<![.\w])(fetch|useFetch|new\s+WebSocket)\s*\(\s*(["'`])(https?|wss?):\/\/([^/"'`?#\s$]+)/g;
 const IMPORT =
   /(?:\bimport\s+(?:[\w*{}\s,]+\s+from\s+)?|\bexport\s+[\w*{}\s,]+\s+from\s+|\bimport\s*\(\s*|\brequire\s*\(\s*)(["'])([^"']+)\1/g;
 const EVAL = /(?<![.\w])(eval\s*\(|new\s+Function\s*\()/g;
@@ -150,6 +153,10 @@ function declares(capabilities: Capabilities, key: string): boolean {
       return capabilities["system.stats"] === true;
     case "network":
       return (capabilities.network?.length ?? 0) > 0;
+    case "ai":
+      return capabilities.ai === true;
+    case "oauth":
+      return (capabilities.oauth?.length ?? 0) > 0;
     default:
       return true;
   }
@@ -161,6 +168,8 @@ const DESCRIPTIONS: Record<string, [string, string]> = {
   selection: ["reads the selected text", '"selection": true'],
   "system.stats": ["reads the system's load", '"system.stats": true'],
   network: ["sends web requests", '"network": ["<host>"]'],
+  ai: ["asks the model", '"ai": true'],
+  oauth: ["signs in with OAuth", '"oauth": ["<provider host>"]'],
 };
 
 /**
@@ -217,6 +226,8 @@ export function capabilityProblems(
     ],
     [capabilities.selection === true && !used("selection"), "selection"],
     [capabilities["system.stats"] === true && !used("system.stats"), "system.stats"],
+    [capabilities.ai === true && !used("ai"), "ai"],
+    [(capabilities.oauth?.length ?? 0) > 0 && !used("oauth"), "oauth"],
   ];
   for (const [isUnused, name] of unused) {
     if (!isUnused) continue;
