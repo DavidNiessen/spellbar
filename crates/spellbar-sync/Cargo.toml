@@ -1,0 +1,39 @@
+[package]
+name = "spellbar-sync"
+description = "Spellbar's config sync, backups and shareable packs: which files travel, three-way merges, archives, git sync and packs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[features]
+default = []
+## Derive `specta::Type`, for generated TypeScript bindings.
+specta = ["dep:specta"]
+
+[dependencies]
+flate2.workspace = true
+gix = { workspace = true }
+jiff.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+specta = { workspace = true, optional = true }
+spellbar-config.workspace = true
+spellbar-market.workspace = true
+thiserror.workspace = true
+toml_edit = { workspace = true, features = ["serde"] }
+zip.workspace = true
+
+[dev-dependencies]
+jsonschema.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
