@@ -502,46 +502,6 @@ export const commands = {
 	/** The clipboard's text, to translate. */
 	translatorClipboard: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("translator_clipboard", undefined, options),
 	/**
-	 * The workflow the editor should show, once: after it opened and after [`ShowWorkflow`].
-	 * `None`: nothing in particular.
-	 */
-	workflowsTakeTarget: (options?: InvokeOptions) => __TAURI_INVOKE<WorkflowTarget_Serialize | null>("workflows_take_target", undefined, options),
-	/** The workflows folder and its workflows. */
-	workflowsList: (options?: InvokeOptions) => __TAURI_INVOKE<WorkflowsList_Serialize>("workflows_list", undefined, options),
-	/** What the editor offers. */
-	workflowsMeta: (options?: InvokeOptions) => __TAURI_INVOKE<WorkflowsMeta>("workflows_meta", undefined, options),
-	/** Workflow `id`'s file. */
-	workflowsGet: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<WorkflowDocument_Serialize>("workflows_get", { id }, options),
-	/** The problems of `spec`, as the editor holds it. */
-	workflowsCheck: (spec: WorkflowSpec_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<WorkflowProblem_Serialize[]>("workflows_check", { spec }, options),
-	/** Saves `spec` as workflow `id`; answers the file as read back. */
-	workflowsSave: (id: string, spec: WorkflowSpec_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<WorkflowDocument_Serialize>("workflows_save", { id, spec }, options),
-	/** Saves `source` as workflow `id`'s file, as typed; answers the file as read back. */
-	workflowsSaveSource: (id: string, source: string, options?: InvokeOptions) => __TAURI_INVOKE<WorkflowDocument_Serialize>("workflows_save_source", { id, source }, options),
-	/** Makes a workflow called `name` with a keyword trigger and a first step. */
-	workflowsCreate: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<WorkflowDocument_Serialize>("workflows_create", { name }, options),
-	/** Deletes workflow `id`'s file. */
-	workflowsDelete: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("workflows_delete", { id }, options),
-	/** Turns workflow `id` on or off. */
-	workflowsSetEnabled: (id: string, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("workflows_set_enabled", { id, enabled }, options),
-	/** Stops every run of workflow `id`. */
-	workflowsStop: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("workflows_stop", { id }, options),
-	/**
-	 * Runs what the editor holds as a test, numbered `run`: [`WorkflowTestEvent`]s follow.
-	 * `input` stands for the trigger's text, `arguments` for the keyword's arguments in order.
-	 * Copy, paste, notify, open and show are only reported unless `perform` is set; commands,
-	 * scripts, the AI model and file writes always run.
-	 */
-	workflowsTest: (run: number, id: string, spec: WorkflowSpec_Deserialize, input: string, _arguments: string[], perform: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("workflows_test", { run, id, spec, input, arguments: _arguments, perform }, options),
-	/** Stops test run `run`. */
-	workflowsStopTest: (run: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("workflows_stop_test", { run }, options),
-	/** The newest runs, of workflow `id` or all of them. */
-	workflowsHistory: (id: string | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<RunRecord_Serialize[]>("workflows_history", { id, limit }, options),
-	/** Forgets the runs of workflow `id`, or every run. */
-	workflowsClearHistory: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("workflows_clear_history", { id }, options),
-	/** Shows workflow `id`'s file, or the workflows folder, in the file manager. */
-	workflowsReveal: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("workflows_reveal", { id }, options),
-	/**
 	 * The note the window should show, once: after it opened and after [`ShowNote`]. `None`
 	 * leaves the choice to the window (the most recent note).
 	 */
@@ -598,6 +558,21 @@ export const commands = {
 	focusBarResize: (height: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("focus_bar_resize", { height }, options),
 	/** The presets and categories, for Settings › Focus. */
 	focusPresets: (options?: InvokeOptions) => __TAURI_INVOKE<FocusPresets_Serialize>("focus_presets", undefined, options),
+	/** The custom commands and layouts, for Settings › Window Management. */
+	windowLayouts: (options?: InvokeOptions) => __TAURI_INVOKE<WindowLayouts_Serialize>("window_layouts", undefined, options),
+	/** Adds a custom command, or changes the one with its ID; the saved command. */
+	windowSaveCommand: (command: WindowCommandFields_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<WindowCommandFields_Serialize>("window_save_command", { command }, options),
+	/** Removes custom command `id`. */
+	windowRemoveCommand: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_remove_command", { id }, options),
+	/** Adds a layout, or changes the one with its ID; the saved layout. */
+	windowSaveLayout: (layout: WindowLayoutFields_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<WindowLayoutFields_Serialize>("window_save_layout", { layout }, options),
+	/** Removes layout `id`. */
+	windowRemoveLayout: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_remove_layout", { id }, options),
+	/**
+	 * The windows on the current desktop as an unsaved layout called `name`, for the editor's
+	 * "Use Current Windows".
+	 */
+	windowCaptureLayout: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<WindowLayoutFields_Serialize>("window_capture_layout", { name }, options),
 	/** Adds `preset` or replaces the one with its ID; the saved preset. */
 	focusSavePreset: (preset: FocusPreset_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<FocusPreset_Serialize>("focus_save_preset", { preset }, options),
 	/** Removes preset `id`. */
@@ -628,7 +603,6 @@ export const events = {
 	showNote: makeEvent<ShowNote, ShowNote>("show-note"),
 	showSettingsPage: makeEvent<ShowSettingsPage, ShowSettingsPage>("show-settings-page"),
 	showTranslator: makeEvent<ShowTranslator, ShowTranslator>("show-translator"),
-	showWorkflow: makeEvent<ShowWorkflow, ShowWorkflow>("show-workflow"),
 	storeChanged: makeEvent<StoreChanged, StoreChanged>("store-changed"),
 	storeTargetChanged: makeEvent<StoreTargetChanged_Serialize, StoreTargetChanged_Deserialize>("store-target-changed"),
 	themesChanged: makeEvent<ThemesChanged, ThemesChanged>("themes-changed"),
@@ -638,8 +612,6 @@ export const events = {
 	viewToast: makeEvent<ViewToast_Serialize, ViewToast_Deserialize>("view-toast"),
 	viewsClosed: makeEvent<ViewsClosed, ViewsClosed>("views-closed"),
 	widgetsChanged: makeEvent<WidgetsChanged, WidgetsChanged>("widgets-changed"),
-	workflowTestEvent: makeEvent<WorkflowTestEvent_Serialize, WorkflowTestEvent_Deserialize>("workflow-test-event"),
-	workflowsChanged: makeEvent<WorkflowsChanged, WorkflowsChanged>("workflows-changed"),
 };
 
 /** Built-in Tauri events */
@@ -2060,39 +2032,6 @@ export type CommandRow_Serialize = {
 
 /**  `commands.toml` or the list of items changed: the settings window lists them again. */
 export type CommandsChanged = null;
-
-/**  A test on a value, for conditions and `when`. */
-export type ConditionSpec = ConditionSpec_Serialize | ConditionSpec_Deserialize;
-
-/**  A test on a value, for conditions and `when`. */
-export type ConditionSpec_Deserialize = {
-	/**  What is tested (template); the previous step's output when empty. */
-	value?: string,
-	/**
-	 *  `not-empty` (the default), `empty`, `equals`, `contains`, `starts-with`,
-	 *  `ends-with`, `matches` (a regular expression), `greater` or `less` (numbers).
-	 */
-	op?: string,
-	/**  What the value is compared with (template). */
-	operand?: string,
-	/**  Turn the result around. */
-	negate?: boolean,
-};
-
-/**  A test on a value, for conditions and `when`. */
-export type ConditionSpec_Serialize = {
-	/**  What is tested (template); the previous step's output when empty. */
-	value?: string,
-	/**
-	 *  `not-empty` (the default), `empty`, `equals`, `contains`, `starts-with`,
-	 *  `ends-with`, `matches` (a regular expression), `greater` or `less` (numbers).
-	 */
-	op?: string,
-	/**  What the value is compared with (template). */
-	operand?: string,
-	/**  Turn the result around. */
-	negate?: boolean,
-};
 
 /**  A file or folder in the config folder the window can show. */
 export type ConfigFile = 
@@ -3818,27 +3757,34 @@ export type KindInfo = {
 	baseUrl: string,
 };
 
-/**  How a workflow ran last. */
-export type LastRun = LastRun_Serialize | LastRun_Deserialize;
-
-/**  How a workflow ran last. */
-export type LastRun_Deserialize = {
-	/**  When it started, in milliseconds since 1970. */
-	started: number | null,
-	/**  How it ended. */
-	status: RunStatus,
-	/**  Why it failed. */
-	error?: string | null,
+/**  A display as the layout editor draws it. */
+export type LayoutDisplay = {
+	/**  Its number in layouts: 1 is the primary display. */
+	number: number,
+	/**  Its frame in desktop coordinates. */
+	x: number,
+	/**  Top edge. */
+	y: number,
+	/**  Width. */
+	width: number,
+	/**  Height. */
+	height: number,
+	/**  The work area, without menu bars, docks and panels, relative to the frame. */
+	workX: number,
+	/**  Top edge of the work area, relative to the frame. */
+	workY: number,
+	/**  Width of the work area. */
+	workWidth: number,
+	/**  Height of the work area. */
+	workHeight: number,
 };
 
-/**  How a workflow ran last. */
-export type LastRun_Serialize = {
-	/**  When it started, in milliseconds since 1970. */
-	started: number | null,
-	/**  How it ended. */
-	status: RunStatus,
-	/**  Why it failed. */
-	error: string | null,
+/**  A built-in position a command or slot can name. */
+export type LayoutPosition = {
+	/**  Its name in the file, such as `left-half`. */
+	name: string,
+	/**  Its title, such as "Left Half". */
+	title: string,
 };
 
 /**  Snippets, quicklinks and script commands at a glance. */
@@ -4830,13 +4776,6 @@ export type Problem = {
 	message: string,
 };
 
-/**  How bad a problem is. */
-export type ProblemSeverity = 
-/**  Something is ignored or may not do what was meant; the workflow still runs. */
-"warning" | 
-/**  The workflow cannot run until it is fixed. */
-"error";
-
 /**  How far a download is. */
 export type Progress = {
 	/**  Bytes of the model on disk. */
@@ -5032,53 +4971,6 @@ export type RunAction = {
 	confirmed: boolean,
 };
 
-/**  One run, for the history. */
-export type RunRecord = RunRecord_Serialize | RunRecord_Deserialize;
-
-/**  One run, for the history. */
-export type RunRecord_Deserialize = {
-	/**  The workflow's ID. */
-	workflow: string,
-	/**  Its name then. */
-	name: string,
-	/**  What started it; `None`: the user ran it by hand. */
-	trigger?: TriggerType | null,
-	/**  When it started, in milliseconds since 1970. */
-	started: number | null,
-	/**  How long it took, in milliseconds. */
-	millis: number,
-	/**  How it ended. */
-	status: RunStatus,
-	/**  Why it failed. */
-	error?: string | null,
-	/**  Its steps, as far as it got. */
-	steps: StepRecord_Deserialize[],
-	/**  A test run from the editor. */
-	test?: boolean,
-};
-
-/**  One run, for the history. */
-export type RunRecord_Serialize = {
-	/**  The workflow's ID. */
-	workflow: string,
-	/**  Its name then. */
-	name: string,
-	/**  What started it; `None`: the user ran it by hand. */
-	trigger: TriggerType | null,
-	/**  When it started, in milliseconds since 1970. */
-	started: number | null,
-	/**  How long it took, in milliseconds. */
-	millis: number,
-	/**  How it ended. */
-	status: RunStatus,
-	/**  Why it failed. */
-	error: string | null,
-	/**  Its steps, as far as it got. */
-	steps: StepRecord_Serialize[],
-	/**  A test run from the editor. */
-	test: boolean,
-};
-
 /**  A run of a background or tray command. */
 export type RunRow = RunRow_Serialize | RunRow_Deserialize;
 
@@ -5101,19 +4993,6 @@ export type RunRow_Serialize = {
 	/**  Why it failed, if it did. */
 	error: string | null,
 };
-
-/**  How a run ended. */
-export type RunStatus = 
-/**  Every step ran. */
-"succeeded" | 
-/**  A condition ended it early, as planned. */
-"stopped" | 
-/**  A step failed. */
-"failed" | 
-/**  It was cancelled. */
-"cancelled" | 
-/**  It ran out of time. */
-"timedOut";
 
 /**  A command that runs on its own. */
 export type ScheduledRow = ScheduledRow_Serialize | ScheduledRow_Deserialize;
@@ -5661,6 +5540,8 @@ export type SettingChange =
 { setting: "hiddenCalendars"; value: string[] } | 
 /**  The gap around windows. */
 { setting: "windowGap"; value: number } | 
+/**  The front app's menu items in root search. */
+{ setting: "menuItemsInRoot"; value: boolean } | 
 /**  The notes folder; empty for the default. */
 { setting: "notesFolder"; value: string } | 
 /**  Notes in root search. */
@@ -5804,9 +5685,6 @@ export type ShowSettingsPage = {
 /**  The window should show what [`translator_take_target`] answers. */
 export type ShowTranslator = null;
 
-/**  The editor should show the workflow [`workflows_take_target`] answers. */
-export type ShowWorkflow = null;
-
 /**  One big number with a label. */
 export type StatBody = StatBody_Serialize | StatBody_Deserialize;
 
@@ -5841,246 +5719,6 @@ export type StatBody_Serialize = {
 	/**  The value's color. */
 	tone: Tone,
 };
-
-/**  One step of a run, for the log. */
-export type StepRecord = StepRecord_Serialize | StepRecord_Deserialize;
-
-/**  One step of a run, for the log. */
-export type StepRecord_Deserialize = {
-	/**  Its ID. */
-	id: string,
-	/**  Its label. */
-	label: string,
-	/**  Its type. */
-	kind: StepType,
-	/**  How it went. */
-	status: StepStatus,
-	/**  Why it failed. */
-	error?: string | null,
-	/**  How long it took, in milliseconds. */
-	millis: number,
-	/**  How many characters it gave. */
-	outputChars: number,
-	/**  What it acted on (the command, the script, the file), for the audit log. */
-	target?: string | null,
-};
-
-/**  One step of a run, for the log. */
-export type StepRecord_Serialize = {
-	/**  Its ID. */
-	id: string,
-	/**  Its label. */
-	label: string,
-	/**  Its type. */
-	kind: StepType,
-	/**  How it went. */
-	status: StepStatus,
-	/**  Why it failed. */
-	error: string | null,
-	/**  How long it took, in milliseconds. */
-	millis: number,
-	/**  How many characters it gave. */
-	outputChars: number,
-	/**  What it acted on (the command, the script, the file), for the audit log. */
-	target: string | null,
-};
-
-/**  One step. Which fields count depends on `type`; templates may use `{{placeholders}}`. */
-export type StepSpec = StepSpec_Serialize | StepSpec_Deserialize;
-
-/**  One step. Which fields count depends on `type`; templates may use `{{placeholders}}`. */
-export type StepSpec_Deserialize = {
-	/**  The kind. */
-	type?: StepType,
-	/**  A name for its output: `{{steps.<id>}}`. `step1`, `step2`… when empty. */
-	id?: string,
-	/**  A label for the editor and the run log. */
-	name?: string,
-	/**  Run the step only when this holds; skipped steps pass their input on. */
-	when?: ConditionSpec_Deserialize | null,
-	/**  The longest the step may take, such as `30s`. */
-	timeout?: string,
-	/**  A failure does not end the run; the step's output is then empty. */
-	"continue-on-error"?: boolean,
-	/**  command: the command's ID, as Settings › Commands shows it (`provider:command`). */
-	command?: string,
-	/**  command: the action to run instead of the primary one. */
-	action?: string,
-	/**  command and script: the arguments (templates). */
-	arguments?: string[],
-	/**  script: the script file; write-file: the file to write (templates). */
-	path?: string,
-	/**  script: a command line for the user's shell, instead of a file (template). */
-	shell?: string,
-	/**  The text the step works on (template); the previous step's output when empty. */
-	input?: string,
-	/**  ai: the prompt (template). */
-	prompt?: string,
-	/**  ai: instructions for the model (template). */
-	system?: string,
-	/**  ai: the AI preset to answer with; the default model when empty. */
-	preset?: string,
-	/**  text: the operation. */
-	op?: string,
-	/**  regex and filter: the regular expression. */
-	pattern?: string,
-	/**
-	 *  regex: `match` (default), `all`, `replace`, `split` or `test`; filter: `keep`
-	 *  (default) or `drop`.
-	 */
-	mode?: string,
-	/**  regex: the replacement, with `$1` or `${name}` for groups. */
-	replace?: string,
-	/**
-	 *  regex and filter: `i` ignores case, `m` makes `^` and `$` match at line breaks, `s`
-	 *  lets `.` match line breaks.
-	 */
-	flags?: string,
-	/**  json: the path, such as `$.items[0].title` or `items[*].name`. */
-	query?: string,
-	/**
-	 *  template, copy, paste, notify, hud, write-file and show: the text (template); the
-	 *  previous step's output when empty.
-	 */
-	text?: string,
-	/**  notify and show: the title (template). */
-	title?: string,
-	/**  open: the link, file or folder (template); the previous output when empty. */
-	target?: string,
-	/**  write-file: add to the end instead of replacing the file. */
-	append?: boolean,
-	/**
-	 *  show: `detail` (Markdown, the default) or `list` (one row per line, or a JSON item
-	 *  list).
-	 */
-	view?: string,
-	/**  condition: what must hold. */
-	condition?: ConditionSpec_Deserialize | null,
-	/**  condition: `stop` (end the run quietly, the default) or `fail`. */
-	otherwise?: string,
-	/**  condition: the failure message (template). */
-	message?: string,
-};
-
-/**  One step. Which fields count depends on `type`; templates may use `{{placeholders}}`. */
-export type StepSpec_Serialize = {
-	/**  The kind. */
-	type: StepType,
-	/**  A name for its output: `{{steps.<id>}}`. `step1`, `step2`… when empty. */
-	id?: string,
-	/**  A label for the editor and the run log. */
-	name?: string,
-	/**  Run the step only when this holds; skipped steps pass their input on. */
-	when?: ConditionSpec_Serialize,
-	/**  The longest the step may take, such as `30s`. */
-	timeout?: string,
-	/**  A failure does not end the run; the step's output is then empty. */
-	"continue-on-error"?: boolean,
-	/**  command: the command's ID, as Settings › Commands shows it (`provider:command`). */
-	command?: string,
-	/**  command: the action to run instead of the primary one. */
-	action?: string,
-	/**  command and script: the arguments (templates). */
-	arguments?: string[],
-	/**  script: the script file; write-file: the file to write (templates). */
-	path?: string,
-	/**  script: a command line for the user's shell, instead of a file (template). */
-	shell?: string,
-	/**  The text the step works on (template); the previous step's output when empty. */
-	input?: string,
-	/**  ai: the prompt (template). */
-	prompt?: string,
-	/**  ai: instructions for the model (template). */
-	system?: string,
-	/**  ai: the AI preset to answer with; the default model when empty. */
-	preset?: string,
-	/**  text: the operation. */
-	op?: string,
-	/**  regex and filter: the regular expression. */
-	pattern?: string,
-	/**
-	 *  regex: `match` (default), `all`, `replace`, `split` or `test`; filter: `keep`
-	 *  (default) or `drop`.
-	 */
-	mode?: string,
-	/**  regex: the replacement, with `$1` or `${name}` for groups. */
-	replace?: string,
-	/**
-	 *  regex and filter: `i` ignores case, `m` makes `^` and `$` match at line breaks, `s`
-	 *  lets `.` match line breaks.
-	 */
-	flags?: string,
-	/**  json: the path, such as `$.items[0].title` or `items[*].name`. */
-	query?: string,
-	/**
-	 *  template, copy, paste, notify, hud, write-file and show: the text (template); the
-	 *  previous step's output when empty.
-	 */
-	text?: string,
-	/**  notify and show: the title (template). */
-	title?: string,
-	/**  open: the link, file or folder (template); the previous output when empty. */
-	target?: string,
-	/**  write-file: add to the end instead of replacing the file. */
-	append?: boolean,
-	/**
-	 *  show: `detail` (Markdown, the default) or `list` (one row per line, or a JSON item
-	 *  list).
-	 */
-	view?: string,
-	/**  condition: what must hold. */
-	condition?: ConditionSpec_Serialize,
-	/**  condition: `stop` (end the run quietly, the default) or `fail`. */
-	otherwise?: string,
-	/**  condition: the failure message (template). */
-	message?: string,
-};
-
-/**  How a step went. */
-export type StepStatus = 
-/**  It ran. */
-"succeeded" | 
-/**  Its `when` did not hold. */
-"skipped" | 
-/**  It failed. */
-"failed" | 
-/**  It ended the run as planned (a condition). */
-"stopped";
-
-/**  Kinds of step. */
-export type StepType = 
-/**  Run a command of the bar (built-in or plugin) by its ID. */
-"command" | 
-/**  Run a script file, or a shell command line. */
-"script" | 
-/**  Ask the AI model. */
-"ai" | 
-/**  A text operation such as `upper`, `trim` or `sort-lines`. */
-"text" | 
-/**  A regular expression: match, find all, replace, split or test. */
-"regex" | 
-/**  Pick values out of JSON with a path such as `$.items[*].title`. */
-"json" | 
-/**  Text with `{{placeholders}}`. */
-"template" | 
-/**  Keep (or drop) the lines that match a pattern. */
-"filter" | 
-/**  Go on only when a condition holds; otherwise stop or fail. */
-"condition" | 
-/**  Copy text. */
-"copy" | 
-/**  Paste text into the application in front. */
-"paste" | 
-/**  Show a notification. */
-"notify" | 
-/**  Show a short message in the HUD. */
-"hud" | 
-/**  Open a link, file or folder. */
-"open" | 
-/**  Write (or append to) a file. */
-"write-file" | 
-/**  Show text in the bar, as a detail view or a list. */
-"show";
 
 /**  A capability in words. */
 export type StoreCapability = {
@@ -6630,83 +6268,6 @@ export type TagPicker_Serialize = {
 	required: boolean,
 };
 
-/**  One thing that happened in a test run. */
-export type TestUpdate = TestUpdate_Serialize | TestUpdate_Deserialize;
-
-/**  One thing that happened in a test run. */
-export type TestUpdate_Deserialize = 
-/**  A step started. */
-{ kind: "stepStarted"; 
-/**  The step, counted from 0. */
-index: number } | 
-/**  A step ended. */
-{ kind: "stepFinished"; 
-/**  The step, counted from 0. */
-index: number; 
-/**  How it went. */
-record: StepRecord_Deserialize; 
-/**  What it gave, cut at 20,000 characters. */
-output: string; 
-/**  Whether `output` was cut. */
-truncated: boolean } | 
-/**  A step did (or, when not performing, would have done) something outside. */
-{ kind: "effect"; 
-/**  The step, counted from 0. */
-index: number; 
-/**  `copy`, `paste`, `notify`, `hud`, `open` or `show`. */
-effect: string; 
-/**  A notification's or a view's title. */
-title: string; 
-/**  The text, link or path. */
-text: string; 
-/**  Whether it was carried out. */
-performed: boolean } | 
-/**  The run ended. */
-{ kind: "finished"; 
-/**  The run, as the history keeps it. */
-record: RunRecord_Deserialize; 
-/**  The last step's output, cut at 20,000 characters. */
-output: string; 
-/**  Whether `output` was cut. */
-truncated: boolean };
-
-/**  One thing that happened in a test run. */
-export type TestUpdate_Serialize = 
-/**  A step started. */
-{ kind: "stepStarted"; 
-/**  The step, counted from 0. */
-index: number } | 
-/**  A step ended. */
-{ kind: "stepFinished"; 
-/**  The step, counted from 0. */
-index: number; 
-/**  How it went. */
-record: StepRecord_Serialize; 
-/**  What it gave, cut at 20,000 characters. */
-output: string; 
-/**  Whether `output` was cut. */
-truncated: boolean } | 
-/**  A step did (or, when not performing, would have done) something outside. */
-{ kind: "effect"; 
-/**  The step, counted from 0. */
-index: number; 
-/**  `copy`, `paste`, `notify`, `hud`, `open` or `show`. */
-effect: string; 
-/**  A notification's or a view's title. */
-title: string; 
-/**  The text, link or path. */
-text: string; 
-/**  Whether it was carried out. */
-performed: boolean } | 
-/**  The run ended. */
-{ kind: "finished"; 
-/**  The run, as the history keeps it. */
-record: RunRecord_Serialize; 
-/**  The last step's output, cut at 20,000 characters. */
-output: string; 
-/**  Whether `output` was cut. */
-truncated: boolean };
-
 /**  A multi-line text field. */
 export type TextArea = TextArea_Serialize | TextArea_Deserialize;
 
@@ -7193,84 +6754,6 @@ export type TrendDirection =
 "down" | 
 /**  Unchanged. */
 "flat";
-
-/**  What starts a workflow. Which fields count depends on `type`. */
-export type TriggerSpec = TriggerSpec_Serialize | TriggerSpec_Deserialize;
-
-/**  What starts a workflow. Which fields count depends on `type`. */
-export type TriggerSpec_Deserialize = {
-	/**  The kind. */
-	type?: TriggerType,
-	/**  keyword: a word that finds it in the bar besides its name. */
-	keyword?: string,
-	/**  keyword: up to three arguments typed after it. */
-	arguments?: WorkflowArgument_Deserialize[],
-	/**  hotkey: such as `mod+shift+k`. */
-	hotkey?: string,
-	/**  schedule: an interval such as `30m`. */
-	every?: string,
-	/**  schedule: a time of day, `HH:MM`, local time. */
-	at?: string,
-	/**  schedule: the days `at` applies to (`mon` … `sun`); every day when empty. */
-	days?: string[],
-	/**  schedule: a cron expression with five fields (minute hour day month weekday). */
-	cron?: string,
-	/**  file: the folder to watch. */
-	folder?: string,
-	/**
-	 *  file: a file name pattern such as `*.pdf`; clipboard: a regular expression the
-	 *  copied text must match.
-	 */
-	pattern?: string,
-	/**  file: `created`, `changed` and/or `removed`; created and changed when empty. */
-	events?: string[],
-	/**  file: also watch the folders inside. */
-	recursive?: boolean,
-};
-
-/**  What starts a workflow. Which fields count depends on `type`. */
-export type TriggerSpec_Serialize = {
-	/**  The kind. */
-	type: TriggerType,
-	/**  keyword: a word that finds it in the bar besides its name. */
-	keyword?: string,
-	/**  keyword: up to three arguments typed after it. */
-	arguments?: WorkflowArgument_Serialize[],
-	/**  hotkey: such as `mod+shift+k`. */
-	hotkey?: string,
-	/**  schedule: an interval such as `30m`. */
-	every?: string,
-	/**  schedule: a time of day, `HH:MM`, local time. */
-	at?: string,
-	/**  schedule: the days `at` applies to (`mon` … `sun`); every day when empty. */
-	days?: string[],
-	/**  schedule: a cron expression with five fields (minute hour day month weekday). */
-	cron?: string,
-	/**  file: the folder to watch. */
-	folder?: string,
-	/**
-	 *  file: a file name pattern such as `*.pdf`; clipboard: a regular expression the
-	 *  copied text must match.
-	 */
-	pattern?: string,
-	/**  file: `created`, `changed` and/or `removed`; created and changed when empty. */
-	events?: string[],
-	/**  file: also watch the folders inside. */
-	recursive?: boolean,
-};
-
-/**  Kinds of trigger. */
-export type TriggerType = 
-/**  A command in the bar, found by its name and keyword, with arguments. */
-"keyword" | 
-/**  A global hotkey. */
-"hotkey" | 
-/**  A time: every interval, at a time of day, or a cron expression. */
-"schedule" | 
-/**  A file in a folder was created, changed or removed. */
-"file" | 
-/**  Text was copied. */
-"clipboard";
 
 /**  The update state changed. Settings windows show the new one. */
 export type UpdateChanged = UpdateChanged_Serialize | UpdateChanged_Deserialize;
@@ -7813,253 +7296,162 @@ export type WidgetsChanged = {
 	instances: string[],
 };
 
-/**  Window management (WIN-1). */
+/**  A command as the settings page edits it: every value in the file's notation. */
+export type WindowCommandFields = WindowCommandFields_Serialize | WindowCommandFields_Deserialize;
+
+/**  A command as the settings page edits it: every value in the file's notation. */
+export type WindowCommandFields_Deserialize = {
+	/**  The command's identifier; empty for a new one. */
+	id?: string,
+	/**  Name; must not be blank. */
+	name: string,
+	/**  `current`, `primary` or a display number. */
+	display: string,
+	/**  A built-in layout's name, or empty for the region. */
+	position?: string,
+	/**  The region's left edge, top edge, width and height, when `position` is empty. */
+	region?: WindowRegionFields,
+	/**  The gap in units, or `None` for the one from Settings. */
+	gap?: number | null,
+};
+
+/**  A command as the settings page edits it: every value in the file's notation. */
+export type WindowCommandFields_Serialize = {
+	/**  The command's identifier; empty for a new one. */
+	id: string,
+	/**  Name; must not be blank. */
+	name: string,
+	/**  `current`, `primary` or a display number. */
+	display: string,
+	/**  A built-in layout's name, or empty for the region. */
+	position: string,
+	/**  The region's left edge, top edge, width and height, when `position` is empty. */
+	region: WindowRegionFields,
+	/**  The gap in units, or `None` for the one from Settings. */
+	gap: number | null,
+};
+
+/**  A layout as the settings page edits it. */
+export type WindowLayoutFields = WindowLayoutFields_Serialize | WindowLayoutFields_Deserialize;
+
+/**  A layout as the settings page edits it. */
+export type WindowLayoutFields_Deserialize = {
+	/**  The layout's identifier; empty for a new one. */
+	id?: string,
+	/**  Name; must not be blank. */
+	name: string,
+	/**  Its windows. */
+	slots: WindowSlotFields_Deserialize[],
+};
+
+/**  A layout as the settings page edits it. */
+export type WindowLayoutFields_Serialize = {
+	/**  The layout's identifier; empty for a new one. */
+	id: string,
+	/**  Name; must not be blank. */
+	name: string,
+	/**  Its windows. */
+	slots: WindowSlotFields_Serialize[],
+};
+
+/**  Custom commands and layouts for Settings › Window Management. */
+export type WindowLayouts = WindowLayouts_Serialize | WindowLayouts_Deserialize;
+
+/**  Something wrong in the file. */
+export type WindowLayoutsProblem = {
+	/**  `commands` or `layouts`; empty for the file as a whole. */
+	list: string,
+	/**  The entry's name, or its place in the list. */
+	entry: string,
+	/**  What is wrong. */
+	message: string,
+};
+
+/**  Custom commands and layouts for Settings › Window Management. */
+export type WindowLayouts_Deserialize = {
+	/**  The custom commands. */
+	commands: WindowCommandFields_Deserialize[],
+	/**  The layouts. */
+	layouts: WindowLayoutFields_Deserialize[],
+	/**  What is wrong in the file. */
+	problems: WindowLayoutsProblem[],
+	/**  The displays attached now; empty where Spellbar cannot see them (Wayland). */
+	displays: LayoutDisplay[],
+	/**  The built-in positions. */
+	positions: LayoutPosition[],
+	/**  The file, to edit by hand. */
+	file: string,
+};
+
+/**  Custom commands and layouts for Settings › Window Management. */
+export type WindowLayouts_Serialize = {
+	/**  The custom commands. */
+	commands: WindowCommandFields_Serialize[],
+	/**  The layouts. */
+	layouts: WindowLayoutFields_Serialize[],
+	/**  What is wrong in the file. */
+	problems: WindowLayoutsProblem[],
+	/**  The displays attached now; empty where Spellbar cannot see them (Wayland). */
+	displays: LayoutDisplay[],
+	/**  The built-in positions. */
+	positions: LayoutPosition[],
+	/**  The file, to edit by hand. */
+	file: string,
+};
+
+/**  Window management (WIN-1, WIN-3) and menu search (MENU-1). */
 export type WindowManagement = {
 	/**  Pixels between windows and around the screen's edges. */
 	gap: number,
+	/**  The menu items of the app in front in root search. Off by default. */
+	menuItemsInRoot: boolean,
 };
 
-/**  An argument of a keyword trigger. */
-export type WorkflowArgument = WorkflowArgument_Serialize | WorkflowArgument_Deserialize;
-
-/**  An argument of a keyword trigger. */
-export type WorkflowArgument_Deserialize = {
-	/**  Its variable: `{{arguments.name}}`. */
-	name?: string,
-	/**  Shown in the empty field. */
-	placeholder?: string,
-	/**  The workflow also runs without it. */
-	optional?: boolean,
+/**  A region as the settings page edits it. */
+export type WindowRegionFields = {
+	/**  Left edge: `60%`, `0.6`, `640px`. */
+	x: string,
+	/**  Top edge. */
+	y: string,
+	/**  Width. */
+	width: string,
+	/**  Height. */
+	height: string,
 };
 
-/**  An argument of a keyword trigger. */
-export type WorkflowArgument_Serialize = {
-	/**  Its variable: `{{arguments.name}}`. */
-	name: string,
-	/**  Shown in the empty field. */
-	placeholder?: string,
-	/**  The workflow also runs without it. */
-	optional?: boolean,
+/**  A slot as the settings page edits it. */
+export type WindowSlotFields = WindowSlotFields_Serialize | WindowSlotFields_Deserialize;
+
+/**  A slot as the settings page edits it. */
+export type WindowSlotFields_Deserialize = {
+	/**  `app`, `file` or `url`. */
+	kind: string,
+	/**  The application, file or URL. */
+	target: string,
+	/**  A part of the window's title; empty for any window. */
+	title?: string,
+	/**  `current`, `primary` or a display number. */
+	display: string,
+	/**  A built-in layout's name, or empty for the region. */
+	position?: string,
+	/**  The region, when `position` is empty. */
+	region?: WindowRegionFields,
 };
 
-/**  A workflow file, for the editor. */
-export type WorkflowDocument = WorkflowDocument_Serialize | WorkflowDocument_Deserialize;
-
-/**  A workflow file, for the editor. */
-export type WorkflowDocument_Deserialize = {
-	/**  Its ID. */
-	id: string,
-	/**  The file. */
-	path: string,
-	/**  The file's text. */
-	source: string,
-	/**  What it says; `None` when it cannot be read as a workflow (see `problems`). */
-	spec?: WorkflowSpec_Deserialize | null,
-	/**  Its mistakes. */
-	problems: WorkflowProblem_Deserialize[],
-};
-
-/**  A workflow file, for the editor. */
-export type WorkflowDocument_Serialize = {
-	/**  Its ID. */
-	id: string,
-	/**  The file. */
-	path: string,
-	/**  The file's text. */
-	source: string,
-	/**  What it says; `None` when it cannot be read as a workflow (see `problems`). */
-	spec: WorkflowSpec_Serialize | null,
-	/**  Its mistakes. */
-	problems: WorkflowProblem_Serialize[],
-};
-
-/**  A mistake in a workflow file. */
-export type WorkflowProblem = WorkflowProblem_Serialize | WorkflowProblem_Deserialize;
-
-/**  A mistake in a workflow file. */
-export type WorkflowProblem_Deserialize = {
-	/**  How bad it is. */
-	severity: ProblemSeverity,
-	/**  The trigger it is about, counted from 0. */
-	trigger?: number | null,
-	/**  The step it is about, counted from 0. */
-	step?: number | null,
-	/**  What is wrong, for the user. */
-	message: string,
-};
-
-/**  A mistake in a workflow file. */
-export type WorkflowProblem_Serialize = {
-	/**  How bad it is. */
-	severity: ProblemSeverity,
-	/**  The trigger it is about, counted from 0. */
-	trigger: number | null,
-	/**  The step it is about, counted from 0. */
-	step: number | null,
-	/**  What is wrong, for the user. */
-	message: string,
-};
-
-/**  A workflow file (`<id>.toml` in the workflows folder). */
-export type WorkflowSpec = WorkflowSpec_Serialize | WorkflowSpec_Deserialize;
-
-/**  A workflow file (`<id>.toml` in the workflows folder). */
-export type WorkflowSpec_Deserialize = {
-	/**  The name shown in the bar and in settings. */
-	name?: string,
-	/**  What it does. */
-	description?: string,
-	/**  An emoji or a glyph (`glyph:name`). */
-	icon?: string,
-	/**  Off: no trigger starts it, and it is not in the bar. */
-	enabled?: boolean,
-	/**  The longest a run may take, such as `2m`; five minutes when empty. */
-	timeout?: string,
-	/**  What starts it. */
-	triggers?: TriggerSpec_Deserialize[],
-	/**  What it does, in order. */
-	steps?: StepSpec_Deserialize[],
-};
-
-/**  A workflow file (`<id>.toml` in the workflows folder). */
-export type WorkflowSpec_Serialize = {
-	/**  The name shown in the bar and in settings. */
-	name: string,
-	/**  What it does. */
-	description?: string,
-	/**  An emoji or a glyph (`glyph:name`). */
-	icon?: string,
-	/**  Off: no trigger starts it, and it is not in the bar. */
-	enabled?: boolean,
-	/**  The longest a run may take, such as `2m`; five minutes when empty. */
-	timeout?: string,
-	/**  What starts it. */
-	triggers?: TriggerSpec_Serialize[],
-	/**  What it does, in order. */
-	steps?: StepSpec_Serialize[],
-};
-
-/**  A workflow in the editor's list. */
-export type WorkflowSummary = WorkflowSummary_Serialize | WorkflowSummary_Deserialize;
-
-/**  A workflow in the editor's list. */
-export type WorkflowSummary_Deserialize = {
-	/**  Its ID: the file name without `.toml`. */
-	id: string,
-	/**  Its name, or its ID when the file has none. */
-	name: string,
-	/**  What it does. */
-	description: string,
-	/**  Its icon as written: an emoji or a glyph name. */
-	icon: string,
-	/**  Whether it is on. */
-	enabled: boolean,
-	/**  The file could be read as a workflow. */
-	readable: boolean,
-	/**  Its triggers' types. */
-	triggers: TriggerType[],
-	/**  How many errors keep it from running. */
-	errors: number,
-	/**  How many warnings it has. */
-	warnings: number,
-	/**  Whether a run is going. */
-	running: boolean,
-	/**  Its last run, test runs aside. */
-	lastRun?: LastRun_Deserialize | null,
-	/**  When a schedule runs it next, in milliseconds since 1970. */
-	nextRun?: number | null,
-};
-
-/**  A workflow in the editor's list. */
-export type WorkflowSummary_Serialize = {
-	/**  Its ID: the file name without `.toml`. */
-	id: string,
-	/**  Its name, or its ID when the file has none. */
-	name: string,
-	/**  What it does. */
-	description: string,
-	/**  Its icon as written: an emoji or a glyph name. */
-	icon: string,
-	/**  Whether it is on. */
-	enabled: boolean,
-	/**  The file could be read as a workflow. */
-	readable: boolean,
-	/**  Its triggers' types. */
-	triggers: TriggerType[],
-	/**  How many errors keep it from running. */
-	errors: number,
-	/**  How many warnings it has. */
-	warnings: number,
-	/**  Whether a run is going. */
-	running: boolean,
-	/**  Its last run, test runs aside. */
-	lastRun: LastRun_Serialize | null,
-	/**  When a schedule runs it next, in milliseconds since 1970. */
-	nextRun: number | null,
-};
-
-/**  What the editor is to show when it opens or is asked to. */
-export type WorkflowTarget = WorkflowTarget_Serialize | WorkflowTarget_Deserialize;
-
-/**  What the editor is to show when it opens or is asked to. */
-export type WorkflowTarget_Deserialize = {
-	/**  The workflow; `None`: a new one. */
-	id?: string | null,
-};
-
-/**  What the editor is to show when it opens or is asked to. */
-export type WorkflowTarget_Serialize = {
-	/**  The workflow; `None`: a new one. */
-	id: string | null,
-};
-
-/**  What happened in a test run. */
-export type WorkflowTestEvent = WorkflowTestEvent_Serialize | WorkflowTestEvent_Deserialize;
-
-/**  What happened in a test run. */
-export type WorkflowTestEvent_Deserialize = {
-	/**  The run, as the editor numbered it. */
-	run: number,
-	/**  What happened. */
-	update: TestUpdate_Deserialize,
-};
-
-/**  What happened in a test run. */
-export type WorkflowTestEvent_Serialize = {
-	/**  The run, as the editor numbered it. */
-	run: number,
-	/**  What happened. */
-	update: TestUpdate_Serialize,
-};
-
-/**  The workflows changed: their files, or a run started or ended. */
-export type WorkflowsChanged = null;
-
-/**  The workflows folder and what it holds. */
-export type WorkflowsList = WorkflowsList_Serialize | WorkflowsList_Deserialize;
-
-/**  The workflows folder and what it holds. */
-export type WorkflowsList_Deserialize = {
-	/**  The folder. */
-	folder: string,
-	/**  The workflows, by name. */
-	workflows: WorkflowSummary_Deserialize[],
-};
-
-/**  The workflows folder and what it holds. */
-export type WorkflowsList_Serialize = {
-	/**  The folder. */
-	folder: string,
-	/**  The workflows, by name. */
-	workflows: WorkflowSummary_Serialize[],
-};
-
-/**  What the editor offers. */
-export type WorkflowsMeta = {
-	/**  The text step's operations. */
-	textOps: string[],
-	/**  The key `mod` stands for in hotkeys: `Cmd` or `Ctrl`. */
-	modKey: string,
+/**  A slot as the settings page edits it. */
+export type WindowSlotFields_Serialize = {
+	/**  `app`, `file` or `url`. */
+	kind: string,
+	/**  The application, file or URL. */
+	target: string,
+	/**  A part of the window's title; empty for any window. */
+	title: string,
+	/**  `current`, `primary` or a display number. */
+	display: string,
+	/**  A built-in layout's name, or empty for the region. */
+	position: string,
+	/**  The region, when `position` is empty. */
+	region: WindowRegionFields,
 };
 
 /* Tauri Specta runtime */

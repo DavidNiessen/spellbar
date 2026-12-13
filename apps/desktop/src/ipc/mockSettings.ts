@@ -20,6 +20,9 @@ import type {
   Settings,
   SettingsState,
   StoreTarget,
+  WindowCommandFields,
+  WindowLayoutFields,
+  WindowLayouts,
 } from "../settings/types";
 import { createMockAi, type MockAiOptions } from "./mockAi";
 import { createMockPrivacy } from "./mockPrivacy";
@@ -154,7 +157,7 @@ const DEFAULT_SETTINGS: Settings = {
   developer: { projectRoots: [], editor: "", terminal: "" },
   contacts: { enabled: true, folders: [] },
   calendar: { enabled: true, folders: [], hidden: [] },
-  windowManagement: { gap: 0 },
+  windowManagement: { gap: 0, menuItemsInRoot: false },
   notes: { folder: "", inRoot: true },
   focus: {
     defaultMinutes: 25,
@@ -223,6 +226,7 @@ const KEYS: Record<SettingChange["setting"], string> = {
   calendarFolders: "calendar.folders",
   hiddenCalendars: "calendar.hidden",
   windowGap: "window-management.gap",
+  menuItemsInRoot: "window-management.menu-items-in-root",
   notesFolder: "notes.folder",
   notesInRoot: "notes.in-root",
   focusMinutes: "focus.default-minutes",
@@ -444,6 +448,9 @@ function apply(settings: Settings, change: SettingChange): Settings {
       break;
     case "windowGap":
       next.windowManagement.gap = change.value;
+      break;
+    case "menuItemsInRoot":
+      next.windowManagement.menuItemsInRoot = change.value;
       break;
     case "notesFolder":
       next.notes.folder = change.value;
@@ -735,6 +742,8 @@ export function createMockSettingsBackend({
   let pinned = 3;
   let ignoreRules = "# Files and folders that file search leaves out.\n*.log\n/Downloads/\n";
   let focusPresets: FocusPreset[] = structuredClone(FOCUS_PRESETS);
+  let windowCommands: WindowCommandFields[] = structuredClone(WINDOW_COMMANDS);
+  let windowLayouts: WindowLayoutFields[] = structuredClone(WINDOW_LAYOUTS);
   const scriptFolders = [
     { path: "/home/ada/.config/spellbar/scripts", isDefault: true, problem: null },
   ];
@@ -1013,6 +1022,68 @@ export function createMockSettingsBackend({
       await wait();
       focusPresets = focusPresets.filter((preset) => preset.id !== id);
     },
+    async windowLayouts(): Promise<WindowLayouts> {
+      await wait();
+      return {
+        commands: structuredClone(windowCommands),
+        layouts: structuredClone(windowLayouts),
+        problems: [],
+        displays: WINDOW_DISPLAYS,
+        positions: WINDOW_POSITIONS,
+        file: "/home/ada/.config/spellbar/window-layouts.toml",
+      };
+    },
+    async saveWindowCommand(command) {
+      await wait();
+      const name = command.name.trim();
+      if (!name) throw { kind: "invalidArgument", message: "Give the command a name" };
+      const saved = { ...command, name, id: command.id || uniqueId(name, windowCommands) };
+      windowCommands = command.id
+        ? windowCommands.map((other) => (other.id === command.id ? saved : other))
+        : [...windowCommands, saved];
+      return structuredClone(saved);
+    },
+    async removeWindowCommand(id) {
+      await wait();
+      windowCommands = windowCommands.filter((command) => command.id !== id);
+    },
+    async saveWindowLayout(layout) {
+      await wait();
+      const name = layout.name.trim();
+      if (!name) throw { kind: "invalidArgument", message: "Give the layout a name" };
+      if (!layout.slots.length)
+        throw { kind: "invalidArgument", message: "Add at least one window" };
+      const saved = { ...layout, name, id: layout.id || uniqueId(name, windowLayouts) };
+      windowLayouts = layout.id
+        ? windowLayouts.map((other) => (other.id === layout.id ? saved : other))
+        : [...windowLayouts, saved];
+      return structuredClone(saved);
+    },
+    async removeWindowLayout(id) {
+      await wait();
+      windowLayouts = windowLayouts.filter((layout) => layout.id !== id);
+    },
+    async captureWindowLayout(name) {
+      await wait();
+      return {
+        id: "",
+        name,
+        slots: [
+          slot("app", "code.desktop", "primary", {
+            x: "0%",
+            y: "0%",
+            width: "60%",
+            height: "100%",
+          }),
+          slot("app", "org.gnome.Terminal.desktop", "primary", {
+            x: "60%",
+            y: "0%",
+            width: "40%",
+            height: "100%",
+          }),
+        ],
+      };
+    },
     async librarySummary(): Promise<LibrarySummary> {
       await wait();
       return {
@@ -1180,6 +1251,127 @@ export function createMockSettingsBackend({
 }
 
 /** The built-in focus categories, as the main process lists them. */
+/** An identifier from a name that no entry of `list` has, as the layouts file makes them. */
+function uniqueId(name: string, list: readonly { id: string }[]): string {
+  const base =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "entry";
+  let id = base;
+  for (let n = 2; list.some((other) => other.id === id); n++) id = `${base}-${n}`;
+  return id;
+}
+
+function slot(
+  kind: string,
+  target: string,
+  display: string,
+  region: WindowCommandFields["region"] | null,
+  position = "",
+  title = "",
+): WindowLayoutFields["slots"][number] {
+  return {
+    kind,
+    target,
+    title,
+    display,
+    position,
+    region: region ?? { x: "0%", y: "0%", width: "100%", height: "100%" },
+  };
+}
+
+const FULL = { x: "0%", y: "0%", width: "100%", height: "100%" };
+
+export const WINDOW_COMMANDS: WindowCommandFields[] = [
+  {
+    id: "left-60",
+    name: "Left 60%",
+    display: "current",
+    position: "",
+    region: { x: "0%", y: "0%", width: "60%", height: "100%" },
+    gap: null,
+  },
+  {
+    id: "right-half-on-2",
+    name: "Right Half on Display 2",
+    display: "2",
+    position: "right-half",
+    region: FULL,
+    gap: 12,
+  },
+];
+
+export const WINDOW_LAYOUTS: WindowLayoutFields[] = [
+  {
+    id: "coding",
+    name: "Coding",
+    slots: [
+      slot("app", "code.desktop", "primary", { x: "0%", y: "0%", width: "65%", height: "100%" }),
+      slot("app", "org.gnome.Terminal.desktop", "primary", {
+        x: "65%",
+        y: "0%",
+        width: "35%",
+        height: "100%",
+      }),
+      slot("url", "https://docs.rs", "2", null, "maximize", "Docs.rs"),
+    ],
+  },
+];
+
+export const WINDOW_DISPLAYS: WindowLayouts["displays"] = [
+  {
+    number: 1,
+    x: 0,
+    y: 0,
+    width: 1920,
+    height: 1080,
+    workX: 0,
+    workY: 32,
+    workWidth: 1920,
+    workHeight: 1048,
+  },
+  {
+    number: 2,
+    x: 1920,
+    y: -180,
+    width: 2560,
+    height: 1440,
+    workX: 0,
+    workY: 0,
+    workWidth: 2560,
+    workHeight: 1440,
+  },
+];
+
+export const WINDOW_POSITIONS: WindowLayouts["positions"] = [
+  ["left-half", "Left Half"],
+  ["right-half", "Right Half"],
+  ["top-half", "Top Half"],
+  ["bottom-half", "Bottom Half"],
+  ["first-third", "First Third"],
+  ["center-third", "Center Third"],
+  ["last-third", "Last Third"],
+  ["first-two-thirds", "First Two Thirds"],
+  ["center-two-thirds", "Center Two Thirds"],
+  ["last-two-thirds", "Last Two Thirds"],
+  ["top-left-quarter", "Top Left Quarter"],
+  ["top-right-quarter", "Top Right Quarter"],
+  ["bottom-left-quarter", "Bottom Left Quarter"],
+  ["bottom-right-quarter", "Bottom Right Quarter"],
+  ["top-left-sixth", "Top Left Sixth"],
+  ["top-center-sixth", "Top Center Sixth"],
+  ["top-right-sixth", "Top Right Sixth"],
+  ["bottom-left-sixth", "Bottom Left Sixth"],
+  ["bottom-center-sixth", "Bottom Center Sixth"],
+  ["bottom-right-sixth", "Bottom Right Sixth"],
+  ["maximize", "Maximize"],
+  ["almost-maximize", "Almost Maximize"],
+  ["maximize-height", "Maximize Height"],
+  ["center", "Center"],
+  ["reasonable-size", "Reasonable Size"],
+].map(([name, title]) => ({ name: name ?? "", title: title ?? "" }));
+
 export const FOCUS_CATEGORIES: FocusCategory[] = [
   {
     id: "social",

@@ -44,7 +44,7 @@ const FRAME_HOST: &str = "applicationframehost.exe";
 const DESKTOPS_KEY: PCWSTR =
     w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops");
 
-fn hwnd(window: WindowId) -> Result<HWND> {
+pub(crate) fn hwnd(window: WindowId) -> Result<HWND> {
     let raw = usize::try_from(window.raw()).map_err(|_| Error::WindowNotFound)?;
     let hwnd = HWND(raw as *mut c_void);
     // SAFETY: IsWindow accepts any value and only checks it.

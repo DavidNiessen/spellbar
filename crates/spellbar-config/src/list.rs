@@ -93,6 +93,15 @@ impl ListDocument {
         self.key
     }
 
+    /// Turns to another list of the same document, under `key`, whose entries without a
+    /// usable name get `fallback_id`: for files that keep several lists, such as
+    /// `[[commands]]` and `[[layouts]]`. The other lists stay as they are.
+    pub fn select(&mut self, key: &'static str, fallback_id: &'static str) -> &mut Self {
+        self.key = key;
+        self.fallback_id = fallback_id;
+        self
+    }
+
     /// The entries with their identifiers, in the order of the file. Empty when the file has
     /// no list yet.
     ///
@@ -376,5 +385,23 @@ mod tests {
         assert_eq!(slug("Hello, World!", "x"), "hello-world");
         assert_eq!(slug("Grüße 2026", "x"), "grüße-2026");
         assert_eq!(slug("  --  ", "x"), "x");
+    }
+
+    #[test]
+    fn several_lists_share_one_document() {
+        let mut list = ListDocument::new("commands", "command", HEADER);
+        list.push("Left", table("Left")).expect("pushed");
+        list.select("layouts", "layout")
+            .push("Left", table("Left"))
+            .expect("pushed");
+        assert_eq!(list.key(), "layouts");
+        assert_eq!(list.entries().expect("a list").len(), 1);
+        list.remove("left").expect("removed");
+        assert!(list.entries().expect("a list").is_empty());
+        let commands = list
+            .select("commands", "command")
+            .entries()
+            .expect("a list");
+        assert_eq!(commands.len(), 1, "the other list is untouched");
     }
 }

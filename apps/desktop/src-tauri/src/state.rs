@@ -7,7 +7,6 @@ use spellbar_builtins::files::FileServices;
 use spellbar_builtins::keyboard::{KeyListener, KeyboardWatch};
 use spellbar_builtins::placeholders::PlaceholderSources;
 use spellbar_builtins::recent::RecentFiles;
-use spellbar_builtins::window::WindowManager;
 use spellbar_core::providers::{ApplicationsProvider, CalculatorProvider};
 use spellbar_core::{RankingSettings, SearchEngine};
 use spellbar_platform::apps::AppWatcher;
@@ -42,8 +41,8 @@ pub struct AppState {
     pub output: Arc<Output>,
     /// Clipboard history; `None` when it could not be opened.
     pub clipboard: Option<Arc<ClipboardService>>,
-    /// Window commands and the switcher; told about the window in front when the bar opens.
-    pub windows: Arc<WindowManager>,
+    /// Window commands, the switcher, custom commands and layouts.
+    pub windows: window_management::WindowRuntime,
     /// The hyper key (BAR-14), started and stopped as the settings ask.
     pub hyper: crate::hyper::HyperRuntime,
     /// The file index and its ignore file; `None` when the index could not start.

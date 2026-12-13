@@ -212,6 +212,8 @@ unicode-normalization.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 flate2.workspace = true
+# Menu search is tested against a menu served over a peer-to-peer D-Bus connection.
+zbus = { workspace = true, features = ["p2p"] }
 
 [lints]
 workspace = true

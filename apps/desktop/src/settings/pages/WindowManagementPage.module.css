@@ -1,0 +1,195 @@
+/* Settings › Window Management: the region picker and the windows of a layout. */
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-1);
+}
+
+.display {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  overflow: hidden;
+  border-radius: var(--g-radius-sm);
+  background-color: var(--g-surface-raised);
+  background-image:
+    linear-gradient(to right, var(--g-panel-border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--g-panel-border) 1px, transparent 1px);
+  background-size: 25% 25%;
+  box-shadow: inset 0 0 0 1px var(--g-panel-border);
+  touch-action: none;
+  user-select: none;
+}
+
+.display[data-drawable] {
+  cursor: crosshair;
+}
+
+.region {
+  position: absolute;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  overflow: hidden;
+  border: 1px solid var(--g-text-tertiary);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--g-text-tertiary) 14%, transparent);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-xs, 11px);
+  cursor: pointer;
+}
+
+.region > span {
+  padding: 2px 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.region[data-active] {
+  z-index: 1;
+  border: 2px solid var(--g-accent);
+  background: color-mix(in srgb, var(--g-accent) 22%, transparent);
+  color: var(--g-text-primary);
+  font-weight: var(--g-weight-medium);
+  cursor: inherit;
+}
+
+.length {
+  width: 100%;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.slotList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-2);
+}
+
+.slotListTitle {
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+  font-weight: var(--g-weight-medium);
+}
+
+.slotList ol {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--g-radius-sm);
+  box-shadow: inset 0 0 0 1px var(--g-panel-border);
+  list-style: none;
+}
+
+.slotList li {
+  display: flex;
+  align-items: center;
+}
+
+.slotList li + li {
+  border-top: 1px solid var(--g-panel-border);
+}
+
+.slotList li[data-active] {
+  background: color-mix(in srgb, var(--g-accent) 12%, transparent);
+}
+
+.slotButton {
+  display: flex;
+  flex: 1;
+  gap: var(--g-space-2);
+  align-items: center;
+  min-width: 0;
+  padding: var(--g-space-2) var(--g-space-3);
+  border: none;
+  background: transparent;
+  color: var(--g-text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.slotButton:focus-visible {
+  outline: 2px solid var(--g-accent);
+  outline-offset: -2px;
+}
+
+.slotNumber {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--g-surface-raised);
+  color: var(--g-text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.slotText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.slotText small {
+  overflow: hidden;
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.slotTools {
+  display: flex;
+  gap: 2px;
+  padding-inline-end: var(--g-space-2);
+}
+
+.slotTools button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--g-radius-sm);
+  background: transparent;
+  color: var(--g-text-secondary);
+  cursor: pointer;
+}
+
+.slotTools button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.slotTools button:focus-visible {
+  outline: 2px solid var(--g-accent);
+}
+
+.slotTools button:hover:not(:disabled) {
+  background: var(--g-surface-raised);
+  color: var(--g-text-primary);
+}
+
+.slotEditor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-3);
+  margin: 0;
+  padding: var(--g-space-3);
+  border: 1px solid var(--g-panel-border);
+  border-radius: var(--g-radius-sm);
+}
+
+.slotEditor legend {
+  padding: 0 var(--g-space-1);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+  font-weight: var(--g-weight-medium);
+}

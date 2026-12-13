@@ -23,6 +23,7 @@ parse is never overwritten, and the last good version stays in use until you fix
 | `scripts.toml` | folders of [script commands](script-commands.md) |
 | `workflows/` | your [workflows](workflows.md), one TOML file each |
 | `ai-commands.toml` | your [AI commands](ai.md#ai-commands) |
+| `window-layouts.toml` | [custom window commands and layouts](window-management.md#the-layouts-file) |
 | `widgets.toml` | the [widget](widgets.md) row, desktop widgets and the dock |
 | `focus-presets.json` | [focus session](notes-and-focus.md#presets) presets |
 | `file-index.ignore` | what [file search](files.md#what-is-indexed) leaves out |
@@ -72,6 +73,7 @@ content-excluded = ["~/Archive"]
 
 [window-management]
 gap = 8
+menu-items-in-root = false  # the front app's menu items in root search
 
 [notes]
 folder = ""                 # "": notes/ in the data folder; or "~/Notes"
