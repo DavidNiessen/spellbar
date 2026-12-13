@@ -236,6 +236,7 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
     [backend, flash],
   );
 
+  const lastMessage = chat?.messages[chat.messages.length - 1];
   const lastAnswer = useMemo(
     () => [...(chat?.messages ?? [])].reverse().find((message) => message.role === "assistant"),
     [chat],
@@ -597,16 +598,18 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
               )}
             </div>
           )}
-          {chat && !streaming && lastAnswer && (
+          {chat && !streaming && lastMessage && (
             <div className={styles.answerActions}>
-              <button
-                type="button"
-                className={styles.button}
-                onClick={() => copy(lastAnswer.content)}
-              >
-                Copy{" "}
-                <Kbd shortcut={SHORTCUTS.copy} platform={platform} className={styles.kbd ?? ""} />
-              </button>
+              {lastMessage.role === "assistant" && (
+                <button
+                  type="button"
+                  className={styles.button}
+                  onClick={() => copy(lastMessage.content)}
+                >
+                  Copy{" "}
+                  <Kbd shortcut={SHORTCUTS.copy} platform={platform} className={styles.kbd ?? ""} />
+                </button>
+              )}
               <button type="button" className={styles.button} onClick={() => void regenerate()}>
                 Regenerate{" "}
                 <Kbd

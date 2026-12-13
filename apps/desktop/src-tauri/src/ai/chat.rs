@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use spellbar_ai::StreamEvent;
 use spellbar_ai::chats::{Attachment, Chat, title_from};
-use spellbar_ai::ipc::{Message, Outcome, Role};
+use spellbar_ai::ipc::{FinishReason, Message, Outcome, Role};
 use spellbar_builtins::ai::Request;
 use spellbar_builtins::ai::builtin::ASSISTANT_SYSTEM;
 use spellbar_platform::selection::{Fallback, selected_text};
@@ -304,6 +304,11 @@ impl AiRuntime {
     fn finish(&self, id: i64, text: &str, outcome: Outcome) {
         super::lock(&self.chat_calls).remove(&id);
         let error = match outcome {
+            Outcome::Finished { reason, .. }
+                if text.trim().is_empty() && reason != FinishReason::Cancelled =>
+            {
+                Some("The model gave no answer. Try Regenerate.".to_owned())
+            }
             Outcome::Finished { .. } => None,
             Outcome::Failed { error } => Some(error),
         };

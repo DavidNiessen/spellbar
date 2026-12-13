@@ -371,7 +371,11 @@ export function AiPage() {
         <SettingRow
           id="clear-chats"
           label="Chat History"
-          description={state ? `${state.chats} conversations` : undefined}
+          description={
+            state
+              ? `${state.chats} ${state.chats === 1 ? "conversation" : "conversations"}`
+              : undefined
+          }
         >
           <div className={styles.buttons}>
             <Button onClick={() => void run(backend.openChat)}>Open Chat</Button>
