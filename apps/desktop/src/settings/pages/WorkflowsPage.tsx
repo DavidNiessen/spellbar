@@ -1885,7 +1885,7 @@ function TestPanel({
                     {status ? STEP_MARKS[status] : "○"}
                   </span>
                   <span className={styles.testLabel}>
-                    {index + 1}. {step.name || state?.record?.label || stepTypeLabel(step.type)}
+                    {index + 1}. {step.name || stepTypeLabel(step.type)}
                   </span>
                   <span className={styles.testMeta}>
                     {state?.record

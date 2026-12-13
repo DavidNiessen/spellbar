@@ -628,3 +628,30 @@ fn hotkeys_are_checked_and_mod_is_the_platform_key() {
         "{problems:?}"
     );
 }
+
+#[test]
+fn the_clean_links_example_drops_every_tracking_parameter() {
+    let plan = plan(include_str!("../../../examples/workflows/clean-links.toml"));
+    for (link, clean) in [
+        (
+            "https://example.com/post?id=42&utm_source=news&utm_medium=mail",
+            "https://example.com/post?id=42",
+        ),
+        (
+            "https://example.com/post?utm_source=news&id=42&gclid=abc#top",
+            "https://example.com/post?id=42#top",
+        ),
+        (
+            "https://example.com/?fbclid=abc&utm_campaign=x",
+            "https://example.com/",
+        ),
+    ] {
+        let start = Start {
+            input: link.to_owned(),
+            ..Start::default()
+        };
+        let outcome = run_plan(&plan, &start, &TestHost::default());
+        assert_eq!(outcome.record.status, RunStatus::Succeeded, "{link}");
+        assert_eq!(outcome.output, clean, "{link}");
+    }
+}

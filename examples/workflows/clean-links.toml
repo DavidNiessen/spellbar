@@ -14,16 +14,16 @@ pattern = '^https?://\S+[?&](utm_|fbclid=|gclid=)'
 [[steps]]
 type = "regex"
 name = "Drop the tracking parameters"
-pattern = '([?&])(utm_[^&#]*|fbclid=[^&#]*|gclid=[^&#]*)&?'
+pattern = '[?&](utm_[^&#]*|fbclid=[^&#]*|gclid=[^&#]*)'
 mode = "replace"
-replace = "$1"
+replace = ""
 
 [[steps]]
 type = "regex"
-name = "Drop a dangling ? or &"
-pattern = '[?&]+(#|$)'
+name = "Start the query with ? again"
+pattern = '^([^?#]*)&'
 mode = "replace"
-replace = "$1"
+replace = "$1?"
 
 [[steps]]
 type = "copy"
