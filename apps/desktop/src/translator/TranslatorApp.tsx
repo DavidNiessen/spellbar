@@ -84,6 +84,9 @@ export function TranslatorApp({ backend, platform }: TranslatorAppProps) {
   const immediate = useRef(false);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
 
+  /** Counts changes of the AI settings, so the text is translated again by whoever now translates. */
+  const [aiRevision, setAiRevision] = useState(0);
+
   // The languages and who translates; again when the AI settings change.
   useEffect(() => {
     const load = () => {
@@ -96,7 +99,11 @@ export function TranslatorApp({ backend, platform }: TranslatorAppProps) {
         .catch((error: unknown) => setProblem(errorMessage(error)));
     };
     load();
-    return backend.onAiChanged(load);
+    return backend.onAiChanged(() => {
+      load();
+      immediate.current = true;
+      setAiRevision((revision) => revision + 1);
+    });
   }, [backend]);
 
   // What the app asked the window to show: at start, and each time it is opened again.
@@ -132,7 +139,8 @@ export function TranslatorApp({ backend, platform }: TranslatorAppProps) {
     [backend],
   );
 
-  // Translate a moment after the text or a language changed.
+  // Translate a moment after the text or a language changed, and again when the AI settings did.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: aiRevision only triggers a new run.
   useEffect(() => {
     if (!target) return;
     const delay = immediate.current ? 0 : TYPING_PAUSE_MS;
@@ -151,7 +159,7 @@ export function TranslatorApp({ backend, platform }: TranslatorAppProps) {
         .catch((error: unknown) => setProblem(errorMessage(error)));
     }, delay);
     return () => clearTimeout(timer);
-  }, [backend, text, source, target]);
+  }, [backend, text, source, target, aiRevision]);
 
   const flash = useCallback((message: string) => {
     setNotice(message);
@@ -159,10 +167,10 @@ export function TranslatorApp({ backend, platform }: TranslatorAppProps) {
   }, []);
 
   const translation = result?.text ?? "";
-  const streaming = Boolean(result && !result.done);
+  const failure = problem ?? result?.error ?? null;
+  const streaming = Boolean(result && !result.done) && failure === null;
   const detected = source === null ? (result?.detected ?? null) : null;
   const sourceLanguage = source ?? detected;
-  const failure = problem ?? result?.error ?? null;
   const needsModel = failure !== null && /Settings › AI/.test(failure);
 
   const chooseTarget = useCallback(
@@ -361,12 +369,6 @@ export function TranslatorApp({ backend, platform }: TranslatorAppProps) {
             <span className={styles.paneNote} aria-live="polite">
               {notice ?? ""}
             </span>
-            {streaming ? (
-              <button type="button" className={styles.button} onClick={stop}>
-                <Glyph name="stop" size={13} /> Stop{" "}
-                <Kbd shortcut={SHORTCUTS.stop} platform={platform} className={styles.kbd ?? ""} />
-              </button>
-            ) : null}
             <button
               type="button"
               className={styles.button}
@@ -376,16 +378,23 @@ export function TranslatorApp({ backend, platform }: TranslatorAppProps) {
               <Glyph name="copy" size={13} /> Copy{" "}
               <Kbd shortcut={SHORTCUTS.copy} platform={platform} className={styles.kbd ?? ""} />
             </button>
-            <button
-              type="button"
-              className={styles.button}
-              data-variant="primary"
-              disabled={!translation.trim() || streaming}
-              onClick={paste}
-            >
-              Paste{" "}
-              <Kbd shortcut={SHORTCUTS.paste} platform={platform} className={styles.kbd ?? ""} />
-            </button>
+            {streaming ? (
+              <button type="button" className={styles.button} onClick={stop}>
+                <Glyph name="stop" size={13} /> Stop{" "}
+                <Kbd shortcut={SHORTCUTS.stop} platform={platform} className={styles.kbd ?? ""} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={styles.button}
+                data-variant="primary"
+                disabled={!translation.trim()}
+                onClick={paste}
+              >
+                Paste{" "}
+                <Kbd shortcut={SHORTCUTS.paste} platform={platform} className={styles.kbd ?? ""} />
+              </button>
+            )}
           </div>
         </section>
       </div>

@@ -133,12 +133,21 @@
 }
 
 .problem {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--g-space-2);
-  align-items: center;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--g-space-1) var(--g-space-2);
+  align-items: start;
   color: var(--g-danger);
   font-size: var(--g-text-sm);
+}
+
+.problem > svg {
+  margin-top: 2px;
+}
+
+.problem > button {
+  grid-column: 2;
+  justify-self: start;
 }
 
 .paneBar {
@@ -189,6 +198,12 @@
 
 .kbd {
   opacity: 0.8;
+}
+
+@media (max-width: 760px) {
+  .paneBar .kbd {
+    display: none;
+  }
 }
 
 .linkButton {

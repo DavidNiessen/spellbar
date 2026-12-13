@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMockTranslatorBackend, type MockTranslatorOptions } from "../ipc/mockTranslator";
@@ -76,13 +76,20 @@ describe("translator window", () => {
   });
 
   it("points to the settings when no model can translate", async () => {
-    const { user } = setup({
+    const { user, backend } = setup({
       failure: "No on-device model is installed yet. Download one in Settings › AI.",
     });
     await user.type(source(), "Hi");
     expect(await within(result()).findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open AI Settings" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Paste/ })).toHaveProperty("disabled", true);
+    expect(within(result()).queryByText("Translating…")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Stop/ })).toBeNull();
+
+    // A model set up in the settings meanwhile translates the text without retyping it.
+    act(() => backend.changeAi(null));
+    expect(await within(result()).findByText("Hi (German)")).toBeTruthy();
+    expect(within(result()).queryByRole("alert")).toBeNull();
   });
 
   it("says who translates and names languages in both tongues", () => {

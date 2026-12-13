@@ -74,6 +74,8 @@ export function createMockTranslatorBackend(
   remembered(): string;
   /** Simulates the app opening the window again with `target`. */
   show(target: TranslatorTarget): void;
+  /** Simulates a change of the AI settings: from now on translations fail with `failure`, or work. */
+  changeAi(failure: string | null): void;
 } {
   const latency = options.latencyMs ?? 0;
   const wordMs = options.wordMs ?? 0;
@@ -83,6 +85,8 @@ export function createMockTranslatorBackend(
   const output: string[] = [];
   const streamListeners = new Set<(stream: TranslatorStream) => void>();
   const showListeners = new Set<() => void>();
+  const aiListeners = new Set<() => void>();
+  let failure = options.failure ?? null;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   const wait = <T>(value: T): Promise<T> =>
@@ -116,9 +120,9 @@ export function createMockTranslatorBackend(
         return wait(undefined);
       }
       const detected = source ?? mockDetect(text);
-      if (options.failure) {
-        const failure = options.failure;
-        setTimeout(() => send({ run, text: "", detected: null, done: true, error: failure }), 0);
+      if (failure) {
+        const error = failure;
+        setTimeout(() => send({ run, text: "", detected: null, done: true, error }), 0);
         return wait(undefined);
       }
       const words = mockTranslate(text, language).split(" ");
@@ -158,13 +162,20 @@ export function createMockTranslatorBackend(
       showListeners.add(listener);
       return () => showListeners.delete(listener);
     },
-    onAiChanged: () => () => {},
+    onAiChanged: (listener) => {
+      aiListeners.add(listener);
+      return () => aiListeners.delete(listener);
+    },
     last: () => last,
     output: () => [...output],
     remembered: () => remembered,
     show: (next) => {
       target = next;
       for (const listener of showListeners) listener();
+    },
+    changeAi: (next) => {
+      failure = next;
+      for (const listener of aiListeners) listener();
     },
   };
 }
