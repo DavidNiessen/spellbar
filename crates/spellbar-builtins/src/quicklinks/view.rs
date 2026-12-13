@@ -76,9 +76,10 @@ impl ViewController for QuicklinksView {
                 } else {
                     "No Matching Quicklinks".into()
                 },
-                description: Some(
-                    "Press ⌘N or Ctrl+N to create one, or browse the quicklink presets.".into(),
-                ),
+                description: Some(format!(
+                    "Press {} to create one, or browse the quicklink presets.",
+                    crate::format::mod_shortcut("N")
+                )),
                 icon: Icon::Glyph {
                     name: "link".into(),
                 },
@@ -273,7 +274,10 @@ impl ViewController for PresetsView {
             sections,
             empty: Some(EmptyView {
                 title: "No Matching Presets".into(),
-                description: Some("Press ⌘N or Ctrl+N to create your own quicklink.".into()),
+                description: Some(format!(
+                    "Press {} to create your own quicklink.",
+                    crate::format::mod_shortcut("N")
+                )),
                 icon: Icon::Glyph {
                     name: "search".into(),
                 },

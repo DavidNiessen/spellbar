@@ -102,7 +102,10 @@ impl ViewController for SnippetsView {
                 } else {
                     "No Matching Snippets".into()
                 },
-                description: Some("Press ⌘N or Ctrl+N to create one.".into()),
+                description: Some(format!(
+                    "Press {} to create one.",
+                    crate::format::mod_shortcut("N")
+                )),
                 icon: Icon::Glyph {
                     name: "text".into(),
                 },
