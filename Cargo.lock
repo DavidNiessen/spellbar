@@ -6709,6 +6709,7 @@ dependencies = [
  "serde_json",
  "specta",
  "specta-typescript",
+ "spellbar-ai",
  "spellbar-broker",
  "spellbar-builtins",
  "spellbar-calc",

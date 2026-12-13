@@ -942,6 +942,10 @@ pub enum ConfigFile {
     Scripts,
     /// `file-index.ignore`.
     FileIgnore,
+    /// `ai-commands.toml`.
+    AiCommands,
+    /// The folder with the downloaded AI models.
+    Models,
     /// The folder with the app's log files.
     Logs,
 }
@@ -954,6 +958,13 @@ pub enum OpenMode {
     Reveal,
     /// Open it in the default editor (folders in the file manager).
     Edit,
+}
+
+fn ai(state: &AppState) -> Result<std::sync::Arc<crate::ai::AiRuntime>, CommandError> {
+    state
+        .ai
+        .clone()
+        .ok_or_else(|| failed("On-device AI is not available"))
 }
 
 fn config_path(
@@ -978,6 +989,8 @@ fn config_path(
             .ok_or_else(|| failed("Quicklinks are not available"))?,
         ConfigFile::Scripts => script_library(state)?.config_path().to_path_buf(),
         ConfigFile::FileIgnore => files(state)?.ignore_path().to_path_buf(),
+        ConfigFile::AiCommands => ai(state)?.ai.store().path().to_path_buf(),
+        ConfigFile::Models => ai(state)?.models_dir().to_path_buf(),
         ConfigFile::Logs => app.path().app_log_dir().map_err(failed)?,
     })
 }
@@ -992,7 +1005,10 @@ pub async fn open_config_file(
     mode: OpenMode,
 ) -> Result<(), CommandError> {
     let path = config_path(&app, &state, file)?;
-    let folder = matches!(file, ConfigFile::Folder | ConfigFile::Logs);
+    let folder = matches!(
+        file,
+        ConfigFile::Folder | ConfigFile::Logs | ConfigFile::Models
+    );
     if folder {
         std::fs::create_dir_all(&path).map_err(failed)?;
     } else if !path.exists() {

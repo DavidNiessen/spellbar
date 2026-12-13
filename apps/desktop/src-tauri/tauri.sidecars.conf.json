@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
-    "externalBin": ["binaries/spellbar-plugin-host"]
+    "externalBin": ["binaries/spellbar-plugin-host", "binaries/spellbar-ai-host"]
   }
 }

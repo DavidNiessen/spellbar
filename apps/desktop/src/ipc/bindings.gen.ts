@@ -315,14 +315,60 @@ export const commands = {
 	updateDock: (change: DockChange_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_dock", { change }, options),
 	/** Slides an auto-hiding dock out (the pointer reached it) or back. */
 	dockReveal: (revealed: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("dock_reveal", { revealed }, options),
+	/** Everything Settings › AI shows. */
+	aiState: (options?: InvokeOptions) => __TAURI_INVOKE<AiState_Serialize>("ai_state", undefined, options),
+	/** Starts downloading a model; [`AiDownloadProgress`] and [`AiChanged`] follow. */
+	aiDownloadModel: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("ai_download_model", { id }, options),
+	/** Stops a model's download; what was downloaded is kept for the next try. */
+	aiCancelDownload: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("ai_cancel_download", { id }, options),
+	/** Deletes a model's files. */
+	aiDeleteModel: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("ai_delete_model", { id }, options),
+	/** Fetches the model list from the project's repository. */
+	aiRefreshManifest: (options?: InvokeOptions) => __TAURI_INVOKE<AiState_Serialize>("ai_refresh_manifest", undefined, options),
+	/** Stops the sidecar now, freeing the model's memory. */
+	aiUnload: (options?: InvokeOptions) => __TAURI_INVOKE<null>("ai_unload", undefined, options),
+	/** Adds an AI command to `ai-commands.toml`. */
+	aiAddCommand: (fields: AiCommandFields, options?: InvokeOptions) => __TAURI_INVOKE<AiCommandRow>("ai_add_command", { fields }, options),
+	/** Changes an AI command. */
+	aiUpdateCommand: (id: string, fields: AiCommandFields, options?: InvokeOptions) => __TAURI_INVOKE<AiCommandRow>("ai_update_command", { id, fields }, options),
+	/** Removes an AI command. */
+	aiRemoveCommand: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("ai_remove_command", { id }, options),
+	/** Opens the chat window at a new conversation. */
+	openChat: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_chat", undefined, options),
+	/** What the chat window should show: once, after it opened or got [`ShowChat`]. */
+	chatTakeTarget: (options?: InvokeOptions) => __TAURI_INVOKE<ChatTarget_Serialize>("chat_take_target", undefined, options),
+	/** The conversations, newest first; with a query, those whose title or messages contain it. */
+	chatList: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatSummary[]>("chat_list", { query }, options),
+	/** One conversation. */
+	chatGet: (id: number | null, options?: InvokeOptions) => __TAURI_INVOKE<ChatView>("chat_get", { id }, options),
+	/** Sends a message, in a new conversation when `id` is `null`, and starts the answer. */
+	chatSend: (id: number | null, text: string, attachments: Attachment[], options?: InvokeOptions) => __TAURI_INVOKE<Chat>("chat_send", { id, text, attachments }, options),
+	/** Answers the last question again. */
+	chatRegenerate: (id: number | null, options?: InvokeOptions) => __TAURI_INVOKE<Chat>("chat_regenerate", { id }, options),
+	/** Stops the answer; what was written so far is kept. */
+	chatStop: (id: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_stop", { id }, options),
+	/** Renames a conversation. */
+	chatRename: (id: number | null, title: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_rename", { id, title }, options),
+	/** Sets a conversation's instructions for the model; blank for the default ones. */
+	chatSetSystemPrompt: (id: number | null, prompt: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_set_system_prompt", { id, prompt }, options),
+	/** Deletes a conversation. */
+	chatDelete: (id: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_delete", { id }, options),
+	/** Deletes every conversation. */
+	chatClearAll: (options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_clear_all", undefined, options),
+	/** The clipboard's text as an attachment; `null` when it holds no text. */
+	chatClipboard: (options?: InvokeOptions) => __TAURI_INVOKE<Attachment | null>("chat_clipboard", undefined, options),
 };
 
 /** Events */
 export const events = {
+	aiChanged: makeEvent<AiChanged, AiChanged>("ai-changed"),
+	aiDownloadProgress: makeEvent<AiDownloadProgress, AiDownloadProgress>("ai-download-progress"),
 	alertsChanged: makeEvent<AlertsChanged_Serialize, AlertsChanged_Deserialize>("alerts-changed"),
 	barHidden: makeEvent<BarHidden, BarHidden>("bar-hidden"),
 	barHotkeyPressed: makeEvent<BarHotkeyPressed, BarHotkeyPressed>("bar-hotkey-pressed"),
 	barShown: makeEvent<BarShown_Serialize, BarShown_Deserialize>("bar-shown"),
+	chatStream: makeEvent<ChatStream_Serialize, ChatStream_Deserialize>("chat-stream"),
+	chatsChanged: makeEvent<ChatsChanged, ChatsChanged>("chats-changed"),
 	commandsChanged: makeEvent<CommandsChanged, CommandsChanged>("commands-changed"),
 	customizeWidgets: makeEvent<CustomizeWidgets, CustomizeWidgets>("customize-widgets"),
 	hudMessage: makeEvent<HudMessage, HudMessage>("hud-message"),
@@ -330,6 +376,7 @@ export const events = {
 	pluginQuestion: makeEvent<PluginQuestion_Serialize, PluginQuestion_Deserialize>("plugin-question"),
 	resultsChanged: makeEvent<ResultsChanged, ResultsChanged>("results-changed"),
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
+	showChat: makeEvent<ShowChat, ShowChat>("show-chat"),
 	showSettingsPage: makeEvent<ShowSettingsPage, ShowSettingsPage>("show-settings-page"),
 	storeChanged: makeEvent<StoreChanged, StoreChanged>("store-changed"),
 	storeTargetChanged: makeEvent<StoreTargetChanged_Serialize, StoreTargetChanged_Deserialize>("store-target-changed"),
@@ -568,10 +615,198 @@ export type Advanced = {
 /**  On-device AI (AI-1). */
 export type Ai = {
 	/**
-	 *  Download the recommended on-device model once the app offers one (asked during
-	 *  onboarding); the model manager acts on it when it arrives.
+	 *  Download the recommended on-device model (asked during onboarding): the model
+	 *  manager starts the download when no chat model is installed.
 	 */
 	downloadModel: boolean,
+	/**  The model answers come from, by manifest ID; empty for the best one installed. */
+	model: string,
+	/**  Tokens the model reads and writes per answer. */
+	contextLength: number,
+	/**  CPU threads for inference; 0 lets the AI runtime choose. */
+	threads: number,
+	/**  Offload to the GPU where the AI runtime has a backend for it. */
+	gpu: boolean,
+	/**  Minutes the AI runtime may sit unused before it stops and frees its memory. */
+	idleMinutes: number,
+	/**  Largest memory a model may need, in GB; 0 for 80% of the computer's. */
+	memoryLimitGb: number,
+	/**  Keep chat history. */
+	keepChats: boolean,
+};
+
+/**
+ *  Something on Settings › AI changed: a download started or ended, a model was deleted,
+ *  the sidecar stopped, the AI commands file changed. Windows ask for [`ai_state`] again.
+ */
+export type AiChanged = null;
+
+/**  What to store for a new or edited command. */
+export type AiCommandFields = {
+	/**  Name; must not be blank. */
+	name: string,
+	/**  Prompt; must not be blank, and its placeholders must be valid. */
+	prompt: string,
+	/**  Instructions; may be blank. */
+	system: string,
+	/**  What happens with the answer. */
+	output: Output,
+	/**  Emoji; blank for the default icon. */
+	icon: string,
+};
+
+/**  One of the user's AI commands. */
+export type AiCommandRow = {
+	/**  Its ID in the file. */
+	id: string,
+	/**  What it holds. */
+	fields: AiCommandFields,
+};
+
+/**  How far a model's download is. */
+export type AiDownloadProgress = {
+	/**  The model. */
+	id: string,
+	/**  Its progress. */
+	progress: Progress,
+};
+
+/**  One model of the manifest, with where it stands on this computer. */
+export type AiModel = AiModel_Serialize | AiModel_Deserialize;
+
+/**  One model of the manifest, with where it stands on this computer. */
+export type AiModel_Deserialize = {
+	/**  Stable ID, such as `chat-small`. */
+	id: string,
+	/**  Its name in the list. */
+	title: string,
+	/**  The model it is built from. */
+	family: string,
+	/**  What it is good for. */
+	description: string,
+	/**  SPDX licence ID. */
+	license: string,
+	/**  The licence's text. */
+	licenseUrl: string,
+	/**  Quantization, such as `Q4_K_M`. */
+	quantization: string,
+	/**  The longest context it was trained for, in tokens. */
+	contextLength: number,
+	/**  Memory the computer should have. */
+	minRamGb: number,
+	/**  What it can do. */
+	capabilities: Capability[],
+	/**  Bytes to download. */
+	size: number | null,
+	/**  Bytes it takes on disk now. */
+	onDisk: number | null,
+	/**  Where it stands. */
+	status: ModelStatus,
+	/**  Its download, while one runs. */
+	progress?: Progress | null,
+	/**  Why its last download failed. */
+	error?: string | null,
+	/**  Whether it answers now. */
+	inUse: boolean,
+};
+
+/**  One model of the manifest, with where it stands on this computer. */
+export type AiModel_Serialize = {
+	/**  Stable ID, such as `chat-small`. */
+	id: string,
+	/**  Its name in the list. */
+	title: string,
+	/**  The model it is built from. */
+	family: string,
+	/**  What it is good for. */
+	description: string,
+	/**  SPDX licence ID. */
+	license: string,
+	/**  The licence's text. */
+	licenseUrl: string,
+	/**  Quantization, such as `Q4_K_M`. */
+	quantization: string,
+	/**  The longest context it was trained for, in tokens. */
+	contextLength: number,
+	/**  Memory the computer should have. */
+	minRamGb: number,
+	/**  What it can do. */
+	capabilities: Capability[],
+	/**  Bytes to download. */
+	size: number | null,
+	/**  Bytes it takes on disk now. */
+	onDisk: number | null,
+	/**  Where it stands. */
+	status: ModelStatus,
+	/**  Its download, while one runs. */
+	progress: Progress | null,
+	/**  Why its last download failed. */
+	error: string | null,
+	/**  Whether it answers now. */
+	inUse: boolean,
+};
+
+/**  Everything Settings › AI shows. */
+export type AiState = AiState_Serialize | AiState_Deserialize;
+
+/**  Everything Settings › AI shows. */
+export type AiState_Deserialize = {
+	/**  The models of the manifest, the recommended one for most computers first. */
+	models: AiModel_Deserialize[],
+	/**  The model recommended for this computer. */
+	recommended?: string | null,
+	/**  This computer's memory, in GB. */
+	memoryGb?: number | null,
+	/**  Free bytes where models are kept. */
+	freeSpace?: number | null,
+	/**  The models folder. */
+	modelsDir: string,
+	/**  The manifest's release. */
+	release: string,
+	/**  Whether the manifest is a development one, which is not refreshed. */
+	customManifest: boolean,
+	/**  Whether a model is loaded in the sidecar. */
+	running: boolean,
+	/**  The inference backends the sidecar reported, such as `CPU` or `Vulkan0`. */
+	backends: string[],
+	/**  The user's AI commands. */
+	commands: AiCommandRow[],
+	/**  What is wrong in `ai-commands.toml`. */
+	problems: string[],
+	/**  The path of `ai-commands.toml`. */
+	commandsPath: string,
+	/**  Conversations in the chat history. */
+	chats: number | null,
+};
+
+/**  Everything Settings › AI shows. */
+export type AiState_Serialize = {
+	/**  The models of the manifest, the recommended one for most computers first. */
+	models: AiModel_Serialize[],
+	/**  The model recommended for this computer. */
+	recommended: string | null,
+	/**  This computer's memory, in GB. */
+	memoryGb: number | null,
+	/**  Free bytes where models are kept. */
+	freeSpace: number | null,
+	/**  The models folder. */
+	modelsDir: string,
+	/**  The manifest's release. */
+	release: string,
+	/**  Whether the manifest is a development one, which is not refreshed. */
+	customManifest: boolean,
+	/**  Whether a model is loaded in the sidecar. */
+	running: boolean,
+	/**  The inference backends the sidecar reported, such as `CPU` or `Vulkan0`. */
+	backends: string[],
+	/**  The user's AI commands. */
+	commands: AiCommandRow[],
+	/**  What is wrong in `ai-commands.toml`. */
+	problems: string[],
+	/**  The path of `ai-commands.toml`. */
+	commandsPath: string,
+	/**  Conversations in the chat history. */
+	chats: number | null,
 };
 
 /**  An alert the window shows. */
@@ -675,6 +910,14 @@ export type ArgumentSpec = {
 	kind: ArgumentKind,
 	/**  Whether the command can only run once it has a value. */
 	required: boolean,
+};
+
+/**  Text attached to a message: the selection, the clipboard, a file's text. */
+export type Attachment = {
+	/**  Shown on the attachment's chip, such as "Selected text". */
+	title: string,
+	/**  The text the model reads. */
+	text: string,
 };
 
 /**  Which audit entries to read. */
@@ -921,6 +1164,17 @@ export type CanvasBody = {
 	path: string,
 };
 
+/**  What a model can do. */
+export type Capability = 
+/**  Conversation and writing. */
+"chat" | 
+/**  Calls tools with structured input. */
+"tools" | 
+/**  Reads images. */
+"vision" | 
+/**  Turns text into vectors for search. */
+"embeddings";
+
 /**  What a plugin may do with a declared capability. */
 export type CapabilityDecision = 
 /**  Allowed. */
@@ -1012,6 +1266,101 @@ export type ChartKind =
 "line" | 
 /**  Bars with labels under them. */
 "bar";
+
+/**  A whole conversation. */
+export type Chat = {
+	/**  Its ID. */
+	id: number | null,
+	/**  Its title. */
+	title: string,
+	/**  Instructions for the model in this chat; empty for the default ones. */
+	systemPrompt: string,
+	/**  Its messages, oldest first. */
+	messages: ChatMessage[],
+};
+
+/**  A message as stored. */
+export type ChatMessage = {
+	/**  Its ID. */
+	id: number | null,
+	/**  Who wrote it. */
+	role: Role,
+	/**  Its text (Markdown for answers). */
+	content: string,
+	/**  What was attached to it. */
+	attachments: Attachment[],
+	/**  When, in milliseconds since 1970. */
+	created: number | null,
+};
+
+/**  More of an answer in the chat window, or its end. */
+export type ChatStream = ChatStream_Serialize | ChatStream_Deserialize;
+
+/**  More of an answer in the chat window, or its end. */
+export type ChatStream_Deserialize = {
+	/**  The conversation. */
+	conversation: number | null,
+	/**  The answer so far. */
+	text: string,
+	/**  The answer ended; once ended it is in the conversation (unless it was empty). */
+	done: boolean,
+	/**  Why it failed. */
+	error?: string | null,
+};
+
+/**  More of an answer in the chat window, or its end. */
+export type ChatStream_Serialize = {
+	/**  The conversation. */
+	conversation: number | null,
+	/**  The answer so far. */
+	text: string,
+	/**  The answer ended; once ended it is in the conversation (unless it was empty). */
+	done: boolean,
+	/**  Why it failed. */
+	error: string | null,
+};
+
+/**  A conversation in the sidebar. */
+export type ChatSummary = {
+	/**  Its ID. */
+	id: number | null,
+	/**  Its title. */
+	title: string,
+	/**  The start of its last message. */
+	preview: string,
+	/**  Last change, in milliseconds since 1970. */
+	updated: number | null,
+};
+
+/**  What the chat window should show next: set when it is opened, taken by the window. */
+export type ChatTarget = ChatTarget_Serialize | ChatTarget_Deserialize;
+
+/**  What the chat window should show next: set when it is opened, taken by the window. */
+export type ChatTarget_Deserialize = {
+	/**  The conversation to show; a new one when `None`. */
+	conversation?: number | null,
+	/**  Text to offer as an attachment of the next message, such as the selection. */
+	attachment?: Attachment | null,
+};
+
+/**  What the chat window should show next: set when it is opened, taken by the window. */
+export type ChatTarget_Serialize = {
+	/**  The conversation to show; a new one when `None`. */
+	conversation: number | null,
+	/**  Text to offer as an attachment of the next message, such as the selection. */
+	attachment: Attachment | null,
+};
+
+/**  A conversation and whether it is being answered. */
+export type ChatView = {
+	/**  The conversation. */
+	chat: Chat,
+	/**  Whether an answer is streaming; [`ChatStream`] events follow. */
+	answering: boolean,
+};
+
+/**  Conversations were added, renamed, answered or deleted: the sidebar lists them again. */
+export type ChatsChanged = null;
 
 /**  An on/off choice with a label of its own. */
 export type Checkbox = Checkbox_Serialize | Checkbox_Deserialize;
@@ -1233,6 +1582,10 @@ export type ConfigFile =
 "scripts" | 
 /**  `file-index.ignore`. */
 "fileIgnore" | 
+/**  `ai-commands.toml`. */
+"aiCommands" | 
+/**  The folder with the downloaded AI models. */
+"models" | 
 /**  The folder with the app's log files. */
 "logs";
 
@@ -2773,12 +3126,34 @@ tags: string[] } |
 /**  A thin line between groups of entries. */
 { type: "separator" };
 
+/**  Where a model stands on this computer. */
+export type ModelStatus = 
+/**  Nothing downloaded. */
+{ state: "notInstalled" } | 
+/**  Part of it is downloaded; a download continues from there. */
+{ state: "partial"; 
+/**  Bytes on disk. */
+downloaded: number | null } | 
+/**  Downloaded and checked. */
+{ state: "installed" } | 
+/**  An older version is installed; the manifest has new files. */
+{ state: "updateAvailable" };
+
 /**  How to show a [`ConfigFile`]. */
 export type OpenMode = 
 /**  Select it in the file manager. */
 "reveal" | 
 /**  Open it in the default editor (folders in the file manager). */
 "edit";
+
+/**  What happens with a command's answer. */
+export type Output = 
+/**  Shown in the bar, with Replace, Paste and Copy actions. */
+"view" | 
+/**  Pasted over the selection right away. */
+"replace" | 
+/**  Copied, with a HUD. */
+"copy";
 
 /**  How a list or grid that loads in pages stands. */
 export type Pagination = {
@@ -3167,6 +3542,16 @@ export type Problem = {
 	message: string,
 };
 
+/**  How far a download is. */
+export type Progress = {
+	/**  Bytes of the model on disk. */
+	downloaded: number | null,
+	/**  Bytes of the whole model. */
+	total: number | null,
+	/**  True while the finished files are checked. */
+	verifying: boolean,
+};
+
 export type Range<T> = {
 	start: T,
 	end: T,
@@ -3177,6 +3562,15 @@ export type Range<T> = {
  *  shows. The bar searches again if it shows root search.
  */
 export type ResultsChanged = null;
+
+/**  Who wrote a message of a conversation. */
+export type Role = 
+/**  Instructions for the model. */
+"system" | 
+/**  The person. */
+"user" | 
+/**  The model. */
+"assistant";
 
 /**  An action to run on a root search result. */
 export type RunAction = {
@@ -3609,8 +4003,22 @@ export type SettingChange =
 { setting: "hiddenCalendars"; value: string[] } | 
 /**  The gap around windows. */
 { setting: "windowGap"; value: number } | 
-/**  Download the on-device model when it is available. */
+/**  Download the recommended on-device model. */
 { setting: "downloadModel"; value: boolean } | 
+/**  The model answers come from; empty for the best installed one. */
+{ setting: "aiModel"; value: string } | 
+/**  Context window of answers, in tokens. */
+{ setting: "contextLength"; value: number } | 
+/**  Inference threads; 0 chooses. */
+{ setting: "aiThreads"; value: number } | 
+/**  Use the GPU. */
+{ setting: "aiGpu"; value: boolean } | 
+/**  Minutes before the AI runtime stops when unused. */
+{ setting: "aiIdleMinutes"; value: number } | 
+/**  Largest memory a model may need, in GB; 0 for automatic. */
+{ setting: "aiMemoryLimit"; value: number } | 
+/**  Keep chat history. */
+{ setting: "keepChats"; value: boolean } | 
 /**  How much the app logs. */
 { setting: "logLevel"; value: LogLevel } | 
 /**  IDs of plugins turned off. */
@@ -3700,6 +4108,9 @@ export type SettingsState_Serialize = {
 	/**  The file's path. */
 	path: string,
 };
+
+/**  The chat window should show what [`chat_take_target`] answers. */
+export type ShowChat = null;
 
 /**  Ask the open settings window to show a page. */
 export type ShowSettingsPage = {
