@@ -24,6 +24,7 @@ fn an_empty_file_has_the_defaults() {
     assert_eq!(settings.bar.hotkey, "Alt+Space");
     assert_eq!(settings.bar.pop_to_root_after(), DEFAULT_POP_TO_ROOT_AFTER);
     assert!(settings.general.show_in_tray);
+    assert!(settings.general.check_for_updates);
     assert!(settings.clipboard.history && settings.clipboard.ignore_passwords);
     assert_eq!(
         settings.clipboard.retention(),
@@ -40,6 +41,7 @@ fn reads_every_setting() {
 [general]
 launch-at-login = true
 show-in-tray = false
+check-for-updates = false
 
 [appearance]
 theme = "dark"
@@ -88,6 +90,7 @@ log-level = "debug"
     assert!(file.problems().is_empty(), "{:?}", file.problems());
     let s = file.settings();
     assert!(s.general.launch_at_login && !s.general.show_in_tray);
+    assert!(!s.general.check_for_updates);
     assert_eq!(s.appearance.theme, Theme::Dark);
     assert!(s.appearance.reduce_motion);
     assert_eq!(s.bar.hotkey, canonical("Shift+Super+Space"));

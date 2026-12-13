@@ -174,6 +174,17 @@ export const commands = {
 	resetAllRanking: (options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_all_ranking", undefined, options),
 	/** The app's version and folders. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/** Where updates stand. */
+	updateState: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateState_Serialize>("update_state", undefined, options),
+	/** Asks the release server for a newer version now. */
+	updateCheck: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateState_Serialize>("update_check", undefined, options),
+	/**
+	 * Downloads and installs the version the last check found; [`UpdateChanged`] reports the
+	 * progress.
+	 */
+	updateInstall: (options?: InvokeOptions) => __TAURI_INVOKE<null>("update_install", undefined, options),
+	/** Restarts the app into the installed update. */
+	updateRestart: (options?: InvokeOptions) => __TAURI_INVOKE<null>("update_restart", undefined, options),
 	/**
 	 * The session and the permissions with whether each is granted. The window asks again
 	 * every second or so, so a grant in the system settings shows without a click.
@@ -474,6 +485,7 @@ export const events = {
 	storeChanged: makeEvent<StoreChanged, StoreChanged>("store-changed"),
 	storeTargetChanged: makeEvent<StoreTargetChanged_Serialize, StoreTargetChanged_Deserialize>("store-target-changed"),
 	themesChanged: makeEvent<ThemesChanged, ThemesChanged>("themes-changed"),
+	updateChanged: makeEvent<UpdateChanged_Serialize, UpdateChanged_Deserialize>("update-changed"),
 	viewChanged: makeEvent<ViewChanged, ViewChanged>("view-changed"),
 	viewToast: makeEvent<ViewToast_Serialize, ViewToast_Deserialize>("view-toast"),
 	viewsClosed: makeEvent<ViewsClosed, ViewsClosed>("views-closed"),
@@ -2826,6 +2838,8 @@ export type General = {
 	launchAtLogin: boolean,
 	/**  Show the tray (menu bar) icon. */
 	showInTray: boolean,
+	/**  Look for a new version of the app in the background, once a day. */
+	checkForUpdates: boolean,
 };
 
 /**  What a grid tile shows. */
@@ -4705,6 +4719,8 @@ export type SettingChange =
 { setting: "launchAtLogin"; value: boolean } | 
 /**  Show the tray icon. */
 { setting: "showInTray"; value: boolean } | 
+/**  Look for updates in the background. */
+{ setting: "checkForUpdates"; value: boolean } | 
 /**  Light, dark or the system's. */
 { setting: "theme"; value: Theme } | 
 /**  The theme by ID; the default one for `spellbar.default`. */
@@ -5848,6 +5864,106 @@ export type TrendDirection =
 "down" | 
 /**  Unchanged. */
 "flat";
+
+/**  The update state changed. Settings windows show the new one. */
+export type UpdateChanged = UpdateChanged_Serialize | UpdateChanged_Deserialize;
+
+/**  The update state changed. Settings windows show the new one. */
+export type UpdateChanged_Deserialize = {
+	/**  The state now. */
+	state: UpdateState_Deserialize,
+};
+
+/**  The update state changed. Settings windows show the new one. */
+export type UpdateChanged_Serialize = {
+	/**  The state now. */
+	state: UpdateState_Serialize,
+};
+
+/**  Where the app's updates stand. */
+export type UpdateState = UpdateState_Serialize | UpdateState_Deserialize;
+
+/**  Where the app's updates stand. */
+export type UpdateState_Deserialize = 
+/**  This copy cannot update itself; `reason` says why and what to do instead. */
+{ state: "unavailable"; 
+/**  For the user. */
+reason: string } | 
+/**  Nothing checked yet since the app started. */
+{ state: "idle" } | 
+/**  Asking the release server. */
+{ state: "checking" } | 
+/**  The app is the newest version. */
+{ state: "upToDate"; 
+/**  When the check ended, in milliseconds since 1970. */
+checkedAt: number | null } | 
+/**  A newer version can be installed. */
+{ state: "available"; 
+/**  The new version, such as `0.4.0`. */
+version: string; 
+/**  The release notes, Markdown. */
+notes?: string | null; 
+/**  When it was released, in milliseconds since 1970. */
+releasedAt?: number | null } | 
+/**  Downloading the new version. */
+{ state: "downloading"; 
+/**  The new version. */
+version: string; 
+/**  Bytes downloaded. */
+downloaded: number | null; 
+/**  Bytes of the whole package, when the server said. */
+total?: number | null } | 
+/**  Downloaded, checked and installed; a restart starts the new version. */
+{ state: "ready"; 
+/**  The new version. */
+version: string } | 
+/**  The last check or installation failed. */
+{ state: "failed"; 
+/**  What went wrong, for the user. */
+message: string; 
+/**  The version that failed to install, when it was an installation. */
+version?: string | null };
+
+/**  Where the app's updates stand. */
+export type UpdateState_Serialize = 
+/**  This copy cannot update itself; `reason` says why and what to do instead. */
+{ state: "unavailable"; 
+/**  For the user. */
+reason: string } | 
+/**  Nothing checked yet since the app started. */
+{ state: "idle" } | 
+/**  Asking the release server. */
+{ state: "checking" } | 
+/**  The app is the newest version. */
+{ state: "upToDate"; 
+/**  When the check ended, in milliseconds since 1970. */
+checkedAt: number | null } | 
+/**  A newer version can be installed. */
+{ state: "available"; 
+/**  The new version, such as `0.4.0`. */
+version: string; 
+/**  The release notes, Markdown. */
+notes: string | null; 
+/**  When it was released, in milliseconds since 1970. */
+releasedAt: number | null } | 
+/**  Downloading the new version. */
+{ state: "downloading"; 
+/**  The new version. */
+version: string; 
+/**  Bytes downloaded. */
+downloaded: number | null; 
+/**  Bytes of the whole package, when the server said. */
+total: number | null } | 
+/**  Downloaded, checked and installed; a restart starts the new version. */
+{ state: "ready"; 
+/**  The new version. */
+version: string } | 
+/**  The last check or installation failed. */
+{ state: "failed"; 
+/**  What went wrong, for the user. */
+message: string; 
+/**  The version that failed to install, when it was an installation. */
+version: string | null };
 
 /**  A screen of the bar. */
 export type View = View_Serialize | View_Deserialize;

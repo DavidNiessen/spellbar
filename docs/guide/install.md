@@ -69,9 +69,19 @@ Spellbar, Settings… and Quit.
 
 ## Updates
 
-Signed builds that update themselves from GitHub releases, checking each update's signature,
-come with the first public release; you will be able to turn the check off. Package managers
-that distribute Spellbar update it their own way.
+Settings › About shows your version and checks for a new one. **Check for Updates** asks
+right away; when a version is available it shows what's new and **Download and Install**
+downloads it, checks its signature against the key built into Spellbar and installs it. On
+macOS and Linux, **Restart Spellbar** then starts the new version; on Windows the installer
+restarts it.
+
+With **Check Automatically** on (the default), Spellbar looks once a day and tells you with a
+notification when there is a new version. It never installs anything without asking. Turn it
+off there or with `check-for-updates = false` under `[general]` in `settings.toml`.
+
+Copies installed with Scoop or from the AUR are kept up to date by the package manager, so
+Settings › About says so instead of offering updates. The Homebrew cask and winget install the
+regular app, which updates itself. Development builds don't update themselves.
 
 ## Uninstall
 

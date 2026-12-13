@@ -22,6 +22,7 @@ use crate::privacy;
 use crate::settings::{CommandsChanged, SettingsChanged, ShowSettingsPage, ipc as settings};
 use crate::store::{self, StoreChanged, StoreTargetChanged};
 use crate::themes::{self, ThemesChanged};
+use crate::updates::{self, UpdateChanged};
 use crate::widgets::{self, CustomizeWidgets, WidgetsChanged};
 
 /// The bar became visible. The UI plays the show animation.
@@ -211,6 +212,10 @@ pub fn builder() -> Builder<tauri::Wry> {
             settings::open_config_file,
             settings::reset_all_ranking,
             settings::app_info,
+            updates::update_state,
+            updates::update_check,
+            updates::update_install,
+            updates::update_restart,
             onboarding::system_access,
             onboarding::request_permission,
             onboarding::check_bar_hotkey,
@@ -338,7 +343,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             ChatStream,
             ChatsChanged,
             ShowChat,
-            ThemesChanged
+            ThemesChanged,
+            UpdateChanged
         ]);
 
     #[cfg(debug_assertions)]

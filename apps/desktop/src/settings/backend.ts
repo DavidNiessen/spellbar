@@ -51,6 +51,7 @@ import type {
   ThemeFileState,
   ToolInfo,
   ToolPolicy,
+  UpdateState,
 } from "./types";
 
 /**
@@ -91,6 +92,15 @@ export interface SettingsBackend {
   openConfigFile(file: ConfigFile, mode: OpenMode): Promise<void>;
   resetAllRanking(): Promise<void>;
   appInfo(): Promise<AppInfo>;
+  /** Where app updates stand. */
+  updateState(): Promise<UpdateState>;
+  /** Asks the release server for a newer version now; resolves with the new state. */
+  checkForUpdates(): Promise<UpdateState>;
+  /** Downloads and installs the version the last check found; `onUpdateChanged` follows. */
+  installUpdate(): Promise<void>;
+  /** Restarts the app into the installed update. */
+  restartToUpdate(): Promise<void>;
+  onUpdateChanged(listener: (state: UpdateState) => void): Unlisten;
   /** The loaded plugins with their capabilities, preferences and commands. */
   extensionList(): Promise<ExtensionSettings[]>;
   /**
@@ -296,6 +306,16 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
       await commands.resetAllRanking();
     },
     appInfo: () => commands.appInfo(),
+    updateState: () => commands.updateState(),
+    checkForUpdates: () => commands.updateCheck(),
+    installUpdate: async () => {
+      await commands.updateInstall();
+    },
+    restartToUpdate: async () => {
+      await commands.updateRestart();
+    },
+    onUpdateChanged: (listener) =>
+      deferUnlisten(events.updateChanged.listen((event) => listener(event.payload.state))),
     extensionList: () => commands.extensionList(),
     saveExtensionPreferences: (plugin, command, values) =>
       commands.saveExtensionPreferences(plugin, command, values),
