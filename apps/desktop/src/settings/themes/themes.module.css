@@ -96,7 +96,14 @@
   list-style: none;
 }
 
+/* Cards in a row are as tall as the tallest, with their actions along the bottom. */
+.gallery > li {
+  display: flex;
+}
+
 .card {
+  flex: 1;
+  min-width: 0;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -222,6 +229,7 @@
 .cardActions {
   display: flex;
   flex-wrap: wrap;
+  margin-top: auto;
   gap: var(--g-space-1);
   padding: 0 var(--g-space-1) var(--g-space-1);
 }
