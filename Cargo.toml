@@ -81,6 +81,7 @@ objc2-core-services = { version = "0.3", default-features = false }
 objc2-user-notifications = { version = "0.3", default-features = false }
 objc2-contacts = { version = "0.3", default-features = false }
 objc2-event-kit = { version = "0.3", default-features = false }
+objc2-vision = { version = "0.3", default-features = false }
 tempfile = "3"
 dirs = "7"
 auto-launch = "0.6"
