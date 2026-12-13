@@ -66,6 +66,11 @@ impl WorkflowApp for TestApp {
 }
 
 struct Fixture {
+    // Kept for its lifetime: dropping it deletes the folder. Only the Unix file tests read it.
+    #[cfg_attr(
+        not(unix),
+        expect(dead_code, reason = "kept alive, read by the Unix tests")
+    )]
     dir: tempfile::TempDir,
     app: Arc<TestApp>,
     engine: Arc<SearchEngine>,

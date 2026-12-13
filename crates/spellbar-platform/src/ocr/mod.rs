@@ -12,7 +12,8 @@
 
 #[cfg(any(target_os = "linux", test))]
 mod tesseract_langs;
-#[cfg(test)]
+// Draws text into a PNG for the Tesseract tests; only the Linux engine is tested on images.
+#[cfg(all(test, target_os = "linux"))]
 mod test_image;
 
 #[cfg(target_os = "linux")]
