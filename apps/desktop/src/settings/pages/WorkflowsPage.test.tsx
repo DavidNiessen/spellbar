@@ -163,7 +163,7 @@ describe("workflows settings", () => {
     expect(steps[0]?.textContent).toContain("1. Tidy the text");
     expect(steps[0]?.textContent).toContain("good morning");
     expect(steps[1]?.textContent).toContain("Übersetzung: good morning");
-    expect(steps[2]?.textContent).toContain("Would show “German”");
+    expect(steps[2]?.textContent).toContain("Would show in the bar “German”");
     // The test run is in the history.
     const runs = await screen.findByRole("list", { name: "Recent runs" });
     await within(runs).findByText(/Test run/);
