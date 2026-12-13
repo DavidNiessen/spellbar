@@ -4,8 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ItemIcon } from "../../bar/ItemIcon";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
-import { rowAnchor, Switch } from "../controls";
-import type { CommandGroup, CommandRow } from "../types";
+import { Button, rowAnchor, Select, Switch } from "../controls";
+import type { CommandGroup, CommandRow, HotkeyMode } from "../types";
+import { LaunchOptionsDialog, launchSummary } from "./LaunchOptions";
 import styles from "./pages.module.css";
 import { QuickKeys } from "./QuickKeys";
 
@@ -117,9 +118,11 @@ export function CommandsPage() {
 }
 
 function CommandTableRow({ row }: { row: CommandRow }) {
-  const { backend, platform } = useSettings();
+  const { backend } = useSettings();
   const [problem, setProblem] = useState<string | null>(null);
+  const [launching, setLaunching] = useState(false);
   const problemId = `command-${row.id}-problem`;
+  const launch = row.launch ? launchSummary(row.launch) : null;
 
   const run = async (task: Promise<void>) => {
     try {
@@ -142,9 +145,23 @@ function CommandTableRow({ row }: { row: CommandRow }) {
           />
           <span className={styles.nameText}>
             <span className={styles.title}>{row.title}</span>
-            {row.subtitle && <span className={styles.subtitle}>{row.subtitle}</span>}
+            {(launch ?? row.subtitle) && (
+              <span className={styles.subtitle}>{launch ?? row.subtitle}</span>
+            )}
           </span>
+          {row.launch && (
+            <Button
+              variant="quiet"
+              className={styles.launchButton}
+              aria-label={`Launch options for ${row.title}`}
+              title="Arguments, environment, administrator rights and presets"
+              onClick={() => setLaunching(true)}
+            >
+              Launch…
+            </Button>
+          )}
         </span>
+        {launching && <LaunchOptionsDialog row={row} onClose={() => setLaunching(false)} />}
         {problem && (
           <p id={problemId} className={styles.rowProblem} role="alert">
             {problem}
@@ -160,19 +177,11 @@ function CommandTableRow({ row }: { row: CommandRow }) {
         />
       </td>
       <td>
-        <div className={styles.hotkeyCell}>
-          <HotkeyRecorder
-            control={{ "aria-describedby": problem ? problemId : undefined }}
-            label={`Hotkey for ${row.title}`}
-            value={row.hotkey ?? ""}
-            placeholder="Record"
-            required={false}
-            platform={platform}
-            onChange={(hotkey) =>
-              void run(backend.setHotkey(row.id, hotkey || null, row.hotkeyMode))
-            }
-          />
-        </div>
+        <HotkeyCell
+          row={row}
+          describedBy={problem ? problemId : undefined}
+          onSave={(hotkey, mode) => run(backend.setHotkey(row.id, hotkey, mode))}
+        />
       </td>
       <td>
         <Switch
@@ -189,7 +198,58 @@ function CommandTableRow({ row }: { row: CommandRow }) {
  * An alias, edited in place: saved on Enter or when focus leaves, put back with Escape. An
  * empty field removes the alias; the item's own alias shows as the placeholder.
  */
-function AliasField({
+const HOTKEY_MODES: readonly { value: HotkeyMode; label: string }[] = [
+  { value: "open", label: "Open" },
+  { value: "toggle", label: "Toggle" },
+];
+
+/**
+ * A command's hotkey: the recorder, and for applications what a press does when the app is
+ * in front already (APP-2): open it again, or hide it (toggle).
+ */
+export function HotkeyCell({
+  row,
+  describedBy,
+  onSave,
+}: {
+  row: CommandRow;
+  describedBy: string | undefined;
+  onSave(hotkey: string | null, mode: HotkeyMode): Promise<void>;
+}) {
+  const { platform } = useSettings();
+  return (
+    <div className={styles.hotkeyCell}>
+      <HotkeyRecorder
+        control={{ "aria-describedby": describedBy }}
+        label={`Hotkey for ${row.title}`}
+        value={row.hotkey ?? ""}
+        placeholder="Record"
+        required={false}
+        platform={platform}
+        onChange={(hotkey) => void onSave(hotkey || null, row.hotkeyMode)}
+      />
+      {row.application && row.hotkey && (
+        <span
+          className={styles.hotkeyMode}
+          title="Toggle hides the app when its window is in front already"
+        >
+          <Select
+            label={`What the hotkey of ${row.title} does when it is in front`}
+            value={row.hotkeyMode}
+            options={HOTKEY_MODES}
+            onChange={(mode) => void onSave(row.hotkey, mode)}
+          />
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * An alias, edited in place: saved on Enter or when focus leaves, put back with Escape. An
+ * empty field removes the alias; the item's own alias shows as the placeholder.
+ */
+export function AliasField({
   row,
   describedBy,
   onSave,

@@ -46,6 +46,7 @@ export function GeneralPage() {
           description="Opens and closes the bar from any app."
           controlId="general-hotkey"
           problem={hotkey.problem}
+          setting={hotkey.key}
         >
           <HotkeyRecorder
             control={{
@@ -75,6 +76,7 @@ export function GeneralPage() {
           description="Starts Spellbar in the background when you log in."
           controlId="general-login"
           problem={login.problem}
+          setting={login.key}
         >
           <Switch
             id="general-login"
@@ -93,6 +95,7 @@ export function GeneralPage() {
           description="An icon to open Spellbar and its settings, and to quit."
           controlId="general-tray"
           problem={tray.problem}
+          setting={tray.key}
         >
           <Switch
             id="general-tray"
@@ -107,6 +110,7 @@ export function GeneralPage() {
           description="When the bar opens again after this long, it starts over at root search instead of where you left it."
           controlId="general-pop"
           problem={popToRoot.problem}
+          setting={popToRoot.key}
         >
           <Select
             id="general-pop"
@@ -132,6 +136,7 @@ export function GeneralPage() {
           description="Press ↑ on an empty search to bring back what you searched before. Turning this off forgets the searches kept so far."
           controlId="general-history"
           problem={history.problem}
+          setting={history.key}
         >
           <Switch
             id="general-history"
@@ -146,6 +151,7 @@ export function GeneralPage() {
           description="Rank and suggest by what you are doing: the app in front, the web site or repository it shows, and whether text is selected. Learned on this computer only; turning this off forgets it."
           controlId="general-context"
           problem={context.problem}
+          setting={context.key}
         >
           <Switch
             id="general-context"

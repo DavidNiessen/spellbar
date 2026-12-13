@@ -77,6 +77,11 @@ pub struct SettingsState {
     pub error: Option<String>,
     /// The file's path.
     pub path: String,
+    /// The system whose overrides apply: `macos`, `windows` or `linux` (SET-3).
+    pub os: String,
+    /// Settings whose value comes from this system's `[os.<os>.<table>]` override, as
+    /// `table.key`.
+    pub overrides: Vec<String>,
 }
 
 /// `settings.toml` changed, from the window or by hand. Sent to every window: the bar and
@@ -139,14 +144,21 @@ impl SettingsRuntime {
 
     /// The file as the window shows it.
     pub fn state(&self) -> SettingsState {
-        let (settings, problems) = self
-            .store
-            .read(|file| (file.settings().clone(), file.problems().to_vec()));
+        let (settings, problems, os, overrides) = self.store.read(|file| {
+            (
+                file.settings().clone(),
+                file.problems().to_vec(),
+                file.os(),
+                file.overrides().to_vec(),
+            )
+        });
         SettingsState {
             settings,
             problems,
             error: self.store.error(),
             path: self.store.path().display().to_string(),
+            os: os.to_owned(),
+            overrides,
         }
     }
 

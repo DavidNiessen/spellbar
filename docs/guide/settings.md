@@ -17,7 +17,7 @@ parse is never overwritten, and the last good version stays in use until you fix
 | File | Holds |
 | --- | --- |
 | `settings.toml` | general settings: hotkey, appearance, updates, clipboard, files, AI, plugins, logging |
-| `commands.toml` | favorites, aliases, hotkeys, turned-off commands, scope keywords |
+| `commands.toml` | favorites, aliases, hotkeys and their mode, turned-off commands, scope keywords, [launch options of apps](applications.md#launch-options-and-presets) |
 | `snippets.toml` | [snippets](snippets.md) and text expansion |
 | `quicklinks.toml` | [quicklinks](quicklinks.md) |
 | `scripts.toml` | folders of [script commands](script-commands.md) |
@@ -86,6 +86,37 @@ blocked-apps = "minimize"   # "quit", "warn"
 do-not-disturb = true       # where the system allows it
 focus-bar = true
 ```
+
+## Settings for one system
+
+Any table of `settings.toml` can be overridden for one operating system in `[os.macos]`,
+`[os.windows]` or `[os.linux]`. A key there wins over the same key in the shared table on that
+system; the other systems' overrides are kept but not used, so one synced file serves every
+computer:
+
+```toml
+[bar]
+hotkey = "Alt+Space"
+
+[os.macos.bar]
+hotkey = "Super+Space"      # on macOS only
+
+[os.linux.files]
+roots = ["~", "/data"]
+```
+
+The settings window marks an overridden setting with “macOS only” (or Windows, Linux), and
+changing it there changes the override. **Use Shared Value** removes the override, so the
+shared value applies again. Keys Spellbar does not know are reported in every system's
+override; wrong values only in the one for the system you are on.
+
+## Commands and extensions
+
+Settings › Commands lists every command and app with its alias, hotkey and whether root search
+shows it. Applications with a hotkey choose **Open** or **Toggle** (hide the app when it is in
+front), and **Launch…** sets their [launch options](applications.md#launch-options-and-presets).
+Settings › Extensions shows the same settings for each plugin command, next to the command's
+own preferences, under the plugin in the tree.
 
 ## Where files live
 

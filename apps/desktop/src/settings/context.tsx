@@ -16,6 +16,10 @@ export interface SettingsContextValue {
   problem(key: string): string | null;
   /** Shows another page of the window. */
   openPage(page: string): void;
+  /** Whether a key's value comes from this system's `[os.<os>]` override (SET-3). */
+  overridden(key: string): boolean;
+  /** Removes this system's override of a key; resolves to `null`, or why it failed. */
+  removeOverride(key: string): Promise<string | null>;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -46,6 +50,17 @@ export function SettingsProvider({
     },
     [backend, onState],
   );
+  const removeOverride = useCallback(
+    async (key: string) => {
+      try {
+        onState(await backend.removeOverride(key));
+        return null;
+      } catch (error) {
+        return errorMessage(error);
+      }
+    },
+    [backend, onState],
+  );
   const value = useMemo<SettingsContextValue>(
     () => ({
       backend,
@@ -55,10 +70,17 @@ export function SettingsProvider({
       update,
       problem: (key) => state.problems.find((problem) => problem.key === key)?.message ?? null,
       openPage,
+      overridden: (key) => state.overrides.includes(key),
+      removeOverride,
     }),
-    [backend, platform, state, update, openPage],
+    [backend, platform, state, update, openPage, removeOverride],
   );
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
+}
+
+/** The settings context where there is one, for controls also used outside the window. */
+export function useOptionalSettings(): SettingsContextValue | null {
+  return useContext(SettingsContext);
 }
 
 export function useSettings(): SettingsContextValue {

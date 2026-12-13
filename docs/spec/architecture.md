@@ -1557,7 +1557,7 @@ search history and remembered arguments).
 
 | Data | Where | Format |
 | --- | --- | --- |
-| Settings, hotkeys, aliases, quicklinks, snippets, workflows, installed plugin list | config folder | TOML, hot reloaded, per-OS sections `[os.macos]`, `[os.windows]`, `[os.linux]` |
+| Settings, hotkeys, aliases, quicklinks, snippets, workflows, installed plugin list | config folder | TOML, hot reloaded; `settings.toml` takes per-OS sections `[os.macos]`, `[os.windows]`, `[os.linux]` (section 8.1) |
 | Notes | notes folder (`[notes] folder`, else the data folder's `notes/`); pins in the data folder, `notes.json` | Markdown files; JSON |
 | Focus sessions and history | data folder, `focus.json` | JSON |
 | Frecency, history, clipboard | data folder | SQLite |
@@ -1682,7 +1682,20 @@ on its line and above it along. Problems in single settings (an alias with space
 twice, a hotkey that does not parse or is used twice, an unknown key) are logged and leave
 that setting out; unknown keys are kept. A `[scopes]` table sets the keywords of search
 scopes (section 4) by scope ID: a keyword, a list of keywords, or `false` to turn the scope
-off. The alias form refuses an alias that any other item
+off. Applications also keep how they start (APP-2): `arguments` (a list), `environment` (a
+table of strings), `working-directory` (absolute or `~`) and `run-as-administrator` are the
+default preset, which Open, the alias and the hotkey use, and `[[commands."<item ID>".presets]]`
+tables with a `name` and the same keys add an "Open with “name”" action each
+(`spellbar_builtins::customize::launch`; the desktop app hands them to the applications
+provider as `AppLaunch` whenever the file changes). The settings window edits them in
+Settings › Commands › Launch…, with the arguments as one shell-quoted line and the
+environment as `NAME=value` lines, and refuses administrator rights where the platform cannot
+grant them (macOS; Flatpak, Snap and packaged Windows apps; Linux without `pkexec`). The
+applications provider adds Quit and Force Quit… to every app: `spellbar_platform::apps::quit`
+uses `NSRunningApplication terminate`/`forceTerminate` for the bundle ID on macOS, and
+elsewhere asks the top process of each tree the app runs (`is_app_process`) to quit
+(`WM_CLOSE` to its windows, `SIGTERM`) or ends it (`TerminateProcess`, `SIGKILL`); Force
+Quit asks first. The alias form refuses an alias that any other item
 has, its own or the user's, and names that item; the hotkey form refuses a chord another
 item has, Spellbar's own hotkey, and one the OS will not register (Spellbar registers and
 releases it to find out).
@@ -1695,6 +1708,16 @@ ran with, the first missing one focused), and one whose action asks for confirma
 with that question; an
 application in toggle mode whose window is in front has its windows minimized instead. Hotkeys
 the OS refuses after a hand edit are named in the HUD.
+
+**Per-OS overrides.** Every table of `settings.toml` may be repeated under
+`[os.macos.<table>]`, `[os.windows.<table>]` or `[os.linux.<table>]`. Precedence, per key: the
+override of the running system, then the shared table, then the default; a wrong value in the
+override reports the problem under the key (prefixed with the override's table) and falls back
+to the default, not to the shared value, so a mistake is visible. Overrides of other systems
+are kept and checked for unknown keys only. `SettingsState` carries `os` and `overrides` (the
+keys whose value comes from an override); the settings window marks those rows "<system>
+only", writes a change to the override (where the value comes from) and offers Use Shared
+Value (`remove_setting_override`), which deletes the key and empty override tables.
 
 **General settings** live in `settings.toml` (`spellbar_builtins::general`), edited through
 `toml_edit` like the other files: a change rewrites one value in place, so comments, order and

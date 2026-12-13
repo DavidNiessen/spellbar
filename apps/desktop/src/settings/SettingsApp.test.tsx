@@ -295,6 +295,76 @@ describe("commands page", () => {
   });
 });
 
+describe("commands page: applications", () => {
+  it("chooses whether an app's hotkey opens or toggles it", async () => {
+    const { user, backend } = setup("commands");
+    // Only applications with a hotkey get the choice.
+    const mode = await screen.findByRole("combobox", {
+      name: "What the hotkey of Firefox does when it is in front",
+    });
+    expect(
+      screen.queryByRole("combobox", {
+        name: "What the hotkey of Calculator does when it is in front",
+      }),
+    ).toBeNull();
+    await user.selectOptions(mode, "toggle");
+    await waitFor(async () => {
+      const rows = (await backend.commandList()).flatMap((group) => group.commands);
+      const firefox = rows.find((row) => row.title === "Firefox");
+      expect(firefox?.hotkeyMode).toBe("toggle");
+      expect(firefox?.hotkey).toBe("Ctrl+Alt+F");
+    });
+  });
+
+  it("edits launch arguments, environment and presets", async () => {
+    const { user, backend } = setup("commands");
+    // Firefox has a custom launch and one preset, which the row says.
+    expect(await screen.findByText("Custom launch · 1 preset")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Launch options for Calculator" }));
+    const dialog = screen.getByRole("dialog", { name: "Launch Options for Calculator" });
+    const fields = within(dialog);
+    expect(fields.getAllByLabelText("Arguments")[0]).toHaveFocus();
+    await user.type(fields.getAllByLabelText("Arguments")[0] as HTMLElement, "--mode=advanced");
+    await user.click(fields.getByRole("button", { name: "Add Preset" }));
+    // A preset needs a name.
+    await user.click(fields.getByRole("button", { name: "Save" }));
+    expect(await fields.findByRole("alert")).toHaveTextContent("Give the preset a name");
+    await user.type(fields.getAllByLabelText("Name")[0] as HTMLElement, "Scientific");
+    await user.type(fields.getAllByLabelText("Environment")[1] as HTMLElement, "GDK_SCALE");
+    await user.click(fields.getByRole("button", { name: "Save" }));
+    expect(await fields.findByRole("alert")).toHaveTextContent("NAME=value");
+    await user.type(fields.getAllByLabelText("Environment")[1] as HTMLElement, "=2");
+    await user.click(fields.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const rows = (await backend.commandList()).flatMap((group) => group.commands);
+    const launch = rows.find((row) => row.title === "Calculator")?.launch;
+    expect(launch?.default.arguments).toBe("--mode=advanced");
+    expect(launch?.presets).toEqual([
+      {
+        name: "Scientific",
+        arguments: "",
+        environment: "GDK_SCALE=2",
+        workingDirectory: null,
+        administrator: false,
+      },
+    ]);
+    await waitFor(() => expect(screen.getAllByText("Custom launch · 1 preset")).toHaveLength(2));
+  });
+});
+
+describe("per-system overrides", () => {
+  it("marks a setting this system overrides and uses the shared value on request", async () => {
+    const { user, backend } = setup();
+    expect(screen.queryByText("Linux only")).toBeNull();
+    act(() => backend.handEdit({ overrides: ["bar.hotkey"] }));
+    const tag = await screen.findByText("Linux only");
+    expect(tag.getAttribute("title")).toContain("[os.linux.bar]");
+    await user.click(screen.getByRole("button", { name: "Use Shared Value" }));
+    await waitFor(() => expect(screen.queryByText("Linux only")).toBeNull());
+    expect((await backend.state()).overrides).toEqual([]);
+  });
+});
+
 describe("fallback commands page", () => {
   it("moves list entries", () => {
     expect(move(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);

@@ -17,5 +17,5 @@ export function useField(key: string) {
     },
     [update],
   );
-  return { save, problem: refused ?? problem(key), setRefused };
+  return { save, problem: refused ?? problem(key), setRefused, key };
 }

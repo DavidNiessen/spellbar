@@ -28,6 +28,7 @@ import type {
   Icon,
   InstalledPlugin,
   InstalledThemeInfo,
+  LaunchForm,
   LibrarySummary,
   LocalServerFields,
   McpServerConfig,
@@ -80,10 +81,14 @@ import type {
 export interface SettingsBackend {
   state(): Promise<SettingsState>;
   update(change: SettingChange): Promise<SettingsState>;
+  /** Removes this system's override of a setting (`bar.hotkey`) in `settings.toml`. */
+  removeOverride(key: string): Promise<SettingsState>;
   commandList(): Promise<CommandGroup[]>;
   setAlias(itemId: string, alias: string | null): Promise<void>;
   setHotkey(itemId: string, hotkey: string | null, mode: HotkeyMode): Promise<void>;
   setEnabled(itemId: string, enabled: boolean): Promise<void>;
+  /** Saves how an application starts: Open's preset and its named presets (APP-2). */
+  setLaunch(itemId: string, launch: LaunchForm): Promise<void>;
   /** Short aliases worth giving commands the user often finds by typing (BAR-16). */
   quickKeySuggestions(): Promise<QuickKeyRow[]>;
   /** Stops suggesting a quick key for this command, until ranking is reset. */
@@ -354,6 +359,7 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
   return {
     state: () => commands.settingsState(),
     update: (change) => commands.updateSetting(change),
+    removeOverride: (key) => commands.removeSettingOverride(key),
     commandList: () => commands.commandList(),
     setAlias: async (itemId, alias) => {
       await commands.setCommandAlias(itemId, alias);
@@ -363,6 +369,9 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     },
     setEnabled: async (itemId, enabled) => {
       await commands.setCommandEnabled(itemId, enabled);
+    },
+    setLaunch: async (itemId, launch) => {
+      await commands.setCommandLaunch(itemId, launch);
     },
     quickKeySuggestions: () => commands.quickKeySuggestions(),
     dismissQuickKey: async (itemId) => {

@@ -49,6 +49,8 @@ export type {
   InstalledPlugin_Serialize as InstalledPlugin,
   InstalledThemeInfo_Serialize as InstalledThemeInfo,
   LastRun_Serialize as LastRun,
+  LaunchForm_Serialize as LaunchForm,
+  LaunchPresetForm_Serialize as LaunchPresetForm,
   LayoutDisplay,
   LayoutPosition,
   LibrarySummary_Serialize as LibrarySummary,

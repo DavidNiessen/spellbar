@@ -132,6 +132,7 @@ export function UpdateRows({
           description="Looks for a new version once a day and tells you when there is one. Nothing is installed without asking."
           controlId="about-auto-update"
           problem={automatic.problem}
+          setting={automatic.key}
         >
           <Switch
             id="about-auto-update"

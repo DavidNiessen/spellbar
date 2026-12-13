@@ -83,6 +83,7 @@ export function HyperKeySection() {
         description={`Turns a key into ${hyperModifiers(platform)} held together, for shortcuts no app uses. Give it to commands as their hotkey.`}
         controlId="general-hyper"
         problem={enabled.problem}
+        setting={enabled.key}
       >
         <Switch
           id="general-hyper"
@@ -116,6 +117,7 @@ export function HyperKeySection() {
         description="The key that becomes the hyper key. It stops doing what it did before while the hyper key is on."
         controlId="general-hyper-key"
         problem={key.problem}
+        setting={key.key}
       >
         <Select
           id="general-hyper-key"
@@ -132,6 +134,7 @@ export function HyperKeySection() {
         description="What pressing the key alone, briefly, does."
         controlId="general-hyper-quick"
         problem={quick.problem}
+        setting={quick.key}
       >
         <Select
           id="general-hyper-quick"

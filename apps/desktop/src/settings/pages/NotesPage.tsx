@@ -71,6 +71,7 @@ export function NotesPage() {
         description="Find notes by title from the bar. Type “n” and Space to search inside them."
         controlId="notes-in-root-switch"
         problem={inRoot.problem}
+        setting={inRoot.key}
       >
         <Switch
           id="notes-in-root-switch"

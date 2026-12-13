@@ -180,6 +180,7 @@ export function ScriptsPage() {
             description="Every shortcut from the Shortcuts app is a command you can run with input, the clipboard or the selected text. Open Automations in the bar to see them by folder next to your scripts."
             controlId="automations-shortcuts"
             problem={shortcuts.problem}
+            setting={shortcuts.key}
           >
             <Switch
               id="automations-shortcuts"
@@ -257,6 +258,7 @@ export function AdvancedPage() {
           description="How much Spellbar writes to its log. More detail helps when reporting a problem."
           controlId="advanced-log-level"
           problem={logLevel.problem}
+          setting={logLevel.key}
         >
           <Select
             id="advanced-log-level"

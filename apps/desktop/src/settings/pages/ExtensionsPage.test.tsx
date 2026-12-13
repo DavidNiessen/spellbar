@@ -36,6 +36,32 @@ describe("extensions page", () => {
     });
   });
 
+  it("sets a command's alias and hotkey and hides it from root search", async () => {
+    const { user, backend } = setup();
+    const tree = await screen.findByRole("navigation", { name: "Extensions" });
+    await user.click(within(tree).getByRole("button", { name: "Search Issues" }));
+    const alias = await screen.findByRole("textbox", { name: "Alias for Search Issues" });
+    expect(alias).toHaveProperty("value", "is");
+    await user.clear(alias);
+    await user.type(alias, "iss{Enter}");
+    const recorder = screen.getByRole("textbox", { name: "Hotkey for Search Issues" });
+    recorder.focus();
+    await user.keyboard("{Control>}{Alt>}i{/Alt}{/Control}");
+    await user.click(screen.getByRole("switch", { name: "Show Search Issues in root search" }));
+    await waitFor(async () => {
+      const rows = (await backend.commandList()).flatMap((group) => group.commands);
+      const row = rows.find(
+        (candidate) => candidate.id === "plugins:spellbar.issues/search-issues",
+      );
+      expect(row?.alias).toBe("iss");
+      expect(row?.hotkey).toBe("Ctrl+Alt+I");
+      expect(row?.enabled).toBe(false);
+    });
+    // Commands search does not list have no search settings.
+    await user.click(within(tree).getByRole("button", { name: "Issues Menu" }));
+    expect(screen.queryByRole("textbox", { name: /^Alias for/ })).toBeNull();
+  });
+
   it("saves preferences and shows what was not accepted", async () => {
     const { user, backend } = setup();
     const author = (await screen.findByRole("textbox", { name: "Author" })) as HTMLInputElement;

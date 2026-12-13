@@ -58,6 +58,7 @@ export function DeveloperPage() {
               : "Search Projects looks in the usual folders for code. Add a folder to choose your own."
           }
           problem={roots.problem}
+          setting={roots.key}
           stacked
         >
           <ul className={styles.pathList} aria-label="Project folders">
@@ -93,6 +94,7 @@ export function DeveloperPage() {
           label="Editor"
           description="Projects open in this application."
           problem={editor.problem}
+          setting={editor.key}
           configured={settings.developer.editor}
           current={tools?.editor ?? null}
           onChoose={() => setPicking("editor")}
@@ -103,6 +105,7 @@ export function DeveloperPage() {
           label="Terminal"
           description="Projects and SSH hosts open in this terminal."
           problem={terminal.problem}
+          setting={terminal.key}
           configured={settings.developer.terminal}
           current={tools?.terminal ?? null}
           onChoose={() => setPicking("terminal")}
@@ -129,6 +132,7 @@ function ToolRow({
   label,
   description,
   problem,
+  setting,
   configured,
   current,
   onChoose,
@@ -138,6 +142,8 @@ function ToolRow({
   label: string;
   description: string;
   problem: string | null;
+  /** The key in `settings.toml`. */
+  setting: string;
   /** What the settings name; empty when Spellbar picks. */
   configured: string;
   current: AppChoice | null;
@@ -149,7 +155,7 @@ function ToolRow({
   if (current) shown = configured ? current.name : `Automatic (${current.name})`;
   else shown = configured ? `${configured} (not installed)` : "None found";
   return (
-    <SettingRow id={id} label={label} description={description} problem={problem}>
+    <SettingRow id={id} label={label} description={description} problem={problem} setting={setting}>
       <div className={styles.buttonRow}>
         <span className={styles.toolChoice}>
           {current && (

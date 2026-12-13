@@ -135,6 +135,7 @@ export function AppearancePage() {
           label="Appearance"
           description="System follows the light or dark mode of your computer."
           problem={mode.problem}
+          setting={mode.key}
         >
           <Segmented
             label="Appearance"
@@ -149,6 +150,7 @@ export function AppearancePage() {
           description="Turns off animations in Spellbar, including the fade between themes. Spellbar also does this when your system asks for less motion."
           controlId="appearance-motion"
           problem={motion.problem}
+          setting={motion.key}
         >
           <Switch
             id="appearance-motion"
@@ -164,6 +166,7 @@ export function AppearancePage() {
           label="Interface Size"
           description="Makes the whole bar larger, its text included."
           problem={size.problem}
+          setting={size.key}
         >
           <Segmented
             label="Interface Size"
@@ -178,6 +181,7 @@ export function AppearancePage() {
           description="Shows only the search field until you type. Press ↓ to see your favorites and recent items."
           controlId="appearance-compact"
           problem={compact.problem}
+          setting={compact.key}
         >
           <Switch
             id="appearance-compact"
