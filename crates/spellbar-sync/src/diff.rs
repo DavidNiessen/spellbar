@@ -93,7 +93,7 @@ pub fn lines(text: &str) -> Vec<&str> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
-pub enum ChangeKind {
+pub enum FileChangeKind {
     /// The file is new.
     Added,
     /// The file is deleted.
@@ -106,11 +106,11 @@ pub enum ChangeKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
-pub struct Change {
+pub struct FileChange {
     /// The path relative to the folder.
     pub path: String,
     /// How it changes.
-    pub kind: ChangeKind,
+    pub kind: FileChangeKind,
     /// Lines added.
     pub added: u32,
     /// Lines removed.
@@ -121,28 +121,28 @@ pub struct Change {
 }
 
 /// The files that differ between `from` and `to`, by path.
-pub fn changes(from: &Tree, to: &Tree) -> Vec<Change> {
+pub fn changes(from: &Tree, to: &Tree) -> Vec<FileChange> {
     let mut out = Vec::new();
     let empty = File::text("");
     for (path, old) in from {
         match to.get(path) {
-            None => out.push(change(path, ChangeKind::Removed, old, &empty)),
-            Some(new) if new != old => out.push(change(path, ChangeKind::Modified, old, new)),
+            None => out.push(change(path, FileChangeKind::Removed, old, &empty)),
+            Some(new) if new != old => out.push(change(path, FileChangeKind::Modified, old, new)),
             Some(_) => {}
         }
     }
     for (path, new) in to {
         if !from.contains_key(path) {
-            out.push(change(path, ChangeKind::Added, &empty, new));
+            out.push(change(path, FileChangeKind::Added, &empty, new));
         }
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
     out
 }
 
-fn change(path: &str, kind: ChangeKind, old: &File, new: &File) -> Change {
+fn change(path: &str, kind: FileChangeKind, old: &File, new: &File) -> FileChange {
     let (Some(old), Some(new)) = (old.as_text(), new.as_text()) else {
-        return Change {
+        return FileChange {
             path: path.to_owned(),
             kind,
             added: 0,
@@ -151,7 +151,7 @@ fn change(path: &str, kind: ChangeKind, old: &File, new: &File) -> Change {
         };
     };
     let (preview, added, removed) = unified(old, new);
-    Change {
+    FileChange {
         path: path.to_owned(),
         kind,
         added,
@@ -248,9 +248,9 @@ mod tests {
         assert_eq!(
             kinds,
             [
-                ("a.toml", ChangeKind::Modified),
-                ("gone.toml", ChangeKind::Removed),
-                ("new.toml", ChangeKind::Added),
+                ("a.toml", FileChangeKind::Modified),
+                ("gone.toml", FileChangeKind::Removed),
+                ("new.toml", FileChangeKind::Added),
             ]
         );
         assert_eq!(list[0].preview.as_deref(), Some(" one\n-two\n+2\n three\n"));

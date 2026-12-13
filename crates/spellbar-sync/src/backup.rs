@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::archive::{self, ArchiveError, Manifest};
-use crate::diff::{self, Change};
+use crate::diff::{self, FileChange};
 use crate::scope;
 use crate::tree::{self, Tree};
 
@@ -30,7 +30,7 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
-pub enum Reason {
+pub enum BackupReason {
     /// On the schedule.
     Scheduled,
     /// By hand; kept until deleted.
@@ -47,7 +47,7 @@ pub enum Reason {
     BeforePack,
 }
 
-impl Reason {
+impl BackupReason {
     /// The name used in file names and manifests.
     pub fn as_str(self) -> &'static str {
         match self {
@@ -87,7 +87,7 @@ pub struct BackupInfo {
     #[cfg_attr(feature = "specta", specta(type = f64))]
     pub created_ms: i64,
     /// Why.
-    pub reason: Reason,
+    pub reason: BackupReason,
     /// The computer it was made on.
     pub machine: String,
     /// How many files it holds.
@@ -210,7 +210,8 @@ impl Backups {
                 Some(BackupInfo {
                     id,
                     created_ms: manifest.created_ms,
-                    reason: Reason::parse(&manifest.reason).unwrap_or(Reason::Scheduled),
+                    reason: BackupReason::parse(&manifest.reason)
+                        .unwrap_or(BackupReason::Scheduled),
                     machine: manifest.machine,
                     files: u32::try_from(manifest.files).unwrap_or(u32::MAX),
                     size: entry.metadata().map_or(0, |metadata| metadata.len()),
@@ -236,13 +237,17 @@ impl Backups {
     /// # Errors
     ///
     /// Fails when the config folder cannot be read or the backup cannot be written.
-    pub fn create(&self, reason: Reason, now_ms: i64) -> Result<Option<BackupInfo>, ArchiveError> {
+    pub fn create(
+        &self,
+        reason: BackupReason,
+        now_ms: i64,
+    ) -> Result<Option<BackupInfo>, ArchiveError> {
         let files = self.current()?;
         let hash = tree::hash(&files);
         if let Some(newest) = self.list().first()
             && let Ok(path) = self.path_of(&newest.id)
             && archive::read_manifest(&path).is_ok_and(|manifest| manifest.hash == hash)
-            && reason != Reason::Manual
+            && reason != BackupReason::Manual
         {
             return Ok(None);
         }
@@ -296,7 +301,7 @@ impl Backups {
     /// # Errors
     ///
     /// Fails when the backup or the config folder cannot be read.
-    pub fn preview(&self, id: &str) -> Result<Vec<Change>, ArchiveError> {
+    pub fn preview(&self, id: &str) -> Result<Vec<FileChange>, ArchiveError> {
         let current = tree::collect(&self.config_dir, scope::is_synced)?;
         Ok(diff::changes(&current, &self.files(id)?))
     }
@@ -315,7 +320,7 @@ impl Backups {
         now_ms: i64,
     ) -> Result<Vec<String>, ArchiveError> {
         let wanted = self.files(id)?;
-        self.create(Reason::BeforeRestore, now_ms)?;
+        self.create(BackupReason::BeforeRestore, now_ms)?;
         let in_scope = |path: &str| {
             scope::is_synced(path) && paths.is_none_or(|paths| paths.iter().any(|p| p == path))
         };
@@ -338,7 +343,7 @@ impl Backups {
         let list = self.list();
         let entries: Vec<(i64, bool)> = list
             .iter()
-            .map(|info| (info.created_ms, info.reason == Reason::Manual))
+            .map(|info| (info.created_ms, info.reason == BackupReason::Manual))
             .collect();
         let keep = retained(&entries, policy, now_ms, offset_seconds);
         let mut deleted = Vec::new();
@@ -439,14 +444,14 @@ mod tests {
         let backups = Backups::new(dir.path().join("backups"), &config, "1.0.0", "laptop");
 
         let first = backups
-            .create(Reason::Scheduled, NOW)
+            .create(BackupReason::Scheduled, NOW)
             .expect("made")
             .expect("new");
         assert_eq!(first.files, 2, "the secret is left out");
         // Nothing changed: no second backup.
         assert_eq!(
             backups
-                .create(Reason::Scheduled, NOW + HOUR)
+                .create(BackupReason::Scheduled, NOW + HOUR)
                 .expect("checked"),
             None
         );
@@ -473,7 +478,7 @@ mod tests {
         );
         let list = backups.list();
         assert_eq!(list.len(), 2);
-        assert_eq!(list[0].reason, Reason::BeforeRestore);
+        assert_eq!(list[0].reason, BackupReason::BeforeRestore);
 
         let deleted = backups.prune(
             Retention {

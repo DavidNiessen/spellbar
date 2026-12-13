@@ -1,17 +1,17 @@
 //! Which files of the config folder travel between computers (SET-4).
 //!
-//! Every file in the config folder falls into one [`Class`]:
+//! Every file in the config folder falls into one [`FileClass`]:
 //!
-//! - [`Class::Synced`]: what the user made: settings, commands, snippets, quicklinks, script
+//! - [`FileClass::Synced`]: what the user made: settings, commands, snippets, quicklinks, script
 //!   commands, AI commands and presets, workflows, window layouts, themes, focus presets,
 //!   widgets, packs. A synced folder or a git repository carries these, exports and backups
 //!   hold them, and imports may replace them.
-//! - [`Class::Local`]: what belongs to this computer, such as the installed plugins and the
+//! - [`FileClass::Local`]: what belongs to this computer, such as the installed plugins and the
 //!   permissions granted to them in `plugins.lock`. Backups hold these, sync and exports
 //!   never do.
-//! - [`Class::Secret`]: keys and tokens. Never copied anywhere.
+//! - [`FileClass::Secret`]: keys and tokens. Never copied anywhere.
 //!
-//! Files no rule names are [`Class::Local`]: nothing travels that was not meant to. Hidden
+//! Files no rule names are [`FileClass::Local`]: nothing travels that was not meant to. Hidden
 //! files (`.git`, temporary files of atomic writes, `.DS_Store`) are not config files at
 //! all. Clipboard history, indexes, models, chats and the rest of the data folder are never
 //! in the config folder, so none of this applies to them.
@@ -22,7 +22,7 @@ use serde::Serialize;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
-pub enum Class {
+pub enum FileClass {
     /// Synced, exported, backed up.
     Synced,
     /// Backed up, never synced or exported.
@@ -34,132 +34,132 @@ pub enum Class {
 /// One rule: a file or a folder (ending in `/`) and its class.
 #[derive(Debug, Clone, Copy, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct Rule {
+pub struct SyncRule {
     /// A file name, or a folder ending in `/` whose files (at any depth) the rule covers.
     pub pattern: &'static str,
     /// How the files are treated.
-    pub class: Class,
+    pub class: FileClass,
     /// What the files hold, for people.
     pub what: &'static str,
 }
 
 /// The rules, as the settings window lists them.
-pub const RULES: &[Rule] = &[
-    Rule {
+pub const RULES: &[SyncRule] = &[
+    SyncRule {
         pattern: "settings.toml",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "Settings, with sections for each system and computer",
     },
-    Rule {
+    SyncRule {
         pattern: "commands.toml",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "Aliases, hotkeys, favorites and disabled commands",
     },
-    Rule {
+    SyncRule {
         pattern: "snippets.toml",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "Snippets",
     },
-    Rule {
+    SyncRule {
         pattern: "quicklinks.toml",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "Quicklinks",
     },
-    Rule {
+    SyncRule {
         pattern: "scripts.toml",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "Script command folders",
     },
-    Rule {
+    SyncRule {
         pattern: "scripts/",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "Script commands",
     },
-    Rule {
+    SyncRule {
         pattern: "ai-commands.toml",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "AI commands",
     },
-    Rule {
+    SyncRule {
         pattern: "ai-presets.json",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "AI chat presets",
     },
-    Rule {
+    SyncRule {
         pattern: "ai-providers.json",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "AI providers (their keys stay in the credential store)",
     },
-    Rule {
+    SyncRule {
         pattern: "ai-tools.json",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "What AI tools may do",
     },
-    Rule {
+    SyncRule {
         pattern: "mcp.json",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "MCP servers",
     },
-    Rule {
+    SyncRule {
         pattern: "workflows/",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "Workflows",
     },
-    Rule {
+    SyncRule {
         pattern: "window-layouts.toml",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "Window commands and layouts",
     },
-    Rule {
+    SyncRule {
         pattern: "themes/",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "Your themes",
     },
-    Rule {
+    SyncRule {
         pattern: "focus-presets.json",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "Focus presets",
     },
-    Rule {
+    SyncRule {
         pattern: "widgets.toml",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "Widgets",
     },
-    Rule {
+    SyncRule {
         pattern: "file-index.ignore",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "Files left out of file search",
     },
-    Rule {
+    SyncRule {
         pattern: "packs.toml",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "Added packs and the items they own",
     },
-    Rule {
+    SyncRule {
         pattern: "notes/",
-        class: Class::Synced,
+        class: FileClass::Synced,
         what: "Notes, when the notes folder is inside the config folder",
     },
-    Rule {
+    SyncRule {
         pattern: "plugins.lock",
-        class: Class::Local,
+        class: FileClass::Local,
         what: "Installed plugins, added marketplaces and the permissions granted on this computer",
     },
-    Rule {
+    SyncRule {
         pattern: "MIGRATED",
-        class: Class::Local,
+        class: FileClass::Local,
         what: "Left by a carry-over from an earlier name",
     },
-    Rule {
+    SyncRule {
         pattern: "mcp-token",
-        class: Class::Secret,
+        class: FileClass::Secret,
         what: "The token of Spellbar's MCP server (now kept in the data folder)",
     },
 ];
 
 /// The class of the file at `path` (relative to the config folder, `/`-separated), or
 /// `None` for hidden files, which are no config files.
-pub fn classify(path: &str) -> Option<Class> {
+pub fn classify(path: &str) -> Option<FileClass> {
     if path
         .split('/')
         .any(|part| part.starts_with('.') || part.is_empty())
@@ -174,17 +174,17 @@ pub fn classify(path: &str) -> Option<Class> {
                 .is_some_and(|rest| rest.starts_with('/')),
             None => path == rule.pattern,
         });
-    Some(rule.map_or(Class::Local, |rule| rule.class))
+    Some(rule.map_or(FileClass::Local, |rule| rule.class))
 }
 
 /// Whether the file at `path` is synced and exported.
 pub fn is_synced(path: &str) -> bool {
-    classify(path) == Some(Class::Synced)
+    classify(path) == Some(FileClass::Synced)
 }
 
 /// Whether the file at `path` goes into backups: synced and local files, never secrets.
 pub fn is_backed_up(path: &str) -> bool {
-    matches!(classify(path), Some(Class::Synced | Class::Local))
+    matches!(classify(path), Some(FileClass::Synced | FileClass::Local))
 }
 
 /// A `.gitignore` for a config folder kept in git: everything that is not synced.
@@ -193,7 +193,7 @@ pub fn gitignore() -> String {
         "# Written by Spellbar: files that belong to one computer or are secret.\n\
          # Spellbar commits only the synced files, whatever this file says.\n",
     );
-    for rule in RULES.iter().filter(|rule| rule.class != Class::Synced) {
+    for rule in RULES.iter().filter(|rule| rule.class != FileClass::Synced) {
         text.push('/');
         text.push_str(rule.pattern);
         text.push('\n');
@@ -250,16 +250,19 @@ mod tests {
 
     #[test]
     fn files_are_classified_by_name_and_folder() {
-        assert_eq!(classify("settings.toml"), Some(Class::Synced));
-        assert_eq!(classify("workflows/tidy.toml"), Some(Class::Synced));
-        assert_eq!(classify("scripts/deep/run.sh"), Some(Class::Synced));
-        assert_eq!(classify("themes/acme.midnight.json"), Some(Class::Synced));
-        assert_eq!(classify("plugins.lock"), Some(Class::Local));
-        assert_eq!(classify("mcp-token"), Some(Class::Secret));
+        assert_eq!(classify("settings.toml"), Some(FileClass::Synced));
+        assert_eq!(classify("workflows/tidy.toml"), Some(FileClass::Synced));
+        assert_eq!(classify("scripts/deep/run.sh"), Some(FileClass::Synced));
+        assert_eq!(
+            classify("themes/acme.midnight.json"),
+            Some(FileClass::Synced)
+        );
+        assert_eq!(classify("plugins.lock"), Some(FileClass::Local));
+        assert_eq!(classify("mcp-token"), Some(FileClass::Secret));
         // Unknown files stay on this computer.
-        assert_eq!(classify("notes.txt"), Some(Class::Local));
-        assert_eq!(classify("workflows"), Some(Class::Local));
-        assert_eq!(classify("workflowsX/a.toml"), Some(Class::Local));
+        assert_eq!(classify("notes.txt"), Some(FileClass::Local));
+        assert_eq!(classify("workflows"), Some(FileClass::Local));
+        assert_eq!(classify("workflowsX/a.toml"), Some(FileClass::Local));
         // Hidden files are not config files.
         assert_eq!(classify(".git/config"), None);
         assert_eq!(classify(".settings.toml.12.tmp"), None);

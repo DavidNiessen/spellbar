@@ -28,7 +28,7 @@ use sha2::{Digest as _, Sha256};
 use spellbar_config::list::{self, ListDocument};
 use toml_edit::{ArrayOfTables, DocumentMut, Item as TomlItem, Table};
 
-use crate::diff::{self, Change};
+use crate::diff::{self, FileChange};
 use crate::tree::{self, File, Tree};
 
 /// The manifest at the root of a pack.
@@ -58,7 +58,7 @@ fn fail<T>(message: impl Into<String>) -> Result<T, PackError> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Manifest {
+pub struct PackManifest {
     /// The schema, for editors.
     #[serde(rename = "$schema", default, skip_serializing_if = "Option::is_none")]
     pub schema: Option<String>,
@@ -77,7 +77,7 @@ pub struct Manifest {
     pub version: Option<String>,
 }
 
-impl Manifest {
+impl PackManifest {
     /// Checks the name and title.
     ///
     /// # Errors
@@ -112,7 +112,7 @@ impl Manifest {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
-pub enum ItemKind {
+pub enum PackItemKind {
     /// `[[quicklinks]]` in `quicklinks.toml`.
     Quicklink,
     /// `[[snippets]]` in `snippets.toml`.
@@ -147,7 +147,7 @@ enum Location {
     },
 }
 
-impl ItemKind {
+impl PackItemKind {
     /// Every kind, in the order previews list them.
     pub const ALL: [Self; 8] = [
         Self::Quicklink,
@@ -221,7 +221,7 @@ impl ItemKind {
 #[serde(rename_all = "camelCase")]
 pub struct ItemKey {
     /// The kind.
-    pub kind: ItemKind,
+    pub kind: PackItemKind,
     /// The ID: the entry's `id`, or the file name (without `.toml` or `.json`).
     pub id: String,
 }
@@ -365,7 +365,7 @@ pub fn read_items(files: &dyn Files) -> Result<(Vec<Item>, Vec<String>), PackErr
     let mut items = Vec::new();
     let mut problems = Vec::new();
     let mut documents: BTreeMap<&str, Option<DocumentMut>> = BTreeMap::new();
-    for kind in ItemKind::ALL {
+    for kind in PackItemKind::ALL {
         match kind.location() {
             Location::List {
                 file,
@@ -425,7 +425,7 @@ pub fn read_items(files: &dyn Files) -> Result<(Vec<Item>, Vec<String>), PackErr
                         name: id,
                         content: Content::File(File {
                             bytes,
-                            executable: kind == ItemKind::Script,
+                            executable: kind == PackItemKind::Script,
                         }),
                     });
                 }
@@ -461,11 +461,11 @@ fn read_document(
 /// # Errors
 ///
 /// Fails when it is missing or not valid.
-pub fn read_manifest(files: &dyn Files) -> Result<Manifest, PackError> {
+pub fn read_manifest(files: &dyn Files) -> Result<PackManifest, PackError> {
     let Some(bytes) = files.read(MANIFEST_FILE).map_err(PackError)? else {
         return fail(format!("This is not a pack: {MANIFEST_FILE} is missing"));
     };
-    let manifest: Manifest = serde_json::from_slice(&bytes)
+    let manifest: PackManifest = serde_json::from_slice(&bytes)
         .map_err(|error| PackError(format!("{MANIFEST_FILE}: {error}")))?;
     manifest.check()?;
     Ok(manifest)
@@ -478,7 +478,7 @@ pub fn read_manifest(files: &dyn Files) -> Result<Manifest, PackError> {
 #[serde(rename_all = "kebab-case")]
 pub struct OwnedItem {
     /// The kind.
-    pub kind: ItemKind,
+    pub kind: PackItemKind,
     /// The ID.
     pub id: String,
     /// Its fingerprint as installed, to tell whether the user changed it since.
@@ -550,7 +550,7 @@ fn save_records(config_dir: &Path, packs: Vec<PackRecord>) -> Result<(), PackErr
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
-pub enum Action {
+pub enum PlanAction {
     /// It is new.
     Add,
     /// The pack changed it.
@@ -565,7 +565,7 @@ pub enum Action {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase", tag = "kind")]
-pub enum Conflict {
+pub enum ItemConflict {
     /// The user has an item with this ID.
     Exists,
     /// Another pack owns an item with this ID.
@@ -587,19 +587,19 @@ pub struct PlanItem {
     /// The name for people.
     pub name: String,
     /// What happens.
-    pub action: Action,
+    pub action: PlanAction,
     /// Why it needs a decision: unless the user chooses to replace it, the user's item
     /// stays.
-    pub conflict: Option<Conflict>,
+    pub conflict: Option<ItemConflict>,
     /// How the user's item would change.
-    pub change: Option<Change>,
+    pub change: Option<FileChange>,
 }
 
 /// A preview of installing or updating a pack.
 #[derive(Debug, Clone)]
 pub struct InstallPlan {
     /// The pack's manifest.
-    pub manifest: Manifest,
+    pub manifest: PackManifest,
     /// Where it comes from.
     pub url: String,
     /// The branch or tag.
@@ -665,26 +665,26 @@ pub fn plan(
         seen.insert(item.key.clone());
         let mine = local.get(&item.key);
         let (action, conflict) = match (mine, owned(&item.key)) {
-            (None, _) => (Action::Add, None),
+            (None, _) => (PlanAction::Add, None),
             (Some(mine), _) if mine.fingerprint() == item.fingerprint() => {
-                (Action::Unchanged, None)
+                (PlanAction::Unchanged, None)
             }
             (Some(mine), Some(owned)) => {
-                let conflict =
-                    (mine.fingerprint() != owned.fingerprint).then_some(Conflict::ChangedLocally);
-                (Action::Update, conflict)
+                let conflict = (mine.fingerprint() != owned.fingerprint)
+                    .then_some(ItemConflict::ChangedLocally);
+                (PlanAction::Update, conflict)
             }
             (Some(_), None) => {
                 let conflict = match owner_of(&item.key) {
-                    Some(other) => Conflict::OwnedBy {
+                    Some(other) => ItemConflict::OwnedBy {
                         pack: other.title.clone(),
                     },
-                    None => Conflict::Exists,
+                    None => ItemConflict::Exists,
                 };
-                (Action::Update, Some(conflict))
+                (PlanAction::Update, Some(conflict))
             }
         };
-        let change = (action != Action::Unchanged)
+        let change = (action != PlanAction::Unchanged)
             .then(|| item_change(&item.key, mine.map(|mine| mine.text()), Some(item.text())));
         items.push(PlanItem {
             key: item.key.clone(),
@@ -707,12 +707,12 @@ pub fn plan(
                 continue;
             };
             let conflict =
-                (mine.fingerprint() != owned.fingerprint).then_some(Conflict::ChangedLocally);
+                (mine.fingerprint() != owned.fingerprint).then_some(ItemConflict::ChangedLocally);
             items.push(PlanItem {
                 change: Some(item_change(&key, Some(mine.text()), None)),
                 key,
                 name: mine.name.clone(),
-                action: Action::Remove,
+                action: PlanAction::Remove,
                 conflict,
             });
         }
@@ -730,7 +730,7 @@ pub fn plan(
     })
 }
 
-fn item_change(key: &ItemKey, old: Option<String>, new: Option<String>) -> Change {
+fn item_change(key: &ItemKey, old: Option<String>, new: Option<String>) -> FileChange {
     let path = format!("{:?}/{}", key.kind, key.id).to_lowercase();
     let from: Tree = old
         .map(|text| (path.clone(), File::text(text)))
@@ -743,9 +743,9 @@ fn item_change(key: &ItemKey, old: Option<String>, new: Option<String>) -> Chang
     diff::changes(&from, &to)
         .into_iter()
         .next()
-        .unwrap_or(Change {
+        .unwrap_or(FileChange {
             path,
-            kind: diff::ChangeKind::Modified,
+            kind: diff::FileChangeKind::Modified,
             added: 0,
             removed: 0,
             preview: None,
@@ -778,14 +778,14 @@ pub fn install(
         let chosen = planned.conflict.is_none() || replace.contains(&planned.key);
         let incoming = plan.incoming.iter().find(|item| item.key == planned.key);
         match (planned.action, incoming) {
-            (Action::Remove, _) => {
+            (PlanAction::Remove, _) => {
                 if chosen {
                     removals.push(planned.key.clone());
                 }
             }
             (_, Some(item)) => {
                 if chosen {
-                    if planned.action != Action::Unchanged {
+                    if planned.action != PlanAction::Unchanged {
                         writes.push(item);
                     }
                     owned.push(OwnedItem {
@@ -793,7 +793,7 @@ pub fn install(
                         id: item.key.id.clone(),
                         fingerprint: item.fingerprint(),
                     });
-                } else if let Some(Conflict::ChangedLocally) = planned.conflict
+                } else if let Some(ItemConflict::ChangedLocally) = planned.conflict
                     && let Some(before) = previous.as_ref().and_then(|record| {
                         record
                             .items
@@ -825,6 +825,20 @@ pub fn install(
     records.sort_by(|a, b| a.name.cmp(&b.name));
     save_records(config_dir, records)?;
     Ok(record)
+}
+
+/// Turns automatic updates of the pack `name` on or off.
+///
+/// # Errors
+///
+/// Fails when there is no such pack or `packs.toml` cannot be written.
+pub fn set_auto_update(config_dir: &Path, name: &str, on: bool) -> Result<(), PackError> {
+    let mut records = records(config_dir)?;
+    let Some(record) = records.iter_mut().find(|record| record.name == name) else {
+        return fail(format!("There is no pack named \"{name}\""));
+    };
+    record.auto_update = on;
+    save_records(config_dir, records)
 }
 
 /// What removing a pack does.
@@ -1075,7 +1089,7 @@ pub fn local_items(config_dir: &Path) -> Result<Vec<LocalItem>, PackError> {
 /// read.
 pub fn build(
     config_dir: &Path,
-    manifest: &Manifest,
+    manifest: &PackManifest,
     selected: &[ItemKey],
 ) -> Result<Tree, PackError> {
     manifest.check()?;
@@ -1151,7 +1165,8 @@ pub fn build(
 ///
 /// Fails when a file cannot be written.
 pub fn write(target: &Path, files: &Tree) -> Result<Vec<String>, PackError> {
-    tree::apply(target, files, ItemKind::is_pack_path).map_err(|error| PackError(error.to_string()))
+    tree::apply(target, files, PackItemKind::is_pack_path)
+        .map_err(|error| PackError(error.to_string()))
 }
 
 #[cfg(test)]
@@ -1170,8 +1185,8 @@ name = \"Wiki\"
 link = \"https://wiki.example.com/?q={query}\"
 ";
 
-    fn manifest() -> Manifest {
-        Manifest {
+    fn manifest() -> PackManifest {
+        PackManifest {
             schema: None,
             name: "acme-team".into(),
             title: "Acme team".into(),
@@ -1200,7 +1215,7 @@ link = \"https://wiki.example.com/?q={query}\"
         (dir, author, pack)
     }
 
-    fn key(kind: ItemKind, id: &str) -> ItemKey {
+    fn key(kind: PackItemKind, id: &str) -> ItemKey {
         ItemKey {
             kind,
             id: id.into(),
@@ -1215,20 +1230,20 @@ link = \"https://wiki.example.com/?q={query}\"
         assert_eq!(
             keys,
             [
-                key(ItemKind::Quicklink, "jira"),
-                key(ItemKind::Quicklink, "wiki"),
-                key(ItemKind::Snippet, "sig"),
-                key(ItemKind::Script, "deploy.sh"),
-                key(ItemKind::Workflow, "tidy"),
+                key(PackItemKind::Quicklink, "jira"),
+                key(PackItemKind::Quicklink, "wiki"),
+                key(PackItemKind::Snippet, "sig"),
+                key(PackItemKind::Script, "deploy.sh"),
+                key(PackItemKind::Workflow, "tidy"),
             ]
         );
         let files = build(
             &author,
             &manifest(),
             &[
-                key(ItemKind::Quicklink, "wiki"),
-                key(ItemKind::Workflow, "tidy"),
-                key(ItemKind::Script, "deploy.sh"),
+                key(PackItemKind::Quicklink, "wiki"),
+                key(PackItemKind::Workflow, "tidy"),
+                key(PackItemKind::Script, "deploy.sh"),
             ],
         )
         .expect("built");
@@ -1260,7 +1275,7 @@ link = \"https://wiki.example.com/?q={query}\"
         assert!(build(&author, &manifest(), &[]).is_err());
         let mut bad = manifest();
         bad.name = "Acme Team".into();
-        assert!(build(&author, &bad, &[key(ItemKind::Quicklink, "wiki")]).is_err());
+        assert!(build(&author, &bad, &[key(PackItemKind::Quicklink, "wiki")]).is_err());
     }
 
     #[test]
@@ -1269,7 +1284,8 @@ link = \"https://wiki.example.com/?q={query}\"
             serde_json::from_str(include_str!("../../../schemas/pack.v1.json")).expect("JSON");
         let validator = jsonschema::validator_for(&schema).expect("schema");
         let (_dir, author, _) = setup();
-        let files = build(&author, &manifest(), &[key(ItemKind::Snippet, "sig")]).expect("built");
+        let files =
+            build(&author, &manifest(), &[key(PackItemKind::Snippet, "sig")]).expect("built");
         let written: serde_json::Value =
             serde_json::from_slice(&files[MANIFEST_FILE].bytes).expect("JSON");
         assert!(validator.is_valid(&written), "{written}");
@@ -1281,7 +1297,7 @@ link = \"https://wiki.example.com/?q={query}\"
         ] {
             assert!(!validator.is_valid(&bad), "{bad}");
             assert!(
-                serde_json::from_value::<Manifest>(bad.clone())
+                serde_json::from_value::<PackManifest>(bad.clone())
                     .map_or(true, |m| m.check().is_err()),
                 "{bad}"
             );
@@ -1304,9 +1320,9 @@ link = \"https://wiki.example.com/?q={query}\"
             &author,
             &pack,
             &[
-                key(ItemKind::Quicklink, "jira"),
-                key(ItemKind::Quicklink, "wiki"),
-                key(ItemKind::Snippet, "sig"),
+                key(PackItemKind::Quicklink, "jira"),
+                key(PackItemKind::Quicklink, "wiki"),
+                key(PackItemKind::Snippet, "sig"),
             ],
         );
         // The teammate has their own Jira quicklink and a comment to keep.
@@ -1328,9 +1344,9 @@ link = \"https://wiki.example.com/?q={query}\"
         assert_eq!(
             actions,
             [
-                ("jira", Action::Update, Some(Conflict::Exists)),
-                ("wiki", Action::Add, None),
-                ("sig", Action::Add, None),
+                ("jira", PlanAction::Update, Some(ItemConflict::Exists)),
+                ("wiki", PlanAction::Add, None),
+                ("sig", PlanAction::Add, None),
             ]
         );
         // Keep my Jira link.
@@ -1353,8 +1369,8 @@ link = \"https://wiki.example.com/?q={query}\"
             &author,
             &pack,
             &[
-                key(ItemKind::Quicklink, "jira"),
-                key(ItemKind::Quicklink, "wiki"),
+                key(PackItemKind::Quicklink, "jira"),
+                key(PackItemKind::Quicklink, "wiki"),
             ],
         );
         let update = plan(&mine, &Folder(&pack), "/packs/acme", None, String::new()).expect("plan");
@@ -1367,9 +1383,9 @@ link = \"https://wiki.example.com/?q={query}\"
         assert_eq!(
             actions,
             [
-                ("jira", Action::Update, Some(Conflict::Exists)),
-                ("wiki", Action::Update, None),
-                ("sig", Action::Remove, None),
+                ("jira", PlanAction::Update, Some(ItemConflict::Exists)),
+                ("wiki", PlanAction::Update, None),
+                ("sig", PlanAction::Remove, None),
             ]
         );
         let wiki = update
@@ -1407,8 +1423,8 @@ link = \"https://wiki.example.com/?q={query}\"
             &author,
             &pack,
             &[
-                key(ItemKind::Quicklink, "jira"),
-                key(ItemKind::Quicklink, "wiki"),
+                key(PackItemKind::Quicklink, "jira"),
+                key(PackItemKind::Quicklink, "wiki"),
             ],
         );
         let update = plan(&mine, &Folder(&pack), "/packs/acme", None, String::new()).expect("plan");
@@ -1417,7 +1433,7 @@ link = \"https://wiki.example.com/?q={query}\"
             .iter()
             .find(|item| item.key.id == "wiki")
             .expect("wiki");
-        assert_eq!(wiki.conflict, Some(Conflict::ChangedLocally));
+        assert_eq!(wiki.conflict, Some(ItemConflict::ChangedLocally));
         install(&mine, &update, &BTreeSet::new(), None, 3).expect("kept");
         assert!(
             fs::read_to_string(mine.join("quicklinks.toml"))
@@ -1426,10 +1442,10 @@ link = \"https://wiki.example.com/?q={query}\"
         );
         // Still owned and still changed: removing the pack keeps it unless asked.
         let removal_plan = removal(&mine, "acme-team").expect("plan");
-        assert_eq!(removal_plan.changed, [key(ItemKind::Quicklink, "wiki")]);
+        assert_eq!(removal_plan.changed, [key(PackItemKind::Quicklink, "wiki")]);
         assert!(removal_plan.removed.is_empty());
         let removed = remove(&mine, "acme-team", true).expect("removed");
-        assert_eq!(removed, [key(ItemKind::Quicklink, "wiki")]);
+        assert_eq!(removed, [key(PackItemKind::Quicklink, "wiki")]);
         let text = fs::read_to_string(mine.join("quicklinks.toml")).expect("read");
         assert!(text.contains("My Jira") && !text.contains("wiki"), "{text}");
         assert!(records(&mine).expect("records").is_empty());
@@ -1439,7 +1455,7 @@ link = \"https://wiki.example.com/?q={query}\"
     #[test]
     fn items_owned_by_another_pack_conflict() {
         let (dir, author, pack) = setup();
-        make_pack(&author, &pack, &[key(ItemKind::Snippet, "sig")]);
+        make_pack(&author, &pack, &[key(PackItemKind::Snippet, "sig")]);
         let mine = dir.path().join("mine");
         fs::create_dir_all(&mine).expect("folder");
         let first = plan(&mine, &Folder(&pack), "/packs/acme", None, String::new()).expect("plan");
@@ -1454,12 +1470,12 @@ link = \"https://wiki.example.com/?q={query}\"
             "[[snippets]]\nname = \"Sig\"\ntext = \"Cheers\"\n",
         )
         .expect("edited");
-        let files = build(&author, &second, &[key(ItemKind::Snippet, "sig")]).expect("built");
+        let files = build(&author, &second, &[key(PackItemKind::Snippet, "sig")]).expect("built");
         write(&other, &files).expect("written");
         let plan = plan(&mine, &Folder(&other), "/packs/other", None, String::new()).expect("plan");
         assert_eq!(
             plan.items[0].conflict,
-            Some(Conflict::OwnedBy {
+            Some(ItemConflict::OwnedBy {
                 pack: "Acme team".into()
             })
         );

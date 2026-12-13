@@ -34,7 +34,7 @@ use gix::{ObjectId, Repository};
 use serde::Serialize;
 use sha1::{Digest as _, Sha1};
 
-use crate::diff::{self, Change};
+use crate::diff::{self, FileChange};
 use crate::merge::{ConflictKind, Resolution, TreeMerge, merge_trees};
 use crate::scope;
 use crate::tree::{self, File, Tree};
@@ -77,7 +77,7 @@ impl std::fmt::Debug for Credentials {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
-pub struct Conflict {
+pub struct SyncConflict {
     /// The path in the config folder.
     pub path: String,
     /// What happened.
@@ -109,7 +109,7 @@ pub enum SyncOutcome {
     /// Both sides changed the same files: nothing was written or pushed.
     Conflicts {
         /// The files to decide.
-        conflicts: Vec<Conflict>,
+        conflicts: Vec<SyncConflict>,
     },
 }
 
@@ -127,7 +127,7 @@ pub struct RepoStatus {
     /// The last commit, abbreviated.
     pub head: Option<String>,
     /// Synced files changed since the last commit.
-    pub changes: Vec<Change>,
+    pub changes: Vec<FileChange>,
 }
 
 /// The config folder as a git repository.
@@ -602,7 +602,7 @@ fn resolve(
     }
 }
 
-fn conflict_view(conflict: &crate::merge::FileConflict) -> Conflict {
+fn conflict_view(conflict: &crate::merge::FileConflict) -> SyncConflict {
     let text = |file: &Option<File>| {
         file.as_ref()
             .and_then(|file| file.as_text().map(ToOwned::to_owned))
@@ -610,7 +610,7 @@ fn conflict_view(conflict: &crate::merge::FileConflict) -> Conflict {
     let binary = [&conflict.ours, &conflict.theirs]
         .iter()
         .any(|file| file.as_ref().is_some_and(|file| file.as_text().is_none()));
-    Conflict {
+    SyncConflict {
         path: conflict.path.clone(),
         kind: conflict.kind,
         ours: text(&conflict.ours),
