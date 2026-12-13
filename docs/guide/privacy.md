@@ -40,7 +40,8 @@ Spellbar.
   JSON. Web requests show the method, host, status and size, never their content;
 - what each plugin stores, and its schedule of background runs;
 - actions to revoke a permission, clear a plugin's data, or turn a plugin off;
-- Spellbar's own data: clipboard history, the file index, what ranking learned (including
+- Spellbar's own data: clipboard history, the file index, the content index (the text read
+  from your files and images), what ranking learned (including
   what it learned per app, web site and repository for [context](the-bar.md#context)),
   search history and remembered arguments, each with its size and a way to clear it.
 
@@ -48,6 +49,9 @@ Nothing on the dashboard leaves your computer.
 
 ## Your data at rest
 
-The clipboard history is encrypted on disk with a key in your system's credential store.
+The clipboard history is encrypted on disk with a key in your system's credential store,
+including the text read from copied images. The content index is not encrypted: it holds text
+from files that are on your disk anyway, in Spellbar's data folder, and turning it off deletes
+it.
 Passwords that plugins ask for are kept in the credential store too, never in files. See
 [Settings](settings.md#where-files-live) for where everything is.

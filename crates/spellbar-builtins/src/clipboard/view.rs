@@ -654,11 +654,12 @@ fn metadata(clip: &Clip) -> Vec<Metadata> {
             if let Some((width, height)) = clip.image_size {
                 entries.push(label("Dimensions", format!("{width}×{height}")));
             }
-            if let Some(text) = clip.recognized.as_deref() {
-                entries.push(label(
-                    "Recognized Words",
-                    text.split_whitespace().count().to_string(),
-                ));
+            let words = clip
+                .recognized
+                .as_deref()
+                .map_or(0, |text| text.split_whitespace().count());
+            if words > 0 {
+                entries.push(label("Recognized Words", words.to_string()));
             }
         }
         ClipKind::Files => entries.push(label("Files", clip.files.len().to_string())),
