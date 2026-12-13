@@ -4,6 +4,9 @@ import { isHexColor } from "../ipc/media";
 import styles from "./AnswerCard.module.css";
 import type { Entry } from "./model";
 
+/** Answers longer than this many characters are set a size smaller, so most still fit. */
+const LONG_ANSWER = 16;
+
 export interface AnswerCardProps {
   id: string;
   entry: Entry;
@@ -49,7 +52,11 @@ export function AnswerCard({ id, entry: item, index, selected, onHover, onRun }:
       </div>
       <ArrowRight className={styles.arrow} size={18} strokeWidth={1.75} aria-hidden="true" />
       <div className={styles.side}>
-        <span className={styles.value} data-answer>
+        <span
+          className={styles.value}
+          data-answer
+          data-long={item.title.length > LONG_ANSWER || undefined}
+        >
           {swatch ? (
             <span
               className={styles.largeSwatch}
@@ -58,7 +65,7 @@ export function AnswerCard({ id, entry: item, index, selected, onHover, onRun }:
               aria-hidden="true"
             />
           ) : null}
-          {item.title}
+          <span className={styles.answerText}>{item.title}</span>
         </span>
         <span className={styles.caption}>
           <Tag color="purple">Answer</Tag>

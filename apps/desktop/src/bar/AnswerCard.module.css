@@ -30,7 +30,7 @@
   overflow: hidden;
   max-width: 100%;
   color: var(--g-text-primary);
-  font-size: 24px;
+  font-size: var(--g-text-xl);
   font-weight: var(--g-weight-medium);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
@@ -42,8 +42,23 @@
   display: inline-flex;
   gap: var(--g-space-3);
   align-items: center;
-  font-size: 28px;
+  font-size: var(--g-text-2xl);
   font-weight: var(--g-weight-semibold);
+}
+
+/* A long answer (a date with its time, a long conversion) steps down a size before it has to
+   be cut. */
+.value[data-answer][data-long] {
+  font-size: var(--g-text-xl);
+}
+
+/* The text of the answer, apart from its swatch: a flex container cannot put the ellipsis on
+   its own text. */
+.answerText {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .swatch,
