@@ -520,6 +520,32 @@ function scriptOutputView(scripts: MockScripts): MockView {
   };
 }
 
+/** Quick AI's answer to `question`, as the on-device model would stream it. */
+function quickAiView(question: string): MockView {
+  return {
+    title: question,
+    render: (): View => ({
+      type: "detail",
+      markdown: `**${question}**\n\nOn-device models answer here, in Markdown, without anything leaving this computer.`,
+      metadata: [
+        { type: "label", title: "Model", text: "Qwen3.5 2B (Q4_K_M)" },
+        { type: "label", title: "Speed", text: "42 tokens/s" },
+      ],
+      actions: [
+        { id: "chat", title: "Continue in Chat", shortcut: "mod+j", style: "regular" },
+        { id: "copy", title: "Copy Answer", shortcut: "mod+Enter", style: "regular" },
+        { id: "regenerate", title: "Regenerate", shortcut: "mod+r", style: "regular" },
+      ],
+      loading: false,
+    }),
+    perform: (_itemId, actionId) => {
+      if (actionId === "copy") return { type: "copyText", text: question };
+      if (actionId === "chat") return { type: "close" };
+      return { type: "keepOpen" };
+    },
+  };
+}
+
 /** Built-in commands of the mock, in registration order. */
 export function mockCommands(scripts?: MockScripts): MockCommand[] {
   const scriptCommands: MockCommand[] = scripts
@@ -552,6 +578,22 @@ export function mockCommands(scripts?: MockScripts): MockCommand[] {
     : [];
   return [
     ...scriptCommands,
+    {
+      item: commandItem("ai:ask", "Ask AI", {
+        glyph: "sparkles",
+        subtitle: "On-device model · or press Tab on any search",
+        keywords: ["ai", "question", "assistant"],
+        actions: [{ id: "open", title: "Ask", shortcut: "Enter", style: "regular" }],
+        arguments: [
+          { name: "question", placeholder: "Question", kind: { type: "text" }, required: true },
+        ],
+      }),
+      section: "commands",
+      run: ({ arguments: [question], openView }) => ({
+        type: "push",
+        view: openView(quickAiView(question ?? "")),
+      }),
+    },
     {
       item: commandItem("spellbar:emoji", "Search Emoji & Symbols", {
         glyph: "smile",

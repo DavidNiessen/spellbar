@@ -44,7 +44,8 @@ crates/
   spellbar-broker/         capability model, permission checks, plugins.lock, audit log
   spellbar-market/         marketplaces: formats, built-in git client, packages, signatures, store
   spellbar-plugin-host/    sidecar: QuickJS runtimes, module loader, host API
-  spellbar-ai/             sidecar: inference, embeddings, model manager
+  spellbar-ai/             AI: sidecar protocol and supervisor, model manifest and downloads, chat history
+  spellbar-ai-host/        sidecar: llama.cpp inference
   spellbar-protocol/       items, arguments and views shared by the app, built-ins and plugins
 packages/
   api/                     @spellbar/api — plugin SDK (components, hooks, host APIs)
@@ -59,6 +60,7 @@ schemas/                   JSON Schemas (plugin manifest, marketplace, catalogue
 examples/plugins/          example plugins, loadable as development folders
 spellbar-marketplace.json  official marketplace's catalogue (the repository is the marketplace)
 scripts/marketplace/       pnpm marketplace:check, the submission checks
+scripts/publish-models.mjs puts models on a GitHub release and writes models/manifest.json
 ```
 
 ## 3. Process model
@@ -68,7 +70,7 @@ scripts/marketplace/       pnpm marketplace:check, the submission checks
 │ window manager · hotkeys · platform services · search core · index · config · store │
 │ capability broker · update checker · IPC router                                     │
 └───────┬───────────────────────┬─────────────────────────────┬──────────────────────┘
-        │ Tauri IPC             │ stdio, framed JSON          │ stdio, framed MessagePack
+        │ Tauri IPC             │ stdio, framed JSON          │ stdio, framed JSON        
 ┌───────▼────────┐   ┌──────────▼──────────────┐   ┌──────────▼──────────────┐
 │ webviews       │   │ plugin host (sidecar)   │   │ AI runtime (sidecar)    │
 │ bar (pre-warm) │   │ one thread and QuickJS  │   │ llama.cpp, embeddings   │
@@ -88,7 +90,7 @@ scripts/marketplace/       pnpm marketplace:check, the submission checks
   the bar never freezes.
 - **AI runtime** is separate because model memory is large and native inference code is the
   most likely thing to crash. It starts on the first AI request and exits after a configurable
-  idle time (default 5 minutes).
+  idle time (default 5 minutes). Section 3.2 describes it.
 
 ### 3.1 Deep links and the command line
 
@@ -176,6 +178,82 @@ sends `{"type":"reload"}` after each build and gets a status back for each; mean
 streams `{"type":"log","log":{"plugin","level","message"}}` for the plugin's `console` calls
 and failures. Closing the connection unloads the folder. A folder without `spellbar.json` is
 refused with an `error` message.
+
+### 3.2 On-device AI
+
+Everything runs on the computer: the app never sends a question, an answer or a chat to a
+server, and the only network requests are the model downloads and the manifest refresh the
+user starts (or `[ai] download-model` asks for).
+
+**Inference: llama.cpp linked into a sidecar.** `spellbar-ai-host` links llama.cpp through
+`llama-cpp-2`, built from source with CMake: Metal on macOS, the CPU everywhere, and Vulkan or
+CUDA where `scripts/build-sidecars.mjs --ai-gpu vulkan|cuda` builds them in. Linking was
+chosen over bundling the `llama-server` executable: one small binary per platform built by
+Cargo like the plugin host, a protocol of our own (streaming, cancellation, a load per
+request) instead of an HTTP server on a local port, the same code in tests (a generated tiny
+GGUF runs in the crate's tests in under a second), and no second build system to ship. The
+price is that a llama.cpp update is a crate update. The sidecar sits next to the app's
+executable (`externalBin` in `tauri.sidecars.conf.json`; `SPELLBAR_AI_HOST` points elsewhere
+for development) and holds no state: it loads the model a request names.
+
+**Protocol.** Frames are a 4-byte big-endian length and a JSON message (at most 16 MiB), like
+the plugin host's (section 6.2). The app sends `hello` and the host answers with its protocol
+version (1) and its inference backends (`CPU`, `Metal`, `Vulkan0`…). A `generate` call names
+the model file, context length, threads and whether to use the GPU, the messages and the
+sampling (temperature, top-p, seed); the host loads the model if it is not the one it holds,
+fits the conversation into the context (it keeps the system message and the newest message
+and drops the oldest turns; a message too long for the context fails with how many tokens it
+has), applies the model's chat template (ChatML when it has none), and streams `token`
+messages, whole UTF-8 characters only, until `done` with the reason (stop, length,
+cancelled), the token counts, how many messages were dropped and the speed. `cancel` stops a
+call between two tokens; `unload` frees the model; `shutdown` exits. One call runs at a time.
+
+**Supervision** (`spellbar_ai::AiHost`) follows the plugin host's (section 6.3): the sidecar
+starts on the first request; when it exits, the call in flight fails and the next one starts
+it again after 250 ms to 30 s of backoff (reset after a minute up), never waiting more than
+2 s; a call without a token for 3 minutes is stuck in native code and the sidecar is killed.
+After `[ai] idle-minutes` without a call the sidecar is shut down, which frees the model's
+memory; a changed model, context, thread or GPU setting does the same. Before a load the app
+checks that the model fits: the file plus about 64 KiB per token of context plus 300 MiB must
+stay under `[ai] memory-limit-gb`, or 80% of the computer's memory.
+
+**Models and releases.** `models/manifest.json` (format 1) lists the models: ID, title,
+family, licence (SPDX ID and text URL), quantization, trained context, memory it needs,
+capabilities (chat, tools, vision, embeddings) and files with size and SHA-256. Every file
+URL must start with this repository's releases (`https://github.com/DavidNiessen/spellbar/releases/download/`);
+the app refuses any other. The manifest is built into the app and refreshed on request from
+the repository's default branch; a refreshed copy is kept in the models folder and used when
+it is valid and not older than the built-in one. `scripts/publish-models.mjs` computes sizes
+and checksums, names the files after the model (`chat-small.Q4_K_M.gguf`; llama.cpp split
+names for parts, since release assets stay under 2 GiB), points every URL at the new
+`models-YYYY.MM` release, and with `--upload` creates it and uploads the files and licences
+with `gh`. `SPELLBAR_AI_MANIFEST` replaces the manifest for development, where `file://`
+URLs and paths are allowed.
+
+**Downloads** (`spellbar_ai::models`) go to `models/` in the data folder. A file downloads to
+`<name>.part` and continues from there with an HTTP range request (a server that ignores it
+starts over); the SHA-256 is computed while it downloads and checked at the end, then the file
+is renamed and recorded in `installed.json` with its checksum, so a manifest with new files
+shows the model as having an update. Before starting, the free space must hold the rest plus
+512 MB. Cancelling keeps the part for the next try; deleting removes the model's files. The
+recommended model is the largest whose memory need fits the computer; the model in use is
+`[ai] model`, or the best installed one.
+
+**In the bar** (`spellbar_builtins::ai`): Tab on a query that names no scope runs `ai:ask`
+(Quick AI): its view streams the answer as Markdown, ↵ continues in the chat window, ⌘↵ copies.
+The writing tools (fix spelling and grammar, improve, shorter, longer, change tone,
+summarise, explain, translate) read the selection (else the clipboard), and their view shows
+a rewrite's changes word by word, with Replace Selection, Paste and Copy. The user's commands
+live in `ai-commands.toml` (section 8.1); their prompts use the shared placeholders. Closing a
+view stops its answer.
+
+**The chat window** (label `chat`, `chat.html`) lists conversations from `ai-chats.sqlite` in
+the data folder (or a database in memory when `[ai] keep-chats` is off), searched by title and
+message text. A message is saved before the model starts and the answer when it ends, also
+when stopped part way; regenerating replaces the last answer. Each chat has optional
+instructions (its system prompt); attachments (the clipboard, or the selection offered when
+the chat opens from the bar) are sent in front of the message in fenced blocks. Answers stream
+to the window as `chat-stream` events.
 
 ## 4. Search pipeline
 
@@ -1140,7 +1218,8 @@ search history and remembered arguments).
 | Store cache: catalogues, git clones, packages, icons | cache folder, `store/` | JSON, bare git repositories, `.spellbar` zips |
 | Plugin audit log | data folder, `plugin-audit.log` | JSON lines (section 7) |
 | Secrets (plugin passwords, OAuth tokens, API keys) | OS keychain | — |
-| Models | cache folder | GGUF files + manifest |
+| AI models | data folder, `models/<id>/` | GGUF files, `installed.json` with their checksums, the refreshed `manifest.json` |
+| AI chats | data folder, `ai-chats.sqlite` | SQLite |
 
 ### 8.1 Files the user edits
 
@@ -1197,6 +1276,15 @@ widget row, `[[desktop]]` widgets with `level` (`"desktop"` below other windows 
 mode and moving widgets write it; edits by hand apply at once, and a widget that is not available
 (its plugin removed or turned off) keeps its place and says so.
 
+**AI commands** (`ai-commands.toml`, AI-4) are `[[commands]]` tables with `name`, `prompt`
+(with the placeholders of snippets and quicklinks: `{selection}`, `{clipboard}`,
+`{argument name="Tone" options="friendly,formal"}`…), `system` (instructions for the model;
+the default ones when absent), `output` (`"view"` shows the answer in the bar, `"replace"`
+pastes it over the selection, `"copy"` copies it) and an optional emoji `icon`; each gets a
+stable `id` on first save. They are root search commands `ai-commands:<id>` with their
+arguments, and are edited in Settings › AI or by hand; a broken entry is listed there with
+its problem and left out.
+
 **Commands** (`commands.toml`) hold the user's settings for single items, keyed by item ID
 (BAR-5, BAR-8, APP-2): a top-level `favorites` list in display order, and per item a
 `[commands."<item ID>"]` table with `alias`, `hotkey` (such as `"Ctrl+Alt+T"`; modifiers
@@ -1245,7 +1333,13 @@ unknown keys survive, and the file is created with a commented header. Keys, all
 | `[files] contents-in-root` | `false`; root search also lists files whose contents match, through the system's index (FILE-6) |
 | `[automations] shortcuts-in-root` | `true`; on macOS every shortcut is a command in root search (SYS-3) |
 | `[window-management] gap` | pixels around windows Spellbar moves (0–64) |
-| `[ai] download-model` | `false`; download the on-device model once Spellbar offers one (asked during onboarding; the model manager comes with M6) |
+| `[ai] download-model` | `false`; download the recommended model when no chat model is installed (asked during onboarding) |
+| `[ai] model` | `""`: the best installed model; else a manifest ID |
+| `[ai] context-length` | 8192 tokens (1024–131072), never more than the model was trained for |
+| `[ai] threads`, `gpu` | 0: all cores but one, at most 8; `true`: offload to the GPU where a backend exists |
+| `[ai] idle-minutes` | 5 (0–1440); minutes before the AI runtime stops and frees the model's memory |
+| `[ai] memory-limit-gb` | 0: 80% of the computer's memory; a model that needs more is not loaded |
+| `[ai] keep-chats` | `true`; `false` keeps chats in memory until Spellbar quits |
 | `[plugins] dev-folders` | plugins in development: a folder with `spellbar.json`, or a folder whose subfolders hold plugins (absolute or `~`); loaded again when the list changes or with Reload Plugins |
 | `[plugins] disabled` | IDs of plugins the user turned off (Settings › Privacy): their commands leave root search, background and tray commands stop and they refuse to start |
 | `[advanced] log-level` | `"error"`, `"warn"`, `"info"` (default), `"debug"`, `"trace"` |
@@ -1285,8 +1379,9 @@ when the OS or `reduce-motion` asks for it.
 (`onboarding.html`): 760×560 logical pixels, not resizable, in the settings window's style. It
 opens at the first start on a computer, and again from Run Setup Again on the Advanced
 settings page, `spellbar://onboarding` and `spellbar onboarding`. Its steps are Welcome, the bar's
-hotkey, permissions, file search folders, clipboard history, the on-device model and a last
-page of tips that opens the bar. The permissions step is left out where there is nothing to
+hotkey, permissions, file search folders, clipboard history, the on-device model (turning it
+on downloads the recommended model in the background, with its progress on the step) and a
+last page of tips that opens the bar. The permissions step is left out where there is nothing to
 grant or explain (Windows, X11); on macOS it lists Accessibility, Input Monitoring and the
 optional Full Disk Access, Contacts and Calendars with their status, checked again every 1.5 seconds so a grant in
 System Settings shows without a click, and a button that shows the system's prompt or opens

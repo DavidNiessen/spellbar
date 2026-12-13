@@ -1,0 +1,106 @@
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMockSettingsBackend, type MockSettingsOptions } from "../../ipc/mockSettings";
+import { SettingsApp } from "../SettingsApp";
+import type { AiModel } from "../types";
+import { formatBytes, statusText } from "./AiPage";
+
+afterEach(cleanup);
+beforeEach(() => localStorage.clear());
+
+function setup(options: MockSettingsOptions = {}) {
+  const user = userEvent.setup();
+  const backend = createMockSettingsBackend(options);
+  render(<SettingsApp backend={backend} platform="linux" initialPage="ai" />);
+  return { user, backend };
+}
+
+const row = (id: string) => document.getElementById(`model-${id}`) as HTMLElement;
+
+describe("AI page", () => {
+  it("lists the models with the recommended one, and downloads one", async () => {
+    const { user, backend } = setup();
+    const download = vi.spyOn(backend, "downloadModel");
+    expect(await screen.findByText("Download a model below to start using AI.")).toBeTruthy();
+    const small = row("chat-small");
+    expect(within(small).getByText("Recommended")).toBeTruthy();
+    expect(within(small).getByText("1.3 GB")).toBeTruthy();
+    await user.click(within(small).getByRole("button", { name: "Download" }));
+    expect(download).toHaveBeenCalledWith("chat-small");
+    expect(await within(row("chat-small")).findByText("Installed · in use")).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Chat (Small)" })).toBeTruthy();
+  });
+
+  it("asks before deleting a model", async () => {
+    const { user, backend } = setup({ ai: { installed: ["chat-mini"] } });
+    const remove = vi.spyOn(backend, "deleteModel");
+    await screen.findByText("Chat (Mini)", { selector: "span" });
+    const mini = row("chat-mini");
+    await user.click(await within(mini).findByRole("button", { name: "Delete" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Delete Chat (Mini)?" });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(remove).toHaveBeenCalledWith("chat-mini");
+    expect(await within(row("chat-mini")).findByRole("button", { name: "Download" })).toBeTruthy();
+  });
+
+  it("saves the runtime's limits", async () => {
+    const { user, backend } = setup();
+    const field = await screen.findByLabelText("Context Length");
+    await user.clear(field);
+    await user.type(field, "4096{Enter}");
+    await waitFor(() => expect(backend.current().ai.contextLength).toBe(4096));
+    await user.click(screen.getByRole("switch", { name: "Use the GPU" }));
+    await waitFor(() => expect(backend.current().ai.gpu).toBe(false));
+    const idle = screen.getByLabelText("Unload After");
+    await user.clear(idle);
+    await user.type(idle, "5000{Enter}");
+    expect(await screen.findByText("Enter a whole number from 0 to 1440")).toBeTruthy();
+  });
+
+  it("adds and edits AI commands", async () => {
+    const { user, backend } = setup();
+    await user.click(await screen.findByRole("button", { name: "Add Command" }));
+    await user.type(screen.getByLabelText("Name"), "Reply Politely");
+    await user.click(screen.getByRole("button", { name: "Add Command" }));
+    expect(await screen.findByText("Enter a prompt")).toBeTruthy();
+    await user.type(screen.getByLabelText("Prompt"), "Reply to: {{selection}");
+    await user.selectOptions(screen.getByLabelText("Answer"), "replace");
+    await user.click(screen.getByRole("button", { name: "Add Command" }));
+    expect(await screen.findByText("Reply Politely")).toBeTruthy();
+    const [command] = (await backend.aiState()).commands;
+    expect(command?.fields).toEqual({
+      name: "Reply Politely",
+      prompt: "Reply to: {selection}",
+      system: "",
+      output: "replace",
+      icon: "",
+    });
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.type(screen.getByLabelText("Emoji"), "✉️{Escape}");
+    expect(screen.queryByLabelText("Emoji")).toBeNull();
+  });
+});
+
+describe("statusText", () => {
+  const model = {
+    size: 1000,
+    status: { state: "notInstalled" },
+    inUse: false,
+  } as unknown as AiModel;
+
+  it("says how far a download is and where a model stands", () => {
+    expect(statusText(model, { downloaded: 250, total: 1000, verifying: false })).toBe(
+      "Downloading… 25% of 1000 B",
+    );
+    expect(statusText(model, { downloaded: 1000, total: 1000, verifying: true })).toBe(
+      "Checking the download…",
+    );
+    expect(statusText({ ...model, status: { state: "partial", downloaded: 400 } }, null)).toBe(
+      "Paused at 400 B of 1000 B",
+    );
+    expect(formatBytes(1.28 * 1024 ** 3)).toBe("1.3 GB");
+    expect(formatBytes(532_517_120)).toBe("508 MB");
+  });
+});

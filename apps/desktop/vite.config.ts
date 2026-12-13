@@ -20,12 +20,14 @@ export default defineConfig({
     target: "es2022",
     minify: process.env.TAURI_ENV_DEBUG ? false : "oxc",
     sourcemap: Boolean(process.env.TAURI_ENV_DEBUG),
-    // The bar and HUD share index.html; the settings and onboarding windows have their own.
+    // The bar and HUD share index.html; the settings, onboarding and chat windows have their
+    // own.
     rollupOptions: {
       input: {
         main: resolve(import.meta.dirname, "index.html"),
         settings: resolve(import.meta.dirname, "settings.html"),
         onboarding: resolve(import.meta.dirname, "onboarding.html"),
+        chat: resolve(import.meta.dirname, "chat.html"),
       },
     },
   },

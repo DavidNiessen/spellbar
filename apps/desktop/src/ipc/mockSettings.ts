@@ -17,6 +17,7 @@ import type {
   SettingsState,
   StoreTarget,
 } from "../settings/types";
+import { createMockAi, type MockAiOptions } from "./mockAi";
 import { createMockPrivacy } from "./mockPrivacy";
 import { createMockStore } from "./mockStore";
 import { createMockThemes } from "./mockThemes";
@@ -129,7 +130,16 @@ const DEFAULT_SETTINGS: Settings = {
   contacts: { enabled: true, folders: [] },
   calendar: { enabled: true, folders: [], hidden: [] },
   windowManagement: { gap: 0 },
-  ai: { downloadModel: false },
+  ai: {
+    downloadModel: false,
+    model: "",
+    contextLength: 8192,
+    threads: 0,
+    gpu: true,
+    idleMinutes: 5,
+    memoryLimitGb: 0,
+    keepChats: true,
+  },
   plugins: { devFolders: [], disabled: [] },
   advanced: { logLevel: "info" },
 };
@@ -165,6 +175,13 @@ const KEYS: Record<SettingChange["setting"], string> = {
   hiddenCalendars: "calendar.hidden",
   windowGap: "window-management.gap",
   downloadModel: "ai.download-model",
+  aiModel: "ai.model",
+  contextLength: "ai.context-length",
+  aiThreads: "ai.threads",
+  aiGpu: "ai.gpu",
+  aiIdleMinutes: "ai.idle-minutes",
+  aiMemoryLimit: "ai.memory-limit-gb",
+  keepChats: "ai.keep-chats",
   disabledPlugins: "plugins.disabled",
   logLevel: "advanced.log-level",
 };
@@ -182,6 +199,14 @@ function check(change: SettingChange): string | null {
       return whole(change.value, 1, 100000);
     case "windowGap":
       return whole(change.value, 0, 64);
+    case "contextLength":
+      return whole(change.value, 1024, 131072);
+    case "aiThreads":
+      return whole(change.value, 0, 64);
+    case "aiIdleMinutes":
+      return whole(change.value, 0, 1440);
+    case "aiMemoryLimit":
+      return whole(change.value, 0, 1024);
     case "popToRootAfter": {
       const seconds = change.value ?? Number.NaN;
       return seconds >= 0 && seconds <= 86400
@@ -312,6 +337,27 @@ function apply(settings: Settings, change: SettingChange): Settings {
     case "downloadModel":
       next.ai.downloadModel = change.value;
       break;
+    case "aiModel":
+      next.ai.model = change.value;
+      break;
+    case "contextLength":
+      next.ai.contextLength = change.value;
+      break;
+    case "aiThreads":
+      next.ai.threads = change.value;
+      break;
+    case "aiGpu":
+      next.ai.gpu = change.value;
+      break;
+    case "aiIdleMinutes":
+      next.ai.idleMinutes = change.value;
+      break;
+    case "aiMemoryLimit":
+      next.ai.memoryLimitGb = change.value;
+      break;
+    case "keepChats":
+      next.ai.keepChats = change.value;
+      break;
     case "logLevel":
       next.advanced.logLevel = change.value;
       break;
@@ -402,6 +448,8 @@ const INSTALLED_APPS: AppChoice[] = [
 export interface MockSettingsOptions {
   latencyMs?: number;
   settings?: Partial<Settings>;
+  /** Installed models, AI commands and how fast downloads go. */
+  ai?: MockAiOptions;
 }
 
 /** The in-memory settings backend for the browser preview, tests and screenshots. */
@@ -498,6 +546,7 @@ function mockExtensions(): ExtensionSettings[] {
 export function createMockSettingsBackend({
   latencyMs = 0,
   settings: overrides = {},
+  ai: aiOptions = {},
 }: MockSettingsOptions = {}): SettingsBackend & {
   /** Simulates a hand edit of settings.toml: new values, problems or a syntax error. */
   handEdit(edit: { settings?: Settings; problems?: Problem[]; error?: string | null }): void;
@@ -519,6 +568,7 @@ export function createMockSettingsBackend({
   const groups = initialGroups();
   const extensions = mockExtensions();
   const store = createMockStore();
+  const ai = createMockAi(aiOptions);
   const themes = createMockThemes({
     inUse: () => state.settings.appearance.themeId,
     forget: () => {
@@ -588,6 +638,12 @@ export function createMockSettingsBackend({
         problems: state.problems.filter((existing) => existing.key !== key),
       };
       queueMicrotask(announce);
+      // Like the app: asking for the model downloads the recommended one.
+      if (change.setting === "downloadModel" && change.value) {
+        const models = await ai.aiState();
+        if (!models.models.some((model) => model.status.state === "installed"))
+          void ai.downloadModel(models.recommended ?? "chat-small");
+      }
       return state;
     },
     async commandList() {
@@ -834,6 +890,7 @@ export function createMockSettingsBackend({
       };
     },
     ...store,
+    ...ai,
     ...themes,
     async storeCatalogue() {
       return { ...(await store.storeCatalogue()), themes: themes.catalogueThemes() };

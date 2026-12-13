@@ -1,0 +1,241 @@
+//! The sidecar run by the app's supervisor: real llama.cpp inference on a tiny random model,
+//! scripted models, cancelling, crashes and idle shutdown.
+//!
+//! `SPELLBAR_AI_TEST_MODEL=/path/to/model.gguf` also runs a real instruction model (any GGUF
+//! with a chat template), which must answer a simple question sensibly.
+
+#[path = "support/tiny_gguf.rs"]
+mod tiny_gguf;
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver};
+use std::time::Duration;
+
+use spellbar_ai::ipc::{
+    FinishReason, GenerateRequest, Message, ModelSpec, Outcome, Role, Sampling,
+};
+use spellbar_ai::{AiHost, HostConfig, StreamEvent};
+
+fn host() -> AiHost {
+    let mut config = HostConfig::new(env!("CARGO_BIN_EXE_spellbar-ai-host"));
+    config.env.push(("SPELLBAR_AI_SCRIPTED".into(), "1".into()));
+    config.backoff_min = Duration::from_millis(10);
+    AiHost::new(config)
+}
+
+fn request(path: &Path, question: &str, max_tokens: u32) -> GenerateRequest {
+    GenerateRequest {
+        model: ModelSpec {
+            path: path.to_owned(),
+            context_length: 1024,
+            threads: 2,
+            gpu: false,
+        },
+        messages: vec![
+            Message::new(Role::System, "You are a helpful assistant."),
+            Message::new(Role::User, question),
+        ],
+        max_tokens,
+        sampling: Sampling::default(),
+    }
+}
+
+/// Starts a call and returns its events.
+fn start(host: &AiHost, request: GenerateRequest) -> (u64, Receiver<StreamEvent>) {
+    let (events, received) = mpsc::channel();
+    let call = host
+        .generate(
+            request,
+            Box::new(move |event| {
+                let _ = events.send(event);
+            }),
+        )
+        .expect("started");
+    (call, received)
+}
+
+/// Waits for the end of a call: the text and the outcome.
+fn collect(events: &Receiver<StreamEvent>) -> (String, Outcome) {
+    let mut text = String::new();
+    loop {
+        match events
+            .recv_timeout(Duration::from_mins(2))
+            .expect("an event")
+        {
+            StreamEvent::Token(token) => text.push_str(&token),
+            StreamEvent::Done(outcome) => return (text, outcome),
+        }
+    }
+}
+
+fn tiny_model(dir: &Path) -> PathBuf {
+    let path = dir.join("tiny.gguf");
+    tiny_gguf::write(&path).expect("model written");
+    path
+}
+
+#[test]
+fn llama_cpp_streams_an_answer_from_a_gguf_model() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let model = tiny_model(dir.path());
+    let host = host();
+    let (_, events) = start(&host, request(&model, "Write a line.", 24));
+    let (text, outcome) = collect(&events);
+    let Outcome::Finished { reason, usage } = outcome else {
+        panic!("failed: {outcome:?}");
+    };
+    assert!(!text.is_empty());
+    assert!(matches!(reason, FinishReason::Stop | FinishReason::Length));
+    assert!(usage.prompt_tokens > 10, "{usage:?}");
+    assert!(usage.completion_tokens <= 24);
+    assert!(usage.load_ms > 0 || usage.prompt_tokens > 0);
+    assert!(host.backends().iter().any(|backend| backend == "cpu"));
+
+    // The model stays loaded for the next call.
+    let (_, events) = start(&host, request(&model, "Another.", 8));
+    let (_, outcome) = collect(&events);
+    let Outcome::Finished { usage, .. } = outcome else {
+        panic!("failed: {outcome:?}");
+    };
+    assert_eq!(usage.load_ms, 0);
+    assert_eq!(host.starts(), 1);
+}
+
+#[test]
+fn a_missing_or_broken_model_fails_the_call_only() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let host = host();
+    let (_, events) = start(&host, request(&dir.path().join("gone.gguf"), "Hi", 8));
+    let (_, outcome) = collect(&events);
+    assert!(
+        matches!(&outcome, Outcome::Failed { error } if error.contains("missing")),
+        "{outcome:?}"
+    );
+    let broken = dir.path().join("broken.gguf");
+    std::fs::write(&broken, b"GGUF but not really").expect("written");
+    let (_, events) = start(&host, request(&broken, "Hi", 8));
+    let (_, outcome) = collect(&events);
+    assert!(matches!(outcome, Outcome::Failed { .. }), "{outcome:?}");
+    assert_eq!(host.starts(), 1);
+}
+
+fn scripted(dir: &Path, delay_ms: u64) -> PathBuf {
+    let path = dir.join("test.scripted.json");
+    std::fs::write(
+        &path,
+        format!(
+            r#"{{"contextLength": 2048, "delayMs": {delay_ms},
+                "replies": {{"capital": "**Paris** is the capital of France.", "*": "Hello there, this is a longer answer that takes a while."}}}}"#
+        ),
+    )
+    .expect("written");
+    path
+}
+
+#[test]
+fn scripted_models_answer_and_can_be_cancelled() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let model = scripted(dir.path(), 30);
+    let host = host();
+    let (_, events) = start(&host, request(&model, "The capital of France?", 100));
+    let (text, outcome) = collect(&events);
+    assert_eq!(text, "**Paris** is the capital of France.");
+    assert!(matches!(
+        outcome,
+        Outcome::Finished {
+            reason: FinishReason::Stop,
+            ..
+        }
+    ));
+
+    let (call, events) = start(&host, request(&model, "Talk", 100));
+    let StreamEvent::Token(_) = events
+        .recv_timeout(Duration::from_secs(10))
+        .expect("a token")
+    else {
+        panic!("expected a token first");
+    };
+    host.cancel(call);
+    let (text, outcome) = collect(&events);
+    assert!(text.len() < "Hello there, this is a longer answer that takes a while.".len());
+    assert!(
+        matches!(
+            outcome,
+            Outcome::Finished {
+                reason: FinishReason::Cancelled,
+                ..
+            }
+        ),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn a_crash_fails_the_call_in_flight_and_the_next_call_restarts() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let model = scripted(dir.path(), 50);
+    let host = host();
+    let (_, events) = start(&host, request(&model, "Talk", 100));
+    events
+        .recv_timeout(Duration::from_secs(10))
+        .expect("a token");
+    // What a crash in native code looks like from outside: the process is gone.
+    host.stop();
+    let (_, outcome) = collect(&events);
+    assert!(matches!(outcome, Outcome::Failed { .. }), "{outcome:?}");
+    assert!(!host.is_running());
+
+    let (_, events) = start(&host, request(&model, "capital", 100));
+    let (text, _) = collect(&events);
+    assert!(text.contains("Paris"));
+    assert_eq!(host.starts(), 2);
+}
+
+#[test]
+fn the_sidecar_stops_when_idle() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let model = scripted(dir.path(), 0);
+    let host = host();
+    host.set_idle_after(Duration::from_millis(200));
+    let (_, events) = start(&host, request(&model, "capital", 100));
+    collect(&events);
+    assert!(host.is_running());
+    for _ in 0..40 {
+        if !host.is_running() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(!host.is_running(), "still running after the idle time");
+    let (_, events) = start(&host, request(&model, "capital", 100));
+    assert!(collect(&events).0.contains("Paris"));
+}
+
+#[test]
+fn scripted_models_need_the_environment() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let model = scripted(dir.path(), 0);
+    let host = AiHost::new(HostConfig::new(env!("CARGO_BIN_EXE_spellbar-ai-host")));
+    let (_, events) = start(&host, request(&model, "capital", 100));
+    let (_, outcome) = collect(&events);
+    assert!(matches!(outcome, Outcome::Failed { .. }), "{outcome:?}");
+}
+
+#[test]
+fn a_real_model_answers_sensibly() {
+    let Some(path) = std::env::var_os("SPELLBAR_AI_TEST_MODEL") else {
+        eprintln!("SPELLBAR_AI_TEST_MODEL is not set; skipped");
+        return;
+    };
+    let host = host();
+    let mut request = request(
+        Path::new(&path),
+        "What is the capital of France? Answer with one word.",
+        32,
+    );
+    request.sampling.temperature = 0.0;
+    let (_, events) = start(&host, request);
+    let (text, outcome) = collect(&events);
+    assert!(matches!(outcome, Outcome::Finished { .. }), "{outcome:?}");
+    assert!(text.to_lowercase().contains("paris"), "{text}");
+}

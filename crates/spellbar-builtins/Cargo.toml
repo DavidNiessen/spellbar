@@ -11,9 +11,10 @@ publish = false
 
 [features]
 ## Derive `specta::Type` for the settings types, for generated TypeScript bindings.
-specta = ["dep:specta", "spellbar-core/specta"]
+specta = ["dep:specta", "spellbar-core/specta", "spellbar-ai/specta"]
 
 [dependencies]
+spellbar-ai.workspace = true
 spellbar-calc.workspace = true
 spellbar-config.workspace = true
 spellbar-core.workspace = true

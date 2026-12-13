@@ -11,6 +11,7 @@ export type View =
   | "hud"
   | "settings"
   | "onboarding"
+  | "chat"
   | "picker"
   | "alert"
   | "desktop-widget"
@@ -110,6 +111,7 @@ export function readEnv(location: Location = window.location): SpellbarEnv {
 function viewOf(pathname: string, asked: string | null): View {
   if (pathname.endsWith("/settings.html") || asked === "settings") return "settings";
   if (pathname.endsWith("/onboarding.html") || asked === "onboarding") return "onboarding";
+  if (pathname.endsWith("/chat.html") || asked === "chat") return "chat";
   return asked === "hud" ||
     asked === "picker" ||
     asked === "alert" ||

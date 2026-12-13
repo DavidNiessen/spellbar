@@ -4,9 +4,15 @@
 //
 // Release builds run it before `tauri build --config src-tauri/tauri.sidecars.conf.json`
 // (`pnpm --filter @spellbar/desktop tauri:build`). Development builds need neither: Cargo puts
-// spellbar-plugin-host next to the app in the target folder, where the app finds it.
+// the sidecars next to the app in the target folder, where the app finds them (build the AI
+// sidecar once with `cargo build -p spellbar-ai-host`).
 //
-// Usage: node scripts/build-sidecars.mjs [--target <triple>]
+// The AI sidecar links llama.cpp, built from source with CMake and a C++ compiler. It runs on
+// the CPU everywhere and on the GPU through Metal on macOS; `--ai-gpu vulkan` or
+// `--ai-gpu cuda` adds that backend on Windows and Linux (the Vulkan SDK or the CUDA toolkit
+// must be installed where it is built).
+//
+// Usage: node scripts/build-sidecars.mjs [--target <triple>] [--ai-gpu vulkan|cuda]
 
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync } from "node:fs";
@@ -14,10 +20,17 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const SIDECARS = ["spellbar-plugin-host"];
+const SIDECARS = ["spellbar-plugin-host", "spellbar-ai-host"];
+const GPU_BACKENDS = ["vulkan", "cuda"];
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const { values } = parseArgs({ options: { target: { type: "string" } } });
+const { values } = parseArgs({
+  options: { target: { type: "string" }, "ai-gpu": { type: "string" } },
+});
+const gpu = values["ai-gpu"];
+if (gpu !== undefined && !GPU_BACKENDS.includes(gpu)) {
+  throw new Error(`--ai-gpu takes ${GPU_BACKENDS.join(" or ")}, not ${gpu}`);
+}
 
 function hostTriple() {
   const info = execFileSync("rustc", ["-vV"], { encoding: "utf8" });
@@ -33,10 +46,12 @@ const binaries = join(root, "apps", "desktop", "src-tauri", "binaries");
 mkdirSync(binaries, { recursive: true });
 
 for (const name of SIDECARS) {
-  execFileSync("cargo", ["build", "--release", "--locked", "-p", name, "--target", triple], {
-    cwd: root,
-    stdio: "inherit",
-  });
+  const features = name === "spellbar-ai-host" && gpu ? ["--features", gpu] : [];
+  execFileSync(
+    "cargo",
+    ["build", "--release", "--locked", "-p", name, "--target", triple, ...features],
+    { cwd: root, stdio: "inherit" },
+  );
   const built = join(targetDir, triple, "release", `${name}${extension}`);
   const bundled = join(binaries, `${name}-${triple}${extension}`);
   copyFileSync(built, bundled);

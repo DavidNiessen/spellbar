@@ -1,0 +1,39 @@
+[package]
+name = "spellbar-ai-host"
+description = "Spellbar's AI sidecar: runs on-device language models with llama.cpp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "spellbar-ai-host"
+path = "src/main.rs"
+
+[features]
+default = ["llama"]
+# Inference with llama.cpp. Without it the host only runs scripted test models, which keeps
+# `cargo check` fast where no C++ toolchain is wanted.
+llama = ["dep:llama-cpp-2"]
+# GPU backends for Windows and Linux release builds (macOS always uses Metal).
+vulkan = ["llama", "llama-cpp-2/vulkan"]
+cuda = ["llama", "llama-cpp-2/cuda"]
+
+[dependencies]
+spellbar-ai.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+llama-cpp-2 = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+llama-cpp-2 = { workspace = true, optional = true, features = ["metal"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

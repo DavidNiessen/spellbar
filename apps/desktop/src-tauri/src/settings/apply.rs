@@ -92,6 +92,12 @@ pub fn apply(app: &AppHandle) {
     if changed(|a, b| a.files == b.files) {
         state.apply_files(&settings.files);
     }
+    if !starting
+        && changed(|a, b| a.ai == b.ai)
+        && let Some(ai) = &state.ai
+    {
+        ai.apply(&settings.ai);
+    }
     // At start the plugins loaded with these settings already.
     if !starting
         && changed(|a, b| a.plugins == b.plugins)

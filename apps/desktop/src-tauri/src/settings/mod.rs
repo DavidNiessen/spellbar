@@ -53,6 +53,7 @@ pub const PAGES: &[&str] = &[
     "snippets",
     "quicklinks",
     "scripts",
+    "ai",
     "extensions",
     "store",
     "privacy",
@@ -241,7 +242,7 @@ fn create(app: &AppHandle, page: Option<&str>) -> tauri::Result<()> {
     window.on_window_event(move |event| match event {
         WindowEvent::CloseRequested { .. } => placement::save(&handle, &tracked),
         WindowEvent::Destroyed => {
-            crate::onboarding::hide_from_dock_unless_open(&handle, crate::onboarding::LABEL);
+            crate::onboarding::hide_from_dock_unless_open(&handle, LABEL);
         }
         _ => {}
     });

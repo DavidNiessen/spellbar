@@ -8,6 +8,7 @@
 //!
 //! | Provider ID | Section | Commands |
 //! | --- | --- | --- |
+//! | `ai`, `ai-commands` | Commands | Ask AI, AI Chat, the writing tools (fix grammar, improve, shorter, longer, tone, summarize, explain, translate), the user's AI commands ([`ai`]) |
 //! | `shortcuts`, `automations` | Commands | The macOS Shortcuts app's shortcuts with input; Automations, Refresh Shortcuts ([`automations`]) |
 //! | `browsers`, `browser-commands` | Bookmarks, Commands | Browser bookmarks (and history if wanted) in root search; Search Bookmarks, Search Browser History, Search Browser Tabs ([`browsers`]) |
 //! | `contacts`, `contact-commands` | Contacts, Commands | The address book in root search, Search Contacts ([`contacts`]) |
@@ -36,6 +37,7 @@
 //! items in the commands file and applies them to the engine, and [`general`] reads the
 //! general settings file.
 
+pub mod ai;
 mod arguments;
 pub mod automations;
 pub mod browsers;

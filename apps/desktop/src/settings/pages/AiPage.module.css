@@ -1,0 +1,162 @@
+/* Settings › AI: model rows and the AI command editor. */
+
+.model,
+.command {
+  display: flex;
+  gap: var(--g-space-3);
+  align-items: flex-start;
+  padding: var(--g-space-3) var(--g-space-4);
+}
+
+.model > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--g-text-secondary);
+}
+
+.modelText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.modelTitle {
+  display: flex;
+  gap: var(--g-space-2);
+  align-items: center;
+  font-weight: var(--g-weight-medium);
+}
+
+.modelMeta,
+.modelDescription,
+.modelStatus {
+  margin: 0;
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+}
+
+.modelMeta {
+  color: var(--g-text-tertiary);
+}
+
+.modelStatus {
+  color: var(--g-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress {
+  width: 100%;
+  height: 6px;
+  margin-top: var(--g-space-1);
+  accent-color: var(--g-accent);
+}
+
+.buttons {
+  display: flex;
+  flex: none;
+  gap: var(--g-space-2);
+  justify-content: flex-end;
+}
+
+.inlineButton {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--g-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.inlineButton:focus-visible {
+  outline: 2px solid var(--g-accent);
+  outline-offset: 1px;
+}
+
+.modelsFooter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-2);
+  align-items: center;
+  padding: var(--g-space-3) var(--g-space-4);
+}
+
+.modelsFooter > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.commandIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--g-text-secondary);
+  font-size: 16px;
+}
+
+.commandName {
+  font-weight: var(--g-weight-medium);
+}
+
+.commandPrompt {
+  overflow: hidden;
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-3);
+  padding: var(--g-space-4);
+}
+
+.field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--g-space-1);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+  font-weight: var(--g-weight-medium);
+}
+
+.fieldRow {
+  display: flex;
+  gap: var(--g-space-3);
+}
+
+.input {
+  padding: var(--g-space-2) var(--g-space-3);
+  border: none;
+  border-radius: var(--g-radius-sm);
+  background: var(--g-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--g-panel-border);
+  color: var(--g-text-primary);
+  font: inherit;
+  font-weight: var(--g-weight-regular);
+  resize: vertical;
+}
+
+.input:focus {
+  outline: 2px solid var(--g-accent);
+  outline-offset: 1px;
+}
+
+.problemLine {
+  margin: 0;
+}
+
+.model + .model,
+.command + .command,
+.model + .modelsFooter,
+.command + .modelsFooter,
+.command + .editor,
+.problemLine + .command {
+  border-top: 1px solid var(--g-separator);
+}

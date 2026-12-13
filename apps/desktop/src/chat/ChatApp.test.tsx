@@ -1,0 +1,140 @@
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createMockChatBackend, type MockChatOptions, SAMPLE_CHATS } from "../ipc/mockChat";
+import { ChatApp, updatedText } from "./ChatApp";
+
+afterEach(cleanup);
+
+function setup(options: MockChatOptions = {}) {
+  const backend = createMockChatBackend({ chats: SAMPLE_CHATS, ...options });
+  const user = userEvent.setup();
+  render(<ChatApp backend={backend} platform="linux" />);
+  return { user, backend };
+}
+
+const composer = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
+const sidebar = () => screen.getByRole("navigation", { name: "Conversations" });
+
+describe("chat window", () => {
+  it("lists conversations, newest first, and opens one", async () => {
+    const { user } = setup();
+    const list = sidebar();
+    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
+    const titles = within(list)
+      .getAllByRole("button")
+      .slice(1)
+      .map((button) => button.querySelector("span")?.textContent);
+    expect(titles).toEqual(["Regex for ISO dates", "Polish the release notes"]);
+
+    await user.click(within(list).getByText("Polish the release notes"));
+    expect(await screen.findByRole("heading", { name: "Polish the release notes" })).toBeTruthy();
+    const main = screen.getByRole("main");
+    expect(within(main).getByText("We fixed a lot of bugs, and it's faster now.")).toBeTruthy();
+    expect(screen.getByText("Selected text")).toBeTruthy();
+  });
+
+  it("sends with Enter, keeps Shift+Enter for new lines, and streams the answer", async () => {
+    const { user, backend } = setup({ chats: [], answer: () => "Paris is the **capital**." });
+    const send = vi.spyOn(backend, "send");
+    await user.type(composer(), "Capital of France?{Shift>}{Enter}{/Shift}Short please");
+    expect(composer().value).toBe("Capital of France?\nShort please");
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith(null, "Capital of France?\nShort please", []),
+    );
+    expect(await screen.findByText("capital", { selector: "strong" })).toBeTruthy();
+    expect(composer().value).toBe("");
+    await waitFor(() =>
+      expect(within(sidebar()).getByText("Capital of France? Short please")).toBeTruthy(),
+    );
+  });
+
+  it("attaches the clipboard and the text the app offered", async () => {
+    const { user, backend } = setup({
+      chats: [],
+      clipboard: "from the clipboard",
+      target: { conversation: null, attachment: { title: "Selected text", text: "selected" } },
+    });
+    const send = vi.spyOn(backend, "send");
+    expect(await screen.findByText("Selected text")).toBeTruthy();
+    await user.click(composer());
+    await user.keyboard("{Control>}{Shift>}v{/Shift}{/Control}");
+    expect(await screen.findByText("Clipboard")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Remove Selected text" }));
+    await user.type(composer(), "Summarise{Enter}");
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith(null, "Summarise", [
+        { title: "Clipboard", text: "from the clipboard" },
+      ]),
+    );
+  });
+
+  it("stops an answer with Escape and keeps what was written", async () => {
+    const { user, backend } = setup({
+      chats: [],
+      wordMs: 30,
+      answer: () => "one two three four five six",
+    });
+    const stop = vi.spyOn(backend, "stop");
+    await user.type(composer(), "Count{Enter}");
+    await screen.findByText(/^one/);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(stop).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeTruthy());
+    expect(screen.queryByText("one two three four five six")).toBeNull();
+  });
+
+  it("regenerates, renames and deletes from the keyboard", async () => {
+    const { user, backend } = setup({ target: { conversation: 2, attachment: null } });
+    const regenerate = vi.spyOn(backend, "regenerate");
+    await screen.findByRole("heading", { name: "Regex for ISO dates" });
+    await user.click(composer());
+
+    await user.keyboard("{Control>}r{/Control}");
+    await waitFor(() => expect(regenerate).toHaveBeenCalledWith(2));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeTruthy());
+    await user.keyboard("{Control>}e{/Control}");
+    const title = screen.getByRole("textbox", { name: "Chat title" });
+    await user.clear(title);
+    await user.type(title, "Date patterns{Enter}");
+    expect(await screen.findByRole("heading", { name: "Date patterns" })).toBeTruthy();
+    await waitFor(() => expect(within(sidebar()).getByText("Date patterns")).toBeTruthy());
+
+    await user.keyboard("{Control>}{Backspace}{/Control}");
+    const dialog = screen.getByRole("alertdialog", { name: "Delete this chat?" });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByRole("heading", { name: "New Chat" })).toBeTruthy();
+    await waitFor(() => expect(within(sidebar()).getAllByRole("listitem")).toHaveLength(1));
+  });
+
+  it("searches conversations by their messages", async () => {
+    const { user } = setup();
+    await user.keyboard("{Control>}f{/Control}");
+    await user.keyboard("faster");
+    await waitFor(() => expect(within(sidebar()).getAllByRole("listitem")).toHaveLength(1));
+    expect(within(sidebar()).getByText("Polish the release notes")).toBeTruthy();
+    await user.keyboard("zzz");
+    expect(await within(sidebar()).findByText("No chats match")).toBeTruthy();
+  });
+
+  it("saves instructions for one chat", async () => {
+    const { user, backend } = setup({ target: { conversation: 2, attachment: null } });
+    const setPrompt = vi.spyOn(backend, "setSystemPrompt");
+    await screen.findByRole("heading", { name: "Regex for ISO dates" });
+    await user.click(screen.getByRole("button", { name: "Instructions" }));
+    await user.type(screen.getByLabelText("Instructions for this chat"), "Answer briefly.");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(setPrompt).toHaveBeenCalledWith(2, "Answer briefly."));
+  });
+});
+
+describe("updatedText", () => {
+  it("says the time today, Yesterday, then the date", () => {
+    const now = new Date(2026, 11, 13, 15, 0).getTime();
+    expect(updatedText(new Date(2026, 11, 13, 9, 30).getTime(), now)).toMatch(/09.30|9.30/);
+    expect(updatedText(new Date(2026, 11, 12, 9, 30).getTime(), now)).toBe("Yesterday");
+    expect(updatedText(new Date(2026, 11, 1).getTime(), now)).toMatch(/1/);
+  });
+});

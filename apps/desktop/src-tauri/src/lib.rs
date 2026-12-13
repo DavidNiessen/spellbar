@@ -4,6 +4,7 @@
 //! engine and platform services. The webviews only render and ask for things through the
 //! typed commands in [`commands`].
 
+mod ai;
 mod alert;
 mod automations;
 mod bar;

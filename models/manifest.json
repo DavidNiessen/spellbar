@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "release": "models-2026.12",
+  "models": [
+    {
+      "id": "chat-small",
+      "title": "Compact (recommended for 8 GB RAM)",
+      "family": "Qwen3.5 2B",
+      "description": "Writing help, summaries and quick answers on most laptops.",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/DavidNiessen/spellbar/releases/download/models-2026.12/LICENSE-Qwen3.5.txt",
+      "quantization": "Q4_K_M",
+      "contextLength": 262144,
+      "minRamGb": 8,
+      "capabilities": ["chat", "tools"],
+      "files": [
+        {
+          "name": "chat-small.Q4_K_M.gguf",
+          "size": 1280835840,
+          "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
+          "url": "https://github.com/DavidNiessen/spellbar/releases/download/models-2026.12/chat-small.Q4_K_M.gguf"
+        }
+      ]
+    },
+    {
+      "id": "chat-mini",
+      "title": "Mini (for 4 GB RAM)",
+      "family": "Qwen3.5 0.8B",
+      "description": "The smallest model: fast on any computer, best for short fixes and rewrites.",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/DavidNiessen/spellbar/releases/download/models-2026.12/LICENSE-Qwen3.5.txt",
+      "quantization": "Q4_K_M",
+      "contextLength": 262144,
+      "minRamGb": 4,
+      "capabilities": ["chat"],
+      "files": [
+        {
+          "name": "chat-mini.Q4_K_M.gguf",
+          "size": 532517120,
+          "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+          "url": "https://github.com/DavidNiessen/spellbar/releases/download/models-2026.12/chat-mini.Q4_K_M.gguf"
+        }
+      ]
+    }
+  ]
+}

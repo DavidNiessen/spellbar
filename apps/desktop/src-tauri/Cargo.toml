@@ -21,6 +21,7 @@ auto-launch.workspace = true
 base64.workspace = true
 clap.workspace = true
 dirs.workspace = true
+spellbar-ai = { workspace = true, features = ["specta"] }
 spellbar-calc.workspace = true
 spellbar-core = { workspace = true, features = ["specta"] }
 spellbar-builtins = { workspace = true, features = ["specta"] }

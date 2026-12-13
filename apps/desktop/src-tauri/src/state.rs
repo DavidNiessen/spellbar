@@ -66,6 +66,9 @@ pub struct AppState {
     pub plugins: Option<spellbar_builtins::plugins::Plugins>,
     /// The store; `None` without plugins or when its folders could not be made.
     pub store: Option<Arc<crate::store::StoreRuntime>>,
+    /// On-device AI: models, the sidecar, AI commands and chats; `None` when its folders
+    /// could not be opened.
+    pub ai: Option<Arc<crate::ai::AiRuntime>>,
     /// Timers and stopwatches, ticking; `None` when they could not start.
     #[expect(
         dead_code,
@@ -132,6 +135,7 @@ impl AppState {
             clipboard.clone(),
             snippets.as_ref().map(|runtime| Arc::clone(&runtime.store)),
         );
+        let ai = start_ai(app, &engine, &output, &sources, &initial);
         let quicklinks = quicklinks::start(app, &engine, sources, Arc::clone(&apps))
             .inspect_err(|error| log::error!("quicklinks are unavailable: {error}"))
             .ok();
@@ -195,6 +199,7 @@ impl AppState {
             pim,
             plugins,
             store,
+            ai,
             timers,
             widgets,
             keyboard,
@@ -522,4 +527,23 @@ fn watch_keyboard(
             log::warn!("not watching typing; keywords will not expand: {error}");
         })
         .ok()
+}
+
+/// On-device AI: the models, the sidecar, the AI commands and chats.
+fn start_ai(
+    app: &AppHandle,
+    engine: &SearchEngine,
+    output: &Arc<Output>,
+    sources: &PlaceholderSources,
+    initial: &spellbar_builtins::general::Settings,
+) -> Option<Arc<crate::ai::AiRuntime>> {
+    crate::ai::start(
+        app,
+        engine,
+        Arc::clone(output),
+        sources.clone(),
+        &initial.ai,
+    )
+    .inspect_err(|error| log::error!("on-device AI is unavailable: {error}"))
+    .ok()
 }

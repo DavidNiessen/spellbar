@@ -23,7 +23,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Navigation stack and keyboard map: Esc pops, ⌘Esc / Shift+Esc pops to root, pop to root after a delay set in `settings.toml` (BAR-10)
 - ✅ Favorites, aliases, command hotkeys with a recorder and conflict detection, kept in `commands.toml` (BAR-5, BAR-8; item hotkeys share the bar hotkey's Wayland gap)
 - 🚧 Settings window, first version (SET-1), TOML configuration with hot reload (SET-3; done: the settings window with search, General, Commands, Fallback Commands, Clipboard, Files, Window Management, Snippets, Quicklinks, Scripts, Advanced and About pages, `settings.toml` for every general setting, snippets, quicklinks, scripts, `commands.toml`; to do: per-OS overrides, the extensions tree with per-command settings, a hotkey mode choice in the Commands table, the update check)
-- ✅ Onboarding: hotkey with a live check, permissions with live status and deep links, file search folders, clipboard history, the on-device model choice (recorded until M6), tips; shown once per computer and from Run Setup Again or `spellbar://onboarding` (SET-2)
+- ✅ Onboarding: hotkey with a live check, permissions with live status and deep links, file search folders, clipboard history, the on-device model choice (starts the download since M6), tips; shown once per computer and from Run Setup Again or `spellbar://onboarding` (SET-2)
 - Performance harness and budgets in CI
 
 ## M2 · Built-in commands 🚧
@@ -92,12 +92,13 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
   `system.stats` capability), unit converter, tips
 - ✅ Themes and the theme editor (EXT-10): `theme.json` format with WCAG AA contrast checks (AAA for high-contrast themes), applied live to every window and to canvas widgets, built-in light/dark, high-contrast and four extra themes, themes in the store and the official marketplace, and the editor in Settings › Appearance with a live preview, pick from screen, import/export and "Prepare for Submission"
 
-## M6 · On-device AI ⏳
+## M6 · On-device AI 🚧
 
-- AI sidecar with llama.cpp and model manager (AI-1)
-- Model releases with manifest and checksums
-- Quick AI and chat window (AI-2, AI-3)
-- AI commands and built-in writing tools (AI-4)
+- ✅ AI sidecar with llama.cpp: framed JSON protocol, streaming, cancellation, context fitting, supervised with backoff and idle unload; model manager in Settings › AI with resumable, checksum-verified downloads, disk and memory checks, delete, default model and limits; onboarding and `[ai] download-model` start the download (AI-1)
+- 🚧 Model releases with manifest and checksums: manifest format, `scripts/publish-models.mjs` and the pinned manifest are done; the `models-2026.12` release is not uploaded yet, and its checksums come from the upstream files until it is
+- ✅ Quick AI on Tab, and the chat window with search, rename, delete, regenerate, stop, copy, instructions per chat and clipboard or selection attachments (AI-2, AI-3; pins, branches and file attachments later)
+- ✅ AI commands: built-in writing tools with a word diff, and the user's prompt templates in `ai-commands.toml`, edited in Settings › AI (AI-4)
+- GPU builds for Windows and Linux (Vulkan) in release packaging
 - Plugin tools with capability checks (AI-5)
 - MCP client and local server (AI-6)
 - Translation (AI-9), optional external providers (AI-7)

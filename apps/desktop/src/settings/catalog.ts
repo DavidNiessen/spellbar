@@ -18,6 +18,7 @@ export type PageId =
   | "snippets"
   | "quicklinks"
   | "scripts"
+  | "ai"
   | "extensions"
   | "store"
   | "privacy"
@@ -46,6 +47,7 @@ export const PAGES: readonly Page[] = [
   { id: "snippets", title: "Snippets", glyph: "text" },
   { id: "quicklinks", title: "Quicklinks", glyph: "globe" },
   { id: "scripts", title: "Scripts & Automations", glyph: "script" },
+  { id: "ai", title: "AI", glyph: "sparkles" },
   { id: "extensions", title: "Extensions", glyph: "blocks" },
   { id: "store", title: "Store", glyph: "store" },
   { id: "privacy", title: "Privacy", glyph: "shield" },
@@ -100,13 +102,6 @@ export const SETTINGS: readonly SettingEntry[] = [
     "editor",
     "accent",
     "font",
-  ]),
-  entry("general", "download-model", "Download the On-Device Model", [
-    "ai",
-    "model",
-    "llm",
-    "assistant",
-    "offline",
   ]),
   entry("commands", "commands", "Aliases and Hotkeys", [
     "alias",
@@ -216,6 +211,23 @@ export const SETTINGS: readonly SettingEntry[] = [
     "scripts",
     "root search",
   ]),
+  entry("ai", "ai-models", "Models", ["ai", "download", "llm", "gguf", "offline", "delete"]),
+  entry("ai", "ai-model", "Model", ["ai", "default", "llm", "assistant"]),
+  entry("ai", "context-length", "Context Length", ["ai", "tokens", "window", "memory"]),
+  entry("ai", "download-model", "Download the Recommended Model", [
+    "ai",
+    "model",
+    "llm",
+    "assistant",
+    "offline",
+  ]),
+  entry("ai", "ai-gpu", "Use the GPU", ["ai", "metal", "vulkan", "graphics", "acceleration"]),
+  entry("ai", "ai-threads", "CPU Threads", ["ai", "cores", "performance"]),
+  entry("ai", "ai-memory", "Memory Limit", ["ai", "ram", "memory"]),
+  entry("ai", "ai-idle", "Unload After", ["ai", "idle", "memory", "unload"]),
+  entry("ai", "keep-chats", "Keep Chat History", ["ai", "chat", "history", "privacy"]),
+  entry("ai", "clear-chats", "Chat History", ["ai", "chat", "delete", "clear"]),
+  entry("ai", "ai-commands", "AI Commands", ["ai", "prompts", "templates", "custom", "writing"]),
   entry("extensions", "extensions", "Extensions", [
     "plugins",
     "permissions",

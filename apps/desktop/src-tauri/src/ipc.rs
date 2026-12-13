@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 use spellbar_core::{Confirmation, Icon, SearchResponse, ToastStyle, ViewHandle, ViewId};
 use tauri_specta::{Builder, Event, collect_commands, collect_events};
 
+use crate::ai::ipc::{
+    self as ai, AiChanged, AiDownloadProgress, ChatStream, ChatsChanged, ShowChat,
+};
 use crate::alert::AlertsChanged;
 use crate::canvas;
 use crate::color_picker::PickerStarted;
@@ -265,6 +268,28 @@ pub fn builder() -> Builder<tauri::Wry> {
             desktop_widgets::dock_state,
             desktop_widgets::update_dock,
             desktop_widgets::dock_reveal,
+            ai::ai_state,
+            ai::ai_download_model,
+            ai::ai_cancel_download,
+            ai::ai_delete_model,
+            ai::ai_refresh_manifest,
+            ai::ai_unload,
+            ai::ai_add_command,
+            ai::ai_update_command,
+            ai::ai_remove_command,
+            ai::open_chat,
+            ai::chat_take_target,
+            ai::chat_list,
+            ai::chat_get,
+            ai::chat_send,
+            ai::chat_regenerate,
+            ai::chat_stop,
+            ai::chat_rename,
+            ai::chat_set_system_prompt,
+            ai::chat_delete,
+            ai::chat_clear_all,
+            ai::chat_clipboard,
+            ai::chat_copy,
         ])
         .events(collect_events![
             BarShown,
@@ -285,6 +310,11 @@ pub fn builder() -> Builder<tauri::Wry> {
             StoreChanged,
             WidgetsChanged,
             CustomizeWidgets,
+            AiChanged,
+            AiDownloadProgress,
+            ChatStream,
+            ChatsChanged,
+            ShowChat,
             ThemesChanged
         ]);
 
