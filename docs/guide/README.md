@@ -28,7 +28,8 @@ Built-in commands:
 
 Make it yours: [settings and configuration files](settings.md), [themes](themes.md),
 [the store](store.md), [privacy and permissions](privacy.md),
-[script commands](script-commands.md) and [deep links and the command line](deep-links.md).
+[script commands](script-commands.md), [workflows](workflows.md) and
+[deep links and the command line](deep-links.md).
 
 ## Build for Spellbar
 

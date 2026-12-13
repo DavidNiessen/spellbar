@@ -48,6 +48,7 @@ crates/
   spellbar-ai-host/        sidecar: llama.cpp inference
   spellbar-mcp/            Model Context Protocol: client (stdio, Streamable HTTP) and the local server
   spellbar-protocol/       items, arguments and views shared by the app, built-ins and plugins
+  spellbar-flows/          workflows: the file format, checks, transforms, schedules, the run engine, run history
 packages/
   api/                     @spellbar/api — plugin SDK (components, hooks, host APIs)
   cli/                     @spellbar/cli — spellbar-plugin: create, dev, build, lint, test, pack, marketplace
@@ -57,8 +58,10 @@ themes/                    official marketplace themes (theme.json, README, CHAN
 models/                    model manifest published with model releases
 website/                   landing page, docs, API reference and marketplace pages (GitHub Pages)
 docs/spec/                 specifications
-schemas/                   JSON Schemas (plugin manifest, marketplace, catalogue, plugins.lock), published with the site
+schemas/                   JSON Schemas (plugin manifest, marketplace, catalogue, plugins.lock, theme, workflow), published with the site
 examples/plugins/          example plugins, loadable as development folders
+examples/scripts/          example adapter scripts (list, dmenu, JSON-RPC)
+examples/workflows/        example workflow files
 spellbar-marketplace.json  official marketplace's catalogue (the repository is the marketplace)
 scripts/marketplace/       pnpm marketplace:check, the submission checks
 scripts/publish-models.mjs puts models on a GitHub release and writes models/manifest.json
@@ -1104,6 +1107,19 @@ thread: once when loaded or changed and when the user runs them, and every `refr
 and five in a row pause refreshing until the user runs the script or the file changes. New
 subtitles rebuild the items and send `ResultsChanged` (section 4.1).
 
+**Adapters.** The modes *list*, *dmenu* and *jsonrpc* (EXT-9, extensions spec section 8)
+open an `AdapterListView` or an `RpcView` (`scripts::adapters`) instead of the output. List
+and dmenu scripts run through `ScriptRun` like the others, with `SPELLBAR_ADAPTER` set and,
+for a chosen row, a second run with the choice in the environment, as the last argument and
+(dmenu) on standard input; the platform's `Launch` gained a piped stdin for that. A script
+that filters itself (`@spellbar.filter script`) is started again for each query and the run
+for the previous query stopped. A JSON-RPC script is one process per open view: a reader
+thread matches answers to requests by ID and turns `refresh` notifications into a view
+update; a waiter thread notes how it ended; dropping the last view that uses it sends
+`shutdown`, closes stdin and stops it after 1 s (killed 2 s later). Their rows are ordinary
+list items of the view protocol, with Copy, Paste, Open and Reveal carried out by Spellbar
+and `run` actions handed back to the script.
+
 **Safety.** Scripts run only on an explicit action, apart from the inline scripts the user
 put in their folders. `needsConfirmation` answers the first run with a confirmation; a
 script without the executable bit asks to be made executable (`chmod +x`, limited to who
@@ -1126,6 +1142,73 @@ automation app that other programs can list and run with input, so script comman
 5.3) fill the role there. The **Automations** command lists the shortcuts by folder and the
 script commands on every system and runs either, asking for arguments in a form; the
 settings page for scripts is called Scripts & Automations.
+
+### 5.5 Workflows
+
+Workflows (FLOW-1) chain a trigger through steps to actions; users read about them in
+[the workflows guide](../guide/workflows.md), and `schemas/workflow.v1.json` documents the
+file.
+
+**Files.** Each workflow is `<id>.toml` in the `workflows` folder of the config folder.
+`spellbar-flows::Library` reads every file in it (at most 1,000, 1 MB each), follows the
+folder with `spellbar-config`'s folder watcher and keeps for each file its `WorkflowSpec` (the file as
+written, flat serde types shared with the settings window through tauri-specta), its
+problems and, when it has no errors, a checked `Plan`. A file that does not parse is listed
+with the parser's message and runs nothing. The editor saves through `toml_edit`'s
+serializer, so a saved file reads like a hand-written one; the File view saves the text as
+typed.
+
+**Checks.** `compile` turns a spec into a plan: it parses every template (`{{name | filter}}`)
+and refuses unknown variables and references to `steps.<id>` of the same or a later step;
+compiles regular expressions (with `i`, `m`, `s`, `x` flags), file globs, JSON paths
+(`$.a[0]`, `[*]`, `["key"]`, negative indexes), durations, times, weekdays, five-field cron
+expressions (names, ranges, steps, day-of-month or day-of-week as cron does) and hotkeys
+(`spellbar-protocol`'s `Hotkey`, with `mod` read as Command on macOS and Control elsewhere).
+Problems name the trigger or step they concern; warnings drop only the bad setting.
+
+**Engine.** `spellbar_flows::run` runs a plan on the calling thread against a `Host` (the app)
+and an `Observer` (the run view or the editor's test run). Each step renders its templates
+from the variables (`input`, `output`, `steps.<id>`, `arguments.<name>` and `arguments.<n>`,
+`trigger.*`, `workflow.*`, `clipboard`, `date`, `time`, `now`), runs, and passes its output
+on; action steps pass their input on. `when` skips a step, a `condition` step stops the run
+(status *stopped*) or fails it, `continue-on-error` carries on with an empty output. Each run
+has a time limit (`timeout`, five minutes by default) and each step one of its own; a
+`Cancel` token is checked between steps and while a script, command or AI call runs. Text
+transforms, regular expressions, JSON paths, filters and templates run in Rust, without a
+shell. The run ends with a `RunRecord`: trigger, status, duration, error and per step its
+status, duration, output length and target (the command, script, file or link), never the
+text.
+
+**In the app.** `spellbar-builtins::workflows::Workflows` connects plans to the app through
+the `WorkflowApp` trait (the AI runtime, the clipboard, paste, notifications, the HUD, the
+bar). Command steps call `SearchEngine::perform` with the command's ID, so extension commands
+go through their plugin's capability checks like any other run; a step that opens a view
+reads it until it has loaded, then closes it. Script steps start the file, or a shell line
+written to a private temporary file (`sh` on macOS and Linux, `cmd` on Windows), with the
+input on stdin and `SPELLBAR_WORKFLOW=1`. AI steps go through the AI runtime with the
+`commands` feature, so the provider chosen for AI commands answers.
+
+Triggers: a workflow with a keyword is an item `workflows:<id>` in root search, with the
+keyword's arguments as inline arguments; hotkeys join the item hotkeys (`customize::Hotkeys`,
+the commands file wins a chord both want) and run the workflow with `trigger.type =
+hotkey`; a scheduler thread keeps the next time of every schedule and sleeps until the
+earliest (at most a minute, so clock changes are noticed); file triggers each get a `notify`
+watcher whose events settle for 500 ms per file; clipboard triggers hear copies through
+`ClipboardService::on_copy`, after its privacy filter (passwords, excluded apps), either from
+clipboard history's watcher or, while history is off, from a watcher that records nothing.
+Text a workflow copied does not fire clipboard triggers again. A run that shows something in
+the bar follows the run in a `RunView`; other runs happen in the background and report
+failures in the HUD. Every run goes into `workflow-runs.jsonl` in the data folder (the 500
+newest kept) and its command, script, AI, file, clipboard and open steps into the audit log
+under `workflow:<id>` (section 7), where the privacy dashboard shows them.
+
+**Editor.** Settings › Workflows lists the workflows (problems, last run, on/off) and edits
+one: triggers, steps (added, reordered, retyped, configured per type), the File view, live
+checks (`workflows_check`) and test runs. `workflows_test` runs what the editor holds,
+saved or not, and streams `WorkflowTestEvent`s (step started, step finished with up to
+20,000 characters of output, effects, the end); copy, paste, notify, open and show are
+reported without being carried out unless the user allows them. Test runs are marked as
+such in the history.
 
 ## 6. Plugin runtime
 
@@ -1440,7 +1523,9 @@ search history and remembered arguments).
 | Installed plugins, added marketplaces, plugin approvals | config folder, `plugins.lock` | TOML (extensions spec, section 7.3) |
 | Installed plugins' files | data folder, `plugins/<id>/` | built packages, unpacked |
 | Store cache: catalogues, git clones, packages, icons | cache folder, `store/` | JSON, bare git repositories, `.spellbar` zips |
-| Plugin audit log | data folder, `plugin-audit.log` | JSON lines (section 7) |
+| Plugin audit log | data folder, `plugin-audit.log` | JSON lines (section 7); also workflow steps, under `workflow:<id>` |
+| Workflows | config folder, `workflows/<id>.toml` | TOML (section 5.5, `schemas/workflow.v1.json`) |
+| Workflow run history | data folder, `workflow-runs.jsonl` | JSON lines, the 500 newest runs; how each step went, never its text |
 | Secrets (plugin passwords, OAuth tokens, API keys) | OS keychain | — |
 | AI models | data folder, `models/<id>/` | GGUF files, `installed.json` with their checksums, the refreshed `manifest.json` |
 | AI chats | data folder, `ai-chats.sqlite` | SQLite |
