@@ -164,6 +164,7 @@ mod keys {
     pub const ALL: &[(&str, &str)] = &[
         LAUNCH_AT_LOGIN,
         SHOW_IN_TRAY,
+        CHECK_FOR_UPDATES,
         THEME,
         THEME_ID,
         REDUCE_MOTION,
