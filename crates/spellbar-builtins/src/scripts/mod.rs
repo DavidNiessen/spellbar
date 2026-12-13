@@ -16,6 +16,7 @@
 //! commands "Create Script Command", "Add Script Directory", "Open Script Commands Folder"
 //! and "Manage Script Commands" go with them.
 
+pub mod adapters;
 mod create;
 pub mod header;
 mod library;
@@ -42,7 +43,7 @@ use spellbar_core::{
 use crate::dialogs::FileDialogs;
 
 pub use create::CreateScriptForm;
-pub use header::{Argument, ArgumentType, Header, IconSpec, Mode, Problem, Severity};
+pub use header::{Argument, ArgumentType, Filter, Header, IconSpec, Mode, Problem, Severity};
 pub use library::{EditError, Folder, LibraryWatch, Script, ScriptLibrary};
 pub use run::{Event, Invocation, ScriptRun, Status, Summary};
 pub use templates::{Language, NewScript};
@@ -440,6 +441,24 @@ impl Scripts {
             .into());
         }
         let args = script_arguments(header, arguments);
+        match header.mode {
+            Mode::List | Mode::Dmenu => {
+                let format = if header.mode == Mode::List {
+                    adapters::Format::Json
+                } else {
+                    adapters::Format::Lines
+                };
+                return Ok(Outcome::Push(Box::new(adapters::AdapterListView::new(
+                    script, args, format,
+                ))));
+            }
+            Mode::JsonRpc => {
+                return Ok(Outcome::Push(Box::new(adapters::RpcView::new(
+                    script, args,
+                ))));
+            }
+            _ => {}
+        }
         if show_output || header.mode == Mode::Full {
             return Ok(Outcome::Push(Box::new(OutputView::new(
                 Arc::clone(self),
@@ -519,6 +538,7 @@ fn invocation(script: &Script, args: Vec<String>) -> Invocation {
         script: script.path.clone(),
         args,
         working_dir: script.working_dir(),
+        ..Invocation::default()
     }
 }
 
@@ -640,7 +660,7 @@ fn item(script: &Script, inline: Option<&Inline>) -> Item {
     }
     item.actions
         .push(Action::new(RUN, "Run Script").with_shortcut("Enter"));
-    if header.mode != Mode::Full {
+    if header.mode != Mode::Full && !header.mode.is_adapter() {
         item.actions
             .push(Action::new(RUN_WITH_OUTPUT, "Run and Show Output").with_shortcut("mod+Enter"));
     }

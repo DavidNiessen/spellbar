@@ -385,6 +385,9 @@ fn mode_title(mode: Mode) -> &'static str {
         Mode::Compact => "Compact: last line in the HUD",
         Mode::Silent => "Silent: only failures",
         Mode::Inline => "Inline: output in search",
+        Mode::List => "List: JSON items in the bar",
+        Mode::Dmenu => "dmenu: lines to choose from",
+        Mode::JsonRpc => "JSON-RPC: a running process answers",
     }
 }
 
@@ -429,7 +432,7 @@ impl ScriptsView {
             if runnable {
                 row.actions
                     .push(Action::new(RUN, "Run Script").with_shortcut("Enter"));
-                if header.mode != Mode::Full {
+                if !matches!(header.mode, Mode::Full) && !header.mode.is_adapter() {
                     row.actions.push(
                         Action::new(RUN_WITH_OUTPUT, "Run and Show Output")
                             .with_shortcut("mod+Enter"),

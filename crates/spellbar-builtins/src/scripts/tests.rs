@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use spellbar_config::UserFile;
-use spellbar_core::ViewController as _;
+use spellbar_core::ViewController;
 use spellbar_core::protocol::{FormValues, View};
 
 use super::*;
@@ -178,7 +178,9 @@ fn files_without_headers_are_skipped_and_broken_headers_are_reported() {
     );
     assert_eq!(
         item.subtitle.as_deref(),
-        Some("Line 3: Unknown mode “loud”; use full, compact, silent or inline")
+        Some(
+            "Line 3: Unknown mode “loud”; use full, compact, silent, inline, list, dmenu or jsonrpc"
+        )
     );
     assert_eq!(item.actions[0].id, SHOW_PROBLEMS);
     assert!(matches!(
@@ -635,4 +637,267 @@ fn icons_are_known_glyphs() {
     for glyph in glyphs {
         assert!(known.contains(&glyph), "unknown glyph {glyph}");
     }
+}
+
+// Protocol adapters (EXT-9).
+
+#[test]
+fn adapter_modes_and_the_filter_key_are_read() {
+    let parse = |text: &str| header::parse(text).expect("a header");
+    let list = parse(
+        "# @spellbar.schemaVersion 1\n# @spellbar.title Issues\n# @spellbar.mode list\n# @spellbar.filter script\n",
+    );
+    let header = list.header.expect("valid");
+    assert_eq!(header.mode, Mode::List);
+    assert_eq!(header.filter, Filter::Script);
+    assert!(list.problems.is_empty());
+
+    let rpc =
+        parse("# @spellbar.schemaVersion 1\n# @spellbar.title Rpc\n# @spellbar.mode json-rpc\n");
+    assert_eq!(rpc.header.expect("valid").mode, Mode::JsonRpc);
+
+    let misplaced = parse(
+        "# @spellbar.schemaVersion 1\n# @spellbar.title X\n# @spellbar.mode dmenu\n# @spellbar.filter script\n",
+    );
+    assert_eq!(misplaced.header.expect("valid").filter, Filter::Spellbar);
+    assert_eq!(misplaced.problems.len(), 1);
+    assert_eq!(misplaced.problems[0].severity, Severity::Warning);
+}
+
+#[test]
+fn json_item_lists_are_read_in_every_shape() {
+    use adapters::{ActionKind, ScriptList};
+
+    let list = ScriptList::parse(
+        r#"{"placeholder": "Find", "items": [
+            {"title": "One", "arg": "1", "url": "https://example.com"},
+            {"uid": "two", "title": "Two", "actions": [{"title": "Do", "type": "run", "value": "x"}]},
+            {"subtitle": "no title"},
+            "Three"
+        ]}"#,
+    )
+    .expect("parsed");
+    assert_eq!(list.placeholder.as_deref(), Some("Find"));
+    let titles: Vec<&str> = list.items.iter().map(|item| item.title.as_str()).collect();
+    assert_eq!(titles, ["One", "Two", "Three"]);
+    // Rows without actions open their link first and can be copied and pasted.
+    let kinds: Vec<ActionKind> = list.items[0]
+        .actions(false)
+        .iter()
+        .map(|a| a.kind)
+        .collect();
+    assert_eq!(
+        kinds,
+        [ActionKind::Open, ActionKind::Copy, ActionKind::Paste]
+    );
+    assert_eq!(list.get("two").map(|item| item.title.as_str()), Some("Two"));
+    assert_eq!(
+        list.get("#2").map(|item| item.title.as_str()),
+        Some("Three")
+    );
+    // JSON-RPC rows hand themselves back first.
+    assert_eq!(list.items[2].actions(true)[0].kind, ActionKind::Run);
+
+    let bare = ScriptList::parse(r#"[{"title": "A"}]"#).expect("an array works");
+    assert_eq!(bare.items.len(), 1);
+    assert!(ScriptList::parse("not json").is_err());
+    assert!(ScriptList::parse("  ").is_err());
+}
+
+#[cfg(unix)]
+fn list_rows(view: &mut dyn ViewController, query: &str) -> Vec<(String, String)> {
+    wait_until(|| match view.render(query) {
+        View::List(list) if !list.loading => Some(
+            list.sections
+                .into_iter()
+                .flat_map(|section| section.items)
+                .map(|item| (item.id, item.title))
+                .collect(),
+        ),
+        _ => None,
+    })
+}
+
+#[cfg(unix)]
+fn pushed(outcome: Outcome) -> Box<dyn ViewController> {
+    match outcome {
+        Outcome::Push(view) => view,
+        other => panic!("expected a view, got {other:?}"),
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_list_script_shows_its_items_and_runs_again_for_a_chosen_row() {
+    let fixture = Fixture::new();
+    fixture.script(
+        "issues.sh",
+        "# @spellbar.title Issues\n# @spellbar.mode list\n# @spellbar.argument1 {\"type\": \"text\", \"placeholder\": \"Repo\"}",
+        r#"if [ "$SPELLBAR_ACTION" = run ]; then
+  echo "[{\"title\": \"Closed $SPELLBAR_ARG in $1\"}]"
+  exit 0
+fi
+echo "{\"items\": [{\"title\": \"Fix $1\", \"arg\": \"42\", \"actions\": [{\"title\": \"Close\", \"type\": \"run\"}, {\"title\": \"Copy\", \"type\": \"copy\"}]}]}""#,
+    );
+    let mut view = pushed(fixture.perform("Issues", RUN, &["spellbar"], false));
+    let rows = list_rows(view.as_mut(), "");
+    assert_eq!(rows, [("#0".to_owned(), "Fix spellbar".to_owned())]);
+
+    let copied = view
+        .perform("#0", "1:copy", &ActionContext::default())
+        .expect("copied");
+    assert!(matches!(copied, Outcome::Action(ActionOutcome::CopyText { text }) if text == "42"));
+
+    let mut next = pushed(
+        view.perform("#0", "0:run", &ActionContext::default())
+            .expect("ran"),
+    );
+    assert_eq!(next.title(), "Fix spellbar");
+    assert_eq!(list_rows(next.as_mut(), "")[0].1, "Closed 42 in spellbar");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_list_script_that_filters_runs_for_each_query() {
+    let fixture = Fixture::new();
+    fixture.script(
+        "search.sh",
+        "# @spellbar.title Search\n# @spellbar.mode list\n# @spellbar.filter script",
+        r#"echo "[\"q=$SPELLBAR_QUERY\", \"arg=$1\"]""#,
+    );
+    let mut view = pushed(fixture.perform("Search", RUN, &[], false));
+    let rows = list_rows(view.as_mut(), "");
+    assert_eq!(rows[0].1, "q=");
+    let rows = wait_until(|| {
+        let rows = list_rows(view.as_mut(), "abc");
+        (rows[0].1 == "q=abc").then_some(rows)
+    });
+    assert_eq!(rows[1].1, "arg=abc");
+    match view.render("abc") {
+        View::List(list) => assert!(!list.search.filtering),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_broken_list_script_says_why() {
+    let fixture = Fixture::new();
+    fixture.script(
+        "broken.sh",
+        "# @spellbar.title Broken\n# @spellbar.mode list",
+        "echo not json",
+    );
+    let mut view = pushed(fixture.perform("Broken", RUN, &[], false));
+    let list = wait_until(|| match view.render("") {
+        View::List(list) if !list.loading => Some(list),
+        _ => None,
+    });
+    let empty = list.empty.expect("an empty view");
+    assert_eq!(empty.title, "The Script Failed");
+    assert!(
+        empty
+            .description
+            .unwrap_or_default()
+            .contains("not a JSON item list")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_dmenu_script_gets_the_chosen_line_back() {
+    let fixture = Fixture::new();
+    let log = fixture.dir.path().join("chosen.txt");
+    fixture.script(
+        "fruit.sh",
+        "# @spellbar.title Fruit\n# @spellbar.mode dmenu",
+        &format!(
+            r#"if [ -z "$SPELLBAR_CHOICE" ]; then printf 'Apple\nBanana\n'; exit 0; fi
+read -r piped
+echo "$1|$SPELLBAR_CHOICE|$piped" > {}
+if [ "$1" = Apple ]; then printf 'Green\nRed\n'; fi"#,
+            log.display()
+        ),
+    );
+    let mut view = pushed(fixture.perform("Fruit", RUN, &[], false));
+    let rows = list_rows(view.as_mut(), "");
+    let titles: Vec<&str> = rows.iter().map(|(_, title)| title.as_str()).collect();
+    assert_eq!(titles, ["Apple", "Banana"]);
+
+    // A choice that prints lines opens them as the next list.
+    let mut next = pushed(
+        view.perform("#0", "0:run", &ActionContext::default())
+            .expect("chosen"),
+    );
+    assert_eq!(
+        std::fs::read_to_string(&log).expect("logged"),
+        "Apple|Apple|Apple\n"
+    );
+    assert_eq!(list_rows(next.as_mut(), "").len(), 2);
+
+    // One that prints nothing closes the bar.
+    let done = view
+        .perform("#1", "0:run", &ActionContext::default())
+        .expect("chosen");
+    assert!(matches!(done, Outcome::Action(ActionOutcome::Close)));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_json_rpc_script_answers_queries_and_actions() {
+    let fixture = Fixture::new();
+    // A tiny server in plain sh: answers by method, echoing the request's ID.
+    fixture.script(
+        "rpc.sh",
+        "# @spellbar.title Rpc\n# @spellbar.mode jsonrpc",
+        r#"while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/^{"id":\([0-9]*\).*/\1/p')
+  case "$line" in
+    *'"method":"initialize"'*) echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"placeholder\":\"Ask\"}}" ;;
+    *'"method":"query"'*)
+      q=$(printf '%s' "$line" | sed -n 's/.*"query":"\([^"]*\)".*/\1/p')
+      echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"items\":[{\"id\":\"a\",\"title\":\"echo $q\"}]}}" ;;
+    *'"method":"action"'*) echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"type\":\"copy\",\"text\":\"chosen\"}}" ;;
+    *'"method":"shutdown"'*) exit 0 ;;
+  esac
+done"#,
+    );
+    let mut view = pushed(fixture.perform("Rpc", RUN, &[], false));
+    assert_eq!(list_rows(view.as_mut(), "")[0].1, "echo ");
+    let rows = wait_until(|| {
+        let rows = list_rows(view.as_mut(), "hi");
+        (rows[0].1 == "echo hi").then_some(rows)
+    });
+    assert_eq!(rows[0].0, "a");
+    let answer = view
+        .perform("a", "0:run", &ActionContext::default())
+        .expect("acted");
+    assert!(
+        matches!(answer, Outcome::Action(ActionOutcome::CopyText { text }) if text == "chosen")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_json_rpc_script_that_cannot_start_says_so() {
+    let fixture = Fixture::new();
+    let path = fixture.script(
+        "dead.sh",
+        "# @spellbar.title Dead\n# @spellbar.mode jsonrpc",
+        "exit 3",
+    );
+    let mut view = pushed(fixture.perform("Dead", RUN, &[], false));
+    let list = wait_until(|| match view.render("") {
+        View::List(list) if !list.loading => Some(list),
+        _ => None,
+    });
+    let description = list
+        .empty
+        .and_then(|empty| empty.description)
+        .unwrap_or_default();
+    assert!(
+        description.contains("exit code 3") || description.contains("not running"),
+        "{description}"
+    );
+    let _ = path;
 }

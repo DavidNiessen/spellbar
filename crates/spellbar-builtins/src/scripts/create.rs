@@ -40,6 +40,9 @@ fn mode_option(mode: Mode) -> DropdownOption {
         Mode::Compact => "Compact: show the last line in the HUD",
         Mode::Silent => "Silent: show only failures",
         Mode::Inline => "Inline: show the output in search, refreshed",
+        Mode::List => "List: print JSON items to choose from",
+        Mode::Dmenu => "dmenu: print lines to choose from",
+        Mode::JsonRpc => "JSON-RPC: answer queries over standard input and output",
     };
     DropdownOption::new(mode.name(), title)
 }
@@ -60,7 +63,7 @@ impl ViewController for CreateScriptForm {
                 Dropdown::new(
                     MODE,
                     "Mode",
-                    Mode::ALL.into_iter().map(mode_option).collect(),
+                    Mode::OFFERED.into_iter().map(mode_option).collect(),
                 )
                 .with_info("What happens with what the script prints.")
                 .into(),
@@ -115,7 +118,7 @@ impl ViewController for CreateScriptForm {
         if title.is_empty() {
             return Ok(invalid(TITLE, "Give the command a title"));
         }
-        let mode = Mode::ALL
+        let mode = Mode::OFFERED
             .into_iter()
             .find(|mode| mode.name() == text(MODE))
             .unwrap_or_default();

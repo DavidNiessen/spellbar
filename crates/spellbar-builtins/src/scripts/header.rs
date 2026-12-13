@@ -47,6 +47,26 @@ pub enum Mode {
     Silent,
     /// Show the first line of output in the command's subtitle in root search.
     Inline,
+    /// Protocol adapter (EXT-9): the script prints a JSON item list, shown as a list in the
+    /// bar.
+    List,
+    /// Protocol adapter (EXT-9): the script prints lines to choose from; the chosen line is
+    /// handed to it in a second run, dmenu style.
+    Dmenu,
+    /// Protocol adapter (EXT-9): a long-running process that answers JSON-RPC 2.0 requests
+    /// on its standard input and output.
+    JsonRpc,
+}
+
+/// How a list script's items are filtered as the user types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Filter {
+    /// Spellbar filters and ranks the items the script printed once.
+    #[default]
+    Spellbar,
+    /// The script runs again for every query (as `SPELLBAR_QUERY` and its last argument)
+    /// and prints the items to show.
+    Script,
 }
 
 impl Mode {
@@ -57,13 +77,45 @@ impl Mode {
             Self::Compact => "compact",
             Self::Silent => "silent",
             Self::Inline => "inline",
+            Self::List => "list",
+            Self::Dmenu => "dmenu",
+            Self::JsonRpc => "jsonrpc",
         }
     }
 
     /// Every mode, in the order they are offered.
-    pub const ALL: [Self; 4] = [Self::Full, Self::Compact, Self::Silent, Self::Inline];
+    pub const ALL: [Self; 7] = [
+        Self::Full,
+        Self::Compact,
+        Self::Silent,
+        Self::Inline,
+        Self::List,
+        Self::Dmenu,
+        Self::JsonRpc,
+    ];
+
+    /// The modes "Create Script Command" offers: all but JSON-RPC, whose server is written
+    /// from the documented protocol.
+    pub const OFFERED: [Self; 6] = [
+        Self::Full,
+        Self::Compact,
+        Self::Silent,
+        Self::Inline,
+        Self::List,
+        Self::Dmenu,
+    ];
+
+    /// Whether the mode is a protocol adapter, whose script speaks to Spellbar through its
+    /// output rather than printing for the user.
+    pub fn is_adapter(self) -> bool {
+        matches!(self, Self::List | Self::Dmenu | Self::JsonRpc)
+    }
 
     fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        if text.eq_ignore_ascii_case("json-rpc") {
+            return Some(Self::JsonRpc);
+        }
         Self::ALL
             .into_iter()
             .find(|mode| mode.name().eq_ignore_ascii_case(text))
@@ -132,6 +184,8 @@ pub struct Header {
     pub current_directory: Option<String>,
     /// More words the command is found by.
     pub keywords: Vec<String>,
+    /// How a list script's items are filtered.
+    pub filter: Filter,
 }
 
 /// How bad a problem is.
@@ -337,6 +391,7 @@ struct Values {
     needs_confirmation: bool,
     current_directory: Option<String>,
     keywords: Vec<String>,
+    filter: Option<(usize, Filter)>,
 }
 
 impl Values {
@@ -364,7 +419,10 @@ impl Values {
                     self.mode_error = true;
                     problems.push(Problem::error(
                         line,
-                        format!("Unknown mode “{value}”; use full, compact, silent or inline"),
+                        format!(
+                            "Unknown mode “{value}”; use full, compact, silent, inline, list, \
+                             dmenu or jsonrpc"
+                        ),
                     ));
                 }
             }
@@ -409,6 +467,14 @@ impl Values {
             },
             "currentdirectorypath" => self.current_directory = text(),
             "keywords" => self.keywords = keywords(value),
+            "filter" => match value.to_ascii_lowercase().as_str() {
+                "spellbar" | "client" => self.filter = Some((entry.line, Filter::Spellbar)),
+                "script" | "rerun" => self.filter = Some((entry.line, Filter::Script)),
+                _ => problems.push(Problem::warning(
+                    line,
+                    format!("Unknown filter “{value}”; use spellbar or script"),
+                )),
+            },
             _ => problems.push(Problem::warning(
                 line,
                 format!("Unknown key {PREFIX}{}", entry.key),
@@ -473,6 +539,7 @@ impl Values {
                 "Inline scripts run on their own, so they cannot take arguments",
             ));
         }
+        let filter = filter(self.filter, mode, self.mode_error, problems);
         let refresh = match self.refresh {
             Some((line, _)) if mode != Mode::Inline => {
                 if !self.mode_error {
@@ -508,7 +575,29 @@ impl Values {
             needs_confirmation: self.needs_confirmation,
             current_directory: self.current_directory,
             keywords: self.keywords,
+            filter,
         })
+    }
+}
+
+/// The filter of a list script; the key is ignored, with a warning, in other modes.
+fn filter(
+    filter: Option<(usize, Filter)>,
+    mode: Mode,
+    mode_error: bool,
+    problems: &mut Vec<Problem>,
+) -> Filter {
+    match filter {
+        Some((line, _)) if mode != Mode::List => {
+            if !mode_error {
+                problems.push(Problem::warning(
+                    Some(line),
+                    "@spellbar.filter only applies to list scripts",
+                ));
+            }
+            Filter::default()
+        }
+        other => other.map(|(_, filter)| filter).unwrap_or_default(),
     }
 }
 
@@ -518,6 +607,12 @@ fn is_link(value: &str) -> bool {
         .iter()
         .any(|scheme| lower.starts_with(scheme))
         && !value.contains(char::is_whitespace)
+}
+
+/// What an icon text names (as in `@spellbar.icon`), for icons that come from elsewhere,
+/// such as the items a list script prints.
+pub(super) fn icon_spec(value: &str, problems: &mut Vec<Problem>) -> Option<IconSpec> {
+    icon(value, 0, problems)
 }
 
 fn icon(value: &str, line: usize, problems: &mut Vec<Problem>) -> Option<IconSpec> {
@@ -843,7 +938,9 @@ echo "Hello $1"
         );
         assert_eq!(
             errors("# @spellbar.schemaVersion 1\n# @spellbar.title X\n# @spellbar.mode loud\n"),
-            ["Line 3: Unknown mode “loud”; use full, compact, silent or inline"]
+            [
+                "Line 3: Unknown mode “loud”; use full, compact, silent, inline, list, dmenu or jsonrpc"
+            ]
         );
         let broken = errors(
             "# @spellbar.schemaVersion 1\n# @spellbar.title X\n# @spellbar.argument1 {\"type\": \"number\"}\n# @spellbar.argument2 not json\n",
@@ -934,7 +1031,9 @@ echo "Hello $1"
         let messages: Vec<_> = unknown.problems.iter().map(ToString::to_string).collect();
         assert_eq!(
             messages,
-            ["Line 4: Unknown mode “turbo”; use full, compact, silent or inline"]
+            [
+                "Line 4: Unknown mode “turbo”; use full, compact, silent, inline, list, dmenu or jsonrpc"
+            ]
         );
     }
 

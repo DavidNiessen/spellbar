@@ -155,13 +155,48 @@ pub fn render(script: &NewScript) -> String {
         text,
         "{c} others; see Spellbar's documentation on script commands.\n"
     );
-    let message = match script.mode {
-        Mode::Inline => "Shown next to the command in search",
-        Mode::Compact | Mode::Silent => "Done",
-        Mode::Full => "Hello from Spellbar",
-    };
-    let _ = writeln!(text, "{}", language.print(message));
+    let _ = writeln!(text, "{}", body(language, script.mode));
     text
+}
+
+/// What a new script does: prints a line, or speaks the protocol of an adapter mode.
+fn body(language: Language, mode: Mode) -> String {
+    const LIST: &str = r#"{"items": [{"title": "Hello from Spellbar", "subtitle": "Enter copies it", "arg": "Hello"}]}"#;
+    match mode {
+        Mode::List => match language {
+            Language::Bash => format!("cat <<'JSON'\n{LIST}\nJSON"),
+            Language::Python => format!("print('{LIST}')"),
+            Language::Node => format!("console.log('{LIST}');"),
+            Language::PowerShell => format!("Write-Output '{LIST}'"),
+            Language::AppleScript => format!("return \"{}\"", LIST.replace('"', "\\\"")),
+        },
+        Mode::Dmenu => {
+            let c = language.comment();
+            let choose = match language {
+                Language::Bash => "if [ -z \"$SPELLBAR_CHOICE\" ]; then\n  printf '%s\\n' Apple Banana Cherry\nfi".to_owned(),
+                Language::Python => "import os\n\nif not os.environ.get(\"SPELLBAR_CHOICE\"):\n    print(\"Apple\\nBanana\\nCherry\")".to_owned(),
+                Language::Node => "if (!process.env.SPELLBAR_CHOICE) {\n  console.log(\"Apple\\nBanana\\nCherry\");\n}".to_owned(),
+                Language::PowerShell => "if (-not $env:SPELLBAR_CHOICE) {\n  Write-Output \"Apple\", \"Banana\", \"Cherry\"\n}".to_owned(),
+                Language::AppleScript => "return \"Apple\" & linefeed & \"Banana\" & linefeed & \"Cherry\"".to_owned(),
+            };
+            format!(
+                "{c} Print one choice per line. The chosen line comes back in a second run, in\n\
+                 {c} SPELLBAR_CHOICE and as the last argument; lines printed then are a new list.\n\
+                 {choose}"
+            )
+        }
+        Mode::JsonRpc => {
+            let c = language.comment();
+            format!(
+                "{c} A JSON-RPC 2.0 server on standard input and output, one message per line:\n\
+                 {c} answer \"query\" with a JSON item list and \"action\" with what to do; see\n\
+                 {c} Spellbar's documentation on script commands and its examples."
+            )
+        }
+        Mode::Inline => language.print("Shown next to the command in search"),
+        Mode::Compact | Mode::Silent => language.print("Done"),
+        Mode::Full => language.print("Hello from Spellbar"),
+    }
 }
 
 /// A file name for `title` in `folder` that is not taken: `say-hello.sh`, `say-hello-2.sh`.
@@ -276,7 +311,7 @@ mod tests {
             Language::PowerShell,
             Language::AppleScript,
         ] {
-            for mode in Mode::ALL {
+            for mode in Mode::OFFERED {
                 let text = render(&NewScript {
                     title: "My\nCommand".into(),
                     mode,

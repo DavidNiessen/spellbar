@@ -106,6 +106,11 @@ impl Output {
         }
     }
 
+    /// Everything kept, exactly as it arrived (after escape sequences were removed).
+    pub fn raw(&self) -> &str {
+        &self.text
+    }
+
     /// Whether older output was dropped.
     pub fn truncated(&self) -> bool {
         self.dropped > 0

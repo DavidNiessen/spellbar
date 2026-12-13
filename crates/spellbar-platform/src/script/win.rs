@@ -49,7 +49,11 @@ pub(super) fn spawn(launch: &Launch<'_>) -> Result<(Child, Tree), LaunchError> {
         .args(leading)
         .args(launch.args)
         .current_dir(launch.working_dir)
-        .stdin(Stdio::null())
+        .stdin(if launch.stdin {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .creation_flags(CREATE_NO_WINDOW.0);
