@@ -326,7 +326,11 @@
   flex-direction: column;
   gap: var(--g-space-2);
   padding: var(--g-space-2) 0;
-  background: var(--g-panel);
+  /* The panel color three times over, so the rows scrolling under it do not show through
+     a translucent panel (relative colors, which could drop the alpha, are not everywhere). */
+  background:
+    linear-gradient(var(--g-panel), var(--g-panel)),
+    linear-gradient(var(--g-panel), var(--g-panel)), var(--g-panel);
 }
 
 .previewControls {
