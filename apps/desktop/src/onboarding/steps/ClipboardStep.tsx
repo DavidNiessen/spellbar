@@ -34,7 +34,7 @@ export function ClipboardStep() {
       <div className={styles.card}>
         <div className={styles.switchRow}>
           <label className={styles.fieldLabel} htmlFor="onboarding-clipboard">
-            Keep clipboard history
+            Keep Clipboard History
           </label>
           <Switch
             id="onboarding-clipboard"

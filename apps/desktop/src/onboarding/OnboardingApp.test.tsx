@@ -193,11 +193,11 @@ describe("the setting steps", () => {
 
     await continueTo(user, /Clipboard History/);
     expect(screen.getByText(/never recorded/)).toBeTruthy();
-    await user.click(screen.getByRole("switch", { name: "Keep clipboard history" }));
+    await user.click(screen.getByRole("switch", { name: "Keep Clipboard History" }));
     await waitFor(() => expect(backend.current().clipboard.history).toBe(false));
 
     await continueTo(user, /On-Device AI/);
-    const model = screen.getByRole("switch", { name: "Download the model now" });
+    const model = screen.getByRole("switch", { name: "Download the Model Now" });
     expect(model.getAttribute("aria-checked")).toBe("false");
     expect(
       await screen.findByText(/downloads the Chat \(Small\) model \(1\.3 GB\), which suits/),
@@ -217,7 +217,7 @@ describe("the setting steps", () => {
       await continueTo(user, title);
     }
     await continueTo(user, /On-Device AI/);
-    await user.click(screen.getByRole("switch", { name: "Download the model now" }));
+    await user.click(screen.getByRole("switch", { name: "Download the Model Now" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Could not download the Chat (Small) model: The model is not published yet (the release has no such file). You can try again in Settings › AI.",
     );
