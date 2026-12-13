@@ -115,6 +115,7 @@ pub fn apply(app: &AppHandle) {
             .pim
             .apply(&state.engine, &settings.contacts, &settings.calendar);
     }
+    apply_utilities(app, &state, &settings, before.as_ref());
     if changed(|a, b| a.files == b.files) {
         state.apply_files(&settings.files);
     }
@@ -154,5 +155,28 @@ fn launch_at_login(app: &AppHandle, wanted: bool) {
             }
         }
         Err(error) => log::warn!("cannot tell whether Spellbar launches at login: {error}"),
+    }
+}
+
+/// Notes and focus sessions (NOTE-1, FOCUS-1) follow their settings once the app runs; they
+/// read them when they start.
+fn apply_utilities(
+    app: &AppHandle,
+    state: &AppState,
+    settings: &Settings,
+    before: Option<&Settings>,
+) {
+    let Some(before) = before else {
+        return;
+    };
+    if before.notes != settings.notes
+        && let Some(notes) = &state.notes
+    {
+        notes.apply(app, &settings.notes);
+    }
+    if before.focus != settings.focus
+        && let Some(focus) = &state.focus
+    {
+        focus.apply(app, &settings.focus);
     }
 }

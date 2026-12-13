@@ -77,7 +77,8 @@ Some queries are answered right in the list, without opening anything:
 - math, units, dates, time zones and timestamps ([calculator](calculator.md));
 - colors such as `#ff8800` or `oklch(70% 0.1 200)` ([color tools](utilities.md#colors));
 - `define serendipity` ([dictionary](utilities.md#dictionary));
-- `timer 10m tea` ([timers](utilities.md#timers)).
+- `timer 10m tea` ([timers](utilities.md#timers));
+- `focus 45m write the report` ([focus sessions](notes-and-focus.md#focus-sessions)).
 
 ↵ copies an answer and ⌘↵ pastes it into the app you were using.
 

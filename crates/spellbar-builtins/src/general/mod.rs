@@ -72,6 +72,17 @@
 //! [window-management]
 //! gap = 0                     # pixels between windows and around the screen
 //!
+//! [notes]
+//! folder = "~/Notes"          # where notes are kept, as Markdown files; the data folder's `notes` by default
+//! in-root = true              # notes in root search, by title and by the words inside (NOTE-1)
+//!
+//! [focus]
+//! default-minutes = 25        # length of a focus session started without one (FOCUS-1)
+//! preset = "deep-work"        # the preset sessions block with unless another is picked; "none" for none
+//! blocked-apps = "minimize"   # "quit" asks a blocked app to quit; "warn" only says so
+//! do-not-disturb = true       # turn Do Not Disturb on during sessions, where the system lets apps
+//! focus-bar = true            # the floating bar with the goal and the time left
+//!
 //! [ai]
 //! download-model = false      # download the recommended on-device model (asked in onboarding)
 //! model = "chat-small"        # the model answers come from; the best installed one by default
@@ -177,6 +188,13 @@ mod keys {
     pub const CALENDAR_FOLDERS: (&str, &str) = ("calendar", "folders");
     pub const HIDDEN_CALENDARS: (&str, &str) = ("calendar", "hidden");
     pub const GAP: (&str, &str) = ("window-management", "gap");
+    pub const NOTES_FOLDER: (&str, &str) = ("notes", "folder");
+    pub const NOTES_IN_ROOT: (&str, &str) = ("notes", "in-root");
+    pub const FOCUS_MINUTES: (&str, &str) = ("focus", "default-minutes");
+    pub const FOCUS_PRESET: (&str, &str) = ("focus", "preset");
+    pub const FOCUS_BLOCKED_APPS: (&str, &str) = ("focus", "blocked-apps");
+    pub const FOCUS_DND: (&str, &str) = ("focus", "do-not-disturb");
+    pub const FOCUS_BAR: (&str, &str) = ("focus", "focus-bar");
     pub const DOWNLOAD_MODEL: (&str, &str) = ("ai", "download-model");
     pub const AI_MODEL: (&str, &str) = ("ai", "model");
     pub const CONTEXT_LENGTH: (&str, &str) = ("ai", "context-length");
@@ -236,6 +254,13 @@ mod keys {
         CALENDAR_FOLDERS,
         HIDDEN_CALENDARS,
         GAP,
+        NOTES_FOLDER,
+        NOTES_IN_ROOT,
+        FOCUS_MINUTES,
+        FOCUS_PRESET,
+        FOCUS_BLOCKED_APPS,
+        FOCUS_DND,
+        FOCUS_BAR,
         DOWNLOAD_MODEL,
         AI_MODEL,
         CONTEXT_LENGTH,
@@ -719,6 +744,59 @@ pub struct WindowManagement {
     pub gap: u32,
 }
 
+/// Notes (NOTE-1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct NotesSettings {
+    /// The notes folder as written (`~` for the home folder); empty for the data folder's
+    /// `notes`.
+    pub folder: String,
+    /// Notes in root search.
+    pub in_root: bool,
+}
+
+impl Default for NotesSettings {
+    fn default() -> Self {
+        Self {
+            folder: String::new(),
+            in_root: true,
+        }
+    }
+}
+
+/// Focus sessions (FOCUS-1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct FocusSettings {
+    /// Minutes of a session started without a length.
+    pub default_minutes: u32,
+    /// The preset sessions use unless another is picked; `none` for none.
+    pub preset: String,
+    /// What happens to a blocked app's window.
+    pub blocked_apps: crate::focus::BlockedApps,
+    /// Turn Do Not Disturb on during sessions, where the system lets apps.
+    pub do_not_disturb: bool,
+    /// Show the floating focus bar.
+    pub focus_bar: bool,
+}
+
+/// Longest default focus session, in minutes.
+pub const MAX_FOCUS_MINUTES: u32 = 720;
+
+impl Default for FocusSettings {
+    fn default() -> Self {
+        Self {
+            default_minutes: 25,
+            preset: "deep-work".into(),
+            blocked_apps: crate::focus::BlockedApps::Minimize,
+            do_not_disturb: true,
+            focus_bar: true,
+        }
+    }
+}
+
 /// On-device AI (AI-1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -822,6 +900,10 @@ pub struct Settings {
     pub calendar: CalendarSettings,
     /// Window management.
     pub window_management: WindowManagement,
+    /// Notes.
+    pub notes: NotesSettings,
+    /// Focus sessions.
+    pub focus: FocusSettings,
     /// On-device AI.
     pub ai: Ai,
     /// Plugins.
@@ -868,6 +950,8 @@ impl Default for Settings {
             contacts: Contacts::default(),
             calendar: CalendarSettings::default(),
             window_management: WindowManagement::default(),
+            notes: NotesSettings::default(),
+            focus: FocusSettings::default(),
             ai: Ai::default(),
             plugins: PluginSettings::default(),
             advanced: Advanced::default(),
@@ -979,6 +1063,20 @@ pub enum SettingChange {
     HiddenCalendars(Vec<String>),
     /// The gap around windows.
     WindowGap(u32),
+    /// The notes folder; empty for the default.
+    NotesFolder(String),
+    /// Notes in root search.
+    NotesInRoot(bool),
+    /// Minutes of a focus session started without a length.
+    FocusMinutes(u32),
+    /// The preset focus sessions use; `none` for none.
+    FocusPreset(String),
+    /// What happens to blocked apps.
+    FocusBlockedApps(crate::focus::BlockedApps),
+    /// Do Not Disturb during focus sessions.
+    FocusDoNotDisturb(bool),
+    /// The floating focus bar.
+    FocusBar(bool),
     /// Download the recommended on-device model.
     DownloadModel(bool),
     /// The model answers come from; empty for the best installed one.
@@ -1056,6 +1154,13 @@ impl SettingChange {
             Self::CalendarFolders(_) => keys::CALENDAR_FOLDERS,
             Self::HiddenCalendars(_) => keys::HIDDEN_CALENDARS,
             Self::WindowGap(_) => keys::GAP,
+            Self::NotesFolder(_) => keys::NOTES_FOLDER,
+            Self::NotesInRoot(_) => keys::NOTES_IN_ROOT,
+            Self::FocusMinutes(_) => keys::FOCUS_MINUTES,
+            Self::FocusPreset(_) => keys::FOCUS_PRESET,
+            Self::FocusBlockedApps(_) => keys::FOCUS_BLOCKED_APPS,
+            Self::FocusDoNotDisturb(_) => keys::FOCUS_DND,
+            Self::FocusBar(_) => keys::FOCUS_BAR,
             Self::DownloadModel(_) => keys::DOWNLOAD_MODEL,
             Self::AiModel(_) => keys::AI_MODEL,
             Self::ContextLength(_) => keys::CONTEXT_LENGTH,
@@ -1096,7 +1201,11 @@ impl SettingChange {
             | Self::CompactBar(on)
             | Self::SearchHistory(on)
             | Self::ContextAwareness(on)
-            | Self::HyperKey(on) => Value::from(*on),
+            | Self::HyperKey(on)
+            | Self::NotesInRoot(on)
+            | Self::FocusDoNotDisturb(on)
+            | Self::FocusBar(on) => Value::from(*on),
+            Self::FocusBlockedApps(action) => Value::from(action.as_str()),
             Self::HyperTrigger(key) => Value::from(key.as_str()),
             Self::HyperQuickPress(quick) => Value::from(quick.as_str()),
             Self::Theme(theme) => Value::from(theme.as_str()),
@@ -1127,6 +1236,7 @@ impl SettingChange {
             | Self::AiThreads(number)
             | Self::AiIdleMinutes(number)
             | Self::AiMemoryLimit(number)
+            | Self::FocusMinutes(number)
             | Self::ContentMaxMb(number) => Value::from(i64::from(*number)),
             Self::ContentKinds(list)
             | Self::FallbackOrder(list)
@@ -1142,7 +1252,9 @@ impl SettingChange {
             Self::Editor(name)
             | Self::Terminal(name)
             | Self::AiModel(name)
-            | Self::TranslateTo(name) => {
+            | Self::TranslateTo(name)
+            | Self::NotesFolder(name)
+            | Self::FocusPreset(name) => {
                 if name.trim().is_empty() {
                     return None;
                 }
@@ -1408,6 +1520,8 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
         window_management: WindowManagement {
             gap: reader.whole(keys::GAP, 0, MAX_GAP).unwrap_or_default(),
         },
+        notes: read_notes(&mut reader),
+        focus: read_focus(&mut reader),
         ai: read_ai(&mut reader),
         plugins: PluginSettings {
             dev_folders: reader.roots(keys::DEV_FOLDERS).unwrap_or_default(),
@@ -1425,6 +1539,45 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
     };
     reader.unknown_keys();
     (settings, reader.problems)
+}
+
+fn read_notes(reader: &mut Reader<'_>) -> NotesSettings {
+    let defaults = NotesSettings::default();
+    NotesSettings {
+        folder: reader
+            .choice(
+                keys::NOTES_FOLDER,
+                |text| (text.trim().is_empty() || is_root_path(text)).then(|| text.to_owned()),
+                "a full path to a folder, or one starting with ~",
+            )
+            .unwrap_or_default(),
+        in_root: reader
+            .boolean(keys::NOTES_IN_ROOT)
+            .unwrap_or(defaults.in_root),
+    }
+}
+
+fn read_focus(reader: &mut Reader<'_>) -> FocusSettings {
+    let defaults = FocusSettings::default();
+    FocusSettings {
+        default_minutes: reader
+            .whole(keys::FOCUS_MINUTES, 1, MAX_FOCUS_MINUTES)
+            .unwrap_or(defaults.default_minutes),
+        preset: reader.text(keys::FOCUS_PRESET).unwrap_or(defaults.preset),
+        blocked_apps: reader
+            .choice(
+                keys::FOCUS_BLOCKED_APPS,
+                crate::focus::BlockedApps::parse,
+                "\"minimize\", \"quit\" or \"warn\"",
+            )
+            .unwrap_or(defaults.blocked_apps),
+        do_not_disturb: reader
+            .boolean(keys::FOCUS_DND)
+            .unwrap_or(defaults.do_not_disturb),
+        focus_bar: reader
+            .boolean(keys::FOCUS_BAR)
+            .unwrap_or(defaults.focus_bar),
+    }
 }
 
 fn read_bar(reader: &mut Reader<'_>) -> Bar {

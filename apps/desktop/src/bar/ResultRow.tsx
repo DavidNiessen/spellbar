@@ -15,6 +15,7 @@ const KIND_LABELS: Partial<Record<string, string>> = {
   contact: "Contact",
   quicklink: "Quicklink",
   snippet: "Snippet",
+  note: "Note",
   setting: "Setting",
   systemCommand: "Command",
 };

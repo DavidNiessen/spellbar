@@ -40,6 +40,8 @@ pub enum SectionKind {
     Contacts,
     /// Snippets.
     Snippets,
+    /// Notes (NOTE-1).
+    Notes,
     /// Settings pages.
     Settings,
     /// Files and folders.
@@ -66,6 +68,7 @@ impl SectionKind {
             Self::Bookmarks => "Bookmarks",
             Self::Contacts => "Contacts",
             Self::Snippets => "Snippets",
+            Self::Notes => "Notes",
             Self::Settings => "Settings",
             Self::Files => "Files",
             Self::Plugins => "Plugins",

@@ -239,6 +239,18 @@ pub fn run(automation: Automation, level: Option<u8>) -> Result<String> {
     super::sys::automation::run(automation, level.map(|level| level.min(100)))
 }
 
+/// Whether Do Not Disturb is on. Only GNOME lets apps read and change it; elsewhere this
+/// fails with [`crate::Error::Unsupported`]. Focus sessions (FOCUS-1) turn it on and put it
+/// back as it was.
+pub fn do_not_disturb() -> Result<bool> {
+    super::sys::automation::do_not_disturb()
+}
+
+/// Turns Do Not Disturb on or off, where the system lets apps (see [`do_not_disturb`]).
+pub fn set_do_not_disturb(on: bool) -> Result<()> {
+    super::sys::automation::set_do_not_disturb(on)
+}
+
 fn empty_clipboard() -> Result<String> {
     let mut clipboard =
         arboard::Clipboard::new().map_err(|err| crate::Error::os("clipboard", err))?;

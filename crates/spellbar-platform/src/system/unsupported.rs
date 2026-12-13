@@ -40,4 +40,12 @@ pub(super) mod automation {
     pub(crate) fn run(automation: Automation, _level: Option<u8>) -> Result<String> {
         Err(Error::unsupported(format!("{automation} on this platform")))
     }
+
+    pub(crate) fn do_not_disturb() -> Result<bool> {
+        Err(Error::unsupported("Do Not Disturb on this platform"))
+    }
+
+    pub(crate) fn set_do_not_disturb(_on: bool) -> Result<()> {
+        Err(Error::unsupported("Do Not Disturb on this platform"))
+    }
 }

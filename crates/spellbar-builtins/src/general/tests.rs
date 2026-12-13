@@ -397,6 +397,53 @@ fn ai_settings_are_checked_and_written() {
 }
 
 #[test]
+fn notes_and_focus_settings_are_checked_and_written() {
+    let mut file = SettingsFile::parse(
+        "[notes]\nfolder = \"relative/notes\"\n[focus]\ndefault-minutes = 0\nblocked-apps = \"hide\"\n",
+    )
+    .expect("parses");
+    assert_eq!(file.settings().notes.folder, "");
+    assert!(file.settings().notes.in_root);
+    assert_eq!(file.settings().focus.default_minutes, 25);
+    assert_eq!(
+        file.settings().focus.blocked_apps,
+        crate::focus::BlockedApps::Minimize
+    );
+    assert_eq!(file.problems().len(), 3, "{:?}", file.problems());
+    file.apply(&SettingChange::NotesFolder("~/Notes".into()))
+        .expect("valid");
+    file.apply(&SettingChange::NotesInRoot(false))
+        .expect("valid");
+    file.apply(&SettingChange::FocusMinutes(50)).expect("valid");
+    file.apply(&SettingChange::FocusPreset("none".into()))
+        .expect("valid");
+    file.apply(&SettingChange::FocusBlockedApps(
+        crate::focus::BlockedApps::Warn,
+    ))
+    .expect("valid");
+    file.apply(&SettingChange::FocusDoNotDisturb(false))
+        .expect("valid");
+    file.apply(&SettingChange::FocusBar(false)).expect("valid");
+    let settings = file.settings();
+    assert_eq!(settings.notes.folder, "~/Notes");
+    assert!(!settings.notes.in_root);
+    assert_eq!(settings.focus.default_minutes, 50);
+    assert_eq!(settings.focus.preset, "none");
+    assert_eq!(settings.focus.blocked_apps, crate::focus::BlockedApps::Warn);
+    assert!(!settings.focus.do_not_disturb && !settings.focus.focus_bar);
+    let text = file.to_text();
+    assert!(text.contains("blocked-apps = \"warn\""), "{text}");
+    assert!(file.apply(&SettingChange::FocusMinutes(0)).is_err());
+    assert!(
+        file.apply(&SettingChange::NotesFolder("not/absolute".into()))
+            .is_err()
+    );
+    file.apply(&SettingChange::NotesFolder(String::new()))
+        .expect("valid");
+    assert!(!file.to_text().contains("folder ="));
+}
+
+#[test]
 fn the_store_round_trips_through_the_disk_and_refuses_a_broken_file() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("settings.toml");

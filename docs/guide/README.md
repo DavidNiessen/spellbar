@@ -21,6 +21,7 @@ Built-in commands:
 [clipboard history](clipboard.md), [snippets](snippets.md), [quicklinks](quicklinks.md),
 [window management](window-management.md), [emoji](emoji.md),
 [system commands](system.md), [text tools, timers, colors and the dictionary](utilities.md),
+[notes and focus sessions](notes-and-focus.md),
 [bookmarks, contacts and calendars](web-and-people.md),
 [projects, SSH hosts and processes](developer-tools.md), [on-device AI](ai.md) and
 [widgets](widgets.md).

@@ -31,7 +31,9 @@ import { DeveloperPage } from "./pages/DeveloperPage";
 import { ExtensionsPage } from "./pages/ExtensionsPage";
 import { FallbacksPage } from "./pages/FallbacksPage";
 import { FilesPage } from "./pages/FilesPage";
+import { FocusPage } from "./pages/FocusPage";
 import { GeneralPage } from "./pages/GeneralPage";
+import { NotesPage } from "./pages/NotesPage";
 import {
   AboutPage,
   AdvancedPage,
@@ -56,6 +58,8 @@ const PAGE_COMPONENTS: Record<PageId, () => ReactNode> = {
   developer: DeveloperPage,
   "contacts-calendar": ContactsCalendarPage,
   "window-management": WindowManagementPage,
+  notes: NotesPage,
+  focus: FocusPage,
   snippets: SnippetsPage,
   quicklinks: QuicklinksPage,
   scripts: ScriptsPage,

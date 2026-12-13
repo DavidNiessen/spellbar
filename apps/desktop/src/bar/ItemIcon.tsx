@@ -13,6 +13,7 @@ const KIND_GLYPHS: Record<ItemKind, string> = {
   bookmark: "bookmark",
   contact: "user",
   snippet: "text",
+  note: "sticky-note",
   setting: "settings",
   systemCommand: "power",
   answer: "calculator",

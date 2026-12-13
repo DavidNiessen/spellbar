@@ -229,3 +229,29 @@ fn brightness(up: bool) -> Result<String> {
         .map_err(|err| Error::os("brightness", err))?;
     Ok(format!("Brightness {level}%"))
 }
+
+/// Whether notification banners are held back: GNOME's `show-banners` is off.
+pub(crate) fn do_not_disturb() -> Result<bool> {
+    if !gnome() {
+        return Err(Error::unsupported(
+            "Do Not Disturb outside GNOME (other desktops have no shared setting)",
+        ));
+    }
+    let (schema, key) = NOTIFICATIONS;
+    Ok(!says_yes(&run_tool("gsettings", &["get", schema, key])?))
+}
+
+/// Holds notification banners back, or lets them show again.
+pub(crate) fn set_do_not_disturb(on: bool) -> Result<()> {
+    if !gnome() {
+        return Err(Error::unsupported(
+            "Do Not Disturb outside GNOME (other desktops have no shared setting)",
+        ));
+    }
+    let (schema, key) = NOTIFICATIONS;
+    run_tool(
+        "gsettings",
+        &["set", schema, key, if on { "false" } else { "true" }],
+    )?;
+    Ok(())
+}

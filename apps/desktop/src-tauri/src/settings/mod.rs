@@ -50,6 +50,8 @@ pub const PAGES: &[&str] = &[
     "developer",
     "contacts-calendar",
     "window-management",
+    "notes",
+    "focus",
     "snippets",
     "quicklinks",
     "scripts",

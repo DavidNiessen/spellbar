@@ -109,7 +109,10 @@ pub fn initialization_script_with(
         "view": view,
         "platform": platform,
         "vibrancy": cfg!(any(target_os = "macos", target_os = "windows"))
-            && !matches!(view, "settings" | "onboarding" | "chat" | "translator"),
+            && !matches!(
+                view,
+                "settings" | "onboarding" | "chat" | "translator" | "notes"
+            ),
         "appearance": appearance,
         "bar": settings.bar,
         "themeSource": theme_source,
@@ -162,9 +165,10 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Sets the bar's size. On Linux the window is resizable, so that GTK lets it change size at
-/// all, and pinned to the size by its constraints, so that nobody else changes it.
-fn set_size(window: &WebviewWindow, width: f64, height: f64) {
+/// Sets the bar's size (and the focus bar's). On Linux the window is resizable, so that GTK
+/// lets it change size at all, and pinned to the size by its constraints, so that nobody else
+/// changes it.
+pub(crate) fn set_size(window: &WebviewWindow, width: f64, height: f64) {
     let size = LogicalSize::new(width, height);
     #[cfg(target_os = "linux")]
     {
@@ -172,13 +176,13 @@ fn set_size(window: &WebviewWindow, width: f64, height: f64) {
         let _ = window.set_max_size(Some(size));
     }
     if let Err(error) = window.set_size(size) {
-        log::warn!("could not resize the bar: {error}");
+        log::warn!("could not resize {}: {error}", window.label());
     }
 }
 
 /// Lets the bar be smaller than a web view's default minimum, 200 px square on Linux, which
-/// compact mode needs.
-fn allow_small(window: &WebviewWindow) {
+/// compact mode and the focus bar need.
+pub(crate) fn allow_small(window: &WebviewWindow) {
     #[cfg(target_os = "linux")]
     {
         let _ = window.with_webview(|webview| {

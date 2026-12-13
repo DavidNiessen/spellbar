@@ -3,8 +3,8 @@
 Open Settings with ⌘, in the bar, from the tray menu, with **Open Settings** in root search or
 with `spellbar://settings`. The sidebar has a search that finds every setting by name.
 
-Pages: General, Appearance, Commands, Fallback Commands, Clipboard, Files, Browsers,
-Developer, Contacts & Calendar, Window Management, Snippets, Quicklinks, Scripts &
+Pages: General, Appearance, Commands, Fallback Commands, Clipboard, Files, Browsers, Developer,
+Contacts & Calendar, Window Management, Notes, Focus, Snippets, Quicklinks, Scripts &
 Automations, AI, Extensions, Store, Privacy, Advanced and About.
 
 ## Your configuration is files
@@ -23,6 +23,7 @@ parse is never overwritten, and the last good version stays in use until you fix
 | `scripts.toml` | folders of [script commands](script-commands.md) |
 | `ai-commands.toml` | your [AI commands](ai.md#ai-commands) |
 | `widgets.toml` | the [widget](widgets.md) row, desktop widgets and the dock |
+| `focus-presets.json` | [focus session](notes-and-focus.md#presets) presets |
 | `file-index.ignore` | what [file search](files.md#what-is-indexed) leaves out |
 | `plugins.lock` | installed plugins and themes, added marketplaces and what you allowed |
 | `themes/` | themes you made |
@@ -70,6 +71,17 @@ content-excluded = ["~/Archive"]
 
 [window-management]
 gap = 8
+
+[notes]
+folder = ""                 # "": notes/ in the data folder; or "~/Notes"
+in-root = true              # note titles in root search
+
+[focus]
+default-minutes = 25
+preset = "deep-work"        # a preset's id, or "none"
+blocked-apps = "minimize"   # "quit", "warn"
+do-not-disturb = true       # where the system allows it
+focus-bar = true
 ```
 
 ## Where files live

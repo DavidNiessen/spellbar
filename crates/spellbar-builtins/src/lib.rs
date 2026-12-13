@@ -19,6 +19,8 @@
 //! | `clipboard` | Commands | Clipboard History, Clear Clipboard History ([`clipboard`]) |
 //! | `files`, `search-files` | Files, Commands | The file index in root search, Search Files ([`files`]) |
 //! | `contents`, `search-contents` | Files, Commands | File contents through the system's index: `content:`, Search File Contents ([`files::contents`]) |
+//! | `focus` | Commands | Start Focus Session, End, Pause or Resume, Extend (while one runs), Focus History, Focus Presets; “focus 45m goal” answers ([`focus`]) |
+//! | `notes`, `note-commands` | Notes, Commands | Notes in root search (titles, and words inside from three characters); New Note, Open Daily Note, Search Notes, Open Notes ([`notes`]) |
 //! | `plugins` | Commands | Commands of the loaded plugins, plugins that cannot load, Reload Plugins ([`plugins`]) |
 //! | `processes` | Commands | Processes: CPU, memory, ports, quit and force quit ([`processes`]) |
 //! | `quicklinks`, `quicklink-commands` | Quicklinks, Commands | Saved links, search, create, presets, open the file ([`quicklinks`]) |
@@ -52,9 +54,11 @@ pub mod dialogs;
 pub mod dictionary;
 pub mod emoji;
 pub mod files;
+pub mod focus;
 mod format;
 pub mod general;
 pub mod keyboard;
+pub mod notes;
 pub mod placeholders;
 pub mod plugins;
 pub mod processes;
