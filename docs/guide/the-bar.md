@@ -86,7 +86,7 @@ Some queries are answered right in the list, without opening anything:
 
 Every result has actions. ↵ runs the first, ⌘↵ the second, and **⌘K** opens the action
 panel with all of them, searchable, with their shortcuts. Actions use the same shortcuts
-everywhere: ⌘O opens, ⌘⇧O reveals in the file manager, ⌘E edits, ⌘D duplicates, Ctrl+X
+everywhere: ⌘O opens, ⌘⇧F reveals in the file manager, ⌘E edits, ⌘D duplicates, Ctrl+X
 deletes.
 
 ## Favorites, aliases and hotkeys

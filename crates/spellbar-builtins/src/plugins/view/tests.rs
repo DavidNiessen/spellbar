@@ -403,3 +403,54 @@ fn problems_name_their_place() {
         );
     }
 }
+
+#[test]
+fn reveal_actions_get_the_built_in_shortcut_unless_it_is_taken() {
+    let reveal = |props: Value| el("action", props, vec![]);
+    let row = |id: &str, actions: Vec<Value>| {
+        el(
+            "list-item",
+            json!({ "id": id, "title": id }),
+            vec![panel(actions)],
+        )
+    };
+    let tree = el(
+        "list",
+        json!({}),
+        vec![
+            row(
+                "plain",
+                vec![reveal(
+                    json!({ "kind": "reveal", "title": "Show", "path": "/tmp/a" }),
+                )],
+            ),
+            row(
+                "own",
+                vec![reveal(
+                    json!({ "kind": "reveal", "title": "Show", "path": "/tmp/a", "shortcut": "mod+r" }),
+                )],
+            ),
+            row(
+                "taken",
+                vec![
+                    reveal(json!({ "kind": "reveal", "title": "Show", "path": "/tmp/a" })),
+                    el(
+                        "action",
+                        json!({ "kind": "custom", "title": "Find", "onAction": 3, "shortcut": "mod+shift+f" }),
+                        vec![],
+                    ),
+                ],
+            ),
+        ],
+    );
+    let parsed = parse(&tree).expect("valid");
+    let View::List(list) = &parsed.view else {
+        panic!("a list")
+    };
+    let shortcuts: Vec<Option<&str>> = list.sections[0]
+        .items
+        .iter()
+        .map(|item| item.actions[0].shortcut.as_deref())
+        .collect();
+    assert_eq!(shortcuts, [Some("mod+shift+f"), Some("mod+r"), None]);
+}

@@ -379,7 +379,7 @@ pub(crate) fn note_actions(pinned: bool) -> Vec<Action> {
         Action::new(actions::COPY_PLAIN, "Copy as Plain Text"),
         Action::new(actions::PIN, if pinned { "Unpin Note" } else { "Pin Note" })
             .with_shortcut("mod+shift+p"),
-        Action::new(actions::REVEAL, "Show in Folder").with_shortcut("mod+shift+o"),
+        Action::new(actions::REVEAL, "Show in Folder").with_shortcut("mod+shift+f"),
         Action::new(actions::TRASH, "Move to Trash")
             .with_shortcut("ctrl+x")
             .destructive(),
