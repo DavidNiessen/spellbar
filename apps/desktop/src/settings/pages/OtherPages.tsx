@@ -368,7 +368,13 @@ export function AboutPage() {
   return (
     <>
       <div className={styles.about}>
-        <img className={styles.aboutIcon} src="/spellbar.svg" alt="" width={64} height={64} />
+        <img
+          className={styles.aboutIcon}
+          src={`${import.meta.env.BASE_URL}spellbar.svg`}
+          alt=""
+          width={64}
+          height={64}
+        />
         <h2 className={styles.aboutName}>Spellbar</h2>
         <p className={styles.hint} id={`setting-version`}>
           Version {info?.version ?? "…"}
