@@ -50,7 +50,7 @@ A focus session is a goal and a length of time, with distracting apps and sites 
 the way. Start one from the bar:
 
 - type `focus 45m write the report`, `focus 1h30 slides` or `focus on the budget`; the bar
-  answers with the length and preset, and ↵ starts it;
+  answers with the length, the goal, when it ends and the preset, and ↵ starts it;
 - or run **Start Focus Session** with a goal, an optional length (25 minutes unless you set
   another default) and a preset.
 
