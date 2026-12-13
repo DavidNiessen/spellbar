@@ -26,6 +26,9 @@ import type {
   InstalledPlugin,
   InstalledThemeInfo,
   LibrarySummary,
+  LocalServerFields,
+  McpServerConfig,
+  McpState,
   ModelProgress,
   OpenMode,
   PimKind,
@@ -205,6 +208,17 @@ export interface SettingsBackend {
   removeAiCommand(id: string): Promise<void>;
   /** Changes how a tool's calls are approved; `null` goes back to its default. */
   setToolPolicy(key: string, policy: ToolPolicy | null): Promise<ToolInfo[]>;
+  /** MCP servers and Spellbar's own server. */
+  mcpState(): Promise<McpState>;
+  /** Adds a server, or changes the one named `original`, and connects it. */
+  saveMcpServer(original: string | null, server: McpServerConfig): Promise<McpState>;
+  removeMcpServer(name: string): Promise<McpState>;
+  setMcpServerEnabled(name: string, enabled: boolean): Promise<McpState>;
+  reconnectMcpServer(name: string): Promise<McpState>;
+  setLocalMcpServer(fields: LocalServerFields): Promise<McpState>;
+  /** Approves a client (`true`), takes it back (`false`) or forgets it (`null`). */
+  setMcpClient(name: string, approved: boolean | null): Promise<McpState>;
+  copyMcpToken(): Promise<void>;
   /** Deletes every chat conversation. */
   clearChats(): Promise<void>;
   openChat(): Promise<void>;
@@ -357,6 +371,16 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
       await commands.aiRemoveCommand(id);
     },
     setToolPolicy: (key, policy) => commands.aiSetToolPolicy(key, policy),
+    mcpState: () => commands.mcpState(),
+    saveMcpServer: (original, server) => commands.mcpSaveServer(original, server),
+    removeMcpServer: (name) => commands.mcpRemoveServer(name),
+    setMcpServerEnabled: (name, enabled) => commands.mcpSetServerEnabled(name, enabled),
+    reconnectMcpServer: (name) => commands.mcpReconnect(name),
+    setLocalMcpServer: (fields) => commands.mcpSetLocalServer(fields),
+    setMcpClient: (name, approved) => commands.mcpSetClient(name, approved),
+    copyMcpToken: async () => {
+      await commands.mcpCopyToken();
+    },
     clearChats: async () => {
       await commands.chatClearAll();
     },

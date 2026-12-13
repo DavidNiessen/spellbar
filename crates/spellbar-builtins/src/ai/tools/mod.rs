@@ -304,6 +304,14 @@ impl ToolHub {
         *write(&self.audit) = Some(audit);
     }
 
+    /// Records a call made outside a chat, such as one from an MCP client.
+    pub fn record(&self, tool: &Tool, call: &ToolCall, allowed: bool, ok: Option<bool>) {
+        let audit = read(&self.audit).clone();
+        if let Some(audit) = audit {
+            audit.record(tool, call, allowed, ok);
+        }
+    }
+
     /// Every tool, with names unique and valid for the model.
     pub fn all(&self) -> Vec<Tool> {
         let providers = read(&self.providers).clone();
@@ -454,10 +462,7 @@ impl HubToolbox<'_> {
     }
 
     fn audit(&self, tool: &Tool, call: &ToolCall, allowed: bool, ok: Option<bool>) {
-        let audit = read(&self.hub.audit).clone();
-        if let Some(audit) = audit {
-            audit.record(tool, call, allowed, ok);
-        }
+        self.hub.record(tool, call, allowed, ok);
     }
 }
 

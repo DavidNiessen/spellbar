@@ -77,7 +77,8 @@ describe("AI page", () => {
       icon: "",
     });
 
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const commands = screen.getByRole("region", { name: "AI Commands" });
+    await user.click(within(commands).getByRole("button", { name: "Edit" }));
     await user.type(screen.getByLabelText("Emoji"), "✉️{Escape}");
     expect(screen.queryByLabelText("Emoji")).toBeNull();
   });

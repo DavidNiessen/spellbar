@@ -46,6 +46,7 @@ crates/
   spellbar-plugin-host/    sidecar: QuickJS runtimes, module loader, host API
   spellbar-ai/             AI: sidecar protocol and supervisor, model manifest and downloads, chat history
   spellbar-ai-host/        sidecar: llama.cpp inference
+  spellbar-mcp/            Model Context Protocol: client (stdio, Streamable HTTP) and the local server
   spellbar-protocol/       items, arguments and views shared by the app, built-ins and plugins
 packages/
   api/                     @spellbar/api — plugin SDK (components, hooks, host APIs)
@@ -303,6 +304,27 @@ host in `tool` mode (protocol 4): the host imports `dist/tools/<name>.js`, calls
 export with the arguments and answers `RunOutcome::Value` with the JSON result. Like a
 background run it cannot prompt, so a capability it did not list is refused. Every decision
 and run is recorded in the broker's audit log (`ai.tools`, the tool's title, its owner).
+
+**MCP** (`spellbar-mcp`, AI-6) is implemented in the repository on `std` threads and `ureq`,
+with no async runtime. `Client` speaks JSON-RPC over stdio (one message per line; the
+server's `ping` is answered, its notifications reach a listener, standard error is logged and
+its last line explains a crash) or Streamable HTTP (a POST per message, answered with JSON or
+an event stream; `Mcp-Session-Id` and `MCP-Protocol-Version` are sent back; no proxy for
+servers on this computer). It sends `initialize` with 2025-11-25 and accepts the versions it
+knows; a server that answers "method not found" is used statelessly. A cancelled or timed-out
+call sends `notifications/cancelled`. `McpManager` (`spellbar_builtins::ai::mcp`) keeps one
+connection per enabled server from `mcp.json`, made on its own thread and replaced when the
+entry changes, and lists tools again on `notifications/tools/list_changed`; `McpTools` offers
+them to the `ToolHub`.
+
+Spellbar's own server (`spellbar_mcp::Server`) is a small HTTP/1.1 server on `127.0.0.1`: one
+request per connection, `Content-Length` bodies up to 4 MiB, JSON answers only. It refuses
+requests without the bearer token (`mcp-token` in the config folder, made on first start and
+readable only by the user), with a `Host` other than `127.0.0.1:<port>` or `localhost:<port>`,
+or with an `Origin` from elsewhere, so web pages cannot reach it. `initialize` records the
+client's name; `tools/list` and `tools/call` answer only clients the user approved
+(`LocalTools`), offering the exposed Spellbar tools that are not off, checked against their
+schema and audited with the client's name.
 
 ## 4. Search pipeline
 
@@ -1333,6 +1355,11 @@ pastes it over the selection, `"copy"` copies it) and an optional emoji `icon`; 
 stable `id` on first save. They are root search commands `ai-commands:<id>` with their
 arguments, and are edited in Settings › AI or by hand; a broken entry is listed there with
 its problem and left out.
+
+**MCP** (`mcp.json`, AI-6) holds `servers` (each with `name`, `enabled` and a `transport`:
+`{ "kind": "stdio", "command", "args", "env" }` or `{ "kind": "http", "url", "headers" }`) and
+`server`, Spellbar's own: `enabled`, `port`, `exposed` (tool keys) and `clients` (`name`,
+`approved`, `lastSeen`). Settings › AI writes it.
 
 **AI tool policies** (`ai-tools.json`, AI-5) map tool keys (`spellbar:search-files`,
 `plugin:acme.issues/create-issue`) to `"allow"`, `"ask-once"`, `"ask"` or `"off"` under

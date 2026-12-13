@@ -371,6 +371,25 @@ export const commands = {
 	 * the tools anew.
 	 */
 	aiSetToolPolicy: (key: string, policy: Policy | null, options?: InvokeOptions) => __TAURI_INVOKE<ToolInfo[]>("ai_set_tool_policy", { key, policy }, options),
+	/** The MCP servers and Spellbar's own server. */
+	mcpState: (options?: InvokeOptions) => __TAURI_INVOKE<McpState_Serialize>("mcp_state", undefined, options),
+	/** Adds a server, or changes the one named `original`, and connects it. */
+	mcpSaveServer: (original: string | null, server: ServerConfig_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<McpState_Serialize>("mcp_save_server", { original, server }, options),
+	/** Removes a server. */
+	mcpRemoveServer: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<McpState_Serialize>("mcp_remove_server", { name }, options),
+	/** Turns a server on or off. */
+	mcpSetServerEnabled: (name: string, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<McpState_Serialize>("mcp_set_server_enabled", { name, enabled }, options),
+	/** Connects a server again. */
+	mcpReconnect: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<McpState_Serialize>("mcp_reconnect", { name }, options),
+	/** Changes Spellbar's own server: on or off, its port and the tools it offers. */
+	mcpSetLocalServer: (fields: LocalServerFields, options?: InvokeOptions) => __TAURI_INVOKE<McpState_Serialize>("mcp_set_local_server", { fields }, options),
+	/**
+	 * Approves a client of Spellbar's server (`true`), takes the approval back (`false`) or
+	 * forgets it (`null`).
+	 */
+	mcpSetClient: (name: string, approved: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<McpState_Serialize>("mcp_set_client", { name, approved }, options),
+	/** Copies the server's token, making one first when there is none. */
+	mcpCopyToken: (options?: InvokeOptions) => __TAURI_INVOKE<null>("mcp_copy_token", undefined, options),
 	/** Opens the chat window at a new conversation. */
 	openChat: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_chat", undefined, options),
 	/** What the chat window should show: once, after it opened or got [`ShowChat`]. */
@@ -1556,6 +1575,29 @@ export type Choice =
 /**  Do not run it. */
 "deny";
 
+/**  A program that asked to use Spellbar's server. */
+export type ClientEntry = ClientEntry_Serialize | ClientEntry_Deserialize;
+
+/**  A program that asked to use Spellbar's server. */
+export type ClientEntry_Deserialize = {
+	/**  The name it gives (`clientInfo.name`). */
+	name: string,
+	/**  Whether the user let it in. */
+	approved: boolean,
+	/**  When it last connected, in milliseconds since the Unix epoch. */
+	lastSeen?: number | null,
+};
+
+/**  A program that asked to use Spellbar's server. */
+export type ClientEntry_Serialize = {
+	/**  The name it gives (`clientInfo.name`). */
+	name: string,
+	/**  Whether the user let it in. */
+	approved: boolean,
+	/**  When it last connected, in milliseconds since the Unix epoch. */
+	lastSeen: number | null,
+};
+
 /**  Clipboard history (CLIP-2). */
 export type Clipboard = {
 	/**  Record what is copied. */
@@ -2150,6 +2192,14 @@ export type EmptyView_Serialize = {
 	description: string | null,
 	/**  Icon above the headline. */
 	icon: Icon,
+};
+
+/**  A tool of Spellbar's that its server can offer. */
+export type ExposableTool = {
+	/**  Its key. */
+	key: string,
+	/**  Its title. */
+	title: string,
 };
 
 /**  A declared capability and the user's decision. */
@@ -3277,6 +3327,59 @@ export type ListView_Serialize = {
 	pagination: Pagination | null,
 };
 
+/**  The local server's settings, as Settings changes them. */
+export type LocalServerFields = {
+	/**  Turned on. */
+	enabled: boolean,
+	/**  Its port, 1024 or above. */
+	port: number,
+	/**  Keys of the tools it offers. */
+	exposed: string[],
+};
+
+/**  Spellbar's own server. */
+export type LocalServerState = LocalServerState_Serialize | LocalServerState_Deserialize;
+
+/**  Spellbar's own server. */
+export type LocalServerState_Deserialize = {
+	/**  Turned on. */
+	enabled: boolean,
+	/**  Its port. */
+	port: number,
+	/**  Its endpoint while it runs. */
+	url?: string | null,
+	/**  Why it does not run although it is on. */
+	error?: string | null,
+	/**  The file with the token clients send. */
+	tokenPath: string,
+	/**  Keys of the tools it offers. */
+	exposed: string[],
+	/**  The programs that asked to use it. */
+	clients: ClientEntry_Deserialize[],
+	/**  Spellbar's tools it could offer. */
+	tools: ExposableTool[],
+};
+
+/**  Spellbar's own server. */
+export type LocalServerState_Serialize = {
+	/**  Turned on. */
+	enabled: boolean,
+	/**  Its port. */
+	port: number,
+	/**  Its endpoint while it runs. */
+	url: string | null,
+	/**  Why it does not run although it is on. */
+	error: string | null,
+	/**  The file with the token clients send. */
+	tokenPath: string,
+	/**  Keys of the tools it offers. */
+	exposed: string[],
+	/**  The programs that asked to use it. */
+	clients: ClientEntry_Serialize[],
+	/**  Spellbar's tools it could offer. */
+	tools: ExposableTool[],
+};
+
 /**  How much the app logs. */
 export type LogLevel = 
 /**  Only errors. */
@@ -3302,6 +3405,25 @@ export type MatchedField =
 "keyword" | 
 /**  The subtitle. */
 "subtitle";
+
+/**  Everything Settings › AI › MCP shows. */
+export type McpState = McpState_Serialize | McpState_Deserialize;
+
+/**  Everything Settings › AI › MCP shows. */
+export type McpState_Deserialize = {
+	/**  The servers the user added. */
+	servers: ServerStatus_Deserialize[],
+	/**  Spellbar's own server. */
+	local: LocalServerState_Deserialize,
+};
+
+/**  Everything Settings › AI › MCP shows. */
+export type McpState_Serialize = {
+	/**  The servers the user added. */
+	servers: ServerStatus_Serialize[],
+	/**  Spellbar's own server. */
+	local: LocalServerState_Serialize,
+};
 
 /**  One entry of a metadata panel. */
 export type Metadata = 
@@ -4151,6 +4273,71 @@ export type Section_Serialize = {
 	title: string,
 	/**  Results, best first. */
 	items: ScoredItem_Serialize[],
+};
+
+/**  A server the user added. */
+export type ServerConfig = ServerConfig_Serialize | ServerConfig_Deserialize;
+
+/**  A server the user added. */
+export type ServerConfig_Deserialize = {
+	/**  Its name: letters, digits, `-` and `_`; unique. */
+	name: string,
+	/**  Whether Spellbar connects to it and offers its tools. */
+	enabled?: boolean,
+	/**  How to reach it. */
+	transport: Transport_Deserialize,
+};
+
+/**  A server the user added. */
+export type ServerConfig_Serialize = {
+	/**  Its name: letters, digits, `-` and `_`; unique. */
+	name: string,
+	/**  Whether Spellbar connects to it and offers its tools. */
+	enabled: boolean,
+	/**  How to reach it. */
+	transport: Transport_Serialize,
+};
+
+/**  Where a server stands. */
+export type ServerState = 
+/**  Turned off. */
+"off" | 
+/**  Being connected. */
+"connecting" | 
+/**  Connected, with its tools listed. */
+"ready" | 
+/**  It could not be reached. */
+"failed";
+
+/**  A server as Settings shows it. */
+export type ServerStatus = ServerStatus_Serialize | ServerStatus_Deserialize;
+
+/**  A server as Settings shows it. */
+export type ServerStatus_Deserialize = {
+	/**  What the user entered. */
+	config: ServerConfig_Deserialize,
+	/**  Where it stands. */
+	state: ServerState,
+	/**  Why it failed. */
+	error?: string | null,
+	/**  The protocol version agreed on. */
+	version?: string | null,
+	/**  Its tools' names. */
+	tools: string[],
+};
+
+/**  A server as Settings shows it. */
+export type ServerStatus_Serialize = {
+	/**  What the user entered. */
+	config: ServerConfig_Serialize,
+	/**  Where it stands. */
+	state: ServerState,
+	/**  Why it failed. */
+	error: string | null,
+	/**  The protocol version agreed on. */
+	version: string | null,
+	/**  Its tools' names. */
+	tools: string[],
 };
 
 /**  The kind of desktop session, which decides what the permissions step explains. */
@@ -5255,6 +5442,43 @@ export type ToolStatus =
 "failed" | 
 /**  The user, or the tool's policy, refused it. */
 "denied";
+
+/**  How to reach a server. */
+export type Transport = Transport_Serialize | Transport_Deserialize;
+
+/**  How to reach a server. */
+export type Transport_Deserialize = 
+/**  A program Spellbar starts, speaking over its standard input and output. */
+{ kind: "stdio"; 
+/**  The program. */
+command: string; 
+/**  Its arguments. */
+args?: string[]; 
+/**  Extra environment variables. */
+env?: { [key in string]: string } } | 
+/**  A server at a URL (Streamable HTTP). */
+{ kind: "http"; 
+/**  The MCP endpoint: `https://…`, or `http://` on this computer. */
+url: string; 
+/**  Extra headers, such as `Authorization`. */
+headers?: { [key in string]: string } };
+
+/**  How to reach a server. */
+export type Transport_Serialize = 
+/**  A program Spellbar starts, speaking over its standard input and output. */
+{ kind: "stdio"; 
+/**  The program. */
+command: string; 
+/**  Its arguments. */
+args: string[]; 
+/**  Extra environment variables. */
+env: { [key in string]: string } } | 
+/**  A server at a URL (Streamable HTTP). */
+{ kind: "http"; 
+/**  The MCP endpoint: `https://…`, or `http://` on this computer. */
+url: string; 
+/**  Extra headers, such as `Authorization`. */
+headers: { [key in string]: string } };
 
 /**  A change shown under a value, such as "+12 % this week". */
 export type Trend = {

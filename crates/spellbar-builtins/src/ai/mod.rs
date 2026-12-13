@@ -17,6 +17,7 @@
 pub mod builtin;
 pub mod diff;
 pub mod file;
+pub mod mcp;
 pub mod tools;
 mod view;
 

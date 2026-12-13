@@ -3,6 +3,9 @@ import type {
   AiCommandRow,
   AiModel,
   AiState,
+  LocalServerFields,
+  McpServerConfig,
+  McpState,
   ModelProgress,
   ToolInfo,
   ToolPolicy,
@@ -118,6 +121,57 @@ export interface MockAiOptions {
   commands?: AiCommandRow[];
   /** Milliseconds between progress steps of a download; 0 finishes at once. */
   stepMs?: number;
+  /** MCP servers and the local server. */
+  mcp?: McpState;
+}
+
+function mockMcp(): McpState {
+  return {
+    servers: [
+      {
+        config: {
+          name: "notes",
+          enabled: true,
+          transport: {
+            kind: "stdio",
+            command: "/usr/local/bin/notes-mcp",
+            args: ["--vault", "~/Notes"],
+            env: {},
+          },
+        },
+        state: "ready",
+        error: null,
+        version: "2025-11-25",
+        tools: ["search_notes", "create_note"],
+      },
+      {
+        config: {
+          name: "tickets",
+          enabled: true,
+          transport: { kind: "http", url: "https://mcp.example.com/mcp", headers: {} },
+        },
+        state: "failed",
+        error: "The server refused the request (401)",
+        version: null,
+        tools: [],
+      },
+    ],
+    local: {
+      enabled: false,
+      port: 47731,
+      url: null,
+      error: null,
+      tokenPath: "/home/ada/.config/spellbar/mcp-token",
+      exposed: ["spellbar:current-time", "spellbar:search-files"],
+      clients: [{ name: "code-agent", approved: false, lastSeen: null }],
+      tools: [
+        { key: "spellbar:current-time", title: "Current Date and Time" },
+        { key: "spellbar:search-files", title: "Search Files" },
+        { key: "spellbar:clipboard-history", title: "Read Clipboard History" },
+        { key: "spellbar:start-timer", title: "Start Timer" },
+      ],
+    },
+  };
 }
 
 /** The AI part of the mock settings backend: two models, downloads that progress in steps. */
@@ -131,6 +185,13 @@ export function createMockAi(options: MockAiOptions = {}) {
   }
   const commands: AiCommandRow[] = structuredClone(options.commands ?? []);
   const tools = mockTools();
+  const mcp: McpState = structuredClone(options.mcp ?? mockMcp());
+  const mcpState = async () => structuredClone(mcp);
+  const mcpServer = (name: string) => {
+    const server = mcp.servers.find((candidate) => candidate.config.name === name);
+    if (!server) throw { kind: "notFound", message: `No server ${name}` };
+    return server;
+  };
   const stepMs = options.stepMs ?? 0;
   const timers = new Map<string, ReturnType<typeof setInterval>>();
   const changeListeners = new Set<() => void>();
@@ -246,6 +307,55 @@ export function createMockAi(options: MockAiOptions = {}) {
       tool.policy = policy ?? tool.defaultPolicy;
       return structuredClone(tools);
     },
+    mcpState,
+    saveMcpServer: async (original: string | null, config: McpServerConfig) => {
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(config.name)) {
+        throw {
+          kind: "invalidArgument",
+          message: "The name uses letters, digits, “-” and “_”, at most 40 of them",
+        };
+      }
+      const existing = original === null ? undefined : mcpServer(original);
+      if (existing) existing.config = structuredClone(config);
+      else
+        mcp.servers.push({
+          config: structuredClone(config),
+          state: "ready",
+          error: null,
+          version: "2025-11-25",
+          tools: ["echo"],
+        });
+      return mcpState();
+    },
+    removeMcpServer: async (name: string) => {
+      mcp.servers = mcp.servers.filter((server) => server.config.name !== name);
+      return mcpState();
+    },
+    setMcpServerEnabled: async (name: string, enabled: boolean) => {
+      const server = mcpServer(name);
+      server.config.enabled = enabled;
+      server.state = enabled ? "ready" : "off";
+      return mcpState();
+    },
+    reconnectMcpServer: async (name: string) => {
+      mcpServer(name).state = "connecting";
+      return mcpState();
+    },
+    setLocalMcpServer: async (fields: LocalServerFields) => {
+      Object.assign(mcp.local, fields);
+      mcp.local.url = fields.enabled ? `http://127.0.0.1:${fields.port}/mcp` : null;
+      return mcpState();
+    },
+    setMcpClient: async (name: string, approved: boolean | null) => {
+      if (approved === null) {
+        mcp.local.clients = mcp.local.clients.filter((client) => client.name !== name);
+      } else {
+        for (const client of mcp.local.clients)
+          if (client.name === name) client.approved = approved;
+      }
+      return mcpState();
+    },
+    copyMcpToken: async () => {},
     clearChats: async () => {
       chats = 0;
       changed();

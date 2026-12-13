@@ -6643,6 +6643,7 @@ dependencies = [
  "spellbar-core",
  "spellbar-emoji",
  "spellbar-index",
+ "spellbar-mcp",
  "spellbar-placeholders",
  "spellbar-platform",
  "spellbar-plugin",
@@ -6719,6 +6720,7 @@ dependencies = [
  "spellbar-emoji",
  "spellbar-index",
  "spellbar-market",
+ "spellbar-mcp",
  "spellbar-platform",
  "spellbar-plugin",
  "spellbar-store",
@@ -6794,6 +6796,19 @@ dependencies = [
  "toml_edit",
  "ureq",
  "zip",
+]
+
+[[package]]
+name = "spellbar-mcp"
+version = "0.0.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "log",
+ "rustls",
+ "serde",
+ "serde_json",
+ "specta",
+ "ureq",
 ]
 
 [[package]]

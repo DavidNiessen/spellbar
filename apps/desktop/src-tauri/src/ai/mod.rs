@@ -7,6 +7,7 @@
 
 pub mod chat;
 pub mod ipc;
+pub mod mcp;
 pub mod tools;
 
 use std::collections::HashMap;
@@ -99,6 +100,8 @@ pub struct AiRuntime {
     cards: Mutex<HashMap<i64, ToolCard>>,
     /// The tools the model may call.
     pub tools: Arc<ToolHub>,
+    /// MCP servers and Spellbar's own server.
+    pub mcp: Arc<mcp::McpRuntime>,
     /// The bar's AI features, for the user's commands in Settings.
     pub ai: Arc<Ai>,
     _commands_watch: Option<FileWatch>,
@@ -146,6 +149,7 @@ pub fn start(
         config_dir.join(TOOLS_FILE),
     ))));
     tools::add_spellbar_tools(app, &tools);
+    let mcp = mcp::start(app, &config_dir, &tools);
     let chats = open_chats(&chats_path, settings.keep_chats);
 
     let runtime = Arc::new_cyclic(|weak: &std::sync::Weak<AiRuntime>| {
@@ -169,6 +173,7 @@ pub fn start(
             approvals: Mutex::new(HashMap::new()),
             cards: Mutex::new(HashMap::new()),
             tools,
+            mcp,
             ai,
             _commands_watch: commands_watch,
         }

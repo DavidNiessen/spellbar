@@ -100,7 +100,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ AI commands: built-in writing tools with a word diff, and the user's prompt templates in `ai-commands.toml`, edited in Settings › AI (AI-4)
 - GPU builds for Windows and Linux (Vulkan) in release packaging
 - ✅ Tool calling: grammar-constrained calls, the tool loop with a step limit, tool cards in chat with approval, Spellbar's own tools and plugin tools (`defineTool`, manifest `tools`, the `ai-tool` template) with capability checks, per-tool approval, audit log and privacy dashboard rows (AI-5)
-- MCP client and local server (AI-6)
+- ✅ MCP: client for stdio and Streamable HTTP servers in Settings › AI with their tools and approval policies, and Spellbar's own local server (off by default, 127.0.0.1 only, token file, per-client approval) (AI-6)
 - Translation (AI-9), optional external providers (AI-7)
 - Presets (AI-11)
 - Evaluation suite

@@ -197,11 +197,11 @@ pub struct AiState {
     pub tools: Vec<ToolInfo>,
 }
 
-fn failed(error: impl std::fmt::Display) -> CommandError {
+pub(super) fn failed(error: impl std::fmt::Display) -> CommandError {
     CommandError::Failed(error.to_string())
 }
 
-fn runtime(state: &AppState) -> Result<Arc<AiRuntime>, CommandError> {
+pub(super) fn runtime(state: &AppState) -> Result<Arc<AiRuntime>, CommandError> {
     state
         .ai
         .clone()
@@ -209,7 +209,7 @@ fn runtime(state: &AppState) -> Result<Arc<AiRuntime>, CommandError> {
 }
 
 /// Runs blocking work off the async runtime's threads.
-async fn blocking<T: Send + 'static>(
+pub(super) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, CommandError> + Send + 'static,
 ) -> Result<T, CommandError> {
     tauri::async_runtime::spawn_blocking(work)

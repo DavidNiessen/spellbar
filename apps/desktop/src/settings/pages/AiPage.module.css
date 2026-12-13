@@ -165,3 +165,18 @@
   color: var(--g-text-tertiary);
   font-size: var(--g-text-sm);
 }
+
+.toolChecks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-2) var(--g-space-4);
+  justify-content: flex-end;
+  max-width: 360px;
+}
+
+.toolCheck {
+  display: flex;
+  gap: var(--g-space-1);
+  align-items: center;
+  font-size: var(--g-text-sm);
+}
