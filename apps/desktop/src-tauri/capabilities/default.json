@@ -2,6 +2,16 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Permissions for Spellbar's own windows. Only the core event and window APIs; everything else goes through typed commands.",
-  "windows": ["bar", "hud", "settings", "onboarding", "chat", "picker", "alert", "dock", "widget-*"],
+  "windows": [
+    "bar",
+    "hud",
+    "settings",
+    "onboarding",
+    "chat",
+    "picker",
+    "alert",
+    "dock",
+    "widget-*"
+  ],
   "permissions": ["core:default"]
 }

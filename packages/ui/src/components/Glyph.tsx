@@ -4,6 +4,7 @@ import {
   AppWindow,
   Archive,
   ArrowRightLeft,
+  ArrowUp,
   Banknote,
   BatteryMedium,
   Bell,
@@ -36,8 +37,8 @@ import {
   FileCode,
   FileInput,
   FileOutput,
-  Files,
   FileSearch,
+  Files,
   FileText,
   FingerprintPattern,
   Folder,
@@ -67,6 +68,7 @@ import {
   ListChecks,
   Lock,
   LogOut,
+  type LucideIcon,
   Mail,
   MapPin,
   Maximize2,
@@ -135,7 +137,6 @@ import {
   Workflow,
   Wrench,
   Zap,
-  type LucideIcon,
 } from "lucide-react";
 
 /**
@@ -147,6 +148,7 @@ const GLYPHS = {
   activity: Activity,
   app: AppWindow,
   archive: Archive,
+  "arrow-up": ArrowUp,
   banknote: Banknote,
   battery: BatteryMedium,
   bell: Bell,

@@ -276,6 +276,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             ai::chat_delete,
             ai::chat_clear_all,
             ai::chat_clipboard,
+            ai::chat_copy,
         ])
         .events(collect_events![
             BarShown,

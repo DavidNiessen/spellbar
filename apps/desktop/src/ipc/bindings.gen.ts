@@ -340,23 +340,25 @@ export const commands = {
 	/** The conversations, newest first; with a query, those whose title or messages contain it. */
 	chatList: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatSummary[]>("chat_list", { query }, options),
 	/** One conversation. */
-	chatGet: (id: number | null, options?: InvokeOptions) => __TAURI_INVOKE<ChatView>("chat_get", { id }, options),
+	chatGet: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<ChatView>("chat_get", { id }, options),
 	/** Sends a message, in a new conversation when `id` is `null`, and starts the answer. */
 	chatSend: (id: number | null, text: string, attachments: Attachment[], options?: InvokeOptions) => __TAURI_INVOKE<Chat>("chat_send", { id, text, attachments }, options),
 	/** Answers the last question again. */
-	chatRegenerate: (id: number | null, options?: InvokeOptions) => __TAURI_INVOKE<Chat>("chat_regenerate", { id }, options),
+	chatRegenerate: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<Chat>("chat_regenerate", { id }, options),
 	/** Stops the answer; what was written so far is kept. */
-	chatStop: (id: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_stop", { id }, options),
+	chatStop: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_stop", { id }, options),
 	/** Renames a conversation. */
-	chatRename: (id: number | null, title: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_rename", { id, title }, options),
+	chatRename: (id: number, title: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_rename", { id, title }, options),
 	/** Sets a conversation's instructions for the model; blank for the default ones. */
-	chatSetSystemPrompt: (id: number | null, prompt: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_set_system_prompt", { id, prompt }, options),
+	chatSetSystemPrompt: (id: number, prompt: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_set_system_prompt", { id, prompt }, options),
 	/** Deletes a conversation. */
-	chatDelete: (id: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_delete", { id }, options),
+	chatDelete: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_delete", { id }, options),
 	/** Deletes every conversation. */
 	chatClearAll: (options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_clear_all", undefined, options),
 	/** The clipboard's text as an attachment; `null` when it holds no text. */
 	chatClipboard: (options?: InvokeOptions) => __TAURI_INVOKE<Attachment | null>("chat_clipboard", undefined, options),
+	/** Copies an answer or a message. */
+	chatCopy: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_copy", { text }, options),
 };
 
 /** Events */
@@ -1269,8 +1271,8 @@ export type ChartKind =
 
 /**  A whole conversation. */
 export type Chat = {
-	/**  Its ID. */
-	id: number | null,
+	/**  Its ID. Below 2^32: the window gets it as a number. */
+	id: number,
 	/**  Its title. */
 	title: string,
 	/**  Instructions for the model in this chat; empty for the default ones. */
@@ -1281,8 +1283,8 @@ export type Chat = {
 
 /**  A message as stored. */
 export type ChatMessage = {
-	/**  Its ID. */
-	id: number | null,
+	/**  Its ID. Below 2^32: the window gets it as a number. */
+	id: number,
 	/**  Who wrote it. */
 	role: Role,
 	/**  Its text (Markdown for answers). */
@@ -1299,7 +1301,7 @@ export type ChatStream = ChatStream_Serialize | ChatStream_Deserialize;
 /**  More of an answer in the chat window, or its end. */
 export type ChatStream_Deserialize = {
 	/**  The conversation. */
-	conversation: number | null,
+	conversation: number,
 	/**  The answer so far. */
 	text: string,
 	/**  The answer ended; once ended it is in the conversation (unless it was empty). */
@@ -1311,7 +1313,7 @@ export type ChatStream_Deserialize = {
 /**  More of an answer in the chat window, or its end. */
 export type ChatStream_Serialize = {
 	/**  The conversation. */
-	conversation: number | null,
+	conversation: number,
 	/**  The answer so far. */
 	text: string,
 	/**  The answer ended; once ended it is in the conversation (unless it was empty). */
@@ -1322,8 +1324,8 @@ export type ChatStream_Serialize = {
 
 /**  A conversation in the sidebar. */
 export type ChatSummary = {
-	/**  Its ID. */
-	id: number | null,
+	/**  Its ID. Below 2^32: the window gets it as a number. */
+	id: number,
 	/**  Its title. */
 	title: string,
 	/**  The start of its last message. */

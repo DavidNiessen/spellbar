@@ -37,7 +37,7 @@ pub struct AiDownloadProgress {
 #[serde(rename_all = "camelCase")]
 pub struct ChatStream {
     /// The conversation.
-    #[specta(type = f64)]
+    #[specta(type = u32)]
     pub conversation: i64,
     /// The answer so far.
     pub text: String,
@@ -379,25 +379,11 @@ pub struct ChatView {
     pub answering: bool,
 }
 
-/// Converts a conversation ID from the window, which sends numbers.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "IDs are whole numbers far below 2^53"
-)]
-fn chat_id(id: f64) -> Result<i64, CommandError> {
-    if id.fract() != 0.0 || !id.is_finite() || id < 0.0 {
-        return Err(CommandError::InvalidArgument(format!(
-            "No conversation {id}"
-        )));
-    }
-    Ok(id as i64)
-}
-
 /// One conversation.
 #[tauri::command]
-pub async fn chat_get(state: State<'_, AppState>, id: f64) -> Result<ChatView, CommandError> {
+pub async fn chat_get(state: State<'_, AppState>, id: u32) -> Result<ChatView, CommandError> {
     let runtime = runtime(&state)?;
-    let id = chat_id(id)?;
+    let id = i64::from(id);
     blocking(move || {
         let chat = runtime
             .chats()
@@ -415,12 +401,12 @@ pub async fn chat_get(state: State<'_, AppState>, id: f64) -> Result<ChatView, C
 #[tauri::command]
 pub async fn chat_send(
     state: State<'_, AppState>,
-    id: Option<f64>,
+    id: Option<u32>,
     text: String,
     attachments: Vec<Attachment>,
 ) -> Result<Chat, CommandError> {
     let runtime = runtime(&state)?;
-    let id = id.map(chat_id).transpose()?;
+    let id = id.map(i64::from);
     blocking(move || {
         runtime
             .send(id, &text, &attachments)
@@ -431,9 +417,9 @@ pub async fn chat_send(
 
 /// Answers the last question again.
 #[tauri::command]
-pub async fn chat_regenerate(state: State<'_, AppState>, id: f64) -> Result<Chat, CommandError> {
+pub async fn chat_regenerate(state: State<'_, AppState>, id: u32) -> Result<Chat, CommandError> {
     let runtime = runtime(&state)?;
-    let id = chat_id(id)?;
+    let id = i64::from(id);
     blocking(move || {
         runtime
             .regenerate(id)
@@ -444,9 +430,9 @@ pub async fn chat_regenerate(state: State<'_, AppState>, id: f64) -> Result<Chat
 
 /// Stops the answer; what was written so far is kept.
 #[tauri::command]
-pub async fn chat_stop(state: State<'_, AppState>, id: f64) -> Result<(), CommandError> {
+pub async fn chat_stop(state: State<'_, AppState>, id: u32) -> Result<(), CommandError> {
     let runtime = runtime(&state)?;
-    let id = chat_id(id)?;
+    let id = i64::from(id);
     blocking(move || {
         runtime.stop_answer(id);
         Ok(())
@@ -458,11 +444,11 @@ pub async fn chat_stop(state: State<'_, AppState>, id: f64) -> Result<(), Comman
 #[tauri::command]
 pub async fn chat_rename(
     state: State<'_, AppState>,
-    id: f64,
+    id: u32,
     title: String,
 ) -> Result<(), CommandError> {
     let runtime = runtime(&state)?;
-    let id = chat_id(id)?;
+    let id = i64::from(id);
     let title = title.trim().to_owned();
     if title.is_empty() {
         return Err(CommandError::InvalidArgument("Type a title".into()));
@@ -479,11 +465,11 @@ pub async fn chat_rename(
 #[tauri::command]
 pub async fn chat_set_system_prompt(
     state: State<'_, AppState>,
-    id: f64,
+    id: u32,
     prompt: String,
 ) -> Result<(), CommandError> {
     let runtime = runtime(&state)?;
-    let id = chat_id(id)?;
+    let id = i64::from(id);
     blocking(move || {
         runtime
             .chats()
@@ -495,9 +481,9 @@ pub async fn chat_set_system_prompt(
 
 /// Deletes a conversation.
 #[tauri::command]
-pub async fn chat_delete(state: State<'_, AppState>, id: f64) -> Result<(), CommandError> {
+pub async fn chat_delete(state: State<'_, AppState>, id: u32) -> Result<(), CommandError> {
     let runtime = runtime(&state)?;
-    let id = chat_id(id)?;
+    let id = i64::from(id);
     blocking(move || {
         runtime.stop_answer(id);
         runtime.chats().delete(id).map_err(failed)?;
@@ -534,4 +520,11 @@ pub async fn chat_clipboard() -> Result<Option<Attachment>, CommandError> {
             }))
     })
     .await
+}
+
+/// Copies an answer or a message.
+#[tauri::command]
+pub async fn chat_copy(state: State<'_, AppState>, text: String) -> Result<(), CommandError> {
+    let output = Arc::clone(&state.output);
+    blocking(move || output.copy_text(&text).map_err(failed)).await
 }

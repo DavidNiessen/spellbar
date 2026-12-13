@@ -32,8 +32,8 @@ pub struct Attachment {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ChatMessage {
-    /// Its ID.
-    #[cfg_attr(feature = "specta", specta(type = f64))]
+    /// Its ID. Below 2^32: the window gets it as a number.
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub id: i64,
     /// Who wrote it.
     pub role: Role,
@@ -51,8 +51,8 @@ pub struct ChatMessage {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ChatSummary {
-    /// Its ID.
-    #[cfg_attr(feature = "specta", specta(type = f64))]
+    /// Its ID. Below 2^32: the window gets it as a number.
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub id: i64,
     /// Its title.
     pub title: String,
@@ -68,8 +68,8 @@ pub struct ChatSummary {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Chat {
-    /// Its ID.
-    #[cfg_attr(feature = "specta", specta(type = f64))]
+    /// Its ID. Below 2^32: the window gets it as a number.
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub id: i64,
     /// Its title.
     pub title: String,

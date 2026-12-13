@@ -37,7 +37,7 @@ const FOCUS_RETURN_DELAY: Duration = Duration::from_millis(120);
 #[serde(rename_all = "camelCase")]
 pub struct ChatTarget {
     /// The conversation to show; a new one when `None`.
-    #[specta(type = Option<f64>)]
+    #[specta(type = Option<u32>)]
     pub conversation: Option<i64>,
     /// Text to offer as an attachment of the next message, such as the selection.
     pub attachment: Option<Attachment>,
