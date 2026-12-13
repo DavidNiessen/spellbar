@@ -77,6 +77,9 @@ const SETTINGS_PAGES = [
   "about",
 ];
 
+/** The button that moves onboarding on, whatever the step calls it. */
+const NEXT = /^(Get Started|Continue|Skip for Now)$/;
+
 /** Each window, with what to do before checking it. */
 const TARGETS = [
   { name: "bar", path: "/index.html" },
@@ -97,6 +100,28 @@ const TARGETS = [
     name: `settings-${page}`,
     path: `/settings.html?page=${page}`,
   })),
+  // Screens reached by clicking: buttons by their accessible names.
+  { name: "onboarding-hotkey", path: "/onboarding.html", clicks: [NEXT] },
+  { name: "onboarding-permissions", path: "/onboarding.html", clicks: [NEXT, NEXT] },
+  { name: "onboarding-ai", path: "/onboarding.html", clicks: [NEXT, NEXT, NEXT, NEXT, NEXT] },
+  {
+    name: "onboarding-done",
+    path: "/onboarding.html",
+    clicks: [NEXT, NEXT, NEXT, NEXT, NEXT, NEXT],
+  },
+  {
+    name: "settings-workflows-editor",
+    path: "/settings.html?page=workflows",
+    clicks: ["Edit Clean Up and Translate"],
+  },
+  {
+    name: "settings-window-management-editor",
+    path: "/settings.html?page=window-management",
+    clicks: ["Edit Left 60%"],
+  },
+  { name: "settings-focus-editor", path: "/settings.html?page=focus", clicks: ["Edit Deep Work"] },
+  { name: "settings-theme-editor", path: "/settings.html?page=appearance", clicks: ["New Theme"] },
+  { name: "settings-store-detail", path: "/settings.html?page=store", clicks: ["Weather by Acme"] },
 ];
 
 const query = (path) => {
@@ -127,6 +152,13 @@ for (const target of TARGETS) {
   await page.waitForTimeout(400);
   if (target.type) {
     await page.keyboard.type(target.type);
+    await page.waitForTimeout(400);
+  }
+  for (const name of target.clicks ?? []) {
+    await page
+      .getByRole("button", { name, exact: typeof name === "string" })
+      .first()
+      .click();
     await page.waitForTimeout(400);
   }
   for (const key of target.keys ?? []) {
