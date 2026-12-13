@@ -23,7 +23,7 @@ export type ResolvedPalette = Record<ColorRole, Rgba>;
 
 /** The semantic colors of the default theme, for palettes that leave them out. */
 const SEMANTIC: Record<Appearance, Record<"success" | "warning" | "danger", string>> = {
-  light: { success: "#15803d", warning: "#b45309", danger: "#dc2626" },
+  light: { success: "#166534", warning: "#92400e", danger: "#b91c1c" },
   dark: { success: "#4ade80", warning: "#fbbf24", danger: "#f87171" },
 };
 

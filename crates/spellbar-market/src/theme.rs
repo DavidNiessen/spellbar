@@ -517,11 +517,11 @@ fn resolve(palette: &Palette, dark: bool) -> Result<Resolved, &'static str> {
             },
         ),
         success: optional("success", &palette.success)?
-            .unwrap_or_else(|| semantic(hex("#15803d"), hex("#4ade80"))),
+            .unwrap_or_else(|| semantic(hex("#166534"), hex("#4ade80"))),
         warning: optional("warning", &palette.warning)?
-            .unwrap_or_else(|| semantic(hex("#b45309"), hex("#fbbf24"))),
+            .unwrap_or_else(|| semantic(hex("#92400e"), hex("#fbbf24"))),
         danger: optional("danger", &palette.danger)?
-            .unwrap_or_else(|| semantic(hex("#dc2626"), hex("#f87171"))),
+            .unwrap_or_else(|| semantic(hex("#b91c1c"), hex("#f87171"))),
     })
 }
 

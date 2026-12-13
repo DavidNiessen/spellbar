@@ -22,9 +22,9 @@
       "placeholder": "rgb(0 0 0 / 0.56)",
       "accent": "#6a4fe8",
       "accentContrast": "#ffffff",
-      "success": "#15803d",
-      "warning": "#b45309",
-      "danger": "#dc2626"
+      "success": "#166534",
+      "warning": "#92400e",
+      "danger": "#b91c1c"
     },
     "dark": {
       "panel": "rgb(30 30 34 / 0.97)",
