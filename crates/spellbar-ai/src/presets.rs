@@ -75,6 +75,23 @@ pub(crate) fn decimal(value: f32) -> f64 {
     value.to_string().parse().unwrap_or(f64::from(value))
 }
 
+/// A JSON user file: empty is the default document, else it must parse.
+pub(crate) fn parse_json<T: Default + serde::de::DeserializeOwned>(
+    text: &str,
+) -> Result<T, String> {
+    if text.trim().is_empty() {
+        return Ok(T::default());
+    }
+    serde_json::from_str(text).map_err(|error| format!("Not valid JSON: {error}"))
+}
+
+/// `value` as the file's text: pretty JSON with a final line break.
+pub(crate) fn json_text(value: &impl Serialize) -> String {
+    let mut text = serde_json::to_string_pretty(value).unwrap_or_default();
+    text.push('\n');
+    text
+}
+
 /// A shared preset, as [`Preset::share`] writes it.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -101,6 +118,35 @@ pub struct PresetsFile {
     /// The presets, in the order the user sees them.
     #[serde(default)]
     pub presets: Vec<Preset>,
+}
+
+/// `ai-presets.json` kept in step with the disk by a
+/// [`ConfigStore`](spellbar_config::ConfigStore).
+impl spellbar_config::ConfigDocument for PresetsFile {
+    type Entry = Preset;
+
+    fn parse(text: &str) -> Result<Self, String> {
+        parse_json(text)
+    }
+
+    fn to_text(&self) -> String {
+        json_text(self)
+    }
+
+    fn entries(&self) -> &[Preset] {
+        &self.presets
+    }
+
+    fn warnings(&self) -> Vec<String> {
+        self.presets
+            .iter()
+            .filter_map(|preset| {
+                preset
+                    .problem()
+                    .map(|problem| format!("preset “{}”: {problem}", preset.id))
+            })
+            .collect()
+    }
 }
 
 impl PresetsFile {

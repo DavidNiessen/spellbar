@@ -143,6 +143,10 @@ pub(crate) struct Ctx<'a> {
     pub(crate) self_score: f64,
     pub(crate) frecency: &'a HashMap<&'a str, f64>,
     pub(crate) usage: &'a HashMap<String, (f64, i64)>,
+    /// Picks in the current context (BAR-15): item ID → (decayed picks, index of the
+    /// context's label in `context_labels`).
+    pub(crate) context: &'a HashMap<&'a str, (f64, usize)>,
+    pub(crate) context_labels: &'a [String],
     pub(crate) now: i64,
     pub(crate) half_life_ms: f64,
 }
@@ -246,6 +250,12 @@ impl Ctx<'_> {
         }
         if entry.favorite {
             b.favorite = w.favorite;
+        }
+        if !self.context.is_empty()
+            && let Some(&(selections, label)) = self.context.get(item.id.as_str())
+        {
+            b.context = w.context_points(selections);
+            b.context_reason = self.context_labels.get(label).cloned();
         }
         Some(b)
     }
@@ -432,6 +442,8 @@ impl PreparedItems {
                 self_score,
                 frecency: &frecency,
                 usage: &usage,
+                context: &HashMap::new(),
+                context_labels: &[],
                 now: 0,
                 half_life_ms: 1.0,
             };

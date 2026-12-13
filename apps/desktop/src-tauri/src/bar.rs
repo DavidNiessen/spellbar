@@ -1,12 +1,13 @@
 //! The bar window: creation, placement, showing and hiding, and the global hotkey.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
+use spellbar_builtins::general::BarSize;
 use tauri::{
-    AppHandle, Manager, Monitor, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
-    WindowEvent,
+    AppHandle, LogicalSize, Manager, Monitor, PhysicalPosition, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_specta::Event;
@@ -15,9 +16,17 @@ use crate::ipc::{BarHidden, BarShown, PresentedSearch, PresentedView, ResultsCha
 
 /// Window label of the bar.
 pub const LABEL: &str = "bar";
-/// Logical size of the bar (design spec, "Default" interface size).
-const WIDTH: f64 = 760.0;
+/// Logical height of the bar at the default interface size (design spec); the width comes
+/// from [`BarSize::width`]. Larger sizes scale both.
 const HEIGHT: f64 = 480.0;
+/// Logical height of the search field alone: the bar in compact mode while there is nothing to
+/// show below it (BAR-11), at the default interface size.
+const COMPACT_HEIGHT: f64 = 56.0;
+/// The spring that animates the window's height in compact mode (design spec, section 4).
+const SPRING_STIFFNESS: f64 = 520.0;
+const SPRING_DAMPING: f64 = 42.0;
+/// Time between the frames of a height animation.
+const FRAME: Duration = Duration::from_millis(8);
 /// The bar's top edge sits at this share of the screen height.
 const TOP_OFFSET: f64 = 0.22;
 /// Set to keep the bar open when it loses focus, which helps when inspecting the UI.
@@ -32,6 +41,40 @@ static PRESENTED: Mutex<Option<BarShown>> = Mutex::new(None);
 
 /// When the bar was last hidden, to start over at root search after a while (BAR-10).
 static HIDDEN_AT: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// How large the bar is and whether it is collapsed to its search field (BAR-11).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Layout {
+    size: BarSize,
+    compact: bool,
+    /// In compact mode: whether the bar shows more than its search field.
+    expanded: bool,
+}
+
+impl Layout {
+    /// The window's logical size.
+    fn window_size(self) -> (f64, f64) {
+        let height = if self.compact && !self.expanded {
+            COMPACT_HEIGHT
+        } else {
+            HEIGHT
+        };
+        (self.size.width(), height * self.size.scale())
+    }
+}
+
+static LAYOUT: Mutex<Layout> = Mutex::new(Layout {
+    size: BarSize::Default,
+    compact: false,
+    expanded: true,
+});
+
+/// Bumped by every change of the window's height, so an animation still running stops.
+static RESIZES: AtomicU64 = AtomicU64::new(0);
+
+fn layout() -> Layout {
+    *LAYOUT.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// The bar's registered hotkey: its text and the shortcut, `None` without one.
 static HOTKEY: Mutex<Option<(String, Shortcut)>> = Mutex::new(None);
@@ -55,17 +98,20 @@ pub fn initialization_script_with(
     } else {
         "linux"
     };
-    let appearance = app.try_state::<crate::state::AppState>().map_or_else(
-        || spellbar_builtins::general::Settings::default().appearance,
-        |state| state.settings().appearance,
-    );
+    let settings = app
+        .try_state::<crate::state::AppState>()
+        .map_or_else(spellbar_builtins::general::Settings::default, |state| {
+            state.settings()
+        });
+    let appearance = settings.appearance;
     let theme_source = crate::themes::source_of(app, &appearance.theme_id);
     let config = serde_json::json!({
         "view": view,
         "platform": platform,
         "vibrancy": cfg!(any(target_os = "macos", target_os = "windows"))
-            && !matches!(view, "settings" | "onboarding" | "chat"),
+            && !matches!(view, "settings" | "onboarding" | "chat" | "translator"),
         "appearance": appearance,
+        "bar": settings.bar,
         "themeSource": theme_source,
         "extra": extra,
     });
@@ -75,10 +121,13 @@ pub fn initialization_script_with(
 /// Creates the bar window, hidden. It stays alive for the whole session so showing it is
 /// instant: the webview is already loaded and painted.
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
+    let (width, height) = layout().window_size();
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
         .title("Spellbar")
-        .inner_size(WIDTH, HEIGHT)
-        .resizable(false)
+        .inner_size(width, height)
+        // GTK keeps a window that is not resizable at its first size; on Linux the size
+        // constraints pin the bar instead (see `set_size`).
+        .resizable(cfg!(target_os = "linux"))
         .maximizable(false)
         .minimizable(false)
         .decorations(false)
@@ -91,7 +140,15 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .initialization_script(initialization_script(app, "bar"))
         .build()?;
 
+    allow_small(&window);
+    set_size(&window, width, height);
     apply_material(&window);
+    let scale = layout().size.scale();
+    if (scale - 1.0).abs() > f64::EPSILON
+        && let Err(error) = window.set_zoom(scale)
+    {
+        log::warn!("could not size the bar's content: {error}");
+    }
 
     let handle = app.clone();
     window.on_window_event(move |event| {
@@ -103,6 +160,34 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         }
     });
     Ok(())
+}
+
+/// Sets the bar's size. On Linux the window is resizable, so that GTK lets it change size at
+/// all, and pinned to the size by its constraints, so that nobody else changes it.
+fn set_size(window: &WebviewWindow, width: f64, height: f64) {
+    let size = LogicalSize::new(width, height);
+    #[cfg(target_os = "linux")]
+    {
+        let _ = window.set_min_size(Some(size));
+        let _ = window.set_max_size(Some(size));
+    }
+    if let Err(error) = window.set_size(size) {
+        log::warn!("could not resize the bar: {error}");
+    }
+}
+
+/// Lets the bar be smaller than a web view's default minimum, 200 px square on Linux, which
+/// compact mode needs.
+fn allow_small(window: &WebviewWindow) {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = window.with_webview(|webview| {
+            use gtk::prelude::WidgetExt as _;
+            webview.inner().set_size_request(1, 1);
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = window;
 }
 
 /// Applies the platform's translucent window material behind the web content.
@@ -150,7 +235,8 @@ fn position(app: &AppHandle, window: &WebviewWindow) {
     let size = monitor.size();
     let origin = monitor.position();
     let scale = monitor.scale_factor();
-    let x = f64::from(origin.x) + (f64::from(size.width) - WIDTH * scale) / 2.0;
+    let width = layout().size.width();
+    let x = f64::from(origin.x) + (f64::from(size.width) - width * scale) / 2.0;
     let y = f64::from(origin.y) + f64::from(size.height) * TOP_OFFSET;
     // Wayland doesn't let clients place windows; the compositor decides there.
     let _ = window.set_position(PhysicalPosition::new(x.round(), y.round()));
@@ -212,7 +298,7 @@ pub fn present_search(app: &AppHandle, search: PresentedSearch) {
 
 /// Whether the bar, hidden since `hidden_at`, should start over at root search, after
 /// `delay`. A bar never hidden keeps its state.
-fn pops_to_root(hidden_at: Option<Instant>, now: Instant, delay: std::time::Duration) -> bool {
+fn pops_to_root(hidden_at: Option<Instant>, now: Instant, delay: Duration) -> bool {
     hidden_at.is_some_and(|hidden| now.saturating_duration_since(hidden) >= delay)
 }
 
@@ -226,8 +312,8 @@ fn show_with(app: &AppHandle, mut shown: BarShown) {
         && let Some(state) = app.try_state::<crate::state::AppState>()
     {
         state.windows.note_front_window();
+        crate::context::capture(app);
     }
-    position(app, &window);
     let presented = shown.view.is_some() || shown.search.is_some();
     // A presented view or search replaces whatever the bar showed anyway; only a plain show
     // starts over after the delay.
@@ -239,6 +325,12 @@ fn show_with(app: &AppHandle, mut shown: BarShown) {
         let hidden_at = *HIDDEN_AT.lock().unwrap_or_else(PoisonError::into_inner);
         shown.reset = pops_to_root(hidden_at, Instant::now(), delay);
     }
+    // A bar that starts over in compact mode opens as its search field alone; one that opens
+    // with a view or a search has something to show.
+    if presented || shown.reset {
+        resize(&window, presented, false);
+    }
+    position(app, &window);
     *PRESENTED.lock().unwrap_or_else(PoisonError::into_inner) = presented.then(|| shown.clone());
     if let Err(error) = window.show().and_then(|()| window.set_focus()) {
         log::error!("could not show the bar: {error}");
@@ -248,6 +340,108 @@ fn show_with(app: &AppHandle, mut shown: BarShown) {
     if let Err(error) = shown.emit_to(app, LABEL) {
         log::warn!("could not notify the bar: {error}");
     }
+}
+
+/// Applies the interface size and compact mode from the settings (BAR-11): resizes the
+/// window, zooms its content and centres it again when it shows.
+pub fn set_layout(app: &AppHandle, size: BarSize, compact: bool) {
+    let changed = {
+        let mut current = LAYOUT.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = *current;
+        current.size = size;
+        current.compact = compact;
+        // Turning compact mode on starts collapsed; the bar expands again as soon as it has
+        // something to show.
+        if !compact || !before.compact {
+            current.expanded = !compact;
+        }
+        *current != before
+    };
+    let Some(window) = app.get_webview_window(LABEL) else {
+        return;
+    };
+    if !changed {
+        return;
+    }
+    if let Err(error) = window.set_zoom(size.scale()) {
+        log::warn!("could not size the bar's content: {error}");
+    }
+    RESIZES.fetch_add(1, Ordering::SeqCst);
+    let (width, height) = layout().window_size();
+    set_size(&window, width, height);
+    if window.is_visible().unwrap_or(false) {
+        position(app, &window);
+    }
+}
+
+/// In compact mode, shows the whole bar (`expanded`) or only its search field, animating the
+/// window's height with a spring when `animate` (BAR-11). Does nothing outside compact mode.
+pub fn set_expanded(app: &AppHandle, expanded: bool, animate: bool) {
+    if let Some(window) = app.get_webview_window(LABEL) {
+        resize(&window, expanded, animate);
+    }
+}
+
+fn resize(window: &WebviewWindow, expanded: bool, animate: bool) {
+    let (from, to) = {
+        let mut current = LAYOUT.lock().unwrap_or_else(PoisonError::into_inner);
+        if !current.compact || current.expanded == expanded {
+            return;
+        }
+        let from = current.window_size();
+        current.expanded = expanded;
+        (from, current.window_size())
+    };
+    let generation = RESIZES.fetch_add(1, Ordering::SeqCst) + 1;
+    let (width, target) = to;
+    // The window may be partway through an animation; start from where it is.
+    let start = window
+        .inner_size()
+        .ok()
+        .zip(window.scale_factor().ok())
+        .map_or(from.1, |(size, scale)| f64::from(size.height) / scale);
+    if !animate || !window.is_visible().unwrap_or(false) {
+        set_size(window, width, target);
+        return;
+    }
+    let frames = spring_heights(start, target, FRAME.as_secs_f64());
+    let window = window.clone();
+    let animation = std::thread::Builder::new()
+        .name("bar-resize".into())
+        .spawn(move || {
+            for height in frames {
+                if RESIZES.load(Ordering::SeqCst) != generation {
+                    return;
+                }
+                set_size(&window, width, height);
+                std::thread::sleep(FRAME);
+            }
+        });
+    if let Err(error) = animation {
+        log::warn!("could not animate the bar: {error}");
+    }
+}
+
+/// The heights a spring (design spec: stiffness 520, damping 42) takes from `from` to `to`,
+/// one per frame of `dt` seconds, ending exactly at `to`.
+fn spring_heights(from: f64, to: f64, dt: f64) -> Vec<f64> {
+    let mut heights = Vec::new();
+    let (mut position, mut velocity) = (from, 0.0_f64);
+    // At most two seconds, which the spring never needs.
+    let frames = (2.0 / dt.max(0.001)).ceil().clamp(1.0, 2000.0);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // Clamped to 1..=2000.
+    let frames = frames as usize;
+    for _ in 0..frames {
+        let force = -SPRING_STIFFNESS * (position - to) - SPRING_DAMPING * velocity;
+        velocity += force * dt;
+        position += velocity * dt;
+        if (position - to).abs() < 0.5 && velocity.abs() < 2.0 {
+            break;
+        }
+        heights.push(position);
+    }
+    heights.push(to);
+    heights
 }
 
 /// How the bar is showing; `None` while it is hidden.
@@ -454,6 +648,48 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    #[test]
+    fn compact_mode_collapses_to_the_search_field_at_every_size() {
+        let collapsed = Layout {
+            size: BarSize::Default,
+            compact: true,
+            expanded: false,
+        };
+        assert_eq!(collapsed.window_size(), (760.0, COMPACT_HEIGHT));
+        let expanded = Layout {
+            expanded: true,
+            ..collapsed
+        };
+        assert_eq!(expanded.window_size(), (760.0, HEIGHT));
+        let larger = Layout {
+            size: BarSize::Larger,
+            ..collapsed
+        };
+        let (width, height) = larger.window_size();
+        assert!((width - 920.0).abs() < f64::EPSILON);
+        assert!((height - COMPACT_HEIGHT * 920.0 / 760.0).abs() < 1e-9);
+        // Outside compact mode the bar always has its full height.
+        let full = Layout {
+            compact: false,
+            ..collapsed
+        };
+        assert_eq!(full.window_size(), (760.0, HEIGHT));
+    }
+
+    #[test]
+    fn the_spring_settles_on_the_target_without_overshooting_much() {
+        let frames = spring_heights(56.0, 480.0, 0.008);
+        assert_eq!(frames.last().copied(), Some(480.0));
+        // About a quarter of a second, as the design asks.
+        assert!((20..60).contains(&frames.len()), "{}", frames.len());
+        assert!(frames.iter().all(|height| *height <= 480.0 * 1.01));
+        assert!(frames.windows(2).take(10).all(|pair| pair[1] > pair[0]));
+        let back = spring_heights(480.0, 56.0, 0.008);
+        assert_eq!(back.last().copied(), Some(56.0));
+        assert!(back.iter().all(|height| *height >= 56.0 * 0.95));
+        assert_eq!(spring_heights(56.0, 56.0, 0.008), [56.0]);
+    }
 
     #[test]
     fn pops_to_root_after_the_delay() {

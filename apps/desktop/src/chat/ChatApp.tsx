@@ -197,6 +197,20 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
     return backend.onShow(take);
   }, [backend, pending, show]);
 
+  // Presets and providers follow Settings and their files while the window is open.
+  const [aiRevision, setAiRevision] = useState(0);
+  useEffect(
+    () =>
+      backend.onAiChanged(() => {
+        backend
+          .presets()
+          .then(setPresets)
+          .catch(() => {});
+        setAiRevision((revision) => revision + 1);
+      }),
+    [backend],
+  );
+
   // An answer that ends before `send` returns (it failed at once) ends a conversation the
   // window does not know yet: `send` finishes it.
   const earlyEnds = useRef(new Map<number, ChatStream>());
@@ -259,12 +273,13 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
 
   const activePreset = chat ? (chat.preset ?? null) : newPreset;
   // Who answers: the composer names an external provider.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a change of the providers asks again
   useEffect(() => {
     backend
       .provider(activePreset)
       .then(setProvider)
       .catch(() => {});
-  }, [backend, activePreset]);
+  }, [backend, activePreset, aiRevision]);
 
   const choosePreset = useCallback(
     (preset: string | null) => {

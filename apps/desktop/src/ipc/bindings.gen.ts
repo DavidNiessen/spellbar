@@ -84,6 +84,21 @@ export const commands = {
 	/** Hides the bar. The UI calls this after its hide animation. */
 	hideBar: (options?: InvokeOptions) => __TAURI_INVOKE<void>("hide_bar", undefined, options),
 	/**
+	 * In compact mode, shows the whole bar or only its search field (BAR-11); `animate` moves the
+	 * window's edge with a spring, for platforms whose window material the page cannot animate.
+	 */
+	setBarExpanded: (expanded: boolean, animate: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_bar_expanded", { expanded, animate }, options),
+	/**
+	 * The searches the user ran from root search, newest first, for ↑ on an empty search
+	 * (BAR-12); empty while search history is off.
+	 */
+	searchHistory: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("search_history", undefined, options),
+	/**
+	 * Whether the hyper key works (BAR-14). Asked again every few seconds while the setting is
+	 * shown, which also starts it once a missing permission was granted.
+	 */
+	hyperKeyStatus: (options?: InvokeOptions) => __TAURI_INVOKE<HyperKeyStatus_Serialize>("hyper_key_status", undefined, options),
+	/**
 	 * How the bar is showing: `None` while it is hidden. The UI asks once it listens for
 	 * [`crate::ipc::BarShown`], because the bar can be shown (by `spellbar toggle`, a link, an
 	 * early hotkey press or a typed snippet keyword) before its page has loaded, and that event
@@ -127,6 +142,10 @@ export const commands = {
 	setCommandHotkey: (itemId: string, hotkey: string | null, mode: HotkeyMode, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_command_hotkey", { itemId, hotkey, mode }, options),
 	/** Shows or hides an item in root search. */
 	setCommandEnabled: (itemId: string, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_command_enabled", { itemId, enabled }, options),
+	/** The quick keys worth suggesting now, most used items first (BAR-16). */
+	quickKeySuggestions: (options?: InvokeOptions) => __TAURI_INVOKE<QuickKeyRow_Serialize[]>("quick_key_suggestions", undefined, options),
+	/** Stops suggesting a quick key for an item, until ranking is reset (BAR-16). */
+	dismissQuickKey: (itemId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("dismiss_quick_key", { itemId }, options),
 	/** The fallback list (BAR-7) as the settings file orders it. */
 	fallbackList: (options?: InvokeOptions) => __TAURI_INVOKE<FallbackList_Serialize>("fallback_list", undefined, options),
 	/** How many clips the history holds and whether it records copies. */
@@ -174,17 +193,6 @@ export const commands = {
 	resetAllRanking: (options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_all_ranking", undefined, options),
 	/** The app's version and folders. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
-	/** Where updates stand. */
-	updateState: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateState_Serialize>("update_state", undefined, options),
-	/** Asks the release server for a newer version now. */
-	updateCheck: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateState_Serialize>("update_check", undefined, options),
-	/**
-	 * Downloads and installs the version the last check found; [`UpdateChanged`] reports the
-	 * progress.
-	 */
-	updateInstall: (options?: InvokeOptions) => __TAURI_INVOKE<null>("update_install", undefined, options),
-	/** Restarts the app into the installed update. */
-	updateRestart: (options?: InvokeOptions) => __TAURI_INVOKE<null>("update_restart", undefined, options),
 	/**
 	 * The session and the permissions with whether each is granted. The window asks again
 	 * every second or so, so a grant in the system settings shows without a click.
@@ -461,6 +469,25 @@ export const commands = {
 	chatClipboard: (options?: InvokeOptions) => __TAURI_INVOKE<Attachment | null>("chat_clipboard", undefined, options),
 	/** Copies an answer or a message. */
 	chatCopy: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_copy", { text }, options),
+	/** What the window should show, once: after it opened and after [`ShowTranslator`]. */
+	translatorTakeTarget: (options?: InvokeOptions) => __TAURI_INVOKE<TranslatorTarget_Serialize>("translator_take_target", undefined, options),
+	/** The languages, the target language and who translates. */
+	translatorState: (options?: InvokeOptions) => __TAURI_INVOKE<TranslatorState_Serialize>("translator_state", undefined, options),
+	/**
+	 * Translates `text` into `target` (from `source`, else detected); [`TranslatorStream`]
+	 * events with `run` follow, and the translation before stops.
+	 */
+	translatorTranslate: (run: number, text: string, source: string | null, target: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("translator_translate", { run, text, source, target }, options),
+	/** Stops the translation. */
+	translatorStop: (options?: InvokeOptions) => __TAURI_INVOKE<null>("translator_stop", undefined, options),
+	/** Remembers `language` as the one translations go into (`[ai] translate-to`). */
+	translatorSetTarget: (language: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("translator_set_target", { language }, options),
+	/** Copies the translation. */
+	translatorCopy: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("translator_copy", { text }, options),
+	/** Hides the window and pastes the translation into the application in front. */
+	translatorPaste: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("translator_paste", { text }, options),
+	/** The clipboard's text, to translate. */
+	translatorClipboard: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("translator_clipboard", undefined, options),
 };
 
 /** Events */
@@ -482,10 +509,11 @@ export const events = {
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	showChat: makeEvent<ShowChat, ShowChat>("show-chat"),
 	showSettingsPage: makeEvent<ShowSettingsPage, ShowSettingsPage>("show-settings-page"),
+	showTranslator: makeEvent<ShowTranslator, ShowTranslator>("show-translator"),
 	storeChanged: makeEvent<StoreChanged, StoreChanged>("store-changed"),
 	storeTargetChanged: makeEvent<StoreTargetChanged_Serialize, StoreTargetChanged_Deserialize>("store-target-changed"),
 	themesChanged: makeEvent<ThemesChanged, ThemesChanged>("themes-changed"),
-	updateChanged: makeEvent<UpdateChanged_Serialize, UpdateChanged_Deserialize>("update-changed"),
+	translatorStream: makeEvent<TranslatorStream_Serialize, TranslatorStream_Deserialize>("translator-stream"),
 	viewChanged: makeEvent<ViewChanged, ViewChanged>("view-changed"),
 	viewToast: makeEvent<ViewToast_Serialize, ViewToast_Deserialize>("view-toast"),
 	viewsClosed: makeEvent<ViewsClosed, ViewsClosed>("views-closed"),
@@ -922,6 +950,8 @@ export type AiState_Deserialize = {
 	languages: string[],
 	/**  The system's language, which Translate writes unless the user picks one. */
 	systemLanguage?: string | null,
+	/**  Who answers for each feature: the on-device model or an external provider. */
+	routes: FeatureRoute_Deserialize[],
 };
 
 /**  Everything Settings › AI shows. */
@@ -958,6 +988,8 @@ export type AiState_Serialize = {
 	languages: string[],
 	/**  The system's language, which Translate writes unless the user picks one. */
 	systemLanguage: string | null,
+	/**  Who answers for each feature: the on-device model or an external provider. */
+	routes: FeatureRoute_Serialize[],
 };
 
 /**  A tool the on-device model may call. */
@@ -1216,6 +1248,17 @@ export type Bar = {
 	 *  starts over (BAR-10).
 	 */
 	popToRootAfter: number | null,
+	/**  How large the bar is drawn (BAR-11). */
+	size: BarSize,
+	/**  Show only the search field until there is something to show below it (BAR-11). */
+	compact: boolean,
+	/**  Remember searches for ↑ on an empty search (BAR-12). */
+	searchHistory: boolean,
+	/**
+	 *  Learn which items are picked in which application, web site, repository or with a
+	 *  selection, and rank and suggest by it (BAR-15).
+	 */
+	contextAwareness: boolean,
 };
 
 /**  The bar was hidden, by the user or because it lost focus. */
@@ -1269,6 +1312,15 @@ export type BarShown_Serialize = {
 	 */
 	reset: boolean,
 };
+
+/**  How large the bar is drawn (BAR-11): its window and everything in it, text included. */
+export type BarSize = 
+/**  760 by 480 logical pixels. */
+"default" | 
+/**  840 pixels wide, everything about a tenth larger. */
+"large" | 
+/**  920 pixels wide, everything about a fifth larger. */
+"larger";
 
 /**  A browser profile Spellbar reads bookmarks from. */
 export type BrowserSource = BrowserSource_Serialize | BrowserSource_Deserialize;
@@ -2485,6 +2537,29 @@ export type FeatureChoice_Serialize = {
 	provider: string | null,
 };
 
+/**  Who answers for one feature. */
+export type FeatureRoute = FeatureRoute_Serialize | FeatureRoute_Deserialize;
+
+/**  Who answers for one feature. */
+export type FeatureRoute_Deserialize = {
+	/**  `chat`, `quick-ai`, `commands` or `translate`. */
+	feature: string,
+	/**  The name of the external provider that answers, or `null` for the on-device model. */
+	provider?: string | null,
+	/**  Whether that provider is off this computer. */
+	leavesDevice: boolean,
+};
+
+/**  Who answers for one feature. */
+export type FeatureRoute_Serialize = {
+	/**  `chat`, `quick-ai`, `commands` or `translate`. */
+	feature: string,
+	/**  The name of the external provider that answers, or `null` for the on-device model. */
+	provider: string | null,
+	/**  Whether that provider is off this computer. */
+	leavesDevice: boolean,
+};
+
 /**  What is wrong with one field. */
 export type FieldError = {
 	/**  The field's ID. */
@@ -2838,8 +2913,6 @@ export type General = {
 	launchAtLogin: boolean,
 	/**  Show the tray (menu bar) icon. */
 	showInTray: boolean,
-	/**  Look for a new version of the app in the background, once a day. */
-	checkForUpdates: boolean,
 };
 
 /**  What a grid tile shows. */
@@ -3026,6 +3099,57 @@ export type HudMessage = {
 	/**  Whether the message reports a failure rather than a confirmation. */
 	failed: boolean,
 };
+
+/**  The hyper key (BAR-14). */
+export type HyperKeySettings = {
+	/**  Turn the key into the hyper key. */
+	enabled: boolean,
+	/**  The key. */
+	key: HyperTriggerKey,
+	/**  What a quick press alone does. */
+	quickPress: HyperQuickPress,
+};
+
+/**  Whether the hyper key works, for the settings window. */
+export type HyperKeyStatus = HyperKeyStatus_Serialize | HyperKeyStatus_Deserialize;
+
+/**  Whether the hyper key works, for the settings window. */
+export type HyperKeyStatus_Deserialize = {
+	/**  It is on and works. */
+	active: boolean,
+	/**  Why it does not work, for the user; `None` when it works or is off. */
+	problem?: string | null,
+	/**  The permission it waits for, to offer granting it. */
+	permission?: PermissionKind | null,
+};
+
+/**  Whether the hyper key works, for the settings window. */
+export type HyperKeyStatus_Serialize = {
+	/**  It is on and works. */
+	active: boolean,
+	/**  Why it does not work, for the user; `None` when it works or is off. */
+	problem: string | null,
+	/**  The permission it waits for, to offer granting it. */
+	permission: PermissionKind | null,
+};
+
+/**  What pressing the hyper key alone, briefly, does (BAR-14). */
+export type HyperQuickPress = 
+/**  Nothing. */
+"none" | 
+/**  Escape. */
+"escape";
+
+/**  The key that becomes the hyper key (BAR-14). */
+export type HyperTriggerKey = 
+/**  Caps Lock. */
+"capsLock" | 
+/**  The right Control key. */
+"rightControl" | 
+/**  The right Option (Alt) key. */
+"rightAlt" | 
+/**  The right Command (Windows, Super) key. */
+"rightMeta";
 
 /**  How to draw an item's icon. The UI resolves each variant to an image. */
 export type Icon = 
@@ -4081,6 +4205,8 @@ export type PresetsState_Deserialize = {
 	presets: PresetRow_Deserialize[],
 	/**  The path of `ai-presets.json`. */
 	path: string,
+	/**  Why `ai-presets.json` cannot be read; the last good presets stay in use. */
+	error?: string | null,
 };
 
 /**  Everything Settings › AI › Presets shows. */
@@ -4089,6 +4215,8 @@ export type PresetsState_Serialize = {
 	presets: PresetRow_Serialize[],
 	/**  The path of `ai-presets.json`. */
 	path: string,
+	/**  Why `ai-presets.json` cannot be read; the last good presets stay in use. */
+	error: string | null,
 };
 
 /**  Everything the dashboard shows but the audit log itself. */
@@ -4241,6 +4369,8 @@ export type ProvidersState_Deserialize = {
 	features: FeatureChoice_Deserialize[],
 	/**  The kinds of provider. */
 	kinds: KindInfo[],
+	/**  Why `ai-providers.json` cannot be read; the last good providers stay in use. */
+	error?: string | null,
 };
 
 /**  Everything Settings › AI › Providers shows. */
@@ -4251,6 +4381,47 @@ export type ProvidersState_Serialize = {
 	features: FeatureChoice_Serialize[],
 	/**  The kinds of provider. */
 	kinds: KindInfo[],
+	/**  Why `ai-providers.json` cannot be read; the last good providers stay in use. */
+	error: string | null,
+};
+
+/**  A short alias Spellbar suggests for an item the user often finds by typing (BAR-16). */
+export type QuickKeyRow = QuickKeyRow_Serialize | QuickKeyRow_Deserialize;
+
+/**  A short alias Spellbar suggests for an item the user often finds by typing (BAR-16). */
+export type QuickKeyRow_Deserialize = {
+	/**  Item ID. */
+	id: string,
+	/**  Title. */
+	title: string,
+	/**  The line under the title in the bar. */
+	subtitle?: string | null,
+	/**  Icon. */
+	icon: Icon,
+	/**  The suggested alias. */
+	alias: string,
+	/**  What the user usually types to find the item. */
+	typed: string,
+	/**  How many times the user picked it. */
+	picks: number,
+};
+
+/**  A short alias Spellbar suggests for an item the user often finds by typing (BAR-16). */
+export type QuickKeyRow_Serialize = {
+	/**  Item ID. */
+	id: string,
+	/**  Title. */
+	title: string,
+	/**  The line under the title in the bar. */
+	subtitle: string | null,
+	/**  Icon. */
+	icon: Icon,
+	/**  The suggested alias. */
+	alias: string,
+	/**  What the user usually types to find the item. */
+	typed: string,
+	/**  How many times the user picked it. */
+	picks: number,
 };
 
 export type Range<T> = {
@@ -4407,7 +4578,13 @@ export type ScopeMatch_Serialize = {
  *  How a result's score came about, for the "why is this first?" view. The numeric
  *  components add up to the score.
  */
-export type ScoreBreakdown = {
+export type ScoreBreakdown = ScoreBreakdown_Serialize | ScoreBreakdown_Deserialize;
+
+/**
+ *  How a result's score came about, for the "why is this first?" view. The numeric
+ *  components add up to the score.
+ */
+export type ScoreBreakdown_Deserialize = {
 	/**  Points for an exact or prefix alias match. */
 	alias: number | null,
 	/**  Points for the title match, including exact, prefix, acronym and length adjustments. */
@@ -4422,6 +4599,51 @@ export type ScoreBreakdown = {
 	usage: number | null,
 	/**  Points for being a favorite. */
 	favorite: number | null,
+	/**  Points for being picked before in the current context (BAR-15). */
+	context: number | null,
+	/**  The context those points come from, such as "in Firefox". */
+	contextReason?: string | null,
+	/**  Which text matched. */
+	matchedField: MatchedField,
+	/**  The query equals the alias. */
+	aliasExact: boolean,
+	/**  The title equals the query. */
+	titleExact: boolean,
+	/**  The title starts with the query. */
+	titlePrefix: boolean,
+	/**  Every query word starts a later word of the title. */
+	titleWordPrefix: boolean,
+	/**  The query matched the title's word initials. */
+	acronym: boolean,
+	/**  Decayed number of times the item was picked for this query prefix. */
+	learnedSelections: number | null,
+	/**  Decayed number of times the item was picked with any query. */
+	totalSelections: number | null,
+};
+
+/**
+ *  How a result's score came about, for the "why is this first?" view. The numeric
+ *  components add up to the score.
+ */
+export type ScoreBreakdown_Serialize = {
+	/**  Points for an exact or prefix alias match. */
+	alias: number | null,
+	/**  Points for the title match, including exact, prefix, acronym and length adjustments. */
+	title: number | null,
+	/**  Points for a keyword match. */
+	keywords: number | null,
+	/**  Points for a subtitle match. */
+	subtitle: number | null,
+	/**  Points learned for this query prefix. */
+	frecency: number | null,
+	/**  Points from global usage. */
+	usage: number | null,
+	/**  Points for being a favorite. */
+	favorite: number | null,
+	/**  Points for being picked before in the current context (BAR-15). */
+	context: number | null,
+	/**  The context those points come from, such as "in Firefox". */
+	contextReason: string | null,
 	/**  Which text matched. */
 	matchedField: MatchedField,
 	/**  The query equals the alias. */
@@ -4453,7 +4675,7 @@ export type ScoredItem_Deserialize = {
 	/**  Combined score; higher is better. 0 for empty-state items. */
 	score: number | null,
 	/**  How the score came about. */
-	explanation: ScoreBreakdown,
+	explanation: ScoreBreakdown_Deserialize,
 	/**
 	 *  Parts of the title to highlight, as half-open ranges of Unicode scalar values (chars),
 	 *  sorted and non-overlapping. In JavaScript, index `Array.from(title)`. Each range covers
@@ -4472,7 +4694,7 @@ export type ScoredItem_Serialize = {
 	/**  Combined score; higher is better. 0 for empty-state items. */
 	score: number | null,
 	/**  How the score came about. */
-	explanation: ScoreBreakdown,
+	explanation: ScoreBreakdown_Serialize,
 	/**
 	 *  Parts of the title to highlight, as half-open ranges of Unicode scalar values (chars),
 	 *  sorted and non-overlapping. In JavaScript, index `Array.from(title)`. Each range covers
@@ -4592,6 +4814,8 @@ export type SectionKind =
 "topResult" | 
 /**  Pinned items (empty state). */
 "favorites" | 
+/**  Items the user picks in the current context (empty state, BAR-15). */
+"suggested" | 
 /**  Recently used items (empty state). */
 "recent" | 
 /**  Applications. */
@@ -4719,8 +4943,6 @@ export type SettingChange =
 { setting: "launchAtLogin"; value: boolean } | 
 /**  Show the tray icon. */
 { setting: "showInTray"; value: boolean } | 
-/**  Look for updates in the background. */
-{ setting: "checkForUpdates"; value: boolean } | 
 /**  Light, dark or the system's. */
 { setting: "theme"; value: Theme } | 
 /**  The theme by ID; the default one for `spellbar.default`. */
@@ -4731,6 +4953,20 @@ export type SettingChange =
 { setting: "hotkey"; value: string } | 
 /**  Seconds before the bar starts over. */
 { setting: "popToRootAfter"; value: number | null } | 
+/**  How large the bar is drawn. */
+{ setting: "barSize"; value: BarSize } | 
+/**  Compact mode. */
+{ setting: "compactBar"; value: boolean } | 
+/**  Remember searches. */
+{ setting: "searchHistory"; value: boolean } | 
+/**  Rank by context. */
+{ setting: "contextAwareness"; value: boolean } | 
+/**  Turn the hyper key on. */
+{ setting: "hyperKey"; value: boolean } | 
+/**  The key that becomes the hyper key. */
+{ setting: "hyperTrigger"; value: HyperTriggerKey } | 
+/**  What a quick press of the hyper key does. */
+{ setting: "hyperQuickPress"; value: HyperQuickPress } | 
 /**  Fallbacks, in order. */
 { setting: "fallbackOrder"; value: string[] } | 
 /**  Fallbacks turned off. */
@@ -4806,6 +5042,8 @@ export type Settings = {
 	appearance: Appearance,
 	/**  The bar. */
 	bar: Bar,
+	/**  The hyper key. */
+	hyperKey: HyperKeySettings,
 	/**  Fallback commands. */
 	fallbacks: Fallbacks,
 	/**  Clipboard history. */
@@ -4891,6 +5129,9 @@ export type ShowSettingsPage = {
 	/**  The page, one of [`PAGES`]. */
 	page: string,
 };
+
+/**  The window should show what [`translator_take_target`] answers. */
+export type ShowTranslator = null;
 
 /**  One big number with a label. */
 export type StatBody = StatBody_Serialize | StatBody_Deserialize;
@@ -5809,6 +6050,103 @@ export type ToolStatus =
 /**  The user, or the tool's policy, refused it. */
 "denied";
 
+/**  A language the window offers. */
+export type TranslatorLanguage = {
+	/**  Its English name, which the settings keep. */
+	name: string,
+	/**  Its own name for itself. */
+	native: string,
+	/**  Its ISO 639-1 code. */
+	code: string,
+};
+
+/**  Everything the window needs besides the text. */
+export type TranslatorState = TranslatorState_Serialize | TranslatorState_Deserialize;
+
+/**  Everything the window needs besides the text. */
+export type TranslatorState_Deserialize = {
+	/**  The languages, by English name. */
+	languages: TranslatorLanguage[],
+	/**  The language translations go into: `[ai] translate-to`, else the system's. */
+	target: string,
+	/**
+	 *  Who translates, for the user: the model, and the provider when it is not on the
+	 *  device.
+	 */
+	model?: string | null,
+	/**  The external provider that translates, when it is one. */
+	provider?: ChatProvider | null,
+};
+
+/**  Everything the window needs besides the text. */
+export type TranslatorState_Serialize = {
+	/**  The languages, by English name. */
+	languages: TranslatorLanguage[],
+	/**  The language translations go into: `[ai] translate-to`, else the system's. */
+	target: string,
+	/**
+	 *  Who translates, for the user: the model, and the provider when it is not on the
+	 *  device.
+	 */
+	model: string | null,
+	/**  The external provider that translates, when it is one. */
+	provider: ChatProvider | null,
+};
+
+/**  More of a translation, or its end. */
+export type TranslatorStream = TranslatorStream_Serialize | TranslatorStream_Deserialize;
+
+/**  More of a translation, or its end. */
+export type TranslatorStream_Deserialize = {
+	/**  The run the window started. */
+	run: number,
+	/**  The translation so far. */
+	text: string,
+	/**  The language the model read, once it said. */
+	detected?: string | null,
+	/**  The translation ended. */
+	done: boolean,
+	/**  Why it failed. */
+	error?: string | null,
+};
+
+/**  More of a translation, or its end. */
+export type TranslatorStream_Serialize = {
+	/**  The run the window started. */
+	run: number,
+	/**  The translation so far. */
+	text: string,
+	/**  The language the model read, once it said. */
+	detected: string | null,
+	/**  The translation ended. */
+	done: boolean,
+	/**  Why it failed. */
+	error: string | null,
+};
+
+/**  What the window should show next: set when it is opened, taken by the window. */
+export type TranslatorTarget = TranslatorTarget_Serialize | TranslatorTarget_Deserialize;
+
+/**  What the window should show next: set when it is opened, taken by the window. */
+export type TranslatorTarget_Deserialize = {
+	/**  Text to translate; the window keeps what it has when `None`. */
+	text?: string | null,
+	/**  Where the text came from: `selection`, `bar`, or `None`. */
+	from?: string | null,
+	/**  The language to translate into, by English name, for this time only. */
+	target?: string | null,
+};
+
+/**  What the window should show next: set when it is opened, taken by the window. */
+export type TranslatorTarget_Serialize = {
+	/**  Text to translate; the window keeps what it has when `None`. */
+	text: string | null,
+	/**  Where the text came from: `selection`, `bar`, or `None`. */
+	from: string | null,
+	/**  The language to translate into, by English name, for this time only. */
+	target: string | null,
+};
+
 /**  How to reach a server. */
 export type Transport = Transport_Serialize | Transport_Deserialize;
 
@@ -5864,106 +6202,6 @@ export type TrendDirection =
 "down" | 
 /**  Unchanged. */
 "flat";
-
-/**  The update state changed. Settings windows show the new one. */
-export type UpdateChanged = UpdateChanged_Serialize | UpdateChanged_Deserialize;
-
-/**  The update state changed. Settings windows show the new one. */
-export type UpdateChanged_Deserialize = {
-	/**  The state now. */
-	state: UpdateState_Deserialize,
-};
-
-/**  The update state changed. Settings windows show the new one. */
-export type UpdateChanged_Serialize = {
-	/**  The state now. */
-	state: UpdateState_Serialize,
-};
-
-/**  Where the app's updates stand. */
-export type UpdateState = UpdateState_Serialize | UpdateState_Deserialize;
-
-/**  Where the app's updates stand. */
-export type UpdateState_Deserialize = 
-/**  This copy cannot update itself; `reason` says why and what to do instead. */
-{ state: "unavailable"; 
-/**  For the user. */
-reason: string } | 
-/**  Nothing checked yet since the app started. */
-{ state: "idle" } | 
-/**  Asking the release server. */
-{ state: "checking" } | 
-/**  The app is the newest version. */
-{ state: "upToDate"; 
-/**  When the check ended, in milliseconds since 1970. */
-checkedAt: number | null } | 
-/**  A newer version can be installed. */
-{ state: "available"; 
-/**  The new version, such as `0.4.0`. */
-version: string; 
-/**  The release notes, Markdown. */
-notes?: string | null; 
-/**  When it was released, in milliseconds since 1970. */
-releasedAt?: number | null } | 
-/**  Downloading the new version. */
-{ state: "downloading"; 
-/**  The new version. */
-version: string; 
-/**  Bytes downloaded. */
-downloaded: number | null; 
-/**  Bytes of the whole package, when the server said. */
-total?: number | null } | 
-/**  Downloaded, checked and installed; a restart starts the new version. */
-{ state: "ready"; 
-/**  The new version. */
-version: string } | 
-/**  The last check or installation failed. */
-{ state: "failed"; 
-/**  What went wrong, for the user. */
-message: string; 
-/**  The version that failed to install, when it was an installation. */
-version?: string | null };
-
-/**  Where the app's updates stand. */
-export type UpdateState_Serialize = 
-/**  This copy cannot update itself; `reason` says why and what to do instead. */
-{ state: "unavailable"; 
-/**  For the user. */
-reason: string } | 
-/**  Nothing checked yet since the app started. */
-{ state: "idle" } | 
-/**  Asking the release server. */
-{ state: "checking" } | 
-/**  The app is the newest version. */
-{ state: "upToDate"; 
-/**  When the check ended, in milliseconds since 1970. */
-checkedAt: number | null } | 
-/**  A newer version can be installed. */
-{ state: "available"; 
-/**  The new version, such as `0.4.0`. */
-version: string; 
-/**  The release notes, Markdown. */
-notes: string | null; 
-/**  When it was released, in milliseconds since 1970. */
-releasedAt: number | null } | 
-/**  Downloading the new version. */
-{ state: "downloading"; 
-/**  The new version. */
-version: string; 
-/**  Bytes downloaded. */
-downloaded: number | null; 
-/**  Bytes of the whole package, when the server said. */
-total: number | null } | 
-/**  Downloaded, checked and installed; a restart starts the new version. */
-{ state: "ready"; 
-/**  The new version. */
-version: string } | 
-/**  The last check or installation failed. */
-{ state: "failed"; 
-/**  What went wrong, for the user. */
-message: string; 
-/**  The version that failed to install, when it was an installation. */
-version: string | null };
 
 /**  A screen of the bar. */
 export type View = View_Serialize | View_Deserialize;

@@ -273,6 +273,62 @@ pub async fn set_command_enabled(
         .map_err(failed)
 }
 
+/// A short alias Spellbar suggests for an item the user often finds by typing (BAR-16).
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickKeyRow {
+    /// Item ID.
+    pub id: String,
+    /// Title.
+    pub title: String,
+    /// The line under the title in the bar.
+    pub subtitle: Option<String>,
+    /// Icon.
+    pub icon: Icon,
+    /// The suggested alias.
+    pub alias: String,
+    /// What the user usually types to find the item.
+    pub typed: String,
+    /// How many times the user picked it.
+    pub picks: u32,
+}
+
+/// How many quick keys Settings suggests at once.
+const QUICK_KEY_LIMIT: usize = 5;
+
+/// The quick keys worth suggesting now, most used items first (BAR-16).
+#[tauri::command]
+pub async fn quick_key_suggestions(
+    state: State<'_, AppState>,
+) -> Result<Vec<QuickKeyRow>, CommandError> {
+    Ok(state
+        .engine
+        .quick_key_suggestions(QUICK_KEY_LIMIT)
+        .into_iter()
+        .map(|suggestion| QuickKeyRow {
+            id: suggestion.item.id.to_string(),
+            title: suggestion.item.title,
+            subtitle: suggestion.item.subtitle,
+            icon: suggestion.item.icon,
+            alias: suggestion.alias,
+            typed: suggestion.typed,
+            picks: suggestion.picks,
+        })
+        .collect())
+}
+
+/// Stops suggesting a quick key for an item, until ranking is reset (BAR-16).
+#[tauri::command]
+pub async fn dismiss_quick_key(
+    state: State<'_, AppState>,
+    item_id: String,
+) -> Result<(), CommandError> {
+    state
+        .engine
+        .dismiss_quick_key(&ItemId::from(item_id))
+        .map_err(failed)
+}
+
 /// A command as the fallback list shows it.
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

@@ -236,6 +236,24 @@ describe("composerPlaceholder", () => {
     await waitFor(() => expect(setPreset).toHaveBeenCalledWith(expect.any(Number), null));
   });
 
+  it("shows the preset of a chat continued from the bar, and follows preset changes", async () => {
+    const [first] = SAMPLE_CHATS;
+    if (!first) throw new Error("no sample chat");
+    const { backend } = setup({
+      chats: [{ ...first, preset: "pirate" }],
+      target: { conversation: first.id, attachment: null },
+      presets: [{ id: "pirate", name: "Pirate" }],
+    });
+    const picker = (await screen.findByRole("combobox", { name: "Preset" })) as HTMLSelectElement;
+    await waitFor(() => expect(picker.value).toBe("pirate"));
+    backend.changePresets([
+      { id: "pirate", name: "Captain" },
+      { id: "reviewer", name: "Code Reviewer" },
+    ]);
+    expect(await screen.findByRole("option", { name: "Captain" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Code Reviewer" })).toBeTruthy();
+  });
+
   it("shows the chat's provider in the composer", async () => {
     setup({ provider: { name: "Cloud", leavesDevice: true }, chats: [] });
     expect(await screen.findByPlaceholderText("Ask Cloud (leaves this computer)…")).toBeTruthy();

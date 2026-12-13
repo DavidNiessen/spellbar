@@ -100,10 +100,10 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ AI commands: built-in writing tools with a word diff, and the user's prompt templates in `ai-commands.toml`, edited in Settings › AI (AI-4)
 - ✅ GPU builds for Windows and Linux (Vulkan) in release packaging: the release workflow builds the Windows x64 and Linux x64 AI sidecars with Vulkan (the Linux packages depend on the Vulkan loader); ARM64 builds stay on the CPU. Not yet run on real hardware: the first release must confirm the sidecar starts on a machine without a GPU driver
 - ✅ Tool calling: grammar-constrained calls, the tool loop with a step limit, tool cards in chat with approval, Spellbar's own tools and plugin tools (`defineTool`, manifest `tools`, the `ai-tool` template) with capability checks, per-tool approval, audit log and privacy dashboard rows (AI-5)
-- ✅ MCP: client for stdio and Streamable HTTP servers in Settings › AI with their tools and approval policies, and Spellbar's own local server (off by default, 127.0.0.1 only, token file, per-client approval) (AI-6)
-- ✅ Translation: Translate command, inline `translate … to …`, Translate Selection, language detection and JSON-constrained output, `[ai] translate-to` (AI-9)
-- ✅ Optional external providers: OpenAI-compatible and Anthropic-compatible APIs with keys in the keychain, Ollama and LM Studio, chosen per feature (on-device by default), marked when they leave the computer, with audit entries and privacy dashboard rows (AI-7)
-- ✅ Presets: instructions, model or provider, temperature and allowed tools, as “Ask …” commands in the bar and a choice per chat, shared through the clipboard (AI-11)
+- ✅ MCP: client for stdio and Streamable HTTP servers (event streams with notifications and server requests, sessions started again after a 404, the server's own GET stream, resuming with `Last-Event-ID`) in Settings › AI with their tools and approval policies, and Spellbar's own local server (off by default, 127.0.0.1 only, token file, per-client approval) (AI-6)
+- ✅ Translation: Translate command, inline `translate … to …`, Translate Selection, language detection and JSON-constrained output, `[ai] translate-to`, and the two-pane Translator window (detected or picked source language, remembered target, swap, copy and paste, streaming, opened with the selection or from a bar translation) (AI-9)
+- ✅ Optional external providers: OpenAI-compatible and Anthropic-compatible APIs with keys in the keychain, Ollama and LM Studio, chosen per feature (on-device by default), marked when they leave the computer, with audit entries and privacy dashboard rows; Settings › AI asks for a model only for features that answer on the device; `ai-providers.json` applies hand edits live (AI-7)
+- ✅ Presets: instructions, model or provider, temperature and allowed tools, as “Ask …” commands in the bar and a choice per chat (Continue in Chat keeps the preset), shared through the clipboard; `ai-presets.json` applies hand edits live (AI-11)
 - ✅ Evaluation suite: writing, translation and tool-calling suites built with the app's own prompts, `pnpm ai:eval` with pass rates for the sidecar or a provider, and an optional workflow
 
 ## M7 · Website ✅
@@ -126,7 +126,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 
 ## M9 · 1.0 polish ⏳
 
-- Hyper key, compact mode, search history, context awareness, quick keys (BAR-11, 12, 14, 15, 16)
+- ✅ Hyper key, compact mode, search history, context awareness, quick keys (BAR-11, 12, 14, 15, 16). Three interface sizes and compact mode in Settings › Appearance; ↑/↓ search history on an empty query, capped at 500 and cleared with its setting or from the privacy dashboard; the hyper key on macOS (`hidutil` + event tap), Windows (low-level hook) and X11 (keymap + XRecord/XTEST), not on Wayland, where no protocol allows it; context from the front app, a selection, the web site (told from the window title and the browser history, not read from the browser) and the git repository (from the window title and the project folders), shown as "Suggested in …" and in ranking explanations; quick key suggestions in Settings › Commands. The macOS and Windows hyper key backends have only been built by CI, not yet tried on a real keyboard
 - Content search and OCR (FILE-3, FILE-5, CLIP-3)
 - Notes, focus, run dialog, custom window layouts, menu item search (NOTE-1, FOCUS-1, RUN-1, WIN-3, MENU-1)
 - Workflows (FLOW-1)

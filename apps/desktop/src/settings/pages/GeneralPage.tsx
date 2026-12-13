@@ -2,6 +2,7 @@ import { HotkeyRecorder } from "@spellbar/ui";
 import { useSettings } from "../context";
 import { Button, describedBy, Section, Select, SettingRow, Switch } from "../controls";
 import { useField } from "../useField";
+import { HyperKeySection } from "./HyperKeySection";
 
 const POP_TO_ROOT: readonly { seconds: number; label: string }[] = [
   { seconds: 0, label: "Immediately" },
@@ -26,6 +27,8 @@ export function GeneralPage() {
   const login = useField("general.launch-at-login");
   const tray = useField("general.show-in-tray");
   const popToRoot = useField("bar.pop-to-root-after");
+  const history = useField("bar.search-history");
+  const context = useField("bar.context-awareness");
 
   const seconds = settings.bar.popToRootAfter ?? 90;
   const popOptions = POP_TO_ROOT.some((option) => option.seconds === seconds)
@@ -123,7 +126,36 @@ export function GeneralPage() {
             }
           />
         </SettingRow>
+        <SettingRow
+          id="search-history"
+          label="Search History"
+          description="Press ↑ on an empty search to bring back what you searched before. Turning this off forgets the searches kept so far."
+          controlId="general-history"
+          problem={history.problem}
+        >
+          <Switch
+            id="general-history"
+            checked={settings.bar.searchHistory}
+            describedBy="general-history-description"
+            onChange={(value) => void history.save({ setting: "searchHistory", value })}
+          />
+        </SettingRow>
+        <SettingRow
+          id="context-awareness"
+          label="Context Awareness"
+          description="Rank and suggest by what you are doing: the app in front, the web site or repository it shows, and whether text is selected. Learned on this computer only; turning this off forgets it."
+          controlId="general-context"
+          problem={context.problem}
+        >
+          <Switch
+            id="general-context"
+            checked={settings.bar.contextAwareness}
+            describedBy="general-context-description"
+            onChange={(value) => void context.save({ setting: "contextAwareness", value })}
+          />
+        </SettingRow>
       </Section>
+      <HyperKeySection />
     </>
   );
 }

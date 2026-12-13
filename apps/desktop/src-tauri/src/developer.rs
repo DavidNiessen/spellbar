@@ -49,6 +49,11 @@ impl DeveloperRuntime {
         };
     }
 
+    /// The repository a window titled `title` works in (BAR-15), among the projects found.
+    pub fn project_in_window(&self, title: &str) -> Option<spellbar_builtins::developer::Project> {
+        self.developer.project_in_window(title)
+    }
+
     /// Runs `command` (program and arguments) in a new window of the terminal in use.
     pub fn run_in_terminal(&self, command: &[String]) -> Result<(), String> {
         self.host.run_in_terminal(command)

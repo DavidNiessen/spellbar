@@ -179,6 +179,9 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::set_emoji_support,
             commands::reset_ranking,
             commands::hide_bar,
+            commands::set_bar_expanded,
+            commands::search_history,
+            crate::hyper::hyper_key_status,
             commands::bar_state,
             commands::hud_done,
             commands::picker_state,
@@ -193,6 +196,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             settings::set_command_alias,
             settings::set_command_hotkey,
             settings::set_command_enabled,
+            settings::quick_key_suggestions,
+            settings::dismiss_quick_key,
             settings::fallback_list,
             settings::clipboard_status,
             settings::clear_clipboard_history,
@@ -318,6 +323,14 @@ pub fn builder() -> Builder<tauri::Wry> {
             ai::chat_clear_all,
             ai::chat_clipboard,
             ai::chat_copy,
+            crate::ai::translator::translator_take_target,
+            crate::ai::translator::translator_state,
+            crate::ai::translator::translator_translate,
+            crate::ai::translator::translator_stop,
+            crate::ai::translator::translator_set_target,
+            crate::ai::translator::translator_copy,
+            crate::ai::translator::translator_paste,
+            crate::ai::translator::translator_clipboard,
         ])
         .events(collect_events![
             BarShown,
@@ -343,6 +356,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             ChatStream,
             ChatsChanged,
             ShowChat,
+            crate::ai::translator::TranslatorStream,
+            crate::ai::translator::ShowTranslator,
             ThemesChanged,
             UpdateChanged
         ]);

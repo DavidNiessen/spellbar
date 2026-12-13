@@ -246,6 +246,37 @@ describe("commands page", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("suggests quick keys, saves an edited one and forgets a dismissed one", async () => {
+    const { user, backend } = setup("commands");
+    const list = await screen.findByRole("list", { name: "Suggested quick keys" });
+    expect(within(list).getByText(/You usually type “keepass”/)).toBeInTheDocument();
+    const keepass = within(list).getByRole("textbox", { name: "Quick key for KeePassXC" });
+    expect(keepass).toHaveValue("ke");
+    // A key that is taken is refused with its owner, like the alias column does.
+    await user.clear(keepass);
+    await user.type(keepass, "ff{Enter}");
+    expect(await within(list).findByRole("alert")).toHaveTextContent(
+      "“ff” is already the alias of Firefox",
+    );
+    await user.clear(keepass);
+    await user.type(keepass, "kp");
+    await user.click(within(list).getAllByRole("button", { name: "Use" })[0] as HTMLElement);
+    await waitFor(async () => {
+      const rows = (await backend.commandList()).flatMap((group) => group.commands);
+      expect(rows.find((row) => row.title === "KeePassXC")?.alias).toBe("kp");
+    });
+    expect(await screen.findByRole("textbox", { name: "Alias for KeePassXC" })).toHaveValue("kp");
+    await waitFor(() =>
+      expect(screen.queryByRole("textbox", { name: "Quick key for KeePassXC" })).toBeNull(),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("list", { name: "Suggested quick keys" })).toBeNull(),
+    );
+    expect(await backend.quickKeySuggestions()).toEqual([]);
+  });
+
   it("records hotkeys and hides commands from root search", async () => {
     const { user, backend } = setup("commands");
     const recorder = await screen.findByRole("textbox", { name: "Hotkey for Calculator" });

@@ -13,7 +13,7 @@ use spellbar_ai::ipc::Outcome;
 use spellbar_ai::providers::{self, Calls, Provider, ProviderKind, ProvidersConfig};
 use spellbar_ai::{Sink, StreamEvent};
 use spellbar_broker::AuditEntry;
-use spellbar_config::UserFile;
+use spellbar_config::{ConfigStore, FileWatch, UserFile};
 use spellbar_platform::secrets::Secrets;
 use tauri::State;
 
@@ -36,8 +36,9 @@ fn key_name(id: &str) -> String {
 
 /// External providers as the app runs them.
 pub struct ProviderRuntime {
-    file: UserFile,
-    config: RwLock<ProvidersConfig>,
+    /// `ai-providers.json`, in step with the disk.
+    store: Arc<ConfigStore<ProvidersConfig>>,
+    _watch: Option<FileWatch>,
     secrets: Secrets,
     calls: Calls,
     audit: RwLock<Option<Audit>>,
@@ -52,22 +53,18 @@ impl std::fmt::Debug for ProviderRuntime {
 }
 
 impl ProviderRuntime {
-    /// Reads `ai-providers.json` in `config_dir`.
+    /// Reads `ai-providers.json` in `config_dir` and follows its edits on disk.
     pub fn open(config_dir: &Path, secrets: Secrets) -> Self {
-        let file = UserFile::new(config_dir.join(CONFIG_FILE));
-        let config = file
-            .read()
-            .ok()
-            .flatten()
-            .and_then(|text| {
-                serde_json::from_str(&text)
-                    .inspect_err(|error| log::warn!("{CONFIG_FILE} is not valid: {error}"))
-                    .ok()
-            })
-            .unwrap_or_default();
+        let store = Arc::new(ConfigStore::open(UserFile::new(
+            config_dir.join(CONFIG_FILE),
+        )));
+        let watch = store
+            .watch()
+            .inspect_err(|error| log::warn!("not watching {CONFIG_FILE}: {error}"))
+            .ok();
         Self {
-            file,
-            config: RwLock::new(config),
+            store,
+            _watch: watch,
             secrets,
             calls: Calls::new(),
             audit: RwLock::new(None),
@@ -79,39 +76,35 @@ impl ProviderRuntime {
         *self.audit.write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(audit));
     }
 
-    /// The configuration.
-    pub fn config(&self) -> ProvidersConfig {
-        self.config
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+    /// Calls `listener` after the providers or the features' choices changed, in the app or
+    /// on disk.
+    pub fn on_change(&self, listener: impl Fn() + Send + Sync + 'static) {
+        self.store.on_change(listener);
     }
 
+    /// The configuration.
+    pub fn config(&self) -> ProvidersConfig {
+        self.store.read(Clone::clone)
+    }
+
+    /// Changes the configuration and saves it, starting from the file on disk.
     fn change<T>(
         &self,
         edit: impl FnOnce(&mut ProvidersConfig) -> Result<T, String>,
     ) -> Result<T, String> {
-        let mut config = self.config.write().unwrap_or_else(PoisonError::into_inner);
-        let mut changed = config.clone();
-        let value = edit(&mut changed)?;
-        let text = serde_json::to_string_pretty(&changed).map_err(|error| error.to_string())?;
-        self.file
-            .write(&format!("{text}\n"))
-            .map_err(|error| format!("Could not save {CONFIG_FILE}: {error}"))?;
-        *config = changed;
-        Ok(value)
+        self.store.edit(edit).map_err(|error| error.to_string())
     }
 
     /// The provider `feature` answers with, or `None` for the on-device model.
     pub fn for_feature(&self, feature: Option<&str>) -> Option<Provider> {
-        let config = self.config.read().unwrap_or_else(PoisonError::into_inner);
-        config.for_feature(feature?).cloned()
+        let feature = feature?;
+        self.store
+            .read(|config| config.for_feature(feature).cloned())
     }
 
     /// The provider with ID `id`.
     pub fn provider(&self, id: &str) -> Option<Provider> {
-        let config = self.config.read().unwrap_or_else(PoisonError::into_inner);
-        config.provider(id).cloned()
+        self.store.read(|config| config.provider(id).cloned())
     }
 
     /// Provider `id`'s API key.
@@ -291,6 +284,7 @@ impl ProviderRuntime {
                     provider: config.features.get(*feature).cloned(),
                 })
                 .collect(),
+            error: self.store.error(),
             kinds: ProviderKind::ALL
                 .iter()
                 .map(|kind| KindInfo {
@@ -398,6 +392,8 @@ pub struct ProvidersState {
     pub features: Vec<FeatureChoice>,
     /// The kinds of provider.
     pub kinds: Vec<KindInfo>,
+    /// Why `ai-providers.json` cannot be read; the last good providers stay in use.
+    pub error: Option<String>,
 }
 
 fn provider_runtime(state: &AppState) -> Result<Arc<ProviderRuntime>, CommandError> {
@@ -511,6 +507,31 @@ mod tests {
         assert!(error.contains("https"), "{error}");
         reopened.remove("ollama").expect("remove");
         assert_eq!(reopened.for_feature(Some("chat")), None);
+    }
+
+    #[test]
+    fn edits_on_disk_apply_without_a_restart() {
+        let dir = tempfile::tempdir().expect("dir");
+        let runtime = ProviderRuntime::open(dir.path(), Secrets::new("spellbar-test"));
+        let (sender, receiver) = std::sync::mpsc::channel();
+        runtime.on_change(move || {
+            let _ = sender.send(());
+        });
+        std::fs::write(
+            dir.path().join(CONFIG_FILE),
+            r#"{ "providers": [{ "id": "lm", "name": "LM Studio", "kind": "lmStudio",
+                 "baseUrl": "http://localhost:1234/v1", "model": "qwen" }],
+                 "features": { "translate": "lm" } }"#,
+        )
+        .expect("written");
+        receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the change was heard");
+        assert_eq!(
+            runtime.for_feature(Some("translate")).map(|p| p.model),
+            Some("qwen".into())
+        );
+        assert_eq!(runtime.state().error, None);
     }
 
     #[test]

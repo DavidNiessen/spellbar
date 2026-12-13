@@ -40,6 +40,15 @@ check-for-updates = true    # look for a new version once a day
 [bar]
 hotkey = "Alt+Space"        # "" for none
 pop-to-root-after = 90      # seconds
+size = "default"            # "large", "larger"
+compact = false             # only the search field until you type
+search-history = true       # ↑ on an empty search
+context-awareness = true    # rank by the app, site or repository in front
+
+[hyper-key]
+enabled = false
+key = "caps-lock"           # "right-control", "right-alt", "right-meta"
+quick-press = "escape"      # "none"
 
 [appearance]
 theme = "system"            # "light", "dark"

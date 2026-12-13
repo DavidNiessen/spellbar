@@ -122,7 +122,10 @@ export const SAMPLE_CHATS: Chat[] = [
 ];
 
 /** An in-memory chat backend for the browser preview and tests. */
-export function createMockChatBackend(options: MockChatOptions = {}): ChatBackend {
+export function createMockChatBackend(options: MockChatOptions = {}): ChatBackend & {
+  /** Simulates a change of the presets, such as a hand edit of `ai-presets.json`. */
+  changePresets(presets: ChatPreset[]): void;
+} {
   const latency = options.latencyMs ?? 0;
   const wordMs = options.wordMs ?? 0;
   const answer = options.answer ?? defaultAnswer;
@@ -131,6 +134,8 @@ export function createMockChatBackend(options: MockChatOptions = {}): ChatBacken
   let nextId = 100;
   const streamListeners = new Set<(stream: ChatStream) => void>();
   const changeListeners = new Set<() => void>();
+  const aiListeners = new Set<() => void>();
+  let presets: ChatPreset[] = structuredClone(options.presets ?? []);
   const answering = new Map<number, () => void>();
 
   const wait = <T>(value: T): Promise<T> =>
@@ -344,7 +349,7 @@ export function createMockChatBackend(options: MockChatOptions = {}): ChatBacken
     },
     openSettings: async () => wait(undefined),
     provider: async () => wait(options.provider ?? null),
-    presets: async () => wait(structuredClone(options.presets ?? [])),
+    presets: async () => wait(structuredClone(presets)),
     setPreset: async (id, preset) => {
       find(id).preset = preset;
       changed();
@@ -359,5 +364,13 @@ export function createMockChatBackend(options: MockChatOptions = {}): ChatBacken
       return () => changeListeners.delete(listener);
     },
     onShow: () => () => {},
+    onAiChanged: (listener) => {
+      aiListeners.add(listener);
+      return () => aiListeners.delete(listener);
+    },
+    changePresets: (next) => {
+      presets = structuredClone(next);
+      for (const listener of aiListeners) listener();
+    },
   };
 }

@@ -137,10 +137,16 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
 }
 
 /// The windows that put the app in the Dock while they are open.
-const DOCK_WINDOWS: &[&str] = &[LABEL, crate::settings::LABEL, crate::ai::chat::LABEL];
+const DOCK_WINDOWS: &[&str] = &[
+    LABEL,
+    crate::settings::LABEL,
+    crate::ai::chat::LABEL,
+    crate::ai::translator::LABEL,
+];
 
 /// On macOS, takes the app out of the Dock again when `closed`, a window that put it there,
-/// closed, unless another such window (settings, onboarding, chat) is still open.
+/// closed, unless another such window (settings, onboarding, chat, translator) is still
+/// open.
 pub fn hide_from_dock_unless_open(app: &AppHandle, closed: &str) {
     #[cfg(target_os = "macos")]
     if DOCK_WINDOWS

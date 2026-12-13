@@ -15,6 +15,15 @@
 //! [bar]
 //! hotkey = "Alt+Space"        # "" for none: bind `spellbar toggle` in your desktop instead
 //! pop-to-root-after = 90      # seconds hidden before the bar opens at root search again
+//! size = "default"            # "large" or "larger": the whole bar, text included (BAR-11)
+//! compact = false             # only the search field until something is typed (BAR-11)
+//! search-history = true       # ↑ on an empty search brings back earlier searches (BAR-12)
+//! context-awareness = true    # rank by the app, site or repository in front (BAR-15)
+//!
+//! [hyper-key]
+//! enabled = false             # turn a key into Control, Option, Shift and Command at once (BAR-14)
+//! key = "caps-lock"           # "right-control", "right-alt" or "right-meta"
+//! quick-press = "escape"      # "none": what pressing it alone, briefly, does
 //!
 //! [fallbacks]
 //! order = ["web:search"]      # "Use … with" commands, first to last
@@ -125,6 +134,13 @@ mod keys {
     pub const REDUCE_MOTION: (&str, &str) = ("appearance", "reduce-motion");
     pub const HOTKEY: (&str, &str) = ("bar", "hotkey");
     pub const POP_TO_ROOT_AFTER: (&str, &str) = ("bar", "pop-to-root-after");
+    pub const BAR_SIZE: (&str, &str) = ("bar", "size");
+    pub const COMPACT: (&str, &str) = ("bar", "compact");
+    pub const SEARCH_HISTORY: (&str, &str) = ("bar", "search-history");
+    pub const CONTEXT_AWARENESS: (&str, &str) = ("bar", "context-awareness");
+    pub const HYPER_ENABLED: (&str, &str) = ("hyper-key", "enabled");
+    pub const HYPER_KEY: (&str, &str) = ("hyper-key", "key");
+    pub const HYPER_QUICK_PRESS: (&str, &str) = ("hyper-key", "quick-press");
     pub const FALLBACK_ORDER: (&str, &str) = ("fallbacks", "order");
     pub const FALLBACKS_DISABLED: (&str, &str) = ("fallbacks", "disabled");
     pub const CLIPBOARD_HISTORY: (&str, &str) = ("clipboard", "history");
@@ -170,6 +186,13 @@ mod keys {
         REDUCE_MOTION,
         HOTKEY,
         POP_TO_ROOT_AFTER,
+        BAR_SIZE,
+        COMPACT,
+        SEARCH_HISTORY,
+        CONTEXT_AWARENESS,
+        HYPER_ENABLED,
+        HYPER_KEY,
+        HYPER_QUICK_PRESS,
         FALLBACK_ORDER,
         FALLBACKS_DISABLED,
         CLIPBOARD_HISTORY,
@@ -235,6 +258,131 @@ impl Theme {
             .into_iter()
             .find(|theme| theme.as_str() == text)
     }
+}
+
+/// How large the bar is drawn (BAR-11): its window and everything in it, text included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum BarSize {
+    /// 760 by 480 logical pixels.
+    #[default]
+    Default,
+    /// 840 pixels wide, everything about a tenth larger.
+    Large,
+    /// 920 pixels wide, everything about a fifth larger.
+    Larger,
+}
+
+impl BarSize {
+    const ALL: [Self; 3] = [Self::Default, Self::Large, Self::Larger];
+
+    /// The value in the file.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Large => "large",
+            Self::Larger => "larger",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|size| size.as_str() == text)
+    }
+
+    /// The bar's width in logical pixels (design spec).
+    pub fn width(self) -> f64 {
+        match self {
+            Self::Default => 760.0,
+            Self::Large => 840.0,
+            Self::Larger => 920.0,
+        }
+    }
+
+    /// How much larger than the default everything is drawn: the webview's zoom.
+    pub fn scale(self) -> f64 {
+        self.width() / Self::Default.width()
+    }
+}
+
+/// The key that becomes the hyper key (BAR-14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum HyperTriggerKey {
+    /// Caps Lock.
+    #[default]
+    CapsLock,
+    /// The right Control key.
+    RightControl,
+    /// The right Option (Alt) key.
+    RightAlt,
+    /// The right Command (Windows, Super) key.
+    RightMeta,
+}
+
+impl HyperTriggerKey {
+    const ALL: [Self; 4] = [
+        Self::CapsLock,
+        Self::RightControl,
+        Self::RightAlt,
+        Self::RightMeta,
+    ];
+
+    /// The value in the file.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::CapsLock => "caps-lock",
+            Self::RightControl => "right-control",
+            Self::RightAlt => "right-alt",
+            Self::RightMeta => "right-meta",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|key| key.as_str() == text)
+    }
+}
+
+/// What pressing the hyper key alone, briefly, does (BAR-14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum HyperQuickPress {
+    /// Nothing.
+    None,
+    /// Escape.
+    #[default]
+    Escape,
+}
+
+impl HyperQuickPress {
+    /// The value in the file.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Escape => "escape",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        [Self::None, Self::Escape]
+            .into_iter()
+            .find(|quick| quick.as_str() == text)
+    }
+}
+
+/// The hyper key (BAR-14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct HyperKeySettings {
+    /// Turn the key into the hyper key.
+    pub enabled: bool,
+    /// The key.
+    pub key: HyperTriggerKey,
+    /// What a quick press alone does.
+    pub quick_press: HyperQuickPress,
 }
 
 /// How much the app logs.
@@ -329,6 +477,15 @@ pub struct Bar {
     /// Seconds the bar may stay hidden and still open where the user left it; 0 always
     /// starts over (BAR-10).
     pub pop_to_root_after: f64,
+    /// How large the bar is drawn (BAR-11).
+    pub size: BarSize,
+    /// Show only the search field until there is something to show below it (BAR-11).
+    pub compact: bool,
+    /// Remember searches for ↑ on an empty search (BAR-12).
+    pub search_history: bool,
+    /// Learn which items are picked in which application, web site, repository or with a
+    /// selection, and rank and suggest by it (BAR-15).
+    pub context_awareness: bool,
 }
 
 impl Bar {
@@ -580,6 +737,8 @@ pub struct Settings {
     pub appearance: Appearance,
     /// The bar.
     pub bar: Bar,
+    /// The hyper key.
+    pub hyper_key: HyperKeySettings,
     /// Fallback commands.
     pub fallbacks: Fallbacks,
     /// Clipboard history.
@@ -622,7 +781,12 @@ impl Default for Settings {
             bar: Bar {
                 hotkey: DEFAULT_HOTKEY.to_owned(),
                 pop_to_root_after: DEFAULT_POP_TO_ROOT_AFTER.as_secs_f64(),
+                size: BarSize::Default,
+                compact: false,
+                search_history: true,
+                context_awareness: true,
             },
+            hyper_key: HyperKeySettings::default(),
             fallbacks: Fallbacks::default(),
             clipboard: Clipboard {
                 history: true,
@@ -677,6 +841,20 @@ pub enum SettingChange {
     Hotkey(String),
     /// Seconds before the bar starts over.
     PopToRootAfter(f64),
+    /// How large the bar is drawn.
+    BarSize(BarSize),
+    /// Compact mode.
+    CompactBar(bool),
+    /// Remember searches.
+    SearchHistory(bool),
+    /// Rank by context.
+    ContextAwareness(bool),
+    /// Turn the hyper key on.
+    HyperKey(bool),
+    /// The key that becomes the hyper key.
+    HyperTrigger(HyperTriggerKey),
+    /// What a quick press of the hyper key does.
+    HyperQuickPress(HyperQuickPress),
     /// Fallbacks, in order.
     FallbackOrder(Vec<String>),
     /// Fallbacks turned off.
@@ -762,6 +940,13 @@ impl SettingChange {
             Self::ReduceMotion(_) => keys::REDUCE_MOTION,
             Self::Hotkey(_) => keys::HOTKEY,
             Self::PopToRootAfter(_) => keys::POP_TO_ROOT_AFTER,
+            Self::BarSize(_) => keys::BAR_SIZE,
+            Self::CompactBar(_) => keys::COMPACT,
+            Self::SearchHistory(_) => keys::SEARCH_HISTORY,
+            Self::ContextAwareness(_) => keys::CONTEXT_AWARENESS,
+            Self::HyperKey(_) => keys::HYPER_ENABLED,
+            Self::HyperTrigger(_) => keys::HYPER_KEY,
+            Self::HyperQuickPress(_) => keys::HYPER_QUICK_PRESS,
             Self::FallbackOrder(_) => keys::FALLBACK_ORDER,
             Self::DisabledFallbacks(_) => keys::FALLBACKS_DISABLED,
             Self::ClipboardHistory(_) => keys::CLIPBOARD_HISTORY,
@@ -816,8 +1001,15 @@ impl SettingChange {
             | Self::CalendarEnabled(on)
             | Self::DownloadModel(on)
             | Self::AiGpu(on)
-            | Self::KeepChats(on) => Value::from(*on),
+            | Self::KeepChats(on)
+            | Self::CompactBar(on)
+            | Self::SearchHistory(on)
+            | Self::ContextAwareness(on)
+            | Self::HyperKey(on) => Value::from(*on),
+            Self::HyperTrigger(key) => Value::from(key.as_str()),
+            Self::HyperQuickPress(quick) => Value::from(quick.as_str()),
             Self::Theme(theme) => Value::from(theme.as_str()),
+            Self::BarSize(size) => Value::from(size.as_str()),
             Self::LogLevel(level) => Value::from(level.as_str()),
             Self::Hotkey(hotkey) => Value::from(match hotkey.trim() {
                 "" => String::new(),
@@ -1075,11 +1267,23 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
                 .unwrap_or(defaults.general.check_for_updates),
         },
         appearance: read_appearance(&mut reader),
-        bar: Bar {
-            hotkey: reader.hotkey().unwrap_or(defaults.bar.hotkey),
-            pop_to_root_after: reader
-                .seconds(keys::POP_TO_ROOT_AFTER)
-                .unwrap_or(defaults.bar.pop_to_root_after),
+        bar: read_bar(&mut reader),
+        hyper_key: HyperKeySettings {
+            enabled: reader.boolean(keys::HYPER_ENABLED).unwrap_or_default(),
+            key: reader
+                .choice(
+                    keys::HYPER_KEY,
+                    HyperTriggerKey::parse,
+                    "\"caps-lock\", \"right-control\", \"right-alt\" or \"right-meta\"",
+                )
+                .unwrap_or_default(),
+            quick_press: reader
+                .choice(
+                    keys::HYPER_QUICK_PRESS,
+                    HyperQuickPress::parse,
+                    "\"escape\" or \"none\"",
+                )
+                .unwrap_or_default(),
         },
         fallbacks: Fallbacks {
             order: reader.item_ids(keys::FALLBACK_ORDER).unwrap_or_default(),
@@ -1127,6 +1331,30 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
     };
     reader.unknown_keys();
     (settings, reader.problems)
+}
+
+fn read_bar(reader: &mut Reader<'_>) -> Bar {
+    let defaults = Settings::default().bar;
+    Bar {
+        hotkey: reader.hotkey().unwrap_or(defaults.hotkey),
+        pop_to_root_after: reader
+            .seconds(keys::POP_TO_ROOT_AFTER)
+            .unwrap_or(defaults.pop_to_root_after),
+        size: reader
+            .choice(
+                keys::BAR_SIZE,
+                BarSize::parse,
+                "\"default\", \"large\" or \"larger\"",
+            )
+            .unwrap_or(defaults.size),
+        compact: reader.boolean(keys::COMPACT).unwrap_or(defaults.compact),
+        search_history: reader
+            .boolean(keys::SEARCH_HISTORY)
+            .unwrap_or(defaults.search_history),
+        context_awareness: reader
+            .boolean(keys::CONTEXT_AWARENESS)
+            .unwrap_or(defaults.context_awareness),
+    }
 }
 
 fn read_appearance(reader: &mut Reader<'_>) -> Appearance {

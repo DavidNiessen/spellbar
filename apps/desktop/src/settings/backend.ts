@@ -22,6 +22,7 @@ import type {
   FormErrors,
   FormValues,
   HotkeyMode,
+  HyperKeyStatus,
   Icon,
   InstalledPlugin,
   InstalledThemeInfo,
@@ -31,6 +32,8 @@ import type {
   McpState,
   ModelProgress,
   OpenMode,
+  PermissionKind,
+  PermissionStatus,
   PimKind,
   PimStatus,
   PresetFields,
@@ -38,6 +41,7 @@ import type {
   PrivacyOverview,
   ProviderFields,
   ProvidersState,
+  QuickKeyRow,
   SettingChange,
   SettingsState,
   StoreCatalogue,
@@ -67,6 +71,10 @@ export interface SettingsBackend {
   setAlias(itemId: string, alias: string | null): Promise<void>;
   setHotkey(itemId: string, hotkey: string | null, mode: HotkeyMode): Promise<void>;
   setEnabled(itemId: string, enabled: boolean): Promise<void>;
+  /** Short aliases worth giving commands the user often finds by typing (BAR-16). */
+  quickKeySuggestions(): Promise<QuickKeyRow[]>;
+  /** Stops suggesting a quick key for this command, until ranking is reset. */
+  dismissQuickKey(itemId: string): Promise<void>;
   fallbackList(): Promise<FallbackList>;
   clipboardStatus(): Promise<ClipboardStatus>;
   /** Deletes the clipboard history; returns how many clips went. */
@@ -91,6 +99,10 @@ export interface SettingsBackend {
   removeScriptFolder(path: string): Promise<void>;
   openConfigFile(file: ConfigFile, mode: OpenMode): Promise<void>;
   resetAllRanking(): Promise<void>;
+  /** Whether the hyper key works (BAR-14); starts it once a missing permission is granted. */
+  hyperKeyStatus(): Promise<HyperKeyStatus>;
+  /** Asks for a system permission: the system's prompt, then its settings page. */
+  requestPermission(permission: PermissionKind): Promise<PermissionStatus>;
   appInfo(): Promise<AppInfo>;
   /** Where app updates stand. */
   updateState(): Promise<UpdateState>;
@@ -275,6 +287,10 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     setEnabled: async (itemId, enabled) => {
       await commands.setCommandEnabled(itemId, enabled);
     },
+    quickKeySuggestions: () => commands.quickKeySuggestions(),
+    dismissQuickKey: async (itemId) => {
+      await commands.dismissQuickKey(itemId);
+    },
     fallbackList: () => commands.fallbackList(),
     clipboardStatus: () => commands.clipboardStatus(),
     clearClipboard: (keepPinned) => commands.clearClipboardHistory(keepPinned),
@@ -305,6 +321,8 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     resetAllRanking: async () => {
       await commands.resetAllRanking();
     },
+    hyperKeyStatus: () => commands.hyperKeyStatus(),
+    requestPermission: (permission) => commands.requestPermission(permission),
     appInfo: () => commands.appInfo(),
     updateState: () => commands.updateState(),
     checkForUpdates: () => commands.updateCheck(),

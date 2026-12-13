@@ -517,3 +517,81 @@ fn the_theme_is_chosen_by_id() {
     assert!(!is_theme_id("acme"));
     assert!(!is_theme_id("acme.-x"));
 }
+
+#[test]
+fn reads_and_edits_the_bar_size_and_compact_mode() {
+    let file = parse("");
+    assert_eq!(file.settings().bar.size, BarSize::Default);
+    assert!(!file.settings().bar.compact);
+
+    let file = parse("[bar]\nsize = \"larger\"\ncompact = true\n");
+    assert!(file.problems().is_empty(), "{:?}", file.problems());
+    assert_eq!(file.settings().bar.size, BarSize::Larger);
+    assert!(file.settings().bar.compact);
+    assert!((BarSize::Larger.width() - 920.0).abs() < f64::EPSILON);
+    assert!((BarSize::Default.scale() - 1.0).abs() < f64::EPSILON);
+    assert!((BarSize::Large.scale() - 840.0 / 760.0).abs() < 1e-9);
+
+    let file = parse("[bar]\nsize = \"huge\"\ncompact = 1\n");
+    assert_eq!(file.settings().bar.size, BarSize::Default);
+    assert_eq!(keys_of(&file), ["bar.size", "bar.compact"]);
+
+    let mut file = parse("[bar]\nsize = \"large\" # bigger\n");
+    file.apply(&SettingChange::BarSize(BarSize::Default))
+        .expect("size");
+    file.apply(&SettingChange::CompactBar(true))
+        .expect("compact");
+    let text = file.to_text();
+    assert!(text.contains("size = \"default\" # bigger"), "{text}");
+    assert!(text.contains("compact = true"), "{text}");
+}
+
+#[test]
+fn search_history_is_on_until_turned_off() {
+    assert!(parse("").settings().bar.search_history);
+    let mut file = parse("[bar]\nsearch-history = false\n");
+    assert!(!file.settings().bar.search_history);
+    file.apply(&SettingChange::SearchHistory(true))
+        .expect("history");
+    assert!(file.to_text().contains("search-history = true"));
+}
+
+#[test]
+fn context_awareness_is_on_until_turned_off() {
+    assert!(parse("").settings().bar.context_awareness);
+    let mut file = parse("[bar]\ncontext-awareness = false\n");
+    assert!(!file.settings().bar.context_awareness);
+    file.apply(&SettingChange::ContextAwareness(true))
+        .expect("context");
+    assert!(file.to_text().contains("context-awareness = true"));
+}
+
+#[test]
+fn the_hyper_key_is_off_until_turned_on() {
+    let defaults = parse("").settings().hyper_key;
+    assert!(!defaults.enabled);
+    assert_eq!(defaults.key, HyperTriggerKey::CapsLock);
+    assert_eq!(defaults.quick_press, HyperQuickPress::Escape);
+
+    let file = parse("[hyper-key]\nenabled = true\nkey = \"right-alt\"\nquick-press = \"none\"\n");
+    assert!(file.problems().is_empty(), "{:?}", file.problems());
+    let hyper = file.settings().hyper_key;
+    assert!(hyper.enabled);
+    assert_eq!(hyper.key, HyperTriggerKey::RightAlt);
+    assert_eq!(hyper.quick_press, HyperQuickPress::None);
+
+    let file = parse("[hyper-key]\nkey = \"fn\"\nquick-press = \"tab\"\n");
+    assert_eq!(keys_of(&file), ["hyper-key.key", "hyper-key.quick-press"]);
+
+    let mut file = parse("");
+    file.apply(&SettingChange::HyperKey(true)).expect("on");
+    file.apply(&SettingChange::HyperTrigger(HyperTriggerKey::RightMeta))
+        .expect("key");
+    file.apply(&SettingChange::HyperQuickPress(HyperQuickPress::None))
+        .expect("quick press");
+    let text = file.to_text();
+    assert!(
+        text.contains("[hyper-key]\nenabled = true\nkey = \"right-meta\"\nquick-press = \"none\""),
+        "{text}"
+    );
+}

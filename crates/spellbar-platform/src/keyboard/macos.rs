@@ -28,6 +28,10 @@ use super::shortcuts::{Key as ChordKey, Keys, Modifier};
 use super::{Chord, Key, KeyEvent, ResetCause, classify};
 use crate::{Error, Permission, Result};
 
+mod hyper;
+
+pub(super) use hyper::Hyper;
+
 /// The user data of events this crate posts.
 const OWN_EVENT: i64 = 0x0047_4c49_4e54;
 

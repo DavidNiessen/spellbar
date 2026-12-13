@@ -29,7 +29,7 @@ import { useField } from "../useField";
 import styles from "./AiPage.module.css";
 import { McpSettings } from "./McpSettings";
 import { PresetsSettings } from "./PresetsSettings";
-import { ProvidersSettings } from "./ProvidersSettings";
+import { PROVIDER_FEATURES, ProvidersSettings } from "./ProvidersSettings";
 import pageStyles from "./pages.module.css";
 
 /** "1.3 GB", "540 MB". */
@@ -64,6 +64,47 @@ export function statusText(model: AiModel, progress: ModelProgress | null): stri
     default:
       return formatBytes(model.size ?? 0);
   }
+}
+
+/** "A", "A and B", "A, B and C". */
+function listOf(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+function featureLabel(feature: string): string {
+  return PROVIDER_FEATURES.find((entry) => entry.feature === feature)?.label ?? feature;
+}
+
+/**
+ * What the page says when no model is installed or downloading: a prompt to download one for
+ * the features that answer on this computer, or nothing when a provider answers for all of
+ * them.
+ */
+export function modelBanner(routes: AiState["routes"]): string | null {
+  const onDevice = routes
+    .filter((route) => !route.provider)
+    .map((route) => featureLabel(route.feature));
+  if (onDevice.length === routes.length) return "Download a model below to start using AI.";
+  if (onDevice.length === 0) return null;
+  const elsewhere = routes.filter((route) => route.provider);
+  const names = [...new Set(elsewhere.map((route) => route.provider as string))];
+  const who =
+    names.length === 1
+      ? `answer${elsewhere.length === 1 ? "s" : ""} with ${names[0]}`
+      : "use your providers";
+  return `${listOf(elsewhere.map((route) => featureLabel(route.feature)))} ${who}. Download a model below to use ${listOf(onDevice)} on this computer.`;
+}
+
+/** The page's introduction: where answers come from. */
+export function aiIntro(routes: AiState["routes"] | undefined): string {
+  const leaving = (routes ?? []).filter((route) => route.leavesDevice);
+  if (leaving.length === 0) {
+    return "Spellbar's AI runs on this computer: no account, no usage limits, and nothing you ask leaves it. Press Tab on any search to ask, or open AI Chat.";
+  }
+  const names = listOf([...new Set(leaving.map((route) => route.provider as string))]);
+  const features = listOf(leaving.map((route) => featureLabel(route.feature)));
+  return `Spellbar's AI runs on this computer with no account and no usage limits, except where you picked a provider: ${features} send${leaving.length === 1 ? "s" : ""} what you ask to ${names}. Press Tab on any search to ask, or open AI Chat.`;
 }
 
 const OUTPUTS: readonly { value: AiOutput; label: string }[] = [
@@ -153,19 +194,18 @@ export function AiPage() {
     (entry) => entry.status.state === "installed" || entry.status.state === "updateAvailable",
   );
   const anyInstalled = Boolean(installed?.length);
+  const banner =
+    state && !anyInstalled && !state.models.some((entry) => entry.progress)
+      ? modelBanner(state.routes)
+      : null;
   const openModels = () => void run(() => backend.openConfigFile("models", "reveal"));
 
   return (
     <>
-      <p className={pageStyles.intro}>
-        Spellbar's AI runs on this computer: no account, no usage limits, and nothing you ask leaves
-        it. Press Tab on any search to ask, or open AI Chat.
-      </p>
+      <p className={pageStyles.intro}>{aiIntro(state?.routes)}</p>
       {failure && <Banner tone="danger">{failure}</Banner>}
       {problem && <Banner tone="danger">{problem}</Banner>}
-      {state && !anyInstalled && !state.models.some((entry) => entry.progress) && (
-        <Banner tone="info">Download a model below to start using AI.</Banner>
-      )}
+      {banner && <Banner tone="info">{banner}</Banner>}
 
       <Section
         title="Models"

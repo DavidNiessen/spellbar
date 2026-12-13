@@ -17,6 +17,8 @@ export interface FooterProps {
   iconUrl(icon: Icon, size: number): string | null;
   onRunPrimary(): void;
   onOpenActions(): void;
+  /** Left out of the layout, while compact mode shows only the search field (BAR-11). */
+  hidden?: boolean;
 }
 
 /** Bottom bar: toasts on the left, the primary action and the action panel on the right. */
@@ -30,9 +32,10 @@ export function Footer({
   iconUrl,
   onRunPrimary,
   onOpenActions,
+  hidden = false,
 }: FooterProps) {
   return (
-    <footer className={styles.footer}>
+    <footer className={styles.footer} hidden={hidden}>
       <div className={styles.status} role="status" aria-live="polite">
         {toast ? (
           <span className={styles.toast} data-style={toast.style}>

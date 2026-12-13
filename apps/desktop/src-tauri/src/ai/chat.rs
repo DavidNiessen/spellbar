@@ -58,9 +58,10 @@ pub fn take_target() -> ChatTarget {
 }
 
 /// Opens the chat window with `messages`, such as a Quick AI question and its answer, as a
-/// new conversation; with none, at a new conversation with the text selected in the
-/// application in front offered as an attachment. Must not run on the main thread.
-pub fn open_with(app: &AppHandle, messages: &[Message]) {
+/// new conversation answered by `preset` (by ID) when given; with none, at a new
+/// conversation with the text selected in the application in front offered as an
+/// attachment. Must not run on the main thread.
+pub fn open_with(app: &AppHandle, messages: &[Message], preset: Option<&str>) {
     let Some(runtime) = app
         .try_state::<crate::state::AppState>()
         .and_then(|state| state.ai.clone())
@@ -84,7 +85,7 @@ pub fn open_with(app: &AppHandle, messages: &[Message]) {
             }),
         }
     } else {
-        match runtime.import(messages) {
+        match runtime.import(messages, preset) {
             Ok(id) => ChatTarget {
                 conversation: Some(id),
                 attachment: None,
@@ -160,8 +161,8 @@ fn fresh_seed() -> u32 {
 
 impl AiRuntime {
     /// Starts a conversation from `messages` (the system message is left out: chats use
-    /// their own); answers its ID.
-    pub fn import(&self, messages: &[Message]) -> Result<i64, String> {
+    /// their own, or the preset's) answered by `preset` when it exists; answers its ID.
+    pub fn import(&self, messages: &[Message], preset: Option<&str>) -> Result<i64, String> {
         let store = self.chats();
         let first = messages
             .iter()
@@ -170,6 +171,12 @@ impl AiRuntime {
         let id = store
             .create(&first, "")
             .map_err(|error| error.to_string())?;
+        // The preset brings its instructions, model or provider, temperature and tools.
+        if let Some(preset) = preset.filter(|preset| self.presets.get(preset).is_some()) {
+            store
+                .set_preset(id, Some(preset))
+                .map_err(|error| error.to_string())?;
+        }
         for message in messages
             .iter()
             .filter(|message| message.role != Role::System)

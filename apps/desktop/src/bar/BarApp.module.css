@@ -44,6 +44,41 @@
     transform 90ms var(--g-ease-in);
 }
 
+/*
+ * Compact mode (BAR-11). Collapsed, the window is as tall as the search field and nothing
+ * else is laid out. Without a native material behind the window, the window takes its full
+ * height at once and a clip opens over the laid-out content, so nothing reflows while it
+ * moves; closing runs the other way before the window shrinks. With a native material the
+ * main process animates the window's edge instead.
+ */
+.panel[data-compact][data-phase="shown"] {
+  transition:
+    opacity var(--g-duration-fast) var(--g-ease-out),
+    transform var(--g-duration-fast) var(--g-ease-out),
+    clip-path var(--g-duration-slow) var(--g-ease-out);
+}
+
+.panel[data-compact="expanding"]:not([data-native]),
+.panel[data-compact="collapsing"]:not([data-native]) {
+  clip-path: inset(0 0 calc(100% - var(--g-bar-search-height)) 0 round var(--g-radius-lg));
+}
+
+.panel[data-compact="expanded"]:not([data-native]) {
+  clip-path: inset(0 0 0 0 round var(--g-radius-lg));
+}
+
+.panel[data-compact="expanding"]:not([data-native]) {
+  transition: none;
+}
+
+.panel[data-compact="collapsed"] > :first-child {
+  border-bottom-color: transparent;
+}
+
+.body[hidden] {
+  display: none;
+}
+
 /* The screen under the search field; it slides in when a view opens or closes. */
 .body {
   display: flex;

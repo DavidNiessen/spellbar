@@ -8,9 +8,10 @@ use std::time::Duration;
 
 use spellbar_core::providers::{CalculatorProvider, Command, CommandsProvider, RUN_ACTION};
 use spellbar_core::{
-    ActionContext, ActionError, ActionOutcome, ArgumentKind, ArgumentSpec, DropdownOption,
-    FallbackOrder, Item, ItemId, ItemKind, MatchedField, Provider, RankingSettings, SearchEngine,
-    SearchResponse, SectionKind, StaticProvider,
+    ActionContext, ActionError, ActionOutcome, ArgumentKind, ArgumentSpec, ContextApp,
+    ContextRepository, DropdownOption, FallbackOrder, Item, ItemId, ItemKind, MatchedField,
+    Provider, RankingSettings, SearchContext, SearchEngine, SearchResponse, SectionKind,
+    StaticProvider,
 };
 use spellbar_store::{ManualClock, Store, StoreOptions};
 
@@ -212,7 +213,14 @@ fn explanation_adds_up() {
     let response = f.engine.search("term", 10);
     for result in response.items() {
         let e = &result.explanation;
-        let sum = e.alias + e.title + e.keywords + e.subtitle + e.frecency + e.usage + e.favorite;
+        let sum = e.alias
+            + e.title
+            + e.keywords
+            + e.subtitle
+            + e.frecency
+            + e.usage
+            + e.favorite
+            + e.context;
         assert!((sum - result.score).abs() < 1e-9, "{}", result.item.title);
     }
     let terminal = response.items().next().expect("terminal");
@@ -1037,6 +1045,27 @@ fn search_history_is_recorded() {
 }
 
 #[test]
+fn search_history_can_be_turned_off_and_forgets_when_it_is() {
+    let f = fixture();
+    for query in ["term", "text", "term"] {
+        f.engine
+            .record_selection(query, &id("apps:terminal"))
+            .expect("record");
+    }
+    assert_eq!(f.engine.search_history(10), ["term", "text"]);
+    assert_eq!(f.engine.search_history(1), ["term"]);
+
+    f.engine.set_search_history(false).expect("off");
+    assert!(f.engine.search_history(10).is_empty());
+    f.engine
+        .record_selection("calc", &id("apps:terminal"))
+        .expect("record");
+    f.engine.set_search_history(true).expect("on");
+    // Turning it off forgot what was there, and nothing was recorded meanwhile.
+    assert!(f.engine.search_history(10).is_empty());
+}
+
+#[test]
 fn serializes_for_the_ui() {
     let f = fixture();
     let response = f.engine.search("term", 10);
@@ -1261,4 +1290,220 @@ fn single_item_in_its_section() {
     );
     assert!(engine.single(&id("cmd:missing")).is_none());
     assert!(engine.single(&id("nobody:emoji")).is_none());
+}
+
+fn titles_of(section: &spellbar_core::Section) -> Vec<&str> {
+    section
+        .items
+        .iter()
+        .map(|r| r.item.title.as_str())
+        .collect()
+}
+
+fn in_app(id: &str, name: &str) -> SearchContext {
+    SearchContext {
+        app: Some(ContextApp {
+            id: id.into(),
+            name: name.into(),
+        }),
+        ..SearchContext::default()
+    }
+}
+
+#[test]
+fn picks_in_a_context_rank_higher_in_it_and_say_why() {
+    let f = fixture();
+    // "te" finds another app first by itself; in the editor the user keeps picking Text
+    // Editor.
+    assert_ne!(first(&f.engine, "te").as_deref(), Some("Text Editor"));
+    f.engine.set_context(in_app("code", "Visual Studio Code"));
+    for _ in 0..3 {
+        f.engine
+            .record_selection("", &id("apps:text-editor"))
+            .expect("record");
+    }
+    let response = f.engine.search("te", 10);
+    let top = response.items().next().expect("a result");
+    assert_eq!(top.item.title, "Text Editor");
+    assert!(top.explanation.context > 0.0);
+    assert_eq!(
+        top.explanation.context_reason.as_deref(),
+        Some("in Visual Studio Code")
+    );
+    assert!((top.explanation.total() - top.score).abs() < 1e-9);
+
+    // In another application the habit does not apply, only global usage does.
+    f.engine.set_context(in_app("firefox", "Firefox"));
+    let elsewhere = f.engine.search("te", 10);
+    let editor = elsewhere
+        .items()
+        .find(|r| r.item.title == "Text Editor")
+        .expect("editor");
+    assert!(editor.explanation.context.abs() < f64::EPSILON);
+    assert_eq!(editor.explanation.context_reason, None);
+}
+
+#[test]
+fn the_empty_state_suggests_what_is_picked_in_the_context() {
+    let f = fixture();
+    let repo = SearchContext {
+        repository: Some(ContextRepository {
+            path: "/src/spellbar".into(),
+            name: "spellbar".into(),
+        }),
+        ..in_app("code", "Visual Studio Code")
+    };
+    f.engine.set_context(repo.clone());
+    f.engine
+        .record_selection("term", &id("apps:terminal"))
+        .expect("record");
+    // One pick is no habit yet.
+    let once = f.engine.empty_state();
+    assert!(
+        once.sections
+            .iter()
+            .all(|s| s.kind != SectionKind::Suggested)
+    );
+    f.engine
+        .record_selection("term", &id("apps:terminal"))
+        .expect("record");
+    f.engine
+        .record_selection("cal", &id("apps:calendar"))
+        .expect("record");
+    f.engine.set_favorites(vec![id("apps:notes")]);
+
+    let empty = f.engine.empty_state();
+    let kinds: Vec<SectionKind> = empty.sections.iter().map(|s| s.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            SectionKind::Favorites,
+            SectionKind::Suggested,
+            SectionKind::Recent
+        ]
+    );
+    let suggested = &empty.sections[1];
+    assert_eq!(suggested.title, "Suggested in the spellbar repository");
+    assert_eq!(suggested.items[0].item.title, "Terminal");
+    assert_eq!(
+        suggested.items[0].explanation.context_reason.as_deref(),
+        Some("in the spellbar repository")
+    );
+    // Recent leaves out what is suggested.
+    assert_eq!(titles_of(&empty.sections[2]), ["Calendar"]);
+
+    // Elsewhere nothing is suggested; suggestions fade with time.
+    f.engine.set_context(in_app("firefox", "Firefox"));
+    assert!(
+        f.engine
+            .empty_state()
+            .sections
+            .iter()
+            .all(|s| s.kind != SectionKind::Suggested)
+    );
+    f.engine.set_context(repo);
+    f.clock.advance(Duration::from_hours(24 * 7 * 3));
+    assert!(
+        f.engine
+            .empty_state()
+            .sections
+            .iter()
+            .all(|s| s.kind != SectionKind::Suggested)
+    );
+}
+
+#[test]
+fn context_awareness_can_be_turned_off_and_forgets_when_it_is() {
+    let f = fixture();
+    f.engine.set_context(in_app("code", "Code"));
+    for _ in 0..3 {
+        f.engine
+            .record_selection("", &id("apps:text-editor"))
+            .expect("record");
+    }
+    f.engine.set_context_awareness(false).expect("off");
+    assert_eq!(f.engine.context(), SearchContext::default());
+    f.engine.set_context(in_app("code", "Code"));
+    assert_eq!(
+        f.engine.context(),
+        SearchContext::default(),
+        "the context is not even kept while off"
+    );
+    let off = f.engine.search("te", 10);
+    assert!(
+        off.items()
+            .all(|r| r.explanation.context.abs() < f64::EPSILON)
+    );
+
+    f.engine.set_context_awareness(true).expect("on");
+    f.engine.set_context(in_app("code", "Code"));
+    let on = f.engine.search("te", 10);
+    assert!(
+        on.items()
+            .all(|r| r.explanation.context.abs() < f64::EPSILON),
+        "what was learned before was forgotten"
+    );
+    assert!(
+        f.engine
+            .store()
+            .context_entries(&["app:code".to_owned()])
+            .expect("read")
+            .is_empty()
+    );
+}
+
+#[test]
+fn quick_keys_are_suggested_for_items_found_by_typing() {
+    let f = fixture();
+    for _ in 0..6 {
+        f.engine
+            .record_selection("visual", &id("apps:vscode"))
+            .expect("record");
+        f.engine
+            .record_selection("", &id("apps:calendar"))
+            .expect("record");
+        f.engine
+            .record_selection("termi", &id("apps:terminal"))
+            .expect("record");
+    }
+    // Picked from the empty state: nothing to shorten. Settings has an alias already.
+    for _ in 0..6 {
+        f.engine
+            .record_selection("system", &id("apps:settings"))
+            .expect("record");
+    }
+    let suggestions = f.engine.quick_key_suggestions(10);
+    let keys: Vec<(&str, &str, &str)> = suggestions
+        .iter()
+        .map(|s| (s.item.id.as_str(), s.alias.as_str(), s.typed.as_str()))
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            ("apps:terminal", "te", "termi"),
+            ("apps:vscode", "vsc", "visual")
+        ]
+    );
+    assert_eq!(suggestions[0].picks, 6);
+
+    // A key another alias starts, or that starts another alias, is skipped.
+    f.engine.set_alias(id("apps:notes"), Some("vsc".into()));
+    f.engine.set_alias(id("apps:music"), Some("vi".into()));
+    let keys: Vec<String> = f
+        .engine
+        .quick_key_suggestions(10)
+        .into_iter()
+        .map(|s| s.alias)
+        .collect();
+    assert_eq!(keys, ["te"], "vsc is taken, vi and vis start with vi");
+
+    // Accepted (an alias now) or dismissed: no longer suggested.
+    f.engine.set_alias(id("apps:notes"), None);
+    f.engine.set_alias(id("apps:music"), None);
+    f.engine.set_alias(id("apps:vscode"), Some("code".into()));
+    f.engine
+        .dismiss_quick_key(&id("apps:terminal"))
+        .expect("dismiss");
+    assert!(f.engine.quick_key_suggestions(10).is_empty());
+    assert!(f.engine.quick_key_suggestions(0).is_empty());
 }

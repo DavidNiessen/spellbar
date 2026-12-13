@@ -311,7 +311,7 @@ export function AdvancedPage() {
         <SettingRow
           id="reset-ranking"
           label="Reset Ranking"
-          description="Forgets which results you pick most, for every search. Aliases, favorites and hotkeys stay."
+          description="Forgets which results you pick most, for every search and in every app, site and repository, and the quick keys you dismissed. Aliases, favorites and hotkeys stay."
         >
           <Button variant="danger" onClick={() => setConfirming(true)}>
             Reset Ranking…

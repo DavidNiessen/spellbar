@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSettingsBackend, type MockSettingsOptions } from "../../ipc/mockSettings";
 import { SettingsApp } from "../SettingsApp";
 import type { AiModel } from "../types";
-import { formatBytes, statusText } from "./AiPage";
+import { aiIntro, formatBytes, modelBanner, statusText } from "./AiPage";
 
 afterEach(cleanup);
 beforeEach(() => localStorage.clear());
@@ -30,6 +30,25 @@ describe("AI page", () => {
     expect(download).toHaveBeenCalledWith("chat-small");
     expect(await within(row("chat-small")).findByText("Installed · in use")).toBeTruthy();
     expect(screen.getByRole("option", { name: "Chat (Small)" })).toBeTruthy();
+  });
+
+  it("asks for a model only for the features that answer on this computer", async () => {
+    const { user } = setup();
+    expect(await screen.findByText("Download a model below to start using AI.")).toBeTruthy();
+    const providers = await screen.findByRole("region", { name: "Answer With" });
+    await user.selectOptions(within(providers).getByLabelText("Chat answers with"), "ollama");
+    await user.selectOptions(within(providers).getByLabelText("Quick AI answers with"), "ollama");
+    expect(
+      await screen.findByText(
+        "Chat and Quick AI answer with Ollama. Download a model below to use AI Commands and Translate on this computer.",
+      ),
+    ).toBeTruthy();
+    await user.selectOptions(
+      within(providers).getByLabelText("AI Commands answers with"),
+      "ollama",
+    );
+    await user.selectOptions(within(providers).getByLabelText("Translate answers with"), "ollama");
+    await waitFor(() => expect(screen.queryByText(/Download a model below/)).toBeNull());
   });
 
   it("asks before deleting a model", async () => {
@@ -122,5 +141,40 @@ describe("statusText", () => {
     );
     expect(formatBytes(1.28 * 1024 ** 3)).toBe("1.3 GB");
     expect(formatBytes(532_517_120)).toBe("508 MB");
+  });
+});
+
+describe("where answers come from", () => {
+  const route = (feature: string, provider: string | null = null, leavesDevice = false) => ({
+    feature,
+    provider,
+    leavesDevice,
+  });
+
+  it("prompts for a download unless a provider answers everything", () => {
+    const device = ["chat", "quick-ai", "commands", "translate"].map((feature) => route(feature));
+    expect(modelBanner(device)).toBe("Download a model below to start using AI.");
+    expect(modelBanner([route("chat", "OpenAI", true), ...device.slice(1)])).toBe(
+      "Chat answers with OpenAI. Download a model below to use Quick AI, AI Commands and Translate on this computer.",
+    );
+    expect(
+      modelBanner([
+        route("chat", "OpenAI", true),
+        route("quick-ai", "Ollama"),
+        route("commands"),
+        route("translate"),
+      ]),
+    ).toBe(
+      "Chat and Quick AI use your providers. Download a model below to use AI Commands and Translate on this computer.",
+    );
+    expect(modelBanner(device.map((entry) => ({ ...entry, provider: "Ollama" })))).toBeNull();
+  });
+
+  it("says which features send what is asked off this computer", () => {
+    expect(aiIntro(undefined)).toContain("nothing you ask leaves it");
+    expect(aiIntro([route("chat", "Ollama")])).toContain("nothing you ask leaves it");
+    expect(aiIntro([route("chat", "OpenAI", true), route("translate", "OpenAI", true)])).toContain(
+      "Chat and Translate send what you ask to OpenAI.",
+    );
   });
 });
