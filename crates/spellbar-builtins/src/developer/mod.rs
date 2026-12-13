@@ -10,6 +10,7 @@
 //! scan at once; `git status` then runs for each repository, the list updating as answers
 //! come in. The [`DeveloperHost`] opens editors and terminals and runs git.
 
+mod front_project;
 pub mod git;
 pub mod ssh;
 pub mod terminal;
