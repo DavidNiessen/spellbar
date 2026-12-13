@@ -411,6 +411,7 @@ fn search_notes_lists_searches_and_creates() {
     let rows = &list.sections[0].items;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].title, "Create Note “rome”");
+    assert!(!list.show_detail, "a lone Create row has nothing to preview");
     let outcome = view
         .perform(
             &rows[0].id,
