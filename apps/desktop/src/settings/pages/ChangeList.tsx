@@ -17,24 +17,27 @@ function counts(change: FileChange): string {
 export function DiffPreview({ text }: { text: string }) {
   return (
     <pre className={styles.diff}>
-      {text.split("\n").map((line, index) => (
-        <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: lines of a fixed text, never reordered.
-          key={index}
-          className={styles.diffLine}
-          data-op={
-            line.startsWith("@@")
-              ? "hunk"
-              : line.startsWith("+")
-                ? "add"
-                : line.startsWith("-")
-                  ? "remove"
-                  : undefined
-          }
-        >
-          {line || " "}
-        </span>
-      ))}
+      {text
+        .replace(/\n$/, "")
+        .split("\n")
+        .map((line, index) => (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: lines of a fixed text, never reordered.
+            key={index}
+            className={styles.diffLine}
+            data-op={
+              line.startsWith("@@")
+                ? "hunk"
+                : line.startsWith("+")
+                  ? "add"
+                  : line.startsWith("-")
+                    ? "remove"
+                    : undefined
+            }
+          >
+            {line || " "}
+          </span>
+        ))}
     </pre>
   );
 }

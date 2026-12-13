@@ -104,6 +104,7 @@
 
 .rules code {
   font-family: var(--g-font-mono);
+  white-space: nowrap;
   font-size: var(--g-text-xs);
 }
 

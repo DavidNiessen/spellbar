@@ -134,11 +134,18 @@ export function PacksPanel() {
                       .join(" · ")}
                   </span>
                 </div>
-                <Switch
-                  label={`Update ${pack.title} on its own`}
-                  checked={pack.autoUpdate}
-                  onChange={(on) => run(pack.name, () => backend.setPackAutoUpdate(pack.name, on))}
-                />
+                <span className={styles.inline}>
+                  <span className={styles.listMeta} aria-hidden="true">
+                    Auto-update
+                  </span>
+                  <Switch
+                    label={`Update ${pack.title} on its own`}
+                    checked={pack.autoUpdate}
+                    onChange={(on) =>
+                      run(pack.name, () => backend.setPackAutoUpdate(pack.name, on))
+                    }
+                  />
+                </span>
                 {pack.updateAvailable ? (
                   <Button
                     disabled={busy === pack.name}

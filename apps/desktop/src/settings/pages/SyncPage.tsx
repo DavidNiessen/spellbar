@@ -327,11 +327,13 @@ function GitSection({
   const [forgetting, setForgetting] = useState(false);
   const connected = git.repo.remote !== null;
 
-  const status = git.lastError
-    ? `Last sync failed: ${git.lastError}`
-    : git.lastSyncMs
-      ? `Synced ${timeAgo(git.lastSyncMs, now)}${git.lastSummary ? ` · ${git.lastSummary}` : ""}`
-      : "Not synced yet";
+  const status = git.conflicts.length
+    ? `Waiting for you to decide ${git.conflicts.length} file(s) below`
+    : git.lastError
+      ? `Last sync failed: ${git.lastError}`
+      : git.lastSyncMs
+        ? `Synced ${timeAgo(git.lastSyncMs, now)}${git.lastSummary ? ` · ${git.lastSummary}` : ""}`
+        : "Not synced yet";
 
   return (
     <Section
@@ -556,7 +558,7 @@ export function ConflictResolver({
         return (
           <div key={conflict.path} className={styles.conflict}>
             <div className={styles.conflictHead}>
-              <div className={styles.stack}>
+              <div className={styles.stack} style={{ alignItems: "flex-start" }}>
                 <Path>{conflict.path}</Path>
                 <span className={styles.quiet}>{CONFLICT_TEXT[conflict.kind]}</span>
               </div>
@@ -868,6 +870,7 @@ function BackupsSection({
       <SettingRow
         id="backups-retention"
         label="Keep"
+        stacked
         description="The newest backups, then the newest of each day and of each week. Backups made by hand stay until you delete them."
       >
         <div className={styles.inline}>
