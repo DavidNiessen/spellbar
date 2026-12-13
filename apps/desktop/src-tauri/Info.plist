@@ -6,6 +6,8 @@
 	<string>Spellbar shows your contacts when you search for them. They never leave this Mac.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Spellbar shows your schedule and opens the video call of your next meeting. Your events never leave this Mac.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Spellbar asks Finder and System Events to run the system commands you choose, such as Empty Trash.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Spellbar shows your schedule and opens the video call of your next meeting. Your events never leave this Mac.</string>
 </dict>
