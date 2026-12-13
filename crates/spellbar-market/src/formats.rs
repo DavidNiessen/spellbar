@@ -50,7 +50,7 @@ pub struct MarketplaceManifest {
     /// The plugins it lists.
     #[serde(default)]
     pub plugins: Vec<ManifestEntry>,
-    /// The themes it lists (installed once themes exist, EXT-10).
+    /// The themes it lists (EXT-10).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub themes: Vec<ThemeEntry>,
     /// Versions it took back: copies installed from it are turned off.
@@ -121,6 +121,9 @@ pub struct Catalogue {
     /// Every plugin.
     #[serde(default)]
     pub plugins: Vec<CatalogueEntry>,
+    /// Every theme (EXT-10).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub themes: Vec<CatalogueTheme>,
     /// Versions the marketplace took back: installed copies are turned off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revoked: Vec<Revocation>,
@@ -203,6 +206,48 @@ pub struct CatalogueEntry {
     /// Shown first.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub featured: bool,
+    /// When this version was published, RFC 3339.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated: Option<String>,
+}
+
+/// One theme of a catalogue: what the store shows and where its `theme.json` is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CatalogueTheme {
+    /// The theme's ID.
+    pub id: PluginId,
+    /// Its name.
+    pub name: String,
+    /// Its version.
+    pub version: Version,
+    /// What it looks like.
+    #[serde(default)]
+    pub description: String,
+    /// Its author.
+    #[serde(default)]
+    pub author: String,
+    /// Its licence (SPDX).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    /// Meant for people who need more contrast.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub high_contrast: bool,
+    /// `light`, `dark` or both.
+    pub appearances: Vec<String>,
+    /// Panel, text, accent and selection colors per appearance, for the store's cards.
+    #[serde(default)]
+    pub swatches: Vec<Vec<String>>,
+    /// The theme file: a URL or a path relative to the catalogue, with its SHA-256.
+    pub file: PackageRef,
+    /// Its README (Markdown): a URL, or a path relative to the catalogue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readme: Option<String>,
+    /// Store screenshots: URLs, or paths relative to the catalogue.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub screenshots: Vec<String>,
+    /// Where it was read from.
+    pub source: EntrySource,
     /// When this version was published, RFC 3339.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated: Option<String>,

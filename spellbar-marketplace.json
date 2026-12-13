@@ -2,14 +2,49 @@
   "$schema": "https://davidniessen.github.io/spellbar/schemas/marketplace.v1.json",
   "name": "spellbar",
   "title": "Spellbar",
-  "owner": { "name": "Spellbar", "url": "https://github.com/DavidNiessen/spellbar" },
-  "description": "The official Spellbar marketplace: plugins reviewed by the maintainers and built from source by CI.",
+  "owner": {
+    "name": "Spellbar",
+    "url": "https://github.com/DavidNiessen/spellbar"
+  },
+  "description": "The official Spellbar marketplace: plugins and themes reviewed by the maintainers, plugins built from source by CI.",
   "plugins": [
-    { "id": "spellbar.convert", "source": "extensions/spellbar.convert" },
-    { "id": "spellbar.feeds", "source": "extensions/spellbar.feeds" },
-    { "id": "spellbar.github", "source": "extensions/spellbar.github" },
-    { "id": "spellbar.system-monitor", "source": "extensions/spellbar.system-monitor" },
-    { "id": "spellbar.tips", "source": "extensions/spellbar.tips" }
+    {
+      "id": "spellbar.convert",
+      "source": "extensions/spellbar.convert"
+    },
+    {
+      "id": "spellbar.feeds",
+      "source": "extensions/spellbar.feeds"
+    },
+    {
+      "id": "spellbar.github",
+      "source": "extensions/spellbar.github"
+    },
+    {
+      "id": "spellbar.system-monitor",
+      "source": "extensions/spellbar.system-monitor"
+    },
+    {
+      "id": "spellbar.tips",
+      "source": "extensions/spellbar.tips"
+    }
   ],
-  "themes": []
+  "themes": [
+    {
+      "id": "spellbar.ember",
+      "source": "themes/spellbar.ember"
+    },
+    {
+      "id": "spellbar.grove",
+      "source": "themes/spellbar.grove"
+    },
+    {
+      "id": "spellbar.midnight",
+      "source": "themes/spellbar.midnight"
+    },
+    {
+      "id": "spellbar.paper",
+      "source": "themes/spellbar.paper"
+    }
+  ]
 }

@@ -33,23 +33,65 @@ export function pngSize(data) {
   return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
 }
 
+/** Problems of a CHANGELOG.md: missing, or without a section for `version`. */
+export function changelogProblems(root, version) {
+  const add = (message) => ({ severity: "error", file: "CHANGELOG.md", rule: "assets", message });
+  const changelog = join(root, "CHANGELOG.md");
+  if (!existsSync(changelog)) return [add("missing: list what changed in each version")];
+  if (!version) return [];
+  const text = readFileSync(changelog, "utf8");
+  const heading = new RegExp(`^#{2,3}\\s*\\[?${version.replaceAll(".", "\\.")}\\]?(\\s|$)`, "m");
+  return heading.test(text) ? [] : [add(`has no "## ${version}" section`)];
+}
+
+/**
+ * Problems of the store screenshots in `metadata/`: one to six landscape PNGs, at least
+ * 800 px wide, each under the size limit. `what` names what they show ("the plugin in use").
+ */
+export function screenshotProblems(root, what) {
+  const problems = [];
+  const add = (file, message) =>
+    problems.push({ severity: "error", file, rule: "assets", message });
+  const screenshots = listFiles(join(root, "metadata")).filter((file) => /\.png$/i.test(file));
+  if (screenshots.length === 0) {
+    add("metadata/", `add at least one PNG screenshot of ${what}`);
+  }
+  if (screenshots.length > MAX_SCREENSHOTS) {
+    add(
+      "metadata/",
+      `${screenshots.length} screenshots; a listing shows at most ${MAX_SCREENSHOTS}`,
+    );
+  }
+  for (const file of screenshots) {
+    const path = join(root, "metadata", file);
+    const data = readFileSync(path);
+    const size = pngSize(data);
+    if (!size) {
+      add(`metadata/${file}`, "is not a PNG image");
+      continue;
+    }
+    if (data.length > LIMITS.screenshot) {
+      add(
+        `metadata/${file}`,
+        `${Math.ceil(data.length / 1024)} KB; screenshots stay under ${LIMITS.screenshot / 1024 / 1024} MB`,
+      );
+    }
+    const ratio = size.width / size.height;
+    if (size.width < 800 || ratio < 1 || ratio > 2.4) {
+      add(
+        `metadata/${file}`,
+        `is ${size.width}×${size.height}; screenshots are landscape (at most 2.4 times as wide as high) and at least 800 px wide`,
+      );
+    }
+  }
+  return problems;
+}
+
 /** Problems of the listing's assets: changelog, permissions section, screenshots, icon size. */
 export function assetProblems(root, manifest) {
-  const problems = [];
+  const problems = changelogProblems(root, manifest?.version);
   const add = (severity, file, message) =>
     problems.push({ severity, file, rule: "assets", message });
-  const changelog = join(root, "CHANGELOG.md");
-  if (!existsSync(changelog)) {
-    add("error", "CHANGELOG.md", "missing: list what changed in each version");
-  } else if (manifest?.version) {
-    const text = readFileSync(changelog, "utf8");
-    const heading = new RegExp(
-      `^#{2,3}\\s*\\[?${manifest.version.replaceAll(".", "\\.")}\\]?(\\s|$)`,
-      "m",
-    );
-    if (!heading.test(text))
-      add("error", "CHANGELOG.md", `has no "## ${manifest.version}" section`);
-  }
   const readme = join(root, "README.md");
   const keys = Object.keys(manifest?.capabilities ?? {});
   if (existsSync(readme) && keys.length > 0) {
@@ -69,41 +111,7 @@ export function assetProblems(root, manifest) {
       }
     }
   }
-  const screenshots = listFiles(join(root, "metadata")).filter((file) => /\.png$/i.test(file));
-  if (screenshots.length === 0) {
-    add("error", "metadata/", "add at least one PNG screenshot of the plugin in use");
-  }
-  if (screenshots.length > MAX_SCREENSHOTS) {
-    add(
-      "error",
-      "metadata/",
-      `${screenshots.length} screenshots; a listing shows at most ${MAX_SCREENSHOTS}`,
-    );
-  }
-  for (const file of screenshots) {
-    const path = join(root, "metadata", file);
-    const data = readFileSync(path);
-    const size = pngSize(data);
-    if (!size) {
-      add("error", `metadata/${file}`, "is not a PNG image");
-      continue;
-    }
-    if (data.length > LIMITS.screenshot) {
-      add(
-        "error",
-        `metadata/${file}`,
-        `${Math.ceil(data.length / 1024)} KB; screenshots stay under ${LIMITS.screenshot / 1024 / 1024} MB`,
-      );
-    }
-    const ratio = size.width / size.height;
-    if (size.width < 800 || ratio < 1 || ratio > 2.4) {
-      add(
-        "error",
-        `metadata/${file}`,
-        `is ${size.width}×${size.height}; screenshots are landscape (at most 2.4 times as wide as high) and at least 800 px wide`,
-      );
-    }
-  }
+  problems.push(...screenshotProblems(root, "the plugin in use"));
   if (typeof manifest?.icon === "string" && existsSync(join(root, manifest.icon))) {
     const bytes = statSync(join(root, manifest.icon)).size;
     if (bytes > LIMITS.icon) {

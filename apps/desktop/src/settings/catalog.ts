@@ -6,6 +6,7 @@
 
 export type PageId =
   | "general"
+  | "appearance"
   | "commands"
   | "fallbacks"
   | "clipboard"
@@ -33,6 +34,7 @@ export interface Page {
 /** The pages in sidebar order. Links and the command line use the same IDs. */
 export const PAGES: readonly Page[] = [
   { id: "general", title: "General", glyph: "settings" },
+  { id: "appearance", title: "Appearance", glyph: "palette" },
   { id: "commands", title: "Commands", glyph: "command" },
   { id: "fallbacks", title: "Fallback Commands", glyph: "list-checks" },
   { id: "clipboard", title: "Clipboard", glyph: "clipboard" },
@@ -87,8 +89,18 @@ export const SETTINGS: readonly SettingEntry[] = [
     "delay",
     "remember",
   ]),
-  entry("general", "theme", "Appearance", ["theme", "dark", "light", "mode", "color"]),
-  entry("general", "reduce-motion", "Reduce Motion", ["animation", "accessibility", "motion"]),
+  entry("appearance", "theme", "Appearance", ["dark", "light", "mode", "system"]),
+  entry("appearance", "reduce-motion", "Reduce Motion", ["animation", "accessibility", "motion"]),
+  entry("appearance", "themes", "Theme", [
+    "theme",
+    "color",
+    "colors",
+    "high contrast",
+    "accessibility",
+    "editor",
+    "accent",
+    "font",
+  ]),
   entry("general", "download-model", "Download the On-Device Model", [
     "ai",
     "model",

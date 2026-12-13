@@ -26,6 +26,30 @@ export interface CanvasFrameProps {
 
 type Stopped = "unresponsive" | "memory" | null;
 
+/** The look a canvas frame is told about: what its bridge exposes as `spellbar.theme`. */
+export interface FrameTheme {
+  /** `light` or `dark`. */
+  appearance: string;
+  /** The theme's ID. */
+  id: string;
+  /** The design tokens without their `--g-` prefix, such as `accent` or `radius-md`. */
+  tokens: Record<string, string>;
+}
+
+/** The theme the window shows now, read from the tokens on its root element. */
+export function currentFrameTheme(root: HTMLElement = document.documentElement): FrameTheme {
+  const tokens: Record<string, string> = {};
+  for (let index = 0; index < root.style.length; index++) {
+    const name = root.style.item(index);
+    if (name.startsWith("--g-")) tokens[name.slice(4)] = root.style.getPropertyValue(name).trim();
+  }
+  return {
+    appearance: root.dataset.theme === "light" ? "light" : "dark",
+    id: root.dataset.themeId ?? "spellbar.default",
+    tokens,
+  };
+}
+
 interface BridgeMessage {
   spellbar: 1;
   type: string;
@@ -80,6 +104,7 @@ export function CanvasFrame({ instance, url, title, size, visible, call }: Canva
           lastPong.current = performance.now();
           post({ type: "size", size });
           post({ type: "visibility", visible: shown });
+          post({ type: "theme", theme: currentFrameTheme() });
           return;
         case "pong":
           lastPong.current = performance.now();
@@ -115,6 +140,19 @@ export function CanvasFrame({ instance, url, title, size, visible, call }: Canva
   useEffect(() => {
     if (ready.current) post({ type: "visibility", visible: shown });
   }, [post, shown]);
+
+  // The window's theme, again whenever it changes, so the frame can match it.
+  useEffect(() => {
+    const root = document.documentElement;
+    const observer = new MutationObserver(() => {
+      if (ready.current) post({ type: "theme", theme: currentFrameTheme(root) });
+    });
+    observer.observe(root, {
+      attributes: true,
+      attributeFilter: ["style", "data-theme", "data-theme-id"],
+    });
+    return () => observer.disconnect();
+  }, [post]);
 
   // Off screen (scrolled away in the row, or the page hidden) counts as hidden.
   useEffect(() => {

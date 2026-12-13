@@ -97,12 +97,7 @@ impl ColorHost for DesktopHost {
     }
 
     fn pick(&self) -> Result<Option<Color>, String> {
-        let picked = match color::pick() {
-            Ok(picked) => picked,
-            Err(spellbar_platform::Error::Unsupported(_)) => pick_with_window(&self.app)?,
-            Err(error) => return Err(format!("Could not pick a color: {error}")),
-        };
-        Ok(picked.map(|rgb| Color::rgb(rgb.r, rgb.g, rgb.b)))
+        Ok(pick_from_screen(&self.app)?.map(|rgb| Color::rgb(rgb.r, rgb.g, rgb.b)))
     }
 
     fn copy(&self, text: &str) -> Result<(), String> {
@@ -115,6 +110,16 @@ impl ColorHost for DesktopHost {
 
     fn show_failure(&self, message: &str) {
         hud::show_failure(&self.app, message);
+    }
+}
+
+/// Picks a color from the screen: with the system's picker where there is one, else with the
+/// picker window. `None` when the user cancelled.
+pub fn pick_from_screen(app: &AppHandle) -> Result<Option<Rgb>, String> {
+    match color::pick() {
+        Ok(picked) => Ok(picked),
+        Err(spellbar_platform::Error::Unsupported(_)) => pick_with_window(app),
+        Err(error) => Err(format!("Could not pick a color: {error}")),
     }
 }
 

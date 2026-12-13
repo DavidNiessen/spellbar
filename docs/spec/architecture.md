@@ -51,7 +51,7 @@ packages/
   cli/                     @spellbar/cli — spellbar-plugin: create, dev, build, lint, test, pack, marketplace
   ui/                      @spellbar/ui — design tokens and shared components
 extensions/                official marketplace: in-repo plugins, contribution guide
-themes/                    official marketplace themes
+themes/                    official marketplace themes (theme.json, README, CHANGELOG, metadata/)
 models/                    model manifest published with model releases
 site/                      landing page, docs and marketplace (GitHub Pages)
 docs/spec/                 specifications
@@ -1234,7 +1234,7 @@ unknown keys survive, and the file is created with a commented header. Keys, all
 | --- | --- |
 | `[general] launch-at-login` | `false`; kept in sync with the OS login items (autostart plugin) |
 | `[general] show-in-tray` | `true`; the tray or menu bar icon (Open Spellbar, Settings…, Quit) |
-| `[appearance] theme`, `reduce-motion` | `"system"`, `"light"` or `"dark"`; `false` |
+| `[appearance] theme`, `theme-id`, `reduce-motion` | `"system"`, `"light"` or `"dark"`; the theme's ID, `"spellbar.default"` (EXT-10: the user's `themes/<id>.json` in the config folder, an installed theme in `themes/<id>/` of the data folder, or a built-in one); `false` |
 | `[bar] hotkey` | `"Alt+Space"`; `""` for none (then `spellbar toggle` or a link) |
 | `[bar] pop-to-root-after` | seconds the bar may stay hidden and still open where the user left it (90; 0 always starts over; at most 86400) |
 | `[fallbacks] order`, `disabled` | item IDs (section 4) |
@@ -1267,7 +1267,7 @@ when it closes or the app quits, and restored when that place is still on a disp
 is open on macOS the app becomes a regular app with a Dock icon, so it can be switched to.
 It opens from the tray menu (Settings…), the root command Open Settings (`mod+,` in the bar,
 which hides the bar first), `spellbar://settings/<page>` and `spellbar settings [page]`; pages are
-`general`, `commands`, `fallbacks`, `clipboard`, `files`, `window-management`, `snippets`,
+`general`, `appearance`, `commands`, `fallbacks`, `clipboard`, `files`, `window-management`, `snippets`,
 `quicklinks`, `scripts`, `advanced` and `about`. The window talks to the main process only
 through typed commands (`settings_state`, `update_setting` with one `SettingChange`,
 `command_list`, `set_command_alias`/`hotkey`/`enabled`, `fallback_list`, …) and learns about

@@ -80,7 +80,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Desktop widgets (borderless, below other windows or normal, snapped to a grid, positions per display arrangement, click-through when locked; Wayland keeps them as normal windows) and the dock (any edge, auto-hide)
 - ✅ Canvas widgets in sandboxed frames on the `widget-canvas:` scheme: strict CSP and headers, no network but the broker-checked bridge, frame-rate, responsiveness and memory guards; `widget` and `canvas-widget` templates in `@spellbar/cli` and a widgets example plugin
 
-## M5 · Marketplaces 🚧
+## M5 · Marketplaces ✅
 
 - ✅ Marketplace manifest schema, package format and `plugins.lock` (`schemas/marketplace.v1.json`, `catalogue.v1.json`, `plugins-lock.v1.json`; approvals moved from `plugin-grants.json`)
 - ✅ Git sources with a built-in git client: added marketplaces and direct installs (EXT-12, EXT-13)
@@ -90,7 +90,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ In-app store: official and added marketplaces, install with permission disclosure, update, uninstall; `spellbar://store/…` and `spellbar://extensions/…` links
 - ✅ First-party plugins that prove the API: GitHub, feeds, system monitor widgets (with the
   `system.stats` capability), unit converter, tips
-- Themes and the theme editor (EXT-10)
+- ✅ Themes and the theme editor (EXT-10): `theme.json` format with WCAG AA contrast checks (AAA for high-contrast themes), applied live to every window and to canvas widgets, built-in light/dark, high-contrast and four extra themes, themes in the store and the official marketplace, and the editor in Settings › Appearance with a live preview, pick from screen, import/export and "Prepare for Submission"
 
 ## M6 · On-device AI ⏳
 
@@ -130,6 +130,8 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - Sync, backups and shareable packs (SET-4, SET-5, SET-11)
 - Accessibility audit and fixes (SET-9)
 - Performance and memory audit against the 1.0 targets
+- Generate the official marketplace signing key on the owner's machine, store it as a GitHub secret and pin the public key in `OFFICIAL_KEYS` and `extensions/KEYS.md` (release blocker; the owner decides when)
+- Full smoke test of every feature and a UI/UX review across bar, settings, widgets and store before 1.0
 
 ## After 1.0
 

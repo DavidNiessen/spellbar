@@ -134,6 +134,10 @@ export interface Backend {
   onResultsChanged(listener: () => void): Unlisten;
   /** Calls `listener` with the appearance whenever the settings file changes. */
   onAppearanceChanged(listener: (appearance: Appearance) => void): Unlisten;
+  /** The file of theme `id` when it is not built in (EXT-10); `null` for built-in themes. */
+  themeSource(id: string): Promise<string | null>;
+  /** Calls `listener` when theme files changed on disk, were saved, installed or removed. */
+  onThemesChanged(listener: () => void): Unlisten;
   /** The widgets that can be placed and the bar's widget row (EXT-5). */
   widgetRow(): Promise<WidgetRow>;
   /**

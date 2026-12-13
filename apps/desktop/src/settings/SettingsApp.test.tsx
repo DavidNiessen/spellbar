@@ -114,7 +114,7 @@ describe("sidebar", () => {
     const general = await screen.findByRole("button", { name: "General" });
     expect(general).toHaveAttribute("aria-current", "page");
     general.focus();
-    await user.keyboard("{ArrowDown}");
+    await user.keyboard("{ArrowDown}{ArrowDown}");
     expect(screen.getByRole("button", { name: "Commands" })).toHaveFocus();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Commands");
     expect(localStorage.getItem("spellbar.settings.page")).toBe("commands");
@@ -138,12 +138,6 @@ describe("general page", () => {
       "aria-checked",
       "true",
     );
-    // The theme is a radio group moved through with the arrows.
-    await user.click(screen.getByRole("radio", { name: "Light" }));
-    await user.keyboard("{ArrowRight}");
-    await waitFor(() => expect(backend.current().appearance.theme).toBe("dark"));
-    expect(screen.getByRole("radio", { name: "Dark" })).toHaveFocus();
-
     await user.selectOptions(
       screen.getByRole("combobox", { name: "Return to Root Search" }),
       "After 10 seconds",
@@ -187,7 +181,7 @@ describe("general page", () => {
 
   it("follows hand edits of values", async () => {
     const backend = createMockSettingsBackend();
-    setup("general", backend);
+    setup("appearance", backend);
     const motion = await screen.findByRole("switch", { name: "Reduce Motion" });
     expect(motion).toHaveAttribute("aria-checked", "false");
     const settings = structuredClone(backend.current());

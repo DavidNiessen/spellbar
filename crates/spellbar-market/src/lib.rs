@@ -9,6 +9,7 @@
 //! - [`signature`]: minisign signatures of catalogues and build attestations.
 //! - [`market`]: the store: marketplaces, listings, installs, updates and uninstalls,
 //!   recorded in `plugins.lock` through the broker.
+//! - [`theme`]: theme files (EXT-10) and the rules a theme meets to be installed or saved.
 
 #![warn(missing_docs)]
 
@@ -18,14 +19,15 @@ pub mod market;
 pub mod package;
 pub mod signature;
 pub mod source;
+pub mod theme;
 
 #[cfg(test)]
 mod schema_tests;
 
 pub use market::{
-    CapabilityDiff, Fetcher, HttpFetcher, InstallPlan, InstalledInfo, Listing, ListingDetail,
-    LocalFetcher, Market, MarketError, MarketPaths, MarketplaceInfo, OfficialSource, Trust,
-    capability_diff,
+    CapabilityDiff, Fetcher, HttpFetcher, InstallPlan, InstalledInfo, InstalledTheme, Listing,
+    ListingDetail, LocalFetcher, Market, MarketError, MarketPaths, MarketplaceInfo, OfficialSource,
+    ThemeDetail, ThemeListing, Trust, capability_diff,
 };
 
 /// The file at the root of a marketplace.

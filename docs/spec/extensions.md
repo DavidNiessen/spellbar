@@ -418,7 +418,9 @@ A marketplace is a git repository or folder with a `spellbar-marketplace.json` a
     // A package someone built, with its checksum.
     { "id": "acme.reports", "source": { "type": "bundle", "url": "https://example.com/acme.reports-1.0.0.spellbar", "sha256": "5d41402a…" } }
   ],
-  "themes": [],
+  // Themes (section 7.8): one theme.json each, from the same kinds of source; a bundle source
+  // is the theme.json itself with its checksum.
+  "themes": [{ "id": "acme.night", "source": "themes/night", "maintainers": ["octo-dev"] }],
   // Versions to block wherever they were installed from this marketplace.
   "revoked": [{ "id": "acme.wiki", "versions": "<2.0.1", "reason": "Sends the wiki token to a third party" }]
 }
@@ -476,8 +478,7 @@ their own; an update that asks for more always waits for the user.
 keep them as direct installs from the same source.
 
 Not built yet: a policy file for managed setups that restricts which marketplaces may be added,
-themes from marketplaces (listed, not installed), and the `spellbar marketplace` and
-`spellbar plugin` commands of the app's own command line.
+and the `spellbar marketplace` and `spellbar plugin` commands of the app's own command line.
 
 ### 7.2 Plugin packages and the catalogue
 
@@ -577,6 +578,13 @@ marketplace = "acme-tools"          # absent for direct installs
 source = { type = "git", url = "https://github.com/acme/spellbar-plugins.git", ref = "main", path = "plugins/issues" }
 resolved = { commit = "3f9c2e1a…", tree-sha256 = "…" }
 auto-update = false
+
+[themes."acme.night".install]       # installed themes (section 7.8), recorded like plugins
+version = "1.0.0"
+installed-at = 1765530000000
+marketplace = "acme-tools"
+source = { type = "git", url = "https://github.com/acme/spellbar-plugins.git", ref = "main", path = "themes/night" }
+resolved = { commit = "3f9c2e1a…", sha256 = "…" }
 
 [plugins."acme.issues".grant]
 capabilities = { network = ["api.example.com"], clipboard = ["write"] }
@@ -679,6 +687,13 @@ which must match `ref`, and checked like an in-repo one:
   screenshot, 512 KB for the icon);
 - asset checks: icon, screenshots, README, changelog.
 
+An in-repo theme folder holds `theme.json` (which `spellbar-plugin theme check` accepts with no
+errors: the schema, the bounds and contrast of section 7.8), `README.md`, `CHANGELOG.md` (with a
+section for the current version), one to six landscape PNG screenshots at least 800 px wide in
+`metadata/` and, unless the `license` in `theme.json` says so, a `LICENSE`. The editor's
+**Prepare for Submission** writes exactly this folder. Themes run nothing, so they need no
+build, lint or capability diff.
+
 A separate workflow (`marketplace-comment.yml`) posts the report as one pull request comment and
 sets the labels, so code from a pull request never runs with write access.
 
@@ -741,6 +756,102 @@ what it stored (`LocalStorage`, cache). Preferences in the credential store stay
   version installed from that marketplace no longer loads, shows the reason in root search and
   the store, and cannot be installed.
 - Links to plugin commands (`spellbar://extensions/…`) ask before they run.
+
+### 7.8 Themes (EXT-10)
+
+A theme is one JSON file, `theme.json` (JSON Schema:
+[`schemas/theme.v1.json`](../../schemas/theme.v1.json)), that maps the design tokens of
+[design.md](design.md) section 2 for a light appearance, a dark one or both:
+
+```json
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/theme.v1.json",
+  "format": 1,
+  "id": "acme.night",
+  "name": "Night",
+  "version": "1.0.0",
+  "author": "Acme",
+  "description": "Deep blue with a cyan accent.",
+  "license": "MIT",
+  "colors": {
+    "dark": {
+      "panel": "#0c1120",
+      "text": "#e6edff",
+      "textSecondary": "#a3b0cc",
+      "accent": "#38bdf8"
+    }
+  },
+  "radius": { "panel": 10, "control": 6 },
+  "font": { "family": "Inter", "size": 13 },
+  "vibrancy": 0.6,
+  "density": "compact"
+}
+```
+
+- **Colors** per appearance: `panel`, `text`, `textSecondary` and `accent` are required;
+  `surface`, `surfaceRaised`, `border`, `separator`, `hover`, `selection`, `textTertiary`,
+  `placeholder`, `accentContrast`, `success`, `warning` and `danger` are worked out from them
+  when left out. Values are hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) or `rgb()`/`rgba()`.
+  A theme with one appearance shows it whatever the system's appearance.
+- **Bounds**: `radius.panel` 0–24 px, `radius.control` 0–16 px, `font.size` 12–16 px,
+  `font.family` up to 120 letters, digits, spaces, commas, quotes and hyphens (the system font
+  always follows as the fallback), `vibrancy` 0–1 (how much of the desktop shows through where
+  the platform blurs it), `density` `comfortable` or `compact` (row and field heights).
+- **Contrast** (WCAG 2.2, measured as people see it: translucent colors over the panel, the
+  panel over the desktop of its appearance). Text, secondary text and text on the accent must
+  meet the minimum (4.5:1 for text on the panel, raised surfaces and the selection; 3:1 for
+  secondary text and text on the accent) or the theme is refused; below the AA target (4.5:1)
+  and for tertiary text, placeholders, the accent and the semantic colors below 3:1 the editor
+  and `theme check` warn. A theme marked `"highContrast": true` is held to AAA: 7:1 for text,
+  4.5:1 for the rest, 3:1 for borders, as errors.
+- **IDs** are reverse-domain like plugins'. `spellbar.` is for the themes that ship with the
+  app: Spellbar (the default), High Contrast, and Paper, Grove, Ember and Midnight, which are
+  also entries of the official marketplace (`themes/<id>/`). The app, `spellbar-plugin theme
+  check` and `pnpm marketplace:check` apply the same rules (one implementation in
+  `@spellbar/ui`'s `theme` module, mirrored for the errors in `spellbar-market`'s `theme`
+  module, with a test that the schema and both agree).
+
+**Where themes come from.** A theme ID is looked up in the user's themes folder
+(`themes/<id>.json` in the config folder, which syncs, written by the editor or by hand),
+then in installed themes (`themes/<id>/theme.json` in the data folder), then among the
+built-in ones; a file that cannot be used is listed with its problems in Settings ›
+Appearance and the default theme shows instead. Both folders are watched: a theme saved in
+the editor, edited by hand or installed applies at once.
+
+**Applying.** The settings file's `[appearance] theme-id` picks the theme and `theme` the
+appearance (system, light or dark). Every window (bar, HUD, settings, onboarding, widgets,
+desktop widgets, the dock) writes the theme's tokens as custom properties on its root; the main
+process injects the theme file into a new window so its first paint is already right. A switch
+fades the colors over in 180 ms, instantly with reduced motion. The
+default theme turns into High Contrast while the system asks for more contrast (SET-9), and
+with the system's forced colors on, themes keep only their sizes and radii. Canvas widgets get
+the theme through their bridge (`spellbar.theme`, `onThemeChange`, and `--spellbar-<token>`
+custom properties on the frame's root; see the widget guide).
+
+**In the store.** Marketplaces list themes like plugins (section 7.1). When a marketplace is
+read, each theme's file is checked and copied into its catalogue with its SHA-256, README and
+screenshots; the official catalogue lists the same, signed with the catalogue. Themes run
+nothing and ask for nothing, so installing has no permission step: the file is checked against
+the catalogue's SHA-256 and the theme rules, written to the themes folder and recorded under
+`[themes]` in `plugins.lock` (section 7.3). The store shows themes as cards with a live preview
+from the file, offers Install, Update (a newer listed version), Use Theme and Uninstall
+(uninstalling the theme in use goes back to the default), and needs no install for themes
+that ship with the app unless the marketplace lists a newer version. Removing a marketplace
+uninstalls its themes or keeps them, like its plugins.
+
+**The editor** (Settings › Appearance): a gallery of every theme (Use, Duplicate, Export, and
+Edit and Delete for the user's own), New Theme (a copy of the one in use), Import, and Get More
+Themes (the store's themes). The editor shows a live preview of the bar's real components
+(search field, results with a selection, tags and hotkeys, the footer with a toast) and a form
+with a failure toast, over a desktop, in either appearance; every color with a swatch (the
+system's picker), its value, **pick from the screen** (the color picker of COLOR-1) and "work it
+out again", with contrast indicators for each pair it is checked in; appearances, corners, text
+size and font, translucency, density and the high-contrast mark; problems as they happen.
+**Save** writes the user's themes folder, **Save and Use** also picks it, **Export** saves the
+file anywhere. **Prepare for Submission** writes `themes/<id>/` into a clone of a marketplace
+repository with `theme.json`, a README and a changelog (both editable first) and screenshots
+of each appearance drawn from the preview's layout and tokens (1280 × 720 PNG), and gives the
+entry to add to `spellbar-marketplace.json`.
 
 ## 8. Protocol adapters (EXT-9)
 

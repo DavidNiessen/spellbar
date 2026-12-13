@@ -1,4 +1,9 @@
-import { type AppearancePreference, detectPlatform, type Platform } from "@spellbar/ui";
+import {
+  type AppearancePreference,
+  DEFAULT_THEME_ID,
+  detectPlatform,
+  type Platform,
+} from "@spellbar/ui";
 
 /** Which window this webview renders. */
 export type View =
@@ -15,6 +20,8 @@ export type View =
 export interface Appearance {
   theme: AppearancePreference;
   reduceMotion: boolean;
+  /** The theme's ID (EXT-10). */
+  themeId: string;
 }
 
 /** Facts about the host, injected by the main process before the first paint. */
@@ -25,6 +32,8 @@ export interface SpellbarEnv {
   vibrancy: boolean;
   /** The appearance from the settings file, when the window was created. */
   appearance: Appearance;
+  /** The file of the theme in use when it is not built in, for the first paint. */
+  themeSource: string | null;
   /** The settings page to open first (settings window only). */
   page: string | null;
   /** The placement a desktop widget's window shows. */
@@ -39,6 +48,7 @@ interface Injected {
   platform: Platform;
   vibrancy: boolean;
   appearance?: Appearance;
+  themeSource?: string | null;
   extra?: { page?: string | null; instance?: string | null } | null;
 }
 
@@ -48,11 +58,15 @@ declare global {
   }
 }
 
-const DEFAULT_APPEARANCE: Appearance = { theme: "system", reduceMotion: false };
+const DEFAULT_APPEARANCE: Appearance = {
+  theme: "system",
+  reduceMotion: false,
+  themeId: DEFAULT_THEME_ID,
+};
 
 /**
  * Reads the environment. Outside the app (vite dev server, tests, screenshots) it falls back
- * to query parameters: `?view=hud&platform=macos&vibrancy=1&theme=dark&page=clipboard`; the
+ * to query parameters: `?view=hud&platform=macos&vibrancy=1&theme=dark&themeId=spellbar.ember&page=clipboard`; the
  * settings and onboarding pages (`settings.html`, `onboarding.html`) are their own views.
  */
 export function readEnv(location: Location = window.location): SpellbarEnv {
@@ -62,7 +76,8 @@ export function readEnv(location: Location = window.location): SpellbarEnv {
       view: injected.view,
       platform: injected.platform,
       vibrancy: injected.vibrancy,
-      appearance: injected.appearance ?? DEFAULT_APPEARANCE,
+      appearance: { ...DEFAULT_APPEARANCE, ...injected.appearance },
+      themeSource: injected.themeSource ?? null,
       page: injected.extra?.page ?? null,
       instance: injected.extra?.instance ?? null,
       host: "tauri",
@@ -83,7 +98,9 @@ export function readEnv(location: Location = window.location): SpellbarEnv {
     appearance: {
       theme: theme === "light" || theme === "dark" ? theme : "system",
       reduceMotion: params.get("reduceMotion") === "1",
+      themeId: params.get("themeId") ?? DEFAULT_THEME_ID,
     },
+    themeSource: null,
     page: params.get("page"),
     instance: params.get("instance"),
     host: "browser",

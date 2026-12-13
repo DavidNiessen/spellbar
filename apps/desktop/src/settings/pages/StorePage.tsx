@@ -12,10 +12,12 @@ import {
   Path,
   rowAnchor,
   Section,
+  Segmented,
   Select,
   SettingRow,
   Switch,
 } from "../controls";
+import { ThemeListings, ThemeStorePage, themeMatches } from "../themes/StoreThemes";
 import type {
   StoreCapability,
   StoreCatalogue,
@@ -30,6 +32,16 @@ import styles from "./pages.module.css";
 /** The tab of all marketplaces' plugins, and the one that manages marketplaces. */
 const ALL = "";
 const MANAGE = "\u0000manage";
+
+/** Set by "Get More Themes": the store opens at its themes. */
+let themesNext = false;
+
+/** Makes the store open at its themes the next time it is shown. */
+export function showStoreThemes() {
+  themesNext = true;
+}
+
+type Kind = "plugins" | "themes";
 
 /** "Developer Tools" for `developer-tools`. */
 export function categoryTitle(category: string): string {
@@ -64,13 +76,18 @@ export function fetchedText(fetchedAt: number | null, now = Date.now()): string 
  * new.
  */
 export function StorePage() {
-  const { backend } = useSettings();
+  const { backend, settings } = useSettings();
   const [catalogue, setCatalogue] = useState<StoreCatalogue | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [tab, setTab] = useState(ALL);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [open, setOpen] = useState<{ marketplace: string; id: string } | null>(null);
+  const [kind, setKind] = useState<Kind>(() => {
+    const themes = themesNext;
+    themesNext = false;
+    return themes ? "themes" : "plugins";
+  });
   const [plan, setPlan] = useState<StorePlan | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -97,6 +114,7 @@ export function StorePage() {
 
   const show = useCallback((target: StoreTarget) => {
     setTab(target.marketplace ?? ALL);
+    if (target.plugin) setKind(target.plugin === "themes" ? "themes" : "plugins");
     setOpen(
       target.marketplace && target.plugin
         ? { marketplace: target.marketplace, id: target.plugin }
@@ -134,6 +152,17 @@ export function StorePage() {
 
   if (problem) return <Banner tone="danger">{problem}</Banner>;
   if (!catalogue) return <p className={styles.empty}>Loading the store…</p>;
+  const themes = catalogue.themes
+    .filter((listing) => tab === ALL || listing.marketplace === tab)
+    .filter((listing) => themeMatches(listing, query));
+  const themeOpen =
+    open &&
+    !catalogue.listings.some(
+      (listing) => listing.marketplace === open.marketplace && listing.id === open.id,
+    ) &&
+    catalogue.themes.some(
+      (listing) => listing.marketplace === open.marketplace && listing.id === open.id,
+    );
 
   const official = catalogue.marketplaces.find((marketplace) => marketplace.official);
   const tabs = [
@@ -174,6 +203,15 @@ export function StorePage() {
           }
           busy={busy === "direct"}
         />
+      ) : open && (themeOpen || kind === "themes") ? (
+        <ThemeStorePage
+          key={`${open.marketplace}/${open.id}`}
+          marketplace={open.marketplace}
+          id={open.id}
+          revision={revision}
+          onBack={() => setOpen(null)}
+          onChanged={() => void load()}
+        />
       ) : open ? (
         <PluginPage
           key={`${open.marketplace}/${open.id}`}
@@ -193,27 +231,45 @@ export function StorePage() {
             </p>
           ) : null}
           <div className={styles.storeFilters}>
+            <Segmented
+              label="Show"
+              value={kind}
+              options={[
+                { value: "plugins", label: "Plugins" },
+                { value: "themes", label: `Themes (${catalogue.themes.length})` },
+              ]}
+              onChange={(value) => setKind(value as Kind)}
+            />
             <label className={styles.filter}>
               <Search size={15} aria-hidden="true" />
               <input
                 type="search"
-                placeholder="Search plugins"
-                aria-label="Search plugins"
+                placeholder={kind === "themes" ? "Search themes" : "Search plugins"}
+                aria-label={kind === "themes" ? "Search themes" : "Search plugins"}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
             </label>
-            <Select
-              label="Category"
-              value={category}
-              options={[
-                { value: "", label: "All Categories" },
-                ...catalogue.categories.map((value) => ({ value, label: categoryTitle(value) })),
-              ]}
-              onChange={setCategory}
-            />
+            {kind === "plugins" ? (
+              <Select
+                label="Category"
+                value={category}
+                options={[
+                  { value: "", label: "All Categories" },
+                  ...catalogue.categories.map((value) => ({ value, label: categoryTitle(value) })),
+                ]}
+                onChange={setCategory}
+              />
+            ) : null}
           </div>
-          {shown.length === 0 ? (
+          {kind === "themes" ? (
+            <ThemeListings
+              themes={themes}
+              showMarketplace={tab === ALL}
+              inUse={settings.appearance.themeId}
+              onOpen={(listing) => setOpen({ marketplace: listing.marketplace, id: listing.id })}
+            />
+          ) : shown.length === 0 ? (
             <p className={styles.empty}>
               {catalogue.listings.length === 0
                 ? "No plugins yet. Add a marketplace under Manage, or install from a git repository or folder."

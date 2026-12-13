@@ -349,3 +349,108 @@ approved-at = 2
         assert!(PluginsLock::parse(edit).is_err(), "app on {what}");
     }
 }
+
+static THEME: LazyLock<jsonschema::Validator> =
+    LazyLock::new(|| compile(include_str!("../../../schemas/theme.v1.json")));
+
+/// Theme files: the schema and the app agree on every rule the schema can express (contrast
+/// is checked by the app only).
+#[test]
+fn theme_schema_and_app_agree() {
+    let base: Value =
+        serde_json::from_str(include_str!("../../../themes/spellbar.midnight/theme.json"))
+            .expect("JSON");
+    let theme = |change: &dyn Fn(&mut Value)| {
+        let mut value = base.clone();
+        change(&mut value);
+        value
+    };
+    let cases: Vec<(&str, Value, bool)> = vec![
+        ("a dark-only theme", theme(&|_| {}), true),
+        (
+            "both appearances",
+            serde_json::from_str(include_str!("../../../themes/spellbar.paper/theme.json"))
+                .expect("JSON"),
+            true,
+        ),
+        (
+            "the fewest keys",
+            json!({
+                "format": 1, "id": "acme.min", "name": "Min", "version": "0.1.0", "author": "A",
+                "colors": { "light": { "panel": "#fff", "text": "#000", "textSecondary": "#444", "accent": "#0047ab" } }
+            }),
+            true,
+        ),
+        ("an unknown key", theme(&|v| v["shadow"] = json!(1)), false),
+        (
+            "an unknown role",
+            theme(&|v| v["colors"]["dark"]["glow"] = json!("#fff")),
+            false,
+        ),
+        (
+            "an unknown appearance",
+            theme(&|v| v["colors"]["sepia"] = v["colors"]["dark"].clone()),
+            false,
+        ),
+        ("no appearance", theme(&|v| v["colors"] = json!({})), false),
+        (
+            "a missing role",
+            theme(&|v| {
+                v["colors"]["dark"]
+                    .as_object_mut()
+                    .map(|o| o.remove("accent"));
+            }),
+            false,
+        ),
+        (
+            "a named color",
+            theme(&|v| v["colors"]["dark"]["accent"] = json!("cyan")),
+            false,
+        ),
+        ("a bad ID", theme(&|v| v["id"] = json!("Midnight")), false),
+        (
+            "a bad version",
+            theme(&|v| v["version"] = json!("1.0")),
+            false,
+        ),
+        ("another format", theme(&|v| v["format"] = json!(2)), false),
+        (
+            "a wide radius",
+            theme(&|v| v["radius"]["panel"] = json!(40)),
+            false,
+        ),
+        (
+            "a tiny font",
+            theme(&|v| v["font"]["size"] = json!(9)),
+            false,
+        ),
+        (
+            "CSS in the font",
+            theme(&|v| v["font"]["family"] = json!("x; color: red")),
+            false,
+        ),
+        (
+            "too much vibrancy",
+            theme(&|v| v["vibrancy"] = json!(1.5)),
+            false,
+        ),
+        (
+            "another density",
+            theme(&|v| v["density"] = json!("cozy")),
+            false,
+        ),
+        (
+            "an http homepage",
+            theme(&|v| v["homepage"] = json!("http://example.com")),
+            false,
+        ),
+    ];
+    for (what, document, valid) in cases {
+        assert_eq!(THEME.is_valid(&document), valid, "schema on {what}");
+        assert_eq!(
+            crate::theme::check_theme(&document.to_string()).is_ok(),
+            valid,
+            "app on {what}"
+        );
+    }
+}

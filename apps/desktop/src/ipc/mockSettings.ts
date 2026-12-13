@@ -19,6 +19,7 @@ import type {
 } from "../settings/types";
 import { createMockPrivacy } from "./mockPrivacy";
 import { createMockStore } from "./mockStore";
+import { createMockThemes } from "./mockThemes";
 
 /** Rejects like a command does: `{ kind, message }`. */
 function invalid(message: string): never {
@@ -111,7 +112,7 @@ function initialGroups(): CommandGroup[] {
 
 const DEFAULT_SETTINGS: Settings = {
   general: { launchAtLogin: false, showInTray: true },
-  appearance: { theme: "system", reduceMotion: false },
+  appearance: { theme: "system", themeId: "spellbar.default", reduceMotion: false },
   bar: { hotkey: "Alt+Space", popToRootAfter: 90 },
   fallbacks: { order: [], disabled: [] },
   clipboard: {
@@ -138,6 +139,7 @@ const KEYS: Record<SettingChange["setting"], string> = {
   showInTray: "general.show-in-tray",
   theme: "appearance.theme",
   reduceMotion: "appearance.reduce-motion",
+  themeId: "appearance.theme-id",
   hotkey: "bar.hotkey",
   popToRootAfter: "bar.pop-to-root-after",
   fallbackOrder: "fallbacks.order",
@@ -228,6 +230,9 @@ function apply(settings: Settings, change: SettingChange): Settings {
       break;
     case "reduceMotion":
       next.appearance.reduceMotion = change.value;
+      break;
+    case "themeId":
+      next.appearance.themeId = change.value;
       break;
     case "hotkey":
       next.bar.hotkey = change.value;
@@ -514,6 +519,16 @@ export function createMockSettingsBackend({
   const groups = initialGroups();
   const extensions = mockExtensions();
   const store = createMockStore();
+  const themes = createMockThemes({
+    inUse: () => state.settings.appearance.themeId,
+    forget: () => {
+      state = {
+        ...state,
+        settings: apply(state.settings, { setting: "themeId", value: "spellbar.default" }),
+      };
+      queueMicrotask(announce);
+    },
+  });
   const privacy = createMockPrivacy((ids) => {
     state = {
       ...state,
@@ -819,6 +834,10 @@ export function createMockSettingsBackend({
       };
     },
     ...store,
+    ...themes,
+    async storeCatalogue() {
+      return { ...(await store.storeCatalogue()), themes: themes.catalogueThemes() };
+    },
     async openUrl() {},
     async openOnboarding() {
       await wait();

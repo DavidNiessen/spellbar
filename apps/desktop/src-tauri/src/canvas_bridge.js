@@ -16,6 +16,23 @@
   let nextId = 1;
   const pending = new Map();
   const sizeListeners = new Set();
+  const themeListeners = new Set();
+  let theme = { appearance: "dark", id: "spellbar.default", tokens: {} };
+  // The page's own root gets the theme as `--spellbar-*` custom properties and `data-theme`,
+  // so a stylesheet can follow the app's look without script.
+  let themed = [];
+  const applyTheme = () => {
+    const root = document.documentElement;
+    for (const name of themed) root.style.removeProperty(name);
+    themed = [];
+    for (const [key, value] of Object.entries(theme.tokens)) {
+      const name = `--spellbar-${key}`;
+      root.style.setProperty(name, value);
+      themed.push(name);
+    }
+    root.dataset.theme = theme.appearance;
+    root.style.colorScheme = theme.appearance;
+  };
 
   const post = (message) => parentWindow.postMessage({ spellbar: 1, ...message }, "*");
 
@@ -100,6 +117,20 @@
         size = String(message.size);
         for (const listener of sizeListeners) listener(size);
         return;
+      case "theme": {
+        const next = message.theme ?? {};
+        const tokens = {};
+        for (const [key, value] of Object.entries(next.tokens ?? {}))
+          if (/^[a-z0-9-]+$/.test(key)) tokens[key] = String(value);
+        theme = Object.freeze({
+          appearance: next.appearance === "light" ? "light" : "dark",
+          id: String(next.id ?? "spellbar.default"),
+          tokens: Object.freeze(tokens),
+        });
+        applyTheme();
+        for (const listener of themeListeners) listener(theme);
+        return;
+      }
       case "ping": {
         const memory = performance.memory ? performance.memory.usedJSHeapSize : null;
         post({ type: "pong", ping: message.ping, memory });
@@ -117,6 +148,19 @@
     onResize(listener) {
       sizeListeners.add(listener);
       return () => sizeListeners.delete(listener);
+    },
+    /**
+     * The app's look: `appearance` ("light" or "dark"), the theme's `id` and its design
+     * `tokens` (such as `accent`, `text`, `panel`, `radius-md`), which the page's root also
+     * has as `--spellbar-<token>` custom properties.
+     */
+    get theme() {
+      return theme;
+    },
+    /** Calls `listener` with the new look when the user switches theme or appearance. */
+    onThemeChange(listener) {
+      themeListeners.add(listener);
+      return () => themeListeners.delete(listener);
     },
     /** Whether the widget is on screen; animations pause while it is not. */
     get visible() {
