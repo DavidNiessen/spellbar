@@ -8,6 +8,7 @@
 //!
 //! [appearance]
 //! theme = "system"            # "light" or "dark"
+//! theme-id = "spellbar.paper" # the theme (EXT-10): built in, installed or in the themes folder
 //! reduce-motion = false       # on top of the system's setting
 //!
 //! [bar]
@@ -96,6 +97,8 @@ pub const DEFAULT_MAX_ITEMS: u32 = 1000;
 pub const MAX_MAX_ITEMS: u32 = 100_000;
 /// Widest gap between windows, in pixels.
 pub const MAX_GAP: u32 = 64;
+/// The theme windows show until the user picks another one.
+pub const DEFAULT_THEME_ID: &str = "spellbar.default";
 
 /// Header of a new settings file.
 const HEADER: &str = "\
@@ -108,6 +111,7 @@ mod keys {
     pub const LAUNCH_AT_LOGIN: (&str, &str) = ("general", "launch-at-login");
     pub const SHOW_IN_TRAY: (&str, &str) = ("general", "show-in-tray");
     pub const THEME: (&str, &str) = ("appearance", "theme");
+    pub const THEME_ID: (&str, &str) = ("appearance", "theme-id");
     pub const REDUCE_MOTION: (&str, &str) = ("appearance", "reduce-motion");
     pub const HOTKEY: (&str, &str) = ("bar", "hotkey");
     pub const POP_TO_ROOT_AFTER: (&str, &str) = ("bar", "pop-to-root-after");
@@ -143,6 +147,7 @@ mod keys {
         LAUNCH_AT_LOGIN,
         SHOW_IN_TRAY,
         THEME,
+        THEME_ID,
         REDUCE_MOTION,
         HOTKEY,
         POP_TO_ROOT_AFTER,
@@ -277,6 +282,9 @@ pub struct General {
 pub struct Appearance {
     /// Light, dark or the system's.
     pub theme: Theme,
+    /// The theme's ID (EXT-10): built in, installed from a marketplace or in the user's
+    /// themes folder. Windows show the default theme when no theme has this ID.
+    pub theme_id: String,
     /// Turn animations off even when the system does not ask for it.
     pub reduce_motion: bool,
 }
@@ -537,6 +545,7 @@ impl Default for Settings {
             },
             appearance: Appearance {
                 theme: Theme::System,
+                theme_id: DEFAULT_THEME_ID.to_owned(),
                 reduce_motion: false,
             },
             bar: Bar {
@@ -587,6 +596,8 @@ pub enum SettingChange {
     ShowInTray(bool),
     /// Light, dark or the system's.
     Theme(Theme),
+    /// The theme by ID; the default one for `spellbar.default`.
+    ThemeId(String),
     /// Reduce motion.
     ReduceMotion(bool),
     /// The bar's hotkey; empty for none.
@@ -657,6 +668,7 @@ impl SettingChange {
             Self::LaunchAtLogin(_) => keys::LAUNCH_AT_LOGIN,
             Self::ShowInTray(_) => keys::SHOW_IN_TRAY,
             Self::Theme(_) => keys::THEME,
+            Self::ThemeId(_) => keys::THEME_ID,
             Self::ReduceMotion(_) => keys::REDUCE_MOTION,
             Self::Hotkey(_) => keys::HOTKEY,
             Self::PopToRootAfter(_) => keys::POP_TO_ROOT_AFTER,
@@ -742,6 +754,12 @@ impl SettingChange {
                     return None;
                 }
                 Value::from(name.trim())
+            }
+            Self::ThemeId(id) => {
+                if id == DEFAULT_THEME_ID {
+                    return None;
+                }
+                Value::from(id.as_str())
             }
             Self::FileRoots(roots)
             | Self::ProjectRoots(roots)
@@ -902,6 +920,20 @@ fn table_mut<'a>(
         })
 }
 
+/// Whether `text` is a theme ID: reverse-DNS like plugin IDs (`acme.midnight`).
+pub fn is_theme_id(text: &str) -> bool {
+    let slug = |part: &str| {
+        !part.is_empty()
+            && !part.starts_with('-')
+            && !part.ends_with('-')
+            && !part.contains("--")
+            && part
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    };
+    text.len() <= 64 && text.split('.').count() >= 2 && text.split('.').all(slug)
+}
+
 /// A list of strings, one per line when there are several.
 fn string_array(items: &[String]) -> Array {
     let mut array: Array = items.iter().map(String::as_str).collect();
@@ -939,6 +971,13 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
                     "\"system\", \"light\" or \"dark\"",
                 )
                 .unwrap_or(defaults.appearance.theme),
+            theme_id: reader
+                .choice(
+                    keys::THEME_ID,
+                    |text| is_theme_id(text).then(|| text.to_owned()),
+                    "a theme ID such as \"spellbar.default\"",
+                )
+                .unwrap_or(defaults.appearance.theme_id),
             reduce_motion: reader
                 .boolean(keys::REDUCE_MOTION)
                 .unwrap_or(defaults.appearance.reduce_motion),

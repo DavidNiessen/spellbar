@@ -9,6 +9,7 @@
 //! - [`UserFile::watch`] calls back when the file changes on disk, after changes settle, so a
 //!   hand edit takes effect without a restart. Writes made through the same [`UserFile`] are
 //!   not reported back: the app already knows what it wrote.
+//! - [`watch_folder`] does the same for a folder of files read as a whole, such as themes.
 //! - [`ConfigStore`] keeps a parsed file in memory and in step with the disk, and saves edits
 //!   without overwriting what the user changed by hand.
 //! - [`list`] reads and edits lists of TOML tables such as `[[snippets]]` in place, so
@@ -198,6 +199,68 @@ impl UserFile {
     }
 }
 
+/// Calls `on_change` whenever a file in `dir` (and its subfolders when `recursive`) is
+/// created, changed or deleted, after changes settle for [`DEBOUNCE`]. Files whose names start
+/// with a dot (such as the temporary files of [`UserFile::write`]) are left out. The callback
+/// runs on the watcher's thread; watching stops when the returned value is dropped.
+///
+/// For folders of user files the app reads as a whole, such as themes, where every change
+/// means reading the folder again.
+///
+/// # Errors
+///
+/// Fails when the folder cannot be created or watched.
+pub fn watch_folder(
+    dir: &Path,
+    recursive: bool,
+    mut on_change: impl FnMut() + Send + 'static,
+) -> io::Result<FileWatch> {
+    fs::create_dir_all(dir)?;
+    let (sender, receiver) = mpsc::channel();
+    let mut watcher = notify::recommended_watcher(move |result: notify::Result<Event>| {
+        match result {
+            Ok(event)
+                if is_change(event.kind)
+                    && event.paths.iter().any(|path| {
+                        path.file_name()
+                            .is_some_and(|name| !name.to_string_lossy().starts_with('.'))
+                    }) =>
+            {
+                // The receiver only goes away while the watch is being dropped.
+                let _ = sender.send(());
+            }
+            Ok(_) => {}
+            Err(error) => log::warn!("folder watcher error: {error}"),
+        }
+    })
+    .map_err(io::Error::other)?;
+    watcher
+        .watch(
+            dir,
+            if recursive {
+                RecursiveMode::Recursive
+            } else {
+                RecursiveMode::NonRecursive
+            },
+        )
+        .map_err(io::Error::other)?;
+    std::thread::Builder::new()
+        .name("folder-watch".into())
+        .spawn(move || {
+            while receiver.recv().is_ok() {
+                loop {
+                    match receiver.recv_timeout(DEBOUNCE) {
+                        Ok(()) => {}
+                        Err(RecvTimeoutError::Timeout) => break,
+                        Err(RecvTimeoutError::Disconnected) => return,
+                    }
+                }
+                on_change();
+            }
+        })?;
+    Ok(FileWatch { _watcher: watcher })
+}
+
 /// What a look at the file on disk found.
 enum Disk {
     /// It holds what the app last read or wrote.
@@ -317,6 +380,29 @@ mod tests {
 
         fs::remove_file(file.path()).expect("deleted");
         assert_eq!(wait_for(&receiver), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn folder_changes_are_reported_once_settled() {
+        let dir = temp_dir("folder");
+        let (sender, receiver) = mpsc::channel();
+        let _watch = watch_folder(&dir, true, move || {
+            let _ = sender.send(());
+        })
+        .expect("watching");
+        let nested = dir.join("acme.midnight");
+        fs::create_dir_all(&nested).expect("folder");
+        fs::write(nested.join("theme.json"), "{}").expect("written");
+        fs::write(dir.join("a.json"), "{}").expect("written");
+        assert!(receiver.recv_timeout(Duration::from_secs(5)).is_ok());
+        // Several changes in a row are one report.
+        assert!(receiver.recv_timeout(DEBOUNCE * 3).is_err());
+        // Hidden files, like the temporary files of writes, are not reported.
+        fs::write(dir.join(".a.json.1.tmp"), "{}").expect("written");
+        assert!(receiver.recv_timeout(DEBOUNCE * 3).is_err());
+        fs::remove_file(dir.join("a.json")).expect("deleted");
+        assert!(receiver.recv_timeout(Duration::from_secs(5)).is_ok());
         let _ = fs::remove_dir_all(&dir);
     }
 }
