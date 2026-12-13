@@ -434,3 +434,18 @@ fn skips_what_cannot_hold_projects() {
     );
     assert_eq!(paths.len(), 3);
 }
+
+#[test]
+fn an_empty_scan_of_the_home_folder_names_it() {
+    let home = tempfile::tempdir().expect("home");
+    let developer = developer(home.path(), Arc::new(FakeHost::default()));
+    developer.scan();
+    let mut view = ProjectsView::new(developer);
+    let empty = list(&mut view).empty.expect("empty view");
+    assert_eq!(
+        empty.description.as_deref(),
+        Some(
+            "No git repositories in your home folder. Choose project folders in Settings › Developer."
+        )
+    );
+}
