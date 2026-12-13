@@ -111,8 +111,9 @@ Tab moves between them and ↵ runs it. Spellbar remembers the last values.
 
 ## Fallbacks
 
-When you type something, the end of the list offers to use it with **fallback commands**:
-search the web, search files, ask AI, or any command that takes text. Choose and order them in
+When you type something, the end of the list offers to use it with **fallback commands**. Out
+of the box that is **Search the Web**; add any command that takes text, such as an **Ask …**
+AI preset, a quicklink with an argument or a script command, and choose their order in
 Settings › Fallback Commands.
 
 ## Scopes
@@ -134,7 +135,8 @@ Start a query with a scope keyword and a space to search only one source:
 | `>` | run a program or shell command |
 
 The keyword becomes a chip in the search field. With nothing typed, Tab goes through the
-scopes; Backspace on an empty field removes the chip. Change the keywords, or turn a scope off,
+scopes; Backspace on an empty field turns the chip back into its keyword so you can change it,
+and Esc removes it. Change the keywords, or turn a scope off,
 in the `[scopes]` table of `commands.toml`.
 
 ## Size and compact mode
