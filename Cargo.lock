@@ -6635,6 +6635,7 @@ dependencies = [
  "sha1",
  "sha2 0.11.3",
  "specta",
+ "spellbar-ai",
  "spellbar-broker",
  "spellbar-calc",
  "spellbar-config",
