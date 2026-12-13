@@ -35,6 +35,8 @@ export interface Entry {
   hotkey: string | null;
   accessories: Accessory[];
   matchRanges: TextRange[];
+  /** Parts of the subtitle to emphasise, such as the words a content search found. */
+  subtitleRanges?: TextRange[];
   actions: ActionSpec[];
 }
 

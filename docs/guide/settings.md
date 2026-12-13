@@ -59,10 +59,14 @@ reduce-motion = false
 history = true
 keep-days = 30
 max-items = 1000
+recognize-text = true       # read text and QR codes in copied images
 
 [files]
 roots = ["~"]
 include-hidden = false
+content-index = true        # Spellbar's own index of what is inside files
+content-max-mb = 25
+content-excluded = ["~/Archive"]
 
 [window-management]
 gap = 8

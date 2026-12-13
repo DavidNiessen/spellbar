@@ -195,6 +195,8 @@ pub enum DataStoreKind {
     Clipboard,
     /// The names and paths of indexed files.
     FileIndex,
+    /// The text inside indexed files, and the text recognized in images.
+    ContentIndex,
     /// What ranking learned from the results picked.
     Ranking,
     /// Searches typed in root search.
@@ -418,9 +420,29 @@ fn data_stores(state: &AppState, data_dir: Option<&Path>) -> Vec<DataStore> {
                 .unwrap_or_default(),
         ),
     };
+    let content_index = DataStore {
+        kind: DataStoreKind::ContentIndex,
+        available: state
+            .files
+            .as_ref()
+            .is_some_and(|files| files.content_index.is_enabled()),
+        entries: number(
+            state
+                .files
+                .as_ref()
+                .map_or(0, |files| files.content_index.status().indexed),
+        ),
+        bytes: number(
+            state
+                .files
+                .as_ref()
+                .map_or(0, |files| files.content_index.status().disk_bytes),
+        ),
+    };
     vec![
         clipboard,
         file_index,
+        content_index,
         from_usage(DataStoreKind::Ranking, |usage| usage.frecency),
         from_usage(DataStoreKind::SearchHistory, |usage| usage.search_history),
         from_usage(DataStoreKind::Arguments, |usage| usage.arguments),
@@ -672,6 +694,14 @@ pub async fn clear_data_store(
                 .as_ref()
                 .ok_or_else(|| failed("File search is not available"))?
                 .index
+                .rebuild();
+        }
+        DataStoreKind::ContentIndex => {
+            state
+                .files
+                .as_ref()
+                .ok_or_else(|| failed("File search is not available"))?
+                .content_index
                 .rebuild();
         }
         DataStoreKind::Ranking => state.engine.reset_all_ranking().map_err(failed)?,

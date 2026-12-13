@@ -208,6 +208,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             settings::pim_status,
             settings::request_pim_access,
             settings::rebuild_file_index,
+            settings::rebuild_content_index,
             settings::file_ignore_rules,
             settings::save_file_ignore_rules,
             settings::pick_folder,

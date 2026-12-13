@@ -30,6 +30,7 @@ spellbar-builtins = { workspace = true, features = ["specta"] }
 spellbar-config.workspace = true
 spellbar-emoji.workspace = true
 spellbar-index.workspace = true
+spellbar-content.workspace = true
 spellbar-platform.workspace = true
 spellbar-plugin.workspace = true
 spellbar-broker.workspace = true

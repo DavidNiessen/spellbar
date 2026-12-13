@@ -396,6 +396,63 @@ impl ClipboardHistory {
         }))
     }
 
+    /// Adds a format to a clip after it was copied, or replaces it: text the app derived from
+    /// the copy, such as the text recognised in an image. Encrypted like the copy's own
+    /// formats; the clip's size counts it. Returns whether clip `id` exists.
+    pub fn set_format(&self, id: i64, format: &str, bytes: &[u8]) -> Result<bool> {
+        if format.is_empty()
+            || format.len() > MAX_FORMAT_NAME_BYTES
+            || format.chars().any(char::is_control)
+        {
+            return Err(Error::InvalidClip {
+                reason: format!("invalid format name {format:?}"),
+            });
+        }
+        let identity_hash: Option<Vec<u8>> = {
+            let conn = self.store.conn();
+            conn.prepare_cached("SELECT identity_hash FROM clipboard_clips WHERE id = ?1")?
+                .query_row([id], |row| row.get(0))
+                .optional()?
+        };
+        let Some(identity_hash) = identity_hash else {
+            return Ok(false);
+        };
+        let identity_hash: [u8; HASH_LEN] =
+            identity_hash.try_into().map_err(|_| Error::Decryption {
+                clip_id: id,
+                format: format.to_owned(),
+            })?;
+        let (nonce, ciphertext) = self.shared.keys.encrypt(&identity_hash, format, bytes)?;
+        let added = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
+        self.write(|tx, _| {
+            let old: Option<i64> = tx
+                .prepare_cached(
+                    "SELECT length(ciphertext) FROM clipboard_formats
+                     WHERE clip_id = ?1 AND format = ?2",
+                )?
+                .query_row(params![id, format], |row| row.get(0))
+                .optional()?;
+            let inserted = tx
+                .prepare_cached(
+                    "INSERT INTO clipboard_formats (clip_id, format, nonce, ciphertext)
+                     SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM clipboard_clips WHERE id = ?1)
+                     ON CONFLICT (clip_id, format)
+                     DO UPDATE SET nonce = excluded.nonce, ciphertext = excluded.ciphertext",
+                )?
+                .execute(params![id, format, nonce.as_slice(), ciphertext])?;
+            if inserted == 0 {
+                return Ok(false);
+            }
+            // The tag is 16 bytes of the ciphertext.
+            let removed = old.map_or(0, |len| (len - 16).max(0));
+            tx.prepare_cached(
+                "UPDATE clipboard_clips SET byte_size = max(0, byte_size - ?2 + ?3) WHERE id = ?1",
+            )?
+            .execute(params![id, removed, added])?;
+            Ok(true)
+        })
+    }
+
     /// Pins or unpins a clip. Pinned clips are listed first and never pruned. Pinning a
     /// pinned clip keeps its pin time. Returns whether clip `id` exists.
     pub fn set_pinned(&self, id: i64, pinned: bool) -> Result<bool> {
@@ -688,6 +745,53 @@ mod tests {
             Store::open_in_memory_with(StoreOptions::default(), clock.clone()).expect("open");
         let history = store.clipboard(key(1), options).expect("clipboard");
         (clock, history)
+    }
+
+    #[test]
+    fn formats_can_be_added_later_encrypted() {
+        let (_, history) = open(ClipboardOptions::default());
+        let id = history
+            .add(&NewClip {
+                kind: ClipKind::Image,
+                formats: &[("image/png", b"png bytes")],
+                identity: b"png bytes",
+                source_app_id: None,
+                source_app_name: None,
+            })
+            .expect("add");
+        assert!(
+            history
+                .set_format(id, "text/plain;recognized", b"Invoice 42")
+                .expect("set")
+        );
+        assert_eq!(
+            history
+                .format(id, "text/plain;recognized")
+                .expect("read")
+                .as_deref(),
+            Some(b"Invoice 42".as_slice())
+        );
+        assert!(
+            history
+                .set_format(id, "text/plain;recognized", b"Invoice")
+                .expect("set")
+        );
+        assert_eq!(
+            history
+                .format(id, "text/plain;recognized")
+                .expect("read")
+                .as_deref(),
+            Some(b"Invoice".as_slice())
+        );
+        let meta = history.get(id).expect("get").expect("clip");
+        assert_eq!(meta.byte_size, 9 + 7);
+        assert_eq!(meta.formats, ["image/png", "text/plain;recognized"]);
+        assert!(
+            !history
+                .set_format(id + 1, "text/plain;recognized", b"x")
+                .expect("set")
+        );
+        assert!(history.set_format(id, "", b"x").is_err());
     }
 
     /// Adds plain text whose identity is the text itself.

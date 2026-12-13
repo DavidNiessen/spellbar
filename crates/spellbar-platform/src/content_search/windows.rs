@@ -297,6 +297,7 @@ fn read_row(rowset: &IRowset, accessor: HACCESSOR, handle: usize) -> Option<Cont
         path: PathBuf::from(path),
         modified,
         snippet: None,
+        recognized: false,
     })
 }
 

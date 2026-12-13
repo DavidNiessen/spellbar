@@ -22,6 +22,7 @@ spellbar-config.workspace = true
 spellbar-core.workspace = true
 spellbar-emoji.workspace = true
 spellbar-index.workspace = true
+spellbar-content.workspace = true
 spellbar-placeholders.workspace = true
 spellbar-plugin.workspace = true
 spellbar-broker.workspace = true
@@ -32,6 +33,7 @@ jiff.workspace = true
 log.workspace = true
 notify.workspace = true
 plist.workspace = true
+rqrr.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -46,6 +48,7 @@ zip.workspace = true
 specta = { workspace = true, optional = true }
 
 [dev-dependencies]
+qrcode.workspace = true
 tempfile.workspace = true
 
 [lints]

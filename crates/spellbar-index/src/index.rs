@@ -75,6 +75,36 @@ pub struct FileMatch {
     pub highlights: Vec<Range<u32>>,
 }
 
+/// What changed in the index, for those that follow it, such as the content index.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IndexChange {
+    /// Folders that were read again or are gone: files in them may be new or gone, and
+    /// folders below a gone one are gone too.
+    pub folders: Vec<PathBuf>,
+    /// Files whose contents were written.
+    pub files: Vec<PathBuf>,
+    /// Anything may have changed: the roots were crawled or checked, or the watcher lost
+    /// events. Followers compare everything they keep with the index.
+    pub everything: bool,
+}
+
+impl IndexChange {
+    fn everything() -> Self {
+        Self {
+            everything: true,
+            ..Self::default()
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        !self.everything && self.folders.is_empty() && self.files.is_empty()
+    }
+}
+
+/// Called with each change of the index, on the index's worker thread: it should only take
+/// note and return.
+type Listener = Arc<dyn Fn(&IndexChange) + Send + Sync>;
+
 /// The best matches of a query.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SearchResults {
@@ -111,7 +141,6 @@ impl Config {
     }
 }
 
-#[derive(Debug)]
 struct Shared {
     tree: RwLock<Tree>,
     config: RwLock<Arc<Config>>,
@@ -119,6 +148,32 @@ struct Shared {
     /// Interrupts a running crawl: set on shutdown and new configurations.
     interrupt: AtomicBool,
     snapshot: Option<PathBuf>,
+    listeners: RwLock<Vec<Listener>>,
+}
+
+impl std::fmt::Debug for Shared {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Shared")
+            .field("status", &*lock(&self.status))
+            .field("snapshot", &self.snapshot)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Shared {
+    fn notify(&self, change: &IndexChange) {
+        if change.is_empty() {
+            return;
+        }
+        let listeners = self
+            .listeners
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        for listener in listeners {
+            listener(change);
+        }
+    }
 }
 
 /// The file index (FILE-1): names and paths of everything below the roots, kept up to date by
@@ -151,6 +206,7 @@ impl FileIndex {
                 }),
                 interrupt: AtomicBool::new(false),
                 snapshot,
+                listeners: RwLock::new(Vec::new()),
             }),
             sender: Mutex::new(None),
             worker: Mutex::new(None),
@@ -276,7 +332,60 @@ impl FileIndex {
             let parent = tree.node(node).parent;
             tree.remove(node);
             tree.stamps.remove(&parent);
+            drop(tree);
+            self.shared.notify(&IndexChange {
+                folders: path.parent().map(Path::to_path_buf).into_iter().collect(),
+                ..IndexChange::default()
+            });
         }
+    }
+
+    /// Calls `listener` with every change of the index from now on, on the index's worker
+    /// thread (or the thread of [`forget`](Self::forget)). It should only take note: the
+    /// index waits for it.
+    pub fn subscribe(&self, listener: impl Fn(&IndexChange) + Send + Sync + 'static) {
+        self.shared
+            .listeners
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(Arc::new(listener));
+    }
+
+    /// The paths of the indexed files (not folders) whose folded name (lower case, without
+    /// accents) `keep` accepts.
+    pub fn files_where(&self, keep: impl Fn(&str) -> bool) -> Vec<PathBuf> {
+        let tree = read(&self.shared.tree);
+        (0..tree.nodes.len())
+            .map(crate::tree::id_of)
+            .filter(|&id| {
+                let node = tree.node(id);
+                node.is_searchable()
+                    && !node.is(flags::DIR)
+                    && std::str::from_utf8(tree.folded(id)).is_ok_and(&keep)
+            })
+            .map(|id| tree.path(id))
+            .collect()
+    }
+
+    /// The files (not folders) directly in an indexed folder; `None` when the folder is not
+    /// indexed.
+    pub fn files_in(&self, folder: &Path) -> Option<Vec<PathBuf>> {
+        let tree = read(&self.shared.tree);
+        let node = tree.lookup(folder)?;
+        if !tree.node(node).is(flags::DIR) {
+            return None;
+        }
+        Some(
+            tree.children(node)
+                .filter(|&child| !tree.node(child).is(flags::DIR))
+                .map(|child| folder.join(crate::text::os_name(tree.name(child))))
+                .collect(),
+        )
+    }
+
+    /// Whether a file or folder is in the index.
+    pub fn contains(&self, path: &Path) -> bool {
+        read(&self.shared.tree).lookup(path).is_some()
     }
 
     fn send(&self, message: Message) {
@@ -400,6 +509,7 @@ impl Worker {
         }
         self.last_verify = Instant::now();
         self.set_phase(IndexPhase::Ready);
+        self.shared.notify(&IndexChange::everything());
     }
 
     fn start_watching(&mut self, config: &Config) {
@@ -481,6 +591,7 @@ impl Worker {
         self.dirty = true;
         self.save();
         self.set_phase(IndexPhase::Ready);
+        self.shared.notify(&IndexChange::everything());
     }
 
     /// How long to wait for the next message before there is something to do.
@@ -522,6 +633,7 @@ impl Worker {
             let config = read_config(&self.shared);
             self.crawl_roots(&config, Mode::Verify);
             self.last_verify = Instant::now();
+            self.shared.notify(&IndexChange::everything());
         }
         if self.dirty && now >= self.last_save + SAVE_INTERVAL {
             self.save();
@@ -534,18 +646,27 @@ impl Worker {
         if changes.everything {
             log::info!("the file watcher lost events; checking every folder");
             self.crawl_roots(&config, Mode::Verify);
+            self.shared.notify(&IndexChange::everything());
             return;
         }
         let mut crawler = Crawler::new(&config.rules, &self.shared.tree, &self.shared.interrupt);
+        crawler.track_read();
         for (folder, mode) in &changes.folders {
             crawler.queue_folder(folder, *mode);
         }
         crawler.run();
         let stats = crawler.stats;
+        let read_folders = crawler.read_folders.take().unwrap_or_default();
         if let Some(watch) = &mut self.watch {
             watch.watch_folders(&crawler.new_folders);
         }
+        drop(crawler);
         self.after_crawl(stats);
+        self.shared.notify(&IndexChange {
+            folders: read_folders,
+            files: changes.written.iter().cloned().collect(),
+            everything: false,
+        });
     }
 
     fn save(&mut self) {
@@ -676,5 +797,60 @@ mod tests {
         // Other rules crawl again and replace the index.
         index.reconfigure(&prefs(&root), "*.txt\n");
         wait_for("the new rules", || found(&index, "budget").len() == 1);
+    }
+
+    #[test]
+    fn lists_files_and_tells_followers_what_changed() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("root");
+        fs::create_dir_all(root.join("docs/deep")).expect("mkdir");
+        fs::write(root.join("docs/Notes.MD"), "x").expect("write");
+        fs::write(root.join("docs/deep/plan.txt"), "x").expect("write");
+        fs::write(root.join("photo.png"), "x").expect("write");
+
+        let index = FileIndex::new(&prefs(&root), "", None);
+        let changes = Arc::new(Mutex::new(Vec::<IndexChange>::new()));
+        let seen = Arc::clone(&changes);
+        index.subscribe(move |change| lock(&seen).push(change.clone()));
+        index.start().expect("start");
+        wait_for("the crawl", || index.status().phase == IndexPhase::Ready);
+        wait_for("the first change", || {
+            lock(&changes).iter().any(|change| change.everything)
+        });
+
+        let mut texts = index.files_where(|name| {
+            matches!(
+                Path::new(name).extension().and_then(|ext| ext.to_str()),
+                Some("md" | "txt")
+            )
+        });
+        texts.sort();
+        assert_eq!(
+            texts,
+            [root.join("docs/Notes.MD"), root.join("docs/deep/plan.txt")]
+        );
+        let mut in_docs = index.files_in(&root.join("docs")).expect("indexed folder");
+        in_docs.sort();
+        assert_eq!(in_docs, [root.join("docs/Notes.MD")]);
+        assert!(index.files_in(&root.join("missing")).is_none());
+        assert!(index.contains(&root.join("docs/deep")));
+
+        lock(&changes).clear();
+        fs::write(root.join("docs/deep/plan.txt"), "changed").expect("write");
+        fs::write(root.join("docs/new.md"), "x").expect("write");
+        wait_for("the write and the new file", || {
+            let changes = lock(&changes);
+            changes
+                .iter()
+                .any(|change| change.files.contains(&root.join("docs/deep/plan.txt")))
+                && changes
+                    .iter()
+                    .any(|change| change.folders.contains(&root.join("docs")))
+        });
+
+        lock(&changes).clear();
+        index.forget(&root.join("photo.png"));
+        assert_eq!(lock(&changes)[0].folders, std::slice::from_ref(&root));
+        assert!(!index.contains(&root.join("photo.png")));
     }
 }

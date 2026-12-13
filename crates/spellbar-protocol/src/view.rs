@@ -161,6 +161,10 @@ pub struct ListItem {
     /// Character ranges of the title that matched the search, set by the host when it
     /// filters.
     pub match_ranges: Vec<TextRange>,
+    /// Character ranges of the subtitle to highlight, such as the words a search found in a
+    /// file's text.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subtitle_ranges: Vec<TextRange>,
 }
 
 impl ListItem {
@@ -176,6 +180,7 @@ impl ListItem {
             actions: Vec::new(),
             detail: None,
             match_ranges: Vec::new(),
+            subtitle_ranges: Vec::new(),
         }
     }
 

@@ -1,5 +1,6 @@
 //! File search in the desktop app: the file index, its ignore file and the providers, and
-//! the contents of files through the system's index (FILE-6).
+//! the contents of files through Spellbar's content index (FILE-3, FILE-5) and the system's
+//! index (FILE-6).
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -8,8 +9,10 @@ use spellbar_builtins::files::contents::{ContentHost, ContentSearch};
 use spellbar_builtins::files::{FileClipboard, FileSearch, FileServices};
 use spellbar_builtins::recent::RecentFiles;
 use spellbar_config::{FileWatch, UserFile};
+use spellbar_content::{ContentIndexer, ContentKind, ContentSettings, SystemRecognizer};
 use spellbar_core::SearchEngine;
 use spellbar_index::{FileIndex, IndexPreferences};
+use spellbar_platform::content_search::ContentIndex;
 use tauri::{AppHandle, Manager};
 
 use crate::bar;
@@ -18,6 +21,8 @@ use crate::bar;
 const IGNORE_FILE: &str = "file-index.ignore";
 /// The saved index in the data folder.
 pub const INDEX_FILE: &str = "file-index.bin";
+/// Spellbar's content index, a folder in the data folder.
+pub const CONTENT_INDEX_DIR: &str = "content-index";
 
 /// What a new ignore file says, so that it explains itself.
 const IGNORE_TEMPLATE: &str = "\
@@ -37,8 +42,12 @@ const IGNORE_TEMPLATE: &str = "\
 pub struct FilesRuntime {
     /// The index, shared with the providers.
     pub index: Arc<FileIndex>,
-    /// Search in file contents through the system's index.
+    /// Search in file contents through the indexes the settings choose.
     pub contents: Arc<ContentSearch>,
+    /// Spellbar's own content index.
+    pub content_index: Arc<ContentIndexer>,
+    /// The system's content index.
+    pub system_index: Arc<dyn ContentIndex>,
     /// The ignore file.
     ignore: UserFile,
     /// What the index is configured with: the preferences from the settings file and the
@@ -53,6 +62,17 @@ impl FilesRuntime {
         let mut config = self.config.lock().unwrap_or_else(PoisonError::into_inner);
         config.0 = prefs;
         self.index.reconfigure(&config.0, &config.1);
+    }
+
+    /// Applies the content search settings: which indexes are asked, and what Spellbar's
+    /// own index reads.
+    pub fn apply_content(&self, settings: &spellbar_builtins::general::Files) {
+        self.content_index.configure(content_settings(settings));
+        self.contents.set_indexes(content_indexes(
+            settings,
+            &self.content_index,
+            &self.system_index,
+        ));
     }
 
     /// The ignore file's path.
@@ -110,6 +130,42 @@ pub fn index_preferences(settings: &spellbar_builtins::general::Files) -> IndexP
     prefs
 }
 
+/// What Spellbar's content index reads, from the settings.
+pub fn content_settings(settings: &spellbar_builtins::general::Files) -> ContentSettings {
+    let home = std::env::home_dir();
+    ContentSettings {
+        enabled: settings.content_index,
+        kinds: settings
+            .content_kinds
+            .iter()
+            .filter_map(|kind| ContentKind::parse(kind))
+            .collect(),
+        max_file_bytes: u64::from(settings.content_max_mb) * 1024 * 1024,
+        excluded: settings
+            .content_excluded
+            .iter()
+            .map(|folder| spellbar_builtins::general::expand_root(folder, home.as_deref()))
+            .collect(),
+        pause_on_battery: settings.pause_on_battery,
+    }
+}
+
+/// The indexes content search asks, Spellbar's first.
+fn content_indexes(
+    settings: &spellbar_builtins::general::Files,
+    own: &Arc<ContentIndexer>,
+    system: &Arc<dyn ContentIndex>,
+) -> Vec<Arc<dyn ContentIndex>> {
+    let mut indexes: Vec<Arc<dyn ContentIndex>> = Vec::new();
+    if settings.content_index {
+        indexes.push(Arc::clone(own) as Arc<dyn ContentIndex>);
+    }
+    if settings.system_content_search {
+        indexes.push(Arc::clone(system));
+    }
+    indexes
+}
+
 impl std::fmt::Debug for FilesRuntime {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FilesRuntime")
@@ -118,13 +174,12 @@ impl std::fmt::Debug for FilesRuntime {
     }
 }
 
-/// Opens the file index with `prefs`, starts its background worker and registers file
-/// search, whose actions offer `services`, and content search, in root search when
-/// `contents_in_root`.
+/// Opens the file index with `settings`, starts its background worker and registers file
+/// search, whose actions offer `services`, and content search with the indexes the settings
+/// choose.
 pub fn start(
     app: &AppHandle,
-    prefs: IndexPreferences,
-    contents_in_root: bool,
+    settings: &spellbar_builtins::general::Files,
     engine: &SearchEngine,
     recent: &Arc<RecentFiles>,
     clipboard: Arc<dyn FileClipboard>,
@@ -145,6 +200,7 @@ pub fn start(
             String::new()
         }
     };
+    let prefs = index_preferences(settings);
     let index = Arc::new(FileIndex::new(
         &prefs,
         &rules,
@@ -170,12 +226,20 @@ pub fn start(
     let search = FileSearch::new(Arc::clone(&index), Arc::clone(recent), clipboard, services);
     engine.register(search.clone());
     engine.register(Arc::new(spellbar_builtins::files::commands(&search)));
+    let content_index = Arc::new(ContentIndexer::new(
+        data_dir.join(CONTENT_INDEX_DIR),
+        Arc::clone(&index),
+        content_settings(settings),
+        Arc::new(SystemRecognizer),
+    ));
+    content_index.start()?;
+    let system_index = spellbar_platform::content_search::system();
     let contents = ContentSearch::new(
-        spellbar_platform::content_search::system(),
+        content_indexes(settings, &content_index, &system_index),
         search,
         Arc::new(DesktopContentHost { app: app.clone() }),
     );
-    contents.set_in_root(contents_in_root);
+    contents.set_in_root(settings.contents_in_root);
     engine.register(contents.clone());
     engine.register(Arc::new(spellbar_builtins::files::contents::commands(
         &contents,
@@ -183,6 +247,8 @@ pub fn start(
     Ok(FilesRuntime {
         index,
         contents,
+        content_index,
+        system_index,
         ignore,
         config,
         _ignore_watch: ignore_watch,

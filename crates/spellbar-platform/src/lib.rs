@@ -21,8 +21,11 @@
 //!   is put back afterwards, for snippets (SNIP-1).
 //! - [`keyboard`]: watching what the user types in any application and sending keystrokes,
 //!   for snippet expansion (SNIP-1).
+//! - [`ocr`]: recognising text in images with Vision, Windows OCR or Tesseract (FILE-5,
+//!   CLIP-3).
 //! - [`notifications`]: whether a desktop notification would reach the user, sending one on
 //!   Linux, and the alert sound to play when none can (TIMER-1).
+//! - [`power`]: whether the computer runs on battery, to pause background work.
 //! - [`permissions`]: the privacy permissions macOS asks the user for, and whether the
 //!   session is Wayland (SET-2).
 //! - [`pim`]: what contacts and calendars share: access to their stores, folders of files.
@@ -58,8 +61,10 @@ pub mod keyboard;
 #[cfg(target_os = "macos")]
 mod main_thread;
 pub mod notifications;
+pub mod ocr;
 pub mod permissions;
 pub mod pim;
+pub mod power;
 #[cfg(target_os = "linux")]
 mod process;
 pub mod processes;

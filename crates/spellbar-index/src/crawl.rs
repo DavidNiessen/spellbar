@@ -66,6 +66,8 @@ pub(crate) struct Crawler<'a> {
     devices: HashMap<PathBuf, u64>,
     /// Folders added to the tree, for watchers that need one watch per folder.
     pub(crate) new_folders: Vec<PathBuf>,
+    /// Folders read or removed, when [`track_read`](Self::track_read) asked for them.
+    pub(crate) read_folders: Option<Vec<PathBuf>>,
     pub(crate) stats: Stats,
 }
 
@@ -93,7 +95,19 @@ impl<'a> Crawler<'a> {
             pending: Vec::new(),
             devices: HashMap::new(),
             new_folders: Vec::new(),
+            read_folders: None,
             stats: Stats::default(),
+        }
+    }
+
+    /// Lists the folders this crawl reads or finds gone in [`read_folders`](Self::read_folders).
+    pub(crate) fn track_read(&mut self) {
+        self.read_folders.get_or_insert_with(Vec::new);
+    }
+
+    fn note_read(&mut self, path: &Path) {
+        if let Some(read) = &mut self.read_folders {
+            read.push(path.to_path_buf());
         }
     }
 
@@ -181,6 +195,7 @@ impl<'a> Crawler<'a> {
             Ok(meta) if meta.is_dir() => meta,
             Ok(_) => {
                 self.remove(work.node);
+                self.note_read(&work.path);
                 return;
             }
             Err(err) => {
@@ -188,6 +203,7 @@ impl<'a> Crawler<'a> {
                     self.stats.errors += 1;
                 } else {
                     self.remove(work.node);
+                    self.note_read(&work.path);
                 }
                 return;
             }
@@ -243,6 +259,7 @@ impl<'a> Crawler<'a> {
             }
         };
         self.stats.read += 1;
+        self.note_read(&work.path);
         let mut raw = Vec::new();
         let mut markers = Markers::default();
         let mut cache_tag = false;

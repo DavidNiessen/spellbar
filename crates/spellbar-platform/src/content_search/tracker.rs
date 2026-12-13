@@ -200,6 +200,7 @@ pub(super) fn matches(rows: Vec<Vec<Option<String>>>) -> Vec<ContentMatch> {
                 path,
                 modified,
                 snippet,
+                recognized: false,
             })
         })
         .collect()
