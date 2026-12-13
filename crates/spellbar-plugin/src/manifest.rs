@@ -634,7 +634,7 @@ pub enum WidgetKind {
 
 pub use spellbar_protocol::widget::WidgetSize;
 
-/// A tool offered to the on-device model (M6).
+/// A tool offered to the model (AI-5): a typed function in `dist/tools/<name>.js`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Tool {
@@ -642,12 +642,46 @@ pub struct Tool {
     pub name: String,
     /// Title.
     pub title: String,
-    /// What it does, for the model.
+    /// What it does, for the model. Required.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// Ask the user before each call.
-    #[serde(default)]
+    /// JSON Schema of its input: an object. No input when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<serde_json::Value>,
+    /// The plugin's capabilities the tool uses, by key (`network`, `clipboard`…): shown
+    /// when the model calls it, and each must be approved before it runs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capabilities: Vec<String>,
+    /// Whether a call needs the user's approval, until the user changes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval: Option<ToolApproval>,
+    /// Ask before each call: the same as `"approval": "ask"`.
+    #[serde(default, skip_serializing_if = "is_false")]
     pub confirm: bool,
+}
+
+impl Tool {
+    /// The approval the manifest asks for: `approval`, else `ask` with `confirm`, else
+    /// `ask-once`.
+    pub fn approval(&self) -> ToolApproval {
+        self.approval.unwrap_or(if self.confirm {
+            ToolApproval::Ask
+        } else {
+            ToolApproval::AskOnce
+        })
+    }
+}
+
+/// Whether a tool's calls need the user's approval.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ToolApproval {
+    /// Every call asks: for tools that change things or send data.
+    Ask,
+    /// The first call in each chat asks.
+    AskOnce,
+    /// Calls run without asking: for tools that only read harmless data.
+    Allow,
 }
 
 /// A refresh interval: a whole number with `s`, `m`, `h` or `d`, at least one minute.
@@ -857,6 +891,13 @@ impl Manifest {
                 );
             }
             check_text(&mut error, &format!("{path}.title"), &tool.title, 64);
+            check_tool(&mut error, &path, tool, &self.capabilities);
+        }
+        if !self.tools.is_empty() && !self.capabilities.ai_tools {
+            error(
+                "tools".into(),
+                "declare \"ai.tools\": true in capabilities to offer tools to the model".into(),
+            );
         }
         errors
     }
@@ -1178,6 +1219,49 @@ fn check_preferences(
                 _ => "a string",
             };
             error(format!("{at}.default"), format!("must be {expected}"));
+        }
+    }
+}
+
+fn check_tool(
+    error: &mut impl FnMut(String, String),
+    path: &str,
+    tool: &Tool,
+    capabilities: &Capabilities,
+) {
+    match tool.description.as_deref().map(str::trim) {
+        Some(description) if !description.is_empty() => {
+            check_text(error, &format!("{path}.description"), description, 1024);
+        }
+        _ => error(
+            format!("{path}.description"),
+            "describe what the tool does, for the model".into(),
+        ),
+    }
+    if let Some(input) = &tool.input {
+        if input.get("type").and_then(serde_json::Value::as_str) != Some("object") {
+            error(
+                format!("{path}.input"),
+                "the input must be a JSON Schema of an object (\"type\": \"object\")".into(),
+            );
+        } else if let Err(problem) = jsonschema::validator_for(input) {
+            error(
+                format!("{path}.input"),
+                format!("not a valid JSON Schema: {problem}"),
+            );
+        }
+    }
+    let declared: Vec<&str> = capabilities
+        .describe()
+        .into_iter()
+        .map(|info| info.key)
+        .collect();
+    for (index, key) in tool.capabilities.iter().enumerate() {
+        if !declared.contains(&key.as_str()) {
+            error(
+                format!("{path}.capabilities[{index}]"),
+                format!("{key:?} is not among the plugin's capabilities"),
+            );
         }
     }
 }

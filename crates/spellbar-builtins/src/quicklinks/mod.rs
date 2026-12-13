@@ -215,6 +215,34 @@ impl Quicklinks {
         Ok(ActionOutcome::Close.into())
     }
 
+    /// Opens the quicklink named `name` (case ignored) with `values` for its arguments, in
+    /// order, without the bar: for the AI's “Open Quicklink” tool. Links that read the
+    /// selection are refused, since the selection would be whatever is in front. Answers
+    /// where the link led.
+    ///
+    /// # Errors
+    ///
+    /// When there is no such quicklink, it reads the selection, or it cannot be opened.
+    pub fn open_named(&self, name: &str, values: &[String]) -> Result<String, String> {
+        let quicklink = self
+            .store
+            .entries()
+            .iter()
+            .find(|quicklink| quicklink.name.eq_ignore_ascii_case(name.trim()))
+            .cloned()
+            .ok_or_else(|| format!("There is no quicklink named “{name}”."))?;
+        let template = Template::parse(&quicklink.link);
+        if template.needs().selection {
+            return Err(format!(
+                "“{}” uses the selected text, so it opens only from the bar.",
+                quicklink.name
+            ));
+        }
+        let target = self.resolve(&quicklink, &answers(&template.arguments(), values))?;
+        self.open_target(&quicklink, &target)?;
+        Ok(format!("Opened {}.", target.to_text()))
+    }
+
     /// A form that asks for the arguments of `quicklink`, then opens it.
     fn arguments_form(self: &Arc<Self>, quicklink: &Quicklink) -> ArgumentsForm {
         let quicklinks = Arc::clone(self);

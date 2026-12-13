@@ -70,7 +70,18 @@ my-plugin/
     { "name": "status", "title": "Issue Status", "sizes": ["small", "medium"], "interval": "5m" }
   ],
   "tools": [
-    { "name": "create-issue", "title": "Create issue", "confirm": true }
+    {
+      "name": "create-issue",
+      "title": "Create Issue",
+      "description": "Files an issue in the team's tracker. Use it when the user asks to report a bug.",
+      "input": {
+        "type": "object",
+        "properties": { "title": { "type": "string" }, "body": { "type": "string" } },
+        "required": ["title"]
+      },
+      "capabilities": ["network"],
+      "approval": "ask"
+    }
   ]
 }
 ```
@@ -92,6 +103,10 @@ path of the value (`commands[1].mode: unknown variant "viw", expected one of "vi
 - Commands take at most three `arguments` (`text`, `password` or `dropdown` with
   `options`), and only `view` and `no-view` commands take any. Only `background` and `tray`
   commands have an `interval` (a whole number with `s`, `m`, `h` or `d`, at least `1m`).
+- A tool has a `description` for the model, an `input` JSON Schema of `"type": "object"`
+  (no input when left out), the keys of the plugin's capabilities it uses (each must be
+  declared), and an `approval` of `ask`, `ask-once` (the default) or `allow`; `"confirm":
+  true` is the same as `"approval": "ask"`. Plugins with tools declare `ai.tools`.
 - Unknown keys are errors, so a typo never goes unnoticed.
 
 ### 2.2 Command modes
@@ -169,6 +184,10 @@ the computer.
   runtime), turn a plugin off or on (`[plugins] disabled` in `settings.toml`: its commands
   leave root search, background and tray commands stop and its tray icon goes), and forget
   the approvals of a plugin that is gone.
+- **Model tools**: every tool the on-device model may call (Spellbar's own, plugins' and MCP
+  servers'), who offers it, what it reaches, when it was last called and its approval, which
+  can be changed in place. Each call is in the audit log under `ai.tools`, with the tool's
+  title and its owner (`spellbar`, the plugin's ID or `mcp:<server>`).
 - **Spellbar's data**: clipboard history, the file index, ranking (what Spellbar learned from
   picks), search history and remembered argument values, each with its entry count and size
   and a way to clear it after a confirmation (the file index is read again from scratch).
@@ -296,6 +315,39 @@ names) and reads at most 10 MB.
   user enables it again; other plugins keep running in the restarted host.
 - Plugins are unloaded when their views close and no background work is scheduled.
 
+### 4.4 AI tools (AI-5)
+
+A tool is a typed function the on-device model may call in chat. It is declared in the
+manifest's `tools` (§2.1) and implemented in `src/tools/<name>.ts`, built to
+`dist/tools/<name>.js`:
+
+```ts
+import { defineTool } from "@spellbar/api";
+
+export default defineTool<{ title: string; body?: string }>({
+  async run({ title, body }) {
+    const issue = await createIssue(title, body ?? "");
+    return { url: issue.url }; // any JSON value, or a string
+  },
+});
+```
+
+- The model sees the tool's `description` and `input` schema under a name made of the last
+  part of the plugin's ID and the tool's name (`issues_create_issue`). Its arguments are
+  checked against the schema before the tool runs; a mismatch goes back to the model as an
+  error, as does an `Error` the tool throws.
+- A tool runs in the plugin host like a background command: it has no UI, can never ask for
+  a capability itself, and gets only `ai.tools` and the capabilities it lists. Others are
+  refused. Results longer than 12,000 characters are cut.
+- Calls follow the tool's approval, which the user can change in Settings › AI › Tools and on
+  the privacy dashboard: **Always ask**, **Ask once per chat**, **Allow** or **Off**. A call
+  that asks shows a card in the chat with the arguments and Allow Once, Always Allow and
+  Don't Allow. When the plugin's `ai.tools` or a listed capability has not been approved
+  yet, the card asks for it too ("Issues may connect to api.example.com") and allowing the
+  call approves them, as Settings › Extensions would; a capability the user turned off
+  removes the tool.
+- `spellbar-plugin create --template ai-tool` starts a plugin with one tool and its test.
+
 ## 5. Widgets
 
 Widgets show live information without opening a command. A plugin declares them under
@@ -346,9 +398,9 @@ and make the command exit with 1.
 
 | Command | Does |
 | --- | --- |
-| `spellbar-plugin create [folder]` | Scaffolds from a template: `list`, `detail`, `form`, `no-view`, `background`, `tray`, `widget` (a template widget) or `canvas-widget` (a canvas page with its bridge types). Asks for what `--name`, `--id`, `--author`, `--description`, `--template` and `--title` leave out, or nothing with `--yes`. Writes the manifest, `package.json`, `tsconfig.json`, `biome.json`, README, CHANGELOG, a 512 px icon, the command and its test. Inside this repository's workspace it links `@spellbar/api` and `@spellbar/cli` from it. |
+| `spellbar-plugin create [folder]` | Scaffolds from a template: `list`, `detail`, `form`, `no-view`, `background`, `tray`, `widget` (a template widget), `canvas-widget` (a canvas page with its bridge types) or `ai-tool` (a tool for the model, `src/tools/<name>.ts`). Asks for what `--name`, `--id`, `--author`, `--description`, `--template` and `--title` leave out, or nothing with `--yes`. Writes the manifest, `package.json`, `tsconfig.json`, `biome.json`, README, CHANGELOG, a 512 px icon, the command and its test. Inside this repository's workspace it links `@spellbar/api` and `@spellbar/cli` from it. |
 | `spellbar-plugin dev` | Builds on save (esbuild, with source maps), registers the folder with the running app over the control socket (see the architecture spec, §6.3), reloads only this plugin after each build and streams its `console` output and errors, mapped back to `src/`. An open view of the plugin renders again in place; one that cannot (pushed views, a plugin that no longer loads) closes and the bar goes back with a toast. Leaving `dev` unloads the folder. |
-| `spellbar-plugin build` | Validates `spellbar.json` against `schemas/plugin-manifest.v1.json` plus the rules the app applies (engine range, icon, intervals, arguments, preferences), then bundles each command into `dist/<name>.js`: ESM, `@spellbar/api`, `react` and `react/jsx-runtime` left as imports, Node built-ins refused. Capabilities used without a declaration are warnings. |
+| `spellbar-plugin build` | Validates `spellbar.json` against `schemas/plugin-manifest.v1.json` plus the rules the app applies (engine range, icon, intervals, arguments, preferences), then bundles each command into `dist/<name>.js` (template widgets into `dist/widgets/`, AI tools into `dist/tools/`): ESM, `@spellbar/api`, `react` and `react/jsx-runtime` left as imports, Node built-ins refused. Capabilities used without a declaration are warnings. |
 | `spellbar-plugin lint` | The checks of `build`, Biome over `src/` and the manifest, the icon (a 512 x 512 PNG or square SVG; 256 px at least), a README, `fetch` hosts outside `capabilities.network`, capabilities used but not declared or declared but unused (in `src/` and in canvas widgets' scripts), imports of Node built-ins or unbundleable packages, and `eval`. |
 | `spellbar-plugin test` | Vitest over `src/**/*.test.ts[x]`. `@spellbar/api/testing` renders a command against a mock host (`render`, `run`) and records toasts, HUDs, clipboard, storage, requests and navigation; views can be searched, their actions invoked and forms submitted. |
 | `spellbar-plugin pack` | Builds, then writes `<id>-<version>.spellbar` (§7.2) and prints its SHA-256. Publishing is not part of it. |
@@ -359,8 +411,8 @@ and make the command exit with 1.
 | `spellbar-plugin marketplace sign <file>` / `verify <file>` | Signs a file (`<file>.minisig`, `--comment` sets the trusted comment) or checks a signature (`--pub`). The signatures are minisign's own format: `minisign -Vm` checks them too. |
 | `spellbar-plugin marketplace diff <old> <new>` | Compares two catalogues: plugins added, removed and updated, and capabilities that widened, for review (`--json` for CI labels). |
 
-Not built yet: templates for AI tools and `spellbar-plugin submit` (checks everything, then
-opens a pull request to the official marketplace).
+Not built yet: `spellbar-plugin submit` (checks everything, then opens a pull request to the
+official marketplace).
 
 ## 7. Sources and marketplaces
 

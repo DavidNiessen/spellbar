@@ -1,0 +1,32 @@
+[package]
+name = "spellbar-mcp"
+description = "Model Context Protocol for Spellbar: a client for stdio and Streamable HTTP servers, and a local server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[features]
+## Derive `specta::Type` for the types the app shows, for generated TypeScript bindings.
+specta = ["dep:specta"]
+
+[dependencies]
+getrandom.workspace = true
+log.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+specta = { workspace = true, optional = true }
+
+[[bin]]
+name = "spellbar-mcp-test-server"
+path = "src/bin/test_server.rs"
+doc = false
+test = false
+
+[lints]
+workspace = true

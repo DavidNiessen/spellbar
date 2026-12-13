@@ -2,7 +2,8 @@
  * `@spellbar/api`: the SDK for Spellbar plugins.
  *
  * View commands export a React component that renders `List`, `Grid`, `Detail` or `Form`;
- * widgets export one that renders a `Widget`; other commands export an async function. Plugins run in Spellbar's plugin host, where this
+ * widgets export one that renders a `Widget`; AI tools export `defineTool(…)`; other commands
+ * export an async function. Plugins run in Spellbar's plugin host, where this
  * module, `react` and `react/jsx-runtime` are provided by the app: bundle plugins with
  * those three as externals.
  */
@@ -100,6 +101,7 @@ export {
   usePromise,
 } from "./hooks";
 export { type Navigation, useNavigation } from "./runtime";
+export { defineTool, type Tool, type ToolDefinition, type ToolResult } from "./tools";
 export {
   type ChartProps,
   type ClockProps,

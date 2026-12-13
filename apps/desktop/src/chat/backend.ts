@@ -2,18 +2,23 @@ import { deferUnlisten, type Unlisten } from "../ipc/backend";
 import {
   type Attachment,
   type Chat,
+  type ChatPreset,
+  type ChatProvider,
   type ChatStream_Serialize,
   type ChatSummary,
   type ChatTarget_Serialize,
   type ChatView,
+  type Choice,
   commands,
   events,
+  type ToolCard,
 } from "../ipc/bindings.gen";
 
-export type { Attachment, Chat, ChatSummary, ChatView };
+export type { Attachment, Chat, ChatPreset, ChatProvider, ChatSummary, ChatView, ToolCard };
+export type ToolChoice = Choice;
 export type ChatStream = ChatStream_Serialize;
 export type ChatTarget = ChatTarget_Serialize;
-export type { ChatMessage, Role } from "../ipc/bindings.gen";
+export type { ChatMessage, Role, ToolRun, ToolStatus } from "../ipc/bindings.gen";
 
 /**
  * Everything the chat window asks of the main process (AI-3). Answers stream as `onStream`
@@ -24,9 +29,20 @@ export interface ChatBackend {
   list(query: string): Promise<ChatSummary[]>;
   get(id: number): Promise<ChatView>;
   /** Sends a message, in a new conversation for `null`, and starts the answer. */
-  send(id: number | null, text: string, attachments: Attachment[]): Promise<Chat>;
+  send(
+    id: number | null,
+    text: string,
+    attachments: Attachment[],
+    preset: string | null,
+  ): Promise<Chat>;
+  /** The presets a chat can answer with. */
+  presets(): Promise<ChatPreset[]>;
+  /** Makes a preset answer in a conversation from now on; `null` for the default. */
+  setPreset(id: number, preset: string | null): Promise<void>;
   /** Answers the last question again, replacing the last answer. */
   regenerate(id: number): Promise<Chat>;
+  /** Answers a tool card: run the call once, always for this tool, or not at all. */
+  decideTool(id: number, call: string, choice: ToolChoice): Promise<void>;
   /** Stops the answer; what was written so far is kept. */
   stop(id: number): Promise<void>;
   rename(id: number, title: string): Promise<void>;
@@ -38,6 +54,8 @@ export interface ChatBackend {
   copy(text: string): Promise<void>;
   /** What the window should show, once: after it opened and after `onShow`. */
   takeTarget(): Promise<ChatTarget>;
+  /** The external provider the chat answers with (with `preset`); `null` on the device. */
+  provider(preset: string | null): Promise<ChatProvider | null>;
   openUrl(url: string): Promise<void>;
   /** Opens Settings › AI, to download a model. */
   openSettings(): Promise<void>;
@@ -52,8 +70,15 @@ export function createTauriChatBackend(): ChatBackend {
   return {
     list: (query) => commands.chatList(query),
     get: (id) => commands.chatGet(id),
-    send: (id, text, attachments) => commands.chatSend(id, text, attachments),
+    send: (id, text, attachments, preset) => commands.chatSend(id, text, attachments, preset),
+    presets: () => commands.chatPresets(),
+    setPreset: async (id, preset) => {
+      await commands.chatSetPreset(id, preset);
+    },
     regenerate: (id) => commands.chatRegenerate(id),
+    decideTool: async (id, call, choice) => {
+      await commands.chatToolDecide(id, call, choice);
+    },
     stop: async (id) => {
       await commands.chatStop(id);
     },
@@ -71,6 +96,7 @@ export function createTauriChatBackend(): ChatBackend {
       await commands.chatCopy(text);
     },
     takeTarget: () => commands.chatTakeTarget(),
+    provider: (preset) => commands.chatProvider(preset),
     openUrl: async (url) => {
       await commands.openUrl(url);
     },

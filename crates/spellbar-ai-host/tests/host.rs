@@ -12,7 +12,8 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use spellbar_ai::ipc::{
-    FinishReason, GenerateRequest, Message, ModelSpec, Outcome, Role, Sampling,
+    Constraint, FinishReason, GenerateRequest, Message, ModelSpec, Outcome, Role, Sampling,
+    ToolSpec,
 };
 use spellbar_ai::{AiHost, HostConfig, StreamEvent};
 
@@ -37,6 +38,8 @@ fn request(path: &Path, question: &str, max_tokens: u32) -> GenerateRequest {
         ],
         max_tokens,
         sampling: Sampling::default(),
+        tools: Vec::new(),
+        constraint: None,
     }
 }
 
@@ -81,7 +84,7 @@ fn llama_cpp_streams_an_answer_from_a_gguf_model() {
     let host = host();
     let (_, events) = start(&host, request(&model, "Write a line.", 24));
     let (text, outcome) = collect(&events);
-    let Outcome::Finished { reason, usage } = outcome else {
+    let Outcome::Finished { reason, usage, .. } = outcome else {
         panic!("failed: {outcome:?}");
     };
     assert!(!text.is_empty());
@@ -99,6 +102,49 @@ fn llama_cpp_streams_an_answer_from_a_gguf_model() {
     };
     assert_eq!(usage.load_ms, 0);
     assert_eq!(host.starts(), 1);
+}
+
+#[test]
+fn grammars_hold_a_random_model_to_a_json_schema() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let model = tiny_model(dir.path());
+    let host = host();
+    let mut json = request(&model, "Answer in JSON.", 200);
+    json.sampling.temperature = 0.0;
+    json.constraint = Some(Constraint::Json {
+        schema: serde_json::json!({
+            "type": "object",
+            "properties": { "language": { "enum": ["de", "fr"] } },
+            "required": ["language"],
+            "additionalProperties": false,
+        }),
+    });
+    let (_, events) = start(&host, json);
+    let (text, outcome) = collect(&events);
+    assert!(
+        matches!(
+            outcome,
+            Outcome::Finished {
+                reason: FinishReason::Stop,
+                ..
+            }
+        ),
+        "{outcome:?}: {text}"
+    );
+    let value: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert!(["de", "fr"].contains(&value["language"].as_str().expect("a language")));
+
+    // With tools, a call that starts follows the tool's schema; the random model may not
+    // call one, but whatever it writes ends.
+    let mut tools = request(&model, "Call a tool.", 64);
+    tools.tools = vec![ToolSpec {
+        name: "now".into(),
+        description: "The time".into(),
+        input_schema: serde_json::json!({"type": "object", "properties": {}}),
+    }];
+    let (_, events) = start(&host, tools);
+    let (_, outcome) = collect(&events);
+    assert!(matches!(outcome, Outcome::Finished { .. }), "{outcome:?}");
 }
 
 #[test]
@@ -238,4 +284,52 @@ fn a_real_model_answers_sensibly() {
     let (text, outcome) = collect(&events);
     assert!(matches!(outcome, Outcome::Finished { .. }), "{outcome:?}");
     assert!(text.to_lowercase().contains("paris"), "{text}");
+}
+
+/// The evaluation harness, end to end on the tiny random model: the model's answers are
+/// nonsense, but a schema holds them to JSON, so that task passes and the rest is counted.
+#[test]
+fn the_eval_harness_runs_suites_on_the_sidecar() {
+    use spellbar_ai::eval::{self, HostAnswerer, PlainPrompts, Suite};
+
+    let dir = tempfile::tempdir().expect("temp dir");
+    let model = tiny_model(dir.path());
+    let suite = Suite::parse(
+        r#"{
+            "suite": "harness",
+            "tasks": [
+                {"id": "json", "prompt": {
+                    "messages": [{"role": "user", "content": "Which language?"}],
+                    "schema": {"type": "object",
+                               "properties": {"language": {"enum": ["de", "fr"]}},
+                               "required": ["language"], "additionalProperties": false}},
+                 "checks": [{"json": {"pointer": "/language"}}]},
+                {"id": "words", "prompt": {"question": "Say something."},
+                 "checks": [{"maxWords": 1000}]},
+                {"id": "unlikely", "prompt": {"question": "Name the capital of France."},
+                 "checks": [{"contains": "a sentence no random model writes"}]}
+            ]
+        }"#,
+    )
+    .expect("suite");
+    let answerer = HostAnswerer::new(
+        host(),
+        ModelSpec {
+            path: model,
+            context_length: 1024,
+            threads: 2,
+            gpu: false,
+        },
+        48,
+    );
+    let report = eval::run(&suite, &answerer, &PlainPrompts, 3, &mut |_| {});
+    assert_eq!(report.total, 3);
+    let passed: Vec<&str> = report
+        .tasks
+        .iter()
+        .filter(|task| task.passed)
+        .map(|task| task.id.as_str())
+        .collect();
+    assert_eq!(passed, ["json", "words"], "{report:#?}");
+    assert!(report.tasks[2].failures[0].contains("does not contain"));
 }

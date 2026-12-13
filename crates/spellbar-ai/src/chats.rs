@@ -8,10 +8,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::ipc::{Message, Role};
+use crate::ipc::{Message, Role, ToolCall};
 
 /// The schema version this code writes.
-const SCHEMA: i64 = 1;
+const SCHEMA: i64 = 3;
 
 /// Longest title, in characters.
 const TITLE_CHARS: usize = 60;
@@ -41,9 +41,55 @@ pub struct ChatMessage {
     pub content: String,
     /// What was attached to it.
     pub attachments: Vec<Attachment>,
+    /// The tools an answer called.
+    pub tool_calls: Vec<ToolCall>,
+    /// For a tool's result (`content`): which call it answers and how it went.
+    pub tool: Option<ToolRun>,
     /// When, in milliseconds since 1970.
     #[cfg_attr(feature = "specta", specta(type = f64))]
     pub created: i64,
+}
+
+/// A tool call that ran or was refused, kept with its result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ToolRun {
+    /// The call's ID in the answer.
+    pub call_id: String,
+    /// The tool's name, as the model saw it.
+    pub name: String,
+    /// Its title for people.
+    pub title: String,
+    /// Where it comes from: Spellbar, a plugin's name or an MCP server's.
+    pub source: String,
+    /// The arguments, as JSON text.
+    pub arguments: String,
+    /// How it went.
+    pub status: ToolStatus,
+}
+
+/// How a tool call went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum ToolStatus {
+    /// It ran.
+    Done,
+    /// It ran and failed.
+    Failed,
+    /// The user, or the tool's policy, refused it.
+    Denied,
+}
+
+/// What a message holds beyond its text, as stored.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Extra {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    calls: Vec<ToolCall>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    run: Option<ToolRun>,
 }
 
 /// A conversation in the sidebar.
@@ -73,8 +119,10 @@ pub struct Chat {
     pub id: i64,
     /// Its title.
     pub title: String,
-    /// Instructions for the model in this chat; empty for the default ones.
+    /// Instructions for the model in this chat; empty for the preset's or the default ones.
     pub system_prompt: String,
+    /// The preset that answers, by ID; the default assistant when `None`.
+    pub preset: Option<String>,
     /// Its messages, oldest first.
     pub messages: Vec<ChatMessage>,
 }
@@ -90,10 +138,14 @@ impl Chat {
         };
         let mut messages = vec![Message::new(Role::System, system)];
         messages.extend(self.messages.iter().map(|message| {
-            Message::new(
-                message.role,
-                with_attachments(&message.content, &message.attachments),
-            )
+            let content = with_attachments(&message.content, &message.attachments);
+            match (&message.tool, message.role) {
+                (Some(run), Role::Tool) => Message::tool_result(run.call_id.clone(), content),
+                _ => Message {
+                    tool_calls: message.tool_calls.clone(),
+                    ..Message::new(message.role, content)
+                },
+            }
         }));
         messages
     }
@@ -166,6 +218,7 @@ fn parse_role(text: &str) -> Role {
     match text {
         "system" => Role::System,
         "assistant" => Role::Assistant,
+        "tool" => Role::Tool,
         _ => Role::User,
     }
 }
@@ -220,6 +273,18 @@ impl ChatStore {
                 );
                 CREATE INDEX messages_by_conversation ON messages(conversation, id);
                 PRAGMA user_version = 1;",
+            )?;
+        }
+        if version < 2 {
+            connection.execute_batch(
+                "ALTER TABLE messages ADD COLUMN extra TEXT NOT NULL DEFAULT '{}';
+                PRAGMA user_version = 2;",
+            )?;
+        }
+        if version < 3 {
+            connection.execute_batch(
+                "ALTER TABLE conversations ADD COLUMN preset TEXT;
+                PRAGMA user_version = 3;",
             )?;
         }
         Ok(Self {
@@ -294,26 +359,36 @@ impl ChatStore {
     /// When it does not exist or the database fails.
     pub fn get(&self, id: i64) -> Result<Chat, ChatError> {
         let connection = self.lock();
-        let (title, system_prompt) = connection
+        let (title, system_prompt, preset) = connection
             .query_row(
-                "SELECT title, system_prompt FROM conversations WHERE id = ?1",
+                "SELECT title, system_prompt, preset FROM conversations WHERE id = ?1",
                 params![id],
-                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                    ))
+                },
             )
             .optional()?
             .ok_or_else(|| ChatError("this chat was deleted".into()))?;
         let mut statement = connection.prepare(
-            "SELECT id, role, content, attachments, created FROM messages
+            "SELECT id, role, content, attachments, created, extra FROM messages
              WHERE conversation = ?1 ORDER BY id",
         )?;
         let messages = statement
             .query_map(params![id], |row| {
                 let attachments: String = row.get(3)?;
+                let extra: Extra =
+                    serde_json::from_str(&row.get::<_, String>(5)?).unwrap_or_default();
                 Ok(ChatMessage {
                     id: row.get(0)?,
                     role: parse_role(&row.get::<_, String>(1)?),
                     content: row.get(2)?,
                     attachments: serde_json::from_str(&attachments).unwrap_or_default(),
+                    tool_calls: extra.calls,
+                    tool: extra.run,
                     created: row.get(4)?,
                 })
             })?
@@ -322,6 +397,7 @@ impl ChatStore {
             id,
             title,
             system_prompt,
+            preset,
             messages,
         })
     }
@@ -338,13 +414,68 @@ impl ChatStore {
         content: &str,
         attachments: &[Attachment],
     ) -> Result<i64, ChatError> {
+        self.insert(conversation, role, content, attachments, &Extra::default())
+    }
+
+    /// Adds an answer that calls tools; answers its ID.
+    ///
+    /// # Errors
+    ///
+    /// When the conversation does not exist or the database fails.
+    pub fn append_calls(
+        &self,
+        conversation: i64,
+        content: &str,
+        calls: &[ToolCall],
+    ) -> Result<i64, ChatError> {
+        let extra = Extra {
+            calls: calls.to_vec(),
+            run: None,
+        };
+        self.insert(conversation, Role::Assistant, content, &[], &extra)
+    }
+
+    /// Adds a tool's result; answers its ID.
+    ///
+    /// # Errors
+    ///
+    /// When the conversation does not exist or the database fails.
+    pub fn append_result(
+        &self,
+        conversation: i64,
+        run: &ToolRun,
+        result: &str,
+    ) -> Result<i64, ChatError> {
+        let extra = Extra {
+            calls: Vec::new(),
+            run: Some(run.clone()),
+        };
+        self.insert(conversation, Role::Tool, result, &[], &extra)
+    }
+
+    fn insert(
+        &self,
+        conversation: i64,
+        role: Role,
+        content: &str,
+        attachments: &[Attachment],
+        extra: &Extra,
+    ) -> Result<i64, ChatError> {
         let connection = self.lock();
         let now = now_ms();
         let attachments = serde_json::to_string(attachments).unwrap_or_else(|_| "[]".into());
+        let extra = serde_json::to_string(extra).unwrap_or_else(|_| "{}".into());
         connection.execute(
-            "INSERT INTO messages (conversation, role, content, attachments, created)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![conversation, role_name(role), content, attachments, now],
+            "INSERT INTO messages (conversation, role, content, attachments, created, extra)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                conversation,
+                role_name(role),
+                content,
+                attachments,
+                now,
+                extra
+            ],
         )?;
         let id = connection.last_insert_rowid();
         connection.execute(
@@ -379,6 +510,19 @@ impl ChatStore {
         self.lock().execute(
             "UPDATE conversations SET title = ?2 WHERE id = ?1",
             params![id, title],
+        )?;
+        Ok(())
+    }
+
+    /// Makes preset `preset` answer in conversation `id`; the default assistant for `None`.
+    ///
+    /// # Errors
+    ///
+    /// When the database fails.
+    pub fn set_preset(&self, id: i64, preset: Option<&str>) -> Result<(), ChatError> {
+        self.lock().execute(
+            "UPDATE conversations SET preset = ?2 WHERE id = ?1",
+            params![id, preset],
         )?;
         Ok(())
     }
@@ -435,6 +579,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_conversation_remembers_its_preset() {
+        let store = ChatStore::in_memory().expect("store");
+        let id = store.create("Review", "").expect("created");
+        assert_eq!(store.get(id).expect("chat").preset, None);
+        store.set_preset(id, Some("reviewer")).expect("set");
+        assert_eq!(
+            store.get(id).expect("chat").preset.as_deref(),
+            Some("reviewer")
+        );
+        store.set_preset(id, None).expect("cleared");
+        assert_eq!(store.get(id).expect("chat").preset, None);
+    }
+
+    #[test]
     fn conversations_keep_their_messages_in_order() {
         let store = ChatStore::in_memory().expect("store");
         let id = store.create("Trip", "").expect("created");
@@ -467,6 +625,40 @@ mod tests {
             store.get(id).expect("chat").transcript("x")[0].content,
             "Answer in French."
         );
+    }
+
+    #[test]
+    fn tool_calls_and_results_are_kept() {
+        let store = ChatStore::in_memory().expect("store");
+        let id = store.create("Files", "").expect("created");
+        store
+            .append(id, Role::User, "Find my notes", &[])
+            .expect("appended");
+        let call = ToolCall {
+            id: "call_1".into(),
+            name: "search_files".into(),
+            arguments: r#"{"query":"notes"}"#.into(),
+        };
+        store
+            .append_calls(id, "", std::slice::from_ref(&call))
+            .expect("appended");
+        let run = ToolRun {
+            call_id: "call_1".into(),
+            name: "search_files".into(),
+            title: "Search Files".into(),
+            source: "Spellbar".into(),
+            arguments: call.arguments.clone(),
+            status: ToolStatus::Done,
+        };
+        store
+            .append_result(id, &run, "~/notes.md")
+            .expect("appended");
+        let chat = store.get(id).expect("chat");
+        assert_eq!(chat.messages[1].tool_calls, vec![call.clone()]);
+        assert_eq!(chat.messages[2].tool, Some(run));
+        let transcript = chat.transcript("x");
+        assert_eq!(transcript[2], Message::calling("", vec![call]));
+        assert_eq!(transcript[3], Message::tool_result("call_1", "~/notes.md"));
     }
 
     #[test]

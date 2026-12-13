@@ -8,6 +8,7 @@ use spellbar_ai::chats::{Attachment, Chat, ChatSummary};
 use spellbar_ai::hardware;
 use spellbar_ai::manifest::{Capability, ModelEntry};
 use spellbar_ai::models::{ModelStatus, Progress};
+use spellbar_builtins::ai::tools::{Choice, Policy, ToolCard, ToolInfo};
 use spellbar_builtins::ai::{AiCommandFields, EditError, StoreError};
 use spellbar_platform::clipboard::Clipboard;
 use tauri::{AppHandle, State};
@@ -39,12 +40,51 @@ pub struct ChatStream {
     /// The conversation.
     #[specta(type = u32)]
     pub conversation: i64,
-    /// The answer so far.
+    /// The text of the answer's current step so far.
     pub text: String,
     /// The answer ended; once ended it is in the conversation (unless it was empty).
     pub done: bool,
     /// Why it failed.
     pub error: Option<String>,
+    /// A message was saved: the window shows the conversation again.
+    pub saved: bool,
+    /// A tool call waiting for the user's answer (`chat_tool_decide`).
+    pub card: Option<ToolCard>,
+    /// The title of a tool that runs now.
+    pub running: Option<String>,
+}
+
+impl ChatStream {
+    /// The text of the current step.
+    pub fn text(conversation: i64, text: String) -> Self {
+        Self {
+            conversation,
+            text,
+            done: false,
+            error: None,
+            saved: false,
+            card: None,
+            running: None,
+        }
+    }
+
+    /// A tool runs.
+    pub fn running(conversation: i64, title: Option<String>) -> Self {
+        Self {
+            running: Some(title.unwrap_or_else(|| "a tool".into())),
+            ..Self::text(conversation, String::new())
+        }
+    }
+
+    /// The answer ended.
+    pub fn ended(conversation: i64, error: Option<String>) -> Self {
+        Self {
+            done: true,
+            error,
+            saved: true,
+            ..Self::text(conversation, String::new())
+        }
+    }
 }
 
 /// Conversations were added, renamed, answered or deleted: the sidebar lists them again.
@@ -153,13 +193,19 @@ pub struct AiState {
     /// Conversations in the chat history.
     #[specta(type = f64)]
     pub chats: u64,
+    /// The tools the model may call, with the user's policies.
+    pub tools: Vec<ToolInfo>,
+    /// The languages Translate offers, by English name.
+    pub languages: Vec<String>,
+    /// The system's language, which Translate writes unless the user picks one.
+    pub system_language: Option<String>,
 }
 
-fn failed(error: impl std::fmt::Display) -> CommandError {
+pub(super) fn failed(error: impl std::fmt::Display) -> CommandError {
     CommandError::Failed(error.to_string())
 }
 
-fn runtime(state: &AppState) -> Result<Arc<AiRuntime>, CommandError> {
+pub(super) fn runtime(state: &AppState) -> Result<Arc<AiRuntime>, CommandError> {
     state
         .ai
         .clone()
@@ -167,7 +213,7 @@ fn runtime(state: &AppState) -> Result<Arc<AiRuntime>, CommandError> {
 }
 
 /// Runs blocking work off the async runtime's threads.
-async fn blocking<T: Send + 'static>(
+pub(super) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, CommandError> + Send + 'static,
 ) -> Result<T, CommandError> {
     tauri::async_runtime::spawn_blocking(work)
@@ -241,6 +287,13 @@ impl AiRuntime {
             problems: self.ai.problems().iter().map(ToString::to_string).collect(),
             commands_path: store.path().display().to_string(),
             chats: self.chats().count().unwrap_or(0),
+            tools: self.tools.infos(),
+            languages: spellbar_builtins::ai::translate::LANGUAGES
+                .iter()
+                .map(|language| language.name.to_owned())
+                .collect(),
+            system_language: spellbar_builtins::ai::translate::system_language()
+                .map(|language| language.name.to_owned()),
         }
     }
 }
@@ -346,6 +399,22 @@ pub async fn ai_remove_command(state: State<'_, AppState>, id: String) -> Result
     Ok(())
 }
 
+/// Changes how a tool's calls are approved; `None` goes back to the tool's default. Answers
+/// the tools anew.
+#[tauri::command]
+pub async fn ai_set_tool_policy(
+    state: State<'_, AppState>,
+    key: String,
+    policy: Option<Policy>,
+) -> Result<Vec<ToolInfo>, CommandError> {
+    let runtime = runtime(&state)?;
+    blocking(move || {
+        runtime.tools.set_policy(&key, policy).map_err(failed)?;
+        Ok(runtime.tools.infos())
+    })
+    .await
+}
+
 /// Opens the chat window at a new conversation.
 #[tauri::command]
 pub async fn open_chat(app: AppHandle) -> Result<(), CommandError> {
@@ -357,6 +426,30 @@ pub async fn open_chat(app: AppHandle) -> Result<(), CommandError> {
 #[tauri::command]
 pub fn chat_take_target() -> ChatTarget {
     chat::take_target()
+}
+
+/// The external provider the chat answers with.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatProvider {
+    /// Its name.
+    pub name: String,
+    /// Whether messages to it leave this computer.
+    pub leaves_device: bool,
+}
+
+/// The external provider the chat answers with (with preset `preset`), or `null` for the
+/// on-device model.
+#[tauri::command]
+pub async fn chat_provider(
+    state: State<'_, AppState>,
+    preset: Option<String>,
+) -> Result<Option<ChatProvider>, CommandError> {
+    let provider = runtime(&state)?.chat_provider(preset.as_deref());
+    Ok(provider.map(|provider| ChatProvider {
+        leaves_device: provider.leaves_device(),
+        name: provider.name,
+    }))
 }
 
 /// The conversations, newest first; with a query, those whose title or messages contain it.
@@ -377,6 +470,8 @@ pub struct ChatView {
     pub chat: Chat,
     /// Whether an answer is streaming; [`ChatStream`] events follow.
     pub answering: bool,
+    /// A tool call of the answer waiting for the user.
+    pub card: Option<ToolCard>,
 }
 
 /// One conversation.
@@ -391,6 +486,7 @@ pub async fn chat_get(state: State<'_, AppState>, id: u32) -> Result<ChatView, C
             .map_err(|error| CommandError::NotFound(error.to_string()))?;
         Ok(ChatView {
             answering: runtime.is_answering(id),
+            card: runtime.waiting_card(id),
             chat,
         })
     })
@@ -404,12 +500,13 @@ pub async fn chat_send(
     id: Option<u32>,
     text: String,
     attachments: Vec<Attachment>,
+    preset: Option<String>,
 ) -> Result<Chat, CommandError> {
     let runtime = runtime(&state)?;
     let id = id.map(i64::from);
     blocking(move || {
         runtime
-            .send(id, &text, &attachments)
+            .send(id, &text, &attachments, preset.as_deref())
             .map_err(CommandError::InvalidArgument)
     })
     .await
@@ -438,6 +535,19 @@ pub async fn chat_stop(state: State<'_, AppState>, id: u32) -> Result<(), Comman
         Ok(())
     })
     .await
+}
+
+/// Answers a tool card: run the call once, always for this tool, or not at all.
+#[tauri::command]
+pub async fn chat_tool_decide(
+    state: State<'_, AppState>,
+    id: u32,
+    call: String,
+    choice: Choice,
+) -> Result<(), CommandError> {
+    runtime(&state)?
+        .decide_tool(i64::from(id), &call, choice)
+        .map_err(CommandError::NotFound)
 }
 
 /// Renames a conversation.

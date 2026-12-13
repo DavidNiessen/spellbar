@@ -71,6 +71,8 @@ const LAST_PAGE_KEY = "spellbar.settings.page";
 
 /** How long a row found by search stays highlighted. */
 const HIGHLIGHT_MS = 1600;
+/** How long search waits for a row that its page loads later. */
+const ROW_WAIT_MS = 3000;
 
 function lastPage(): PageId {
   try {
@@ -150,20 +152,42 @@ export function SettingsApp({ backend, platform, initialPage = null }: SettingsA
     if (!target) mainRef.current?.scrollTo?.({ top: 0 });
   }, [page]);
 
-  // Scroll to the row search picked, highlight it and focus its control.
+  // Scroll to the row search picked, highlight it and focus its control. Rows a page loads
+  // later (such as AI presets) are waited for a moment.
   useEffect(() => {
     if (!target || !state) return;
-    const row = document.getElementById(rowAnchor(target));
-    setTarget(null);
-    if (!row) return;
-    row.scrollIntoView({ block: "center" });
-    row.setAttribute("data-highlight", "");
-    const control = row.querySelector<HTMLElement>(
-      "input, select, textarea, button:not([disabled]), [tabindex='0']",
-    );
-    control?.focus({ preventScroll: true });
-    const timer = setTimeout(() => row.removeAttribute("data-highlight"), HIGHLIGHT_MS);
-    return () => clearTimeout(timer);
+    const reveal = (row: HTMLElement) => {
+      setTarget(null);
+      row.scrollIntoView({ block: "center" });
+      row.setAttribute("data-highlight", "");
+      const control = row.querySelector<HTMLElement>(
+        "input, select, textarea, button:not([disabled]), [tabindex='0']",
+      );
+      control?.focus({ preventScroll: true });
+      setTimeout(() => row.removeAttribute("data-highlight"), HIGHLIGHT_MS);
+    };
+    const find = () => document.getElementById(rowAnchor(target));
+    const row = find();
+    if (row) {
+      reveal(row);
+      return;
+    }
+    const observer = new MutationObserver(() => {
+      const later = find();
+      if (later) {
+        observer.disconnect();
+        reveal(later);
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    const giveUp = setTimeout(() => {
+      observer.disconnect();
+      setTarget(null);
+    }, ROW_WAIT_MS);
+    return () => {
+      observer.disconnect();
+      clearTimeout(giveUp);
+    };
   }, [target, state]);
 
   const results = useMemo(() => searchSettings(query), [query]);

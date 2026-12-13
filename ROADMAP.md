@@ -71,7 +71,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - 🚧 `@spellbar/api`: React reconciler, components, host APIs, hooks (done: List, Grid, Detail, Form with `DatePicker`/`TagPicker`/`FilePicker`, ActionPanel and action presets, navigation, toasts that update the bar after an action returned, clipboard, `fetch` through the broker, storage, cache, preferences, environment, `onSelectionChange`, pagination with infinite scroll, `usePromise`, `useFetch`, `useLocalStorage`; to do: WebSocket, OAuth, AI) (EXT-1)
 - ✅ Command modes: view, no-view, background on an interval with jitter (subtitle in root search), tray menus with an icon per command (EXT-4)
 - ✅ Preferences with stored values, passwords in the OS keychain, an onboarding form before the first run, and the plugin tree in Settings › Extensions (SET-1)
-- ✅ Development plugins: `[plugins] dev-folders` with Reload Plugins, and `@spellbar/cli` (`spellbar-plugin` create from eight templates, dev with hot reload over the control socket and source-mapped logs, build, lint, test with `@spellbar/api/testing`, pack to `.spellbar`; the AI tool template comes with M6) (EXT-6)
+- ✅ Development plugins: `[plugins] dev-folders` with Reload Plugins, and `@spellbar/cli` (`spellbar-plugin` create from nine templates, dev with hot reload over the control socket and source-mapped logs, build, lint, test with `@spellbar/api/testing`, pack to `.spellbar`; the `ai-tool` template since M6) (EXT-6)
 - ✅ Privacy dashboard in Settings › Privacy and root search: declared vs. granted capabilities with last use, the audit log with filters, paging and JSON export, storage, schedules and last runs, revoke, clear data, turn plugins off, and Spellbar's own data with clear actions (EXT-11)
 
 ## M4 · Widgets ✅
@@ -99,11 +99,12 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Quick AI on Tab, and the chat window with search, rename, delete, regenerate, stop, copy, instructions per chat and clipboard or selection attachments (AI-2, AI-3; pins, branches and file attachments later)
 - ✅ AI commands: built-in writing tools with a word diff, and the user's prompt templates in `ai-commands.toml`, edited in Settings › AI (AI-4)
 - GPU builds for Windows and Linux (Vulkan) in release packaging
-- Plugin tools with capability checks (AI-5)
-- MCP client and local server (AI-6)
-- Translation (AI-9), optional external providers (AI-7)
-- Presets (AI-11)
-- Evaluation suite
+- ✅ Tool calling: grammar-constrained calls, the tool loop with a step limit, tool cards in chat with approval, Spellbar's own tools and plugin tools (`defineTool`, manifest `tools`, the `ai-tool` template) with capability checks, per-tool approval, audit log and privacy dashboard rows (AI-5)
+- ✅ MCP: client for stdio and Streamable HTTP servers in Settings › AI with their tools and approval policies, and Spellbar's own local server (off by default, 127.0.0.1 only, token file, per-client approval) (AI-6)
+- ✅ Translation: Translate command, inline `translate … to …`, Translate Selection, language detection and JSON-constrained output, `[ai] translate-to` (AI-9)
+- ✅ Optional external providers: OpenAI-compatible and Anthropic-compatible APIs with keys in the keychain, Ollama and LM Studio, chosen per feature (on-device by default), marked when they leave the computer, with audit entries and privacy dashboard rows (AI-7)
+- ✅ Presets: instructions, model or provider, temperature and allowed tools, as “Ask …” commands in the bar and a choice per chat, shared through the clipboard (AI-11)
+- ✅ Evaluation suite: writing, translation and tool-calling suites built with the app's own prompts, `pnpm ai:eval` with pass rates for the sidecar or a provider, and an optional workflow
 
 ## M7 · Website ✅
 

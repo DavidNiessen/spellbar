@@ -50,9 +50,14 @@ export function widgetSource(root: string, name: string): string | null {
   return commandSource(root, `widgets/${name}`);
 }
 
+/** The source file of an AI tool: `src/tools/<name>.ts` and so on. */
+export function toolSource(root: string, name: string): string | null {
+  return commandSource(root, `tools/${name}`);
+}
+
 /**
- * The entry points of every command (`<name>`) and template widget (`widgets/<name>`), or a
- * problem per one without a source.
+ * The entry points of every command (`<name>`), template widget (`widgets/<name>`) and AI
+ * tool (`tools/<name>`), or a problem per one without a source.
  */
 export function entryPoints(project: Project): {
   entries: Record<string, string>;
@@ -85,6 +90,20 @@ export function entryPoints(project: Project): {
         path: `widgets[${index}]`,
         rule: "source",
         message: `no src/widgets/${widget.name}.tsx or src/widgets/${widget.name}.ts for this widget`,
+      });
+    }
+  });
+  (project.manifest?.tools ?? []).forEach((tool, index) => {
+    if (typeof tool?.name !== "string") return;
+    const source = toolSource(project.root, tool.name);
+    if (source) entries[`tools/${tool.name}`] = source;
+    else {
+      problems.push({
+        severity: "error",
+        file: join(project.root, MANIFEST_FILE),
+        path: `tools[${index}]`,
+        rule: "source",
+        message: `no src/tools/${tool.name}.ts for this tool`,
       });
     }
   });

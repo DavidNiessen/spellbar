@@ -37,7 +37,7 @@ impl FakeAssistant {
     }
 }
 
-impl Assistant for FakeAssistant {
+impl Backend for FakeAssistant {
     fn generate(&self, request: Request, mut sink: Sink) -> Result<u64, String> {
         if let Some(error) = &self.unavailable {
             return Err(error.clone());
@@ -55,6 +55,7 @@ impl Assistant for FakeAssistant {
                     tokens_per_second: 12.5,
                     ..Usage::default()
                 },
+                tool_calls: Vec::new(),
             }));
         }
         Ok(call)
@@ -63,8 +64,10 @@ impl Assistant for FakeAssistant {
     fn cancel(&self, call: u64) {
         self.cancelled.lock().expect("lock").push(call);
     }
+}
 
-    fn model_name(&self) -> Option<String> {
+impl Assistant for FakeAssistant {
+    fn model_name(&self, _feature: &str, _preset: Option<&str>) -> Option<String> {
         Some("Test Model".into())
     }
 }
@@ -419,4 +422,133 @@ fn every_glyph_is_known() {
     for name in ["sparkles", "chat", "settings"] {
         assert!(known.contains(name), "{name}");
     }
+}
+
+#[test]
+fn translations_answer_json_and_show_the_translation_alone() {
+    let reply = r#"{"detected":"English","translation":"Guten Morgen"}"#;
+    let (ai, assistant, _host) = ai(FakeAssistant::replying(reply), FakeHost::default(), "");
+    ai.set_translate_to("German");
+    let provider = TranslateProvider::new(&ai);
+    assert!(provider.answer("translate this").is_none());
+    let item = provider
+        .answer("translate good morning to Japanese")
+        .expect("an answer");
+    assert_eq!(item.title, "Translate to Japanese");
+    assert_eq!(item.subtitle.as_deref(), Some("good morning"));
+    let Outcome::Push(view) = provider
+        .perform(&item, "translate", &ActionContext::default())
+        .expect("pushed")
+    else {
+        panic!("a view");
+    };
+    assert_eq!(view.title(), "Translate to Japanese");
+
+    let views = ViewHost::new(Weights::default());
+    let handle = views.open(Box::new(
+        ai.translate("good morning", None, Source::Typed)
+            .expect("a view"),
+    ));
+    assert_eq!(handle.title, "Translate to German");
+    let view = views.search(handle.id, "").expect("rendered");
+    assert_eq!(detail(&view).markdown, "Guten Morgen");
+    let labels: Vec<String> = detail(&view)
+        .metadata
+        .iter()
+        .filter_map(|m| match m {
+            spellbar_core::protocol::Metadata::Label { title, text } => {
+                Some(format!("{title}: {text}"))
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(labels.contains(&"From: English".to_owned()), "{labels:?}");
+    assert!(labels.contains(&"To: German".to_owned()));
+    assert_eq!(action_ids(&view)[0], "copy");
+    let copied = views
+        .perform(handle.id, "", "copy", &ActionContext::default())
+        .expect("copied");
+    assert_eq!(
+        copied,
+        ActionOutcome::CopyText {
+            text: "Guten Morgen".into()
+        }
+    );
+    let request = assistant
+        .requests
+        .lock()
+        .expect("lock")
+        .last()
+        .cloned()
+        .expect("asked");
+    assert_eq!(request.feature.as_deref(), Some("translate"));
+    assert!(matches!(
+        request.constraint,
+        Some(spellbar_ai::ipc::Constraint::Json { .. })
+    ));
+    assert!(request.messages[1].content.contains("into German"));
+    assert!(ai.translate("x", Some("Klingon"), Source::Typed).is_err());
+}
+
+#[test]
+fn translate_selection_reads_the_selection() {
+    let host = FakeHost {
+        selection: Some("Bonjour".into()),
+        ..FakeHost::default()
+    };
+    let reply = r#"{"detected":"French","translation":"Hello"}"#;
+    let (ai, _, host) = ai(FakeAssistant::replying(reply), host, "");
+    let provider = commands(&ai);
+    let item = provider
+        .items()
+        .iter()
+        .find(|item| item.id.as_str() == "ai:translate")
+        .cloned()
+        .expect("Translate Selection");
+    assert_eq!(item.title, "Translate Selection");
+    let context = ActionContext {
+        arguments: vec!["English".into()],
+        ..ActionContext::default()
+    };
+    provider.perform(&item, "open", &context).expect("ran");
+    assert_eq!(host.wait_for(2), ["hide", "present Translate to English"]);
+}
+
+#[test]
+fn a_preset_is_a_command_that_answers_with_its_instructions() {
+    let (ai, assistant, _host) = ai(FakeAssistant::replying("Arr."), FakeHost::default(), "");
+    ai.set_presets(vec![spellbar_ai::presets::Preset {
+        id: "pirate".into(),
+        name: "Pirate".into(),
+        instructions: "Answer like a pirate.".into(),
+        model: None,
+        provider: None,
+        temperature: Some(0.9),
+        tools: None,
+    }]);
+    let provider = PresetsProvider::new(&ai);
+    let items = provider.items();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].title, "Ask Pirate");
+    assert_eq!(items[0].arguments.len(), 1);
+    let context = ActionContext {
+        arguments: vec!["Where is the treasure?".into()],
+        ..ActionContext::default()
+    };
+    let outcome = provider.perform(&items[0], "ask", &context).expect("asked");
+    let Outcome::Push(view) = outcome else {
+        panic!("not a view");
+    };
+    let views = ViewHost::new(Weights::default());
+    views.open(view);
+    let request = assistant.requests.lock().expect("lock")[0].clone();
+    assert_eq!(request.preset.as_deref(), Some("pirate"));
+    assert_eq!(request.feature.as_deref(), Some("quick-ai"));
+    assert_eq!(request.messages[0].content, "Answer like a pirate.");
+    assert_eq!(request.messages[1].content, "Where is the treasure?");
+    assert!(
+        provider
+            .perform(&items[0], "ask", &ActionContext::default())
+            .is_err()
+    );
 }

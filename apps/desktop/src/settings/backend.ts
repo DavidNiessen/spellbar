@@ -26,11 +26,18 @@ import type {
   InstalledPlugin,
   InstalledThemeInfo,
   LibrarySummary,
+  LocalServerFields,
+  McpServerConfig,
+  McpState,
   ModelProgress,
   OpenMode,
   PimKind,
   PimStatus,
+  PresetFields,
+  PresetsState,
   PrivacyOverview,
+  ProviderFields,
+  ProvidersState,
   SettingChange,
   SettingsState,
   StoreCatalogue,
@@ -42,6 +49,8 @@ import type {
   Submission,
   SubmissionWritten,
   ThemeFileState,
+  ToolInfo,
+  ToolPolicy,
 } from "./types";
 
 /**
@@ -201,6 +210,36 @@ export interface SettingsBackend {
   addAiCommand(fields: AiCommandFields): Promise<AiCommandRow>;
   updateAiCommand(id: string, fields: AiCommandFields): Promise<AiCommandRow>;
   removeAiCommand(id: string): Promise<void>;
+  /** Changes how a tool's calls are approved; `null` goes back to its default. */
+  setToolPolicy(key: string, policy: ToolPolicy | null): Promise<ToolInfo[]>;
+  /** MCP servers and Spellbar's own server. */
+  mcpState(): Promise<McpState>;
+  /** Adds a server, or changes the one named `original`, and connects it. */
+  saveMcpServer(original: string | null, server: McpServerConfig): Promise<McpState>;
+  removeMcpServer(name: string): Promise<McpState>;
+  setMcpServerEnabled(name: string, enabled: boolean): Promise<McpState>;
+  reconnectMcpServer(name: string): Promise<McpState>;
+  setLocalMcpServer(fields: LocalServerFields): Promise<McpState>;
+  /** Approves a client (`true`), takes it back (`false`) or forgets it (`null`). */
+  setMcpClient(name: string, approved: boolean | null): Promise<McpState>;
+  copyMcpToken(): Promise<void>;
+  /** External providers and which feature answers with which. */
+  aiProviders(): Promise<ProvidersState>;
+  /** Adds or changes a provider; `key` replaces its API key, an empty one deletes it. */
+  saveAiProvider(provider: ProviderFields, key: string | null): Promise<ProvidersState>;
+  removeAiProvider(id: string): Promise<ProvidersState>;
+  /** Makes `feature` answer with provider `provider`, or the on-device model for `null`. */
+  chooseAiProvider(feature: string, provider: string | null): Promise<ProvidersState>;
+  /** The models a provider offers: checks its URL and key. */
+  aiProviderModels(provider: ProviderFields, key: string | null): Promise<string[]>;
+  /** The presets: named assistants for chat and the bar. */
+  aiPresets(): Promise<PresetsState>;
+  saveAiPreset(preset: PresetFields): Promise<PresetsState>;
+  removeAiPreset(id: string): Promise<PresetsState>;
+  /** Copies a preset to share to the clipboard; answers the text. */
+  shareAiPreset(id: string): Promise<string>;
+  /** Adds a shared preset from `text`, or from the clipboard for `null`. */
+  importAiPreset(text: string | null): Promise<PresetsState>;
   /** Deletes every chat conversation. */
   clearChats(): Promise<void>;
   openChat(): Promise<void>;
@@ -352,6 +391,27 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     removeAiCommand: async (id) => {
       await commands.aiRemoveCommand(id);
     },
+    setToolPolicy: (key, policy) => commands.aiSetToolPolicy(key, policy),
+    mcpState: () => commands.mcpState(),
+    saveMcpServer: (original, server) => commands.mcpSaveServer(original, server),
+    removeMcpServer: (name) => commands.mcpRemoveServer(name),
+    setMcpServerEnabled: (name, enabled) => commands.mcpSetServerEnabled(name, enabled),
+    reconnectMcpServer: (name) => commands.mcpReconnect(name),
+    setLocalMcpServer: (fields) => commands.mcpSetLocalServer(fields),
+    setMcpClient: (name, approved) => commands.mcpSetClient(name, approved),
+    copyMcpToken: async () => {
+      await commands.mcpCopyToken();
+    },
+    aiProviders: () => commands.aiProviders(),
+    saveAiProvider: (provider, key) => commands.aiSaveProvider(provider, key),
+    removeAiProvider: (id) => commands.aiRemoveProvider(id),
+    chooseAiProvider: (feature, provider) => commands.aiChooseProvider(feature, provider),
+    aiProviderModels: (provider, key) => commands.aiProviderModels(provider, key),
+    aiPresets: () => commands.aiPresets(),
+    saveAiPreset: (preset) => commands.aiSavePreset(preset),
+    removeAiPreset: (id) => commands.aiRemovePreset(id),
+    shareAiPreset: (id) => commands.aiSharePreset(id),
+    importAiPreset: (text) => commands.aiImportPreset(text),
     clearChats: async () => {
       await commands.chatClearAll();
     },

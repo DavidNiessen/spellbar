@@ -20,8 +20,16 @@ Status: AI-1 to AI-4 implemented (first M6 branch) · Last updated: 2026-12-13
   not turn it on yet, since the build machines need the Vulkan SDK.
 - Started on the first AI request, exits after 5 idle minutes (`[ai] idle-minutes`). The main
   process streams tokens to the requesting view or window.
-- Planned: structured output with llama.cpp grammars generated from JSON schemas, so tool calls
-  are always valid JSON for the declared input type (AI-5).
+- Structured output with llama.cpp grammars generated from JSON Schemas: a tool call is held to
+  the called tool's input schema from its opening tag on (a lazy grammar), and features that
+  need JSON (language detection, translation) hold the whole answer to theirs.
+- Tool calling uses the format the chat models were trained on: the tools as JSON lines in
+  the system message, calls as `<tool_call>{"name", "arguments"}</tool_call>`, results as
+  `<tool_response>` user turns (`spellbar_ai::tools`). The sidecar takes the calls out of the
+  streamed text and ends the answer with them; the app's tool loop (`spellbar_ai::agent`)
+  checks the arguments against the schema, asks the user when the tool's policy says so,
+  runs it and asks the model again, at most 6 model calls per answer (the last one is
+  offered no tools, so it must answer in text).
 - Planned: embeddings (semantic file search, tool routing) with a small embedding model in the
   same sidecar.
 
@@ -83,10 +91,11 @@ the script recomputes both from the files uploaded.
 | AI-2 | Quick AI | Tab on a root query that names no scope sends it to the model; the answer streams into a Detail view with Markdown; ↵ (or ⌘J) continues in chat, ⌘↵ copies, ⌘R regenerates, ⌘. stops. |
 | AI-3 | Chat | Separate window: sidebar history with search over titles and messages, rename, delete, regenerate, copy, stop, instructions per chat, attachments (clipboard, the selection offered when opened from the bar), Markdown with tables. Stored locally in SQLite. Keyboard: ↵ sends, ⌘N new, ⌘F search, ⌘↑/⌘↓ switch, ⌘E rename, ⌘⌫ delete, ⌘I instructions, ⌘⇧V attach clipboard. Planned: pin, branch from any message, file and note attachments, `@` mentions, code highlighting. |
 | AI-4 | AI commands | Built-ins: fix spelling and grammar, improve, shorter, longer, change tone, summarise, explain, translate. The user's prompts in `ai-commands.toml` with the shared placeholders (edited in Settings › AI); output in a view (rewrites show a word diff), copied, pasted, or replacing the selection. |
-| AI-5 | Tools | Plugin tools are typed functions. The model sees a short list (selected by embeddings for the current request), calls them with schema-valid input, and the broker checks capabilities. Tools marked `confirm` show a confirmation card first. |
-| AI-6 | MCP | Client for local MCP servers over stdio; optional server on `127.0.0.1` exposing selected tools to other local agents, protected by a per-client token. |
-| AI-7 | Other providers | Optional OpenAI-compatible endpoint (for example a local inference server on the network). Off by default. Requests are shown in the privacy dashboard. |
-| AI-9 | Translation | Two-pane translator and inline "… in French" in root search, using the chat model. |
+| AI-5 | Tools | Spellbar's own tools (current time, search files, read clipboard history, today's calendar, open a quicklink, create a snippet, list and start timers) and plugin tools, typed functions declared in the manifest (extensions spec §4.4). The model calls them with schema-checked input; each tool has an approval (always ask, ask once per chat, allow, off) set in Settings › AI › Tools, and calls that ask show a card in the chat. Plugin tools run in the plugin host with only `ai.tools` and the capabilities they list, approved on the card when still undecided. Planned: a short list selected by embeddings when there are many tools. |
+| AI-6 | MCP | Client for MCP servers over stdio (a program Spellbar starts, with arguments and environment) or Streamable HTTP (`https://`, or `http://` on this computer, with headers), added in Settings › AI › MCP Servers; their tools join the model's tools, keyed `mcp:<server>/<tool>`, and ask before each call (once per chat for tools the server marks read-only) until the user changes it. Spellbar's own server, off by default, listens on `127.0.0.1` (port 47731) and offers the Spellbar tools the user ticks; clients send the token from the `mcp-token` file and are approved one by one in Settings. Protocol 2025-11-25 with `initialize`; servers without it (the stateless revision) are used without the handshake. |
+| AI-7 | Other providers | Optional providers added in Settings › AI › Providers: OpenAI-compatible or Anthropic-compatible APIs (base URL, model, API key kept in the system keychain), and Ollama or LM Studio on this computer. Chosen per feature (chat, Quick AI, AI commands, translation); every feature uses the on-device model until the user picks a provider for it. Providers off this computer are marked as leaving it and need `https://`. Each request is in the audit log, and the privacy dashboard lists the providers with the features that use them. |
+| AI-9 | Translation | The Translate command, `translate <text> to <language>` in root search and Translate Selection, with the chat model held to a JSON Schema (the detected language, then the translation), streaming the translation into the bar with Copy, Paste or Replace Selection. The target language is `[ai] translate-to` (Settings › AI), else the system's. Planned: a two-pane translator window. |
+| AI-11 | Presets | Named assistants in Settings › AI › Presets: instructions, an on-device model or external provider, temperature and the tools allowed in chat. Each is an "Ask <name>" command in the bar and a choice in the chat window (kept per conversation). Shared as a JSON document copied to the clipboard and imported from it; what another computer lacks falls back to its defaults. Planned: attachments in a preset. |
 
 ## 5. Hardware handling
 
@@ -103,18 +112,36 @@ smaller model when the larger one is too slow.
 
 ## 6. Privacy
 
-- Prompts, attachments and answers never leave the machine unless the user configured an
-  external provider (AI-7).
+- Prompts, attachments and answers never leave the machine unless the user picked an
+  external provider (AI-7) for that feature; the provider is then named in the chat composer
+  and in the answer's metadata, and each request is in the audit log under `ai.provider`
+  (provider, model, feature and host, not the text).
 - Chat history can be turned off (`[ai] keep-chats`) or deleted in Settings › AI. Planned:
   deleting it automatically after a period.
-- Planned with tools (AI-5): the privacy dashboard lists every tool call.
+- Every tool call, allowed or not, is in the audit log under `ai.tools`; the privacy
+  dashboard lists the tools with when each was last called and its approval.
 
 ## 7. Evaluation
 
-Planned: `crates/spellbar-ai/evals` holds task suites (writing fixes, summaries, tool calling with
-realistic plugin tool sets, translation). They run against every model candidate and every
-prompt template change and report quality and latency. A model ships only if it passes the
-thresholds on the reference hardware tiers.
+`crates/spellbar-builtins/evals` holds the task suites: `writing` (the writing tools:
+corrections, rewrites, summaries, explanations), `translation` (with the JSON Schema Translate
+sends) and `tools` (Spellbar's own tools and three plugin tools; the right tool with the right
+arguments, or none). Each task's prompt is built by the app's own code (the writing tool's
+instruction, the translation prompt, the Quick AI question), so a prompt template change is
+measured as shipped. Checks are rules: text contained or not, word counts, a value at a JSON
+pointer, the first tool call's name and arguments, no tool call.
+
+`pnpm ai:eval --model <file.gguf>` builds the sidecar and the `spellbar-ai-eval` runner and runs
+every suite on the sidecar (`--provider` runs an external provider instead, `--suite` picks
+suites, `--json` writes the report). It prints each suite's pass rate, mean time per answer and
+tokens per second, then every failed task with why; `--min-pass-rate` makes it exit with 1
+below a rate. The answers use temperature 0 and a fixed seed. CI runs it only when started by
+hand (the AI evaluation workflow, with a model URL), keeping the report as an artifact; it
+never gates a pull request. The harness itself is tested with a scripted model and, end to
+end, with the tiny random-weights model on the real sidecar.
+
+Planned: thresholds per suite that a model must pass on the reference hardware tiers before
+it ships, and suites for summaries and chat.
 
 ## 8. Testing
 
@@ -125,4 +152,5 @@ thresholds on the reference hardware tiers.
   plus crash, idle and cancel tests with a scripted model (`*.scripted.json`, only with
   `SPELLBAR_AI_SCRIPTED` set). `SPELLBAR_AI_TEST_MODEL=/path/model.gguf` also runs a real model.
 - `spellbar-builtins` tests Quick AI, the writing tools and the user's commands with a fake
-  assistant; the desktop UI tests use mock backends.
+  assistant, the tool hub's policies and cards, Spellbar's tools over fake services and
+  plugin tools against the broker; the desktop UI tests use mock backends.

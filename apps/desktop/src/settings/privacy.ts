@@ -1,7 +1,7 @@
 // Words and numbers of the privacy dashboard (EXT-11), kept apart from the page so they can be
 // tested alone.
 
-import type { AuditRow, DataStoreKind } from "./types";
+import type { AuditRow, DataStoreKind, ToolPolicy } from "./types";
 
 /** "1.8 KB": sizes in powers of 1024, as file managers show them. */
 export function formatBytes(bytes: number | null): string {
@@ -70,8 +70,17 @@ const CAPABILITY_TITLES: Record<string, string> = {
   "system.stats": "System Load",
   ai: "On-Device Model",
   "ai.tools": "Model Tools",
+  "ai.provider": "AI Providers",
   oauth: "Sign In",
 };
+
+/** How a model tool's calls are approved, as the settings offer it. */
+export const TOOL_POLICIES: readonly { value: ToolPolicy; label: string }[] = [
+  { value: "ask", label: "Always ask" },
+  { value: "ask-once", label: "Ask once per chat" },
+  { value: "allow", label: "Allow" },
+  { value: "off", label: "Off" },
+];
 
 /** The title of a capability key: `network` → "Network". */
 export function capabilityTitle(key: string): string {

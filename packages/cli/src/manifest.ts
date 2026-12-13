@@ -57,6 +57,20 @@ export interface ManifestWidget {
   preferences?: ManifestPreference[];
 }
 
+/** A tool the on-device model may call (AI-5), built from `src/tools/<name>.ts`. */
+export interface ManifestTool {
+  name: string;
+  title: string;
+  /** What the tool does, for the model. */
+  description: string;
+  /** JSON Schema of its input: an object. */
+  input?: Record<string, unknown>;
+  /** Keys of the plugin's capabilities it uses. */
+  capabilities?: string[];
+  approval?: "ask" | "ask-once" | "allow";
+  confirm?: boolean;
+}
+
 export interface Capabilities {
   network?: string[];
   "fs.read"?: string[];
@@ -89,6 +103,7 @@ export interface Manifest {
   preferences?: ManifestPreference[];
   commands?: ManifestCommand[];
   widgets?: ManifestWidget[];
+  tools?: ManifestTool[];
 }
 
 /** A manifest as read, with every problem found in it. */
@@ -357,6 +372,27 @@ function ruleProblems(manifest: Manifest, root: string, file: string): Problem[]
         add(
           `${path}.preferences[${at}].name`,
           `${quote(preference.name)} is already a preference of the plugin`,
+        );
+      }
+    });
+  });
+  const tools = Array.isArray(manifest.tools) ? manifest.tools : [];
+  unique(
+    "tools",
+    "tool",
+    tools.map((tool) => tool?.name),
+  );
+  if (tools.length > 0 && !manifest.capabilities?.["ai.tools"]) {
+    add("capabilities", `tools need the ${quote("ai.tools")} capability`);
+  }
+  const declared = new Set(Object.keys(manifest.capabilities ?? {}));
+  tools.forEach((tool, index) => {
+    if (!tool || typeof tool !== "object") return;
+    (Array.isArray(tool.capabilities) ? tool.capabilities : []).forEach((key, at) => {
+      if (typeof key === "string" && !declared.has(key)) {
+        add(
+          `tools[${index}].capabilities[${at}]`,
+          `${quote(key)} is not a capability the plugin declares`,
         );
       }
     });
