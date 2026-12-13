@@ -1,7 +1,8 @@
 /**
  * The note editor: CodeMirror 6 with Markdown that formats as you type. Headings grow,
  * emphasis and code look the part, the marks stay visible but quiet, and task boxes are real
- * checkboxes (click, or ⌘↵ on the line) with done tasks struck through. Lists continue on
+ * checkboxes in place of the bullet (click, or ⌘↵ on the line) with done tasks struck
+ * through. Lists continue on
  * ↵. Everything uses the theme's custom properties, so the editor follows light, dark and
  * custom themes.
  */
@@ -159,12 +160,17 @@ function decorate(view: EditorView): DecorationSet {
         } else if (node.name === "TaskMarker") {
           const done = /x/i.test(doc.sliceString(node.from, node.to));
           const line = doc.lineAt(node.from);
+          // The box takes the place of a bullet (`- [ ]`); a number stays (`1. [ ]`).
+          const listMark = node.node.parent?.parent?.firstChild;
+          const bullet =
+            listMark?.name === "ListMark" &&
+            /^[-*+]$/.test(doc.sliceString(listMark.from, listMark.to));
           marks.push({
-            from: node.from,
+            from: bullet && listMark ? listMark.from : node.from,
             to: node.to,
             deco: Decoration.replace({ widget: new TaskBox(done, node.from) }),
           });
-          // A done task's text is struck through; its bullet and box are not.
+          // A done task's text is struck through; its box is not.
           if (done && line.to > node.to + 1) {
             marks.push({
               from: node.to + 1,

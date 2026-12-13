@@ -781,7 +781,9 @@ host trait, so the desktop app only supplies the selection, clipboard, bar and n
   follows edits from other programs (debounced, dot-files skipped) and a rescan reports
   changed and removed IDs to open note windows. Notes deeper than six folders, larger than
   2 MB or past the 5,000th are left out. Titles come from the first line of text, so an
-  untitled note (`Untitled.md`) is renamed after its title on its first save; pins live in
+  untitled note (`Untitled.md`) is renamed after its title on its first save, and one still
+  untitled and blank when its window closes or opens another note is deleted (unless
+  another window shows it or it is pinned); pins live in
   `notes.json` in the data folder and follow renames. Daily notes are `Daily/YYYY-MM-DD.md`.
   Root search matches titles (`[notes] in-root`), the `n` scope and Search Notes match the
   text too; copy as HTML and export render with `pulldown-cmark`. Note windows (`notes.html`,

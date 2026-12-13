@@ -19,9 +19,10 @@ Space to search inside your notes instead.
 ### The note window
 
 The editor formats Markdown as you type: headings grow, `**bold**`, `*italic*` and `` `code` ``
-look the part while their marks stay visible, and task boxes (`- [ ]`) can be ticked with a
-click. Notes save as you type; the title is the first line, and a new note's file is named
-after it on its first save.
+look the part while their marks stay visible, and task boxes (`- [ ]`) take the place of the
+bullet and can be ticked with a click. Notes save as you type; the title is the first line,
+and a new note's file is named after it on its first save. A new note you leave empty is
+deleted when you close its window or open another note, so it does not linger in the list.
 
 | Keys | Action |
 | --- | --- |

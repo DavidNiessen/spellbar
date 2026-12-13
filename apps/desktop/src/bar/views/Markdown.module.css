@@ -99,6 +99,21 @@
   text-align: left;
 }
 
+/* A task's box takes the place of its bullet; a numbered task keeps its number. */
+.markdown ul > :global(li.task-list-item) {
+  list-style: none;
+}
+
+.markdown :global(li.task-list-item) > input[type="checkbox"] {
+  margin: 0 0.45em 0 0;
+  vertical-align: -0.1em;
+  accent-color: var(--g-accent);
+}
+
+.markdown ul > :global(li.task-list-item) > input[type="checkbox"] {
+  margin-left: -1.4em;
+}
+
 .markdown hr {
   height: 1px;
   margin: 1em 0;

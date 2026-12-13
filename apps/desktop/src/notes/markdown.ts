@@ -70,12 +70,35 @@ export function countTasks(text: string): { done: number; total: number } {
   return { done, total };
 }
 
-/** Words in the note, Markdown marks aside. */
+/**
+ * Words in the note as a reader counts them: the text without Markdown marks, list numbers,
+ * task boxes, link addresses or the info strings of code fences; a word holds a letter or a
+ * digit. Counts the same as the main process does for Search Notes (`word_count` in
+ * `spellbar-builtins`), so the window's footer and the search agree.
+ */
 export function countWords(text: string): number {
-  return text
-    .replace(/[#>*_`~[\]()-]/g, " ")
-    .split(/\s+/)
-    .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+  let count = 0;
+  let fence: string | null = null;
+  for (const raw of text.split("\n")) {
+    const marker = /^\s*(```|~~~)/.exec(raw)?.[1] ?? null;
+    if (marker && (fence === null || fence === marker)) {
+      fence = fence === null ? marker : null;
+      continue;
+    }
+    const line =
+      fence !== null
+        ? raw
+        : raw
+            .replace(/^\s*(?:>\s*)*/, "")
+            .replace(/^(?:[-*+]|\d{1,9}[.)])(?:\s+\[[ xX]\](?=\s|$))?(?=\s|$)/, "")
+            .replace(/<([a-z][a-z0-9+.-]*:[^\s>]*)>/gi, " $1 ")
+            .replace(/<\/?[a-z][^>]*>/gi, " ")
+            .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1");
+    for (const word of line.split(/\s+/)) {
+      if (/[\p{L}\p{N}]/u.test(word)) count += 1;
+    }
+  }
+  return count;
 }
 
 /** The note's title as lists show it: its first line of text without marks. */
