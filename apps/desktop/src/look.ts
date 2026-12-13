@@ -21,7 +21,7 @@ export interface LookSource {
  * Applies the look the settings file asks for to this window, then follows every change: of
  * the settings, of the system's appearance and contrast, and of theme files. The first paint
  * uses the theme file the main process injected, so a window never flashes the default
- * theme; later changes cross-fade unless motion is reduced. Returns a function that stops.
+ * theme; later changes fade over unless motion is reduced. Returns a function that stops.
  */
 export function followLook(
   initial: LookSettings,

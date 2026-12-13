@@ -158,6 +158,23 @@
   }
 }
 
+/*
+ * A theme switch (`applyLook` with a transition): colors fade over for a moment. Not with
+ * reduced motion, where `applyLook` never sets the attribute.
+ */
+[data-theme-switching],
+[data-theme-switching] *,
+[data-theme-switching] *::before,
+[data-theme-switching] *::after {
+  transition:
+    background-color 180ms var(--g-ease-standard),
+    border-color 180ms var(--g-ease-standard),
+    color 180ms var(--g-ease-standard),
+    fill 180ms var(--g-ease-standard),
+    stroke 180ms var(--g-ease-standard),
+    box-shadow 180ms var(--g-ease-standard) !important;
+}
+
 /* Reduced motion: from the system, or from Spellbar's own setting (`applyReducedMotion`). */
 [data-reduce-motion] {
   --g-duration-instant: 0ms;

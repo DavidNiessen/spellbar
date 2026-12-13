@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyLook, currentLook, resolveTheme } from "./apply";
+import { applyLook, currentLook, resolveTheme, THEME_FADE_MS } from "./apply";
 import { BUILTIN_THEMES, DEFAULT_THEME } from "./builtin";
 import { contrastRatio, parseColor, toCss, toHex } from "./color";
 import { appearanceFor, type ThemeFile } from "./format";
@@ -232,16 +232,21 @@ describe("applying", () => {
     expect(root.style.getPropertyValue("--g-text-md")).toBe("14px");
   });
 
-  it("cross-fades only when motion is allowed", () => {
+  it("fades the colors over only when motion is allowed", () => {
+    vi.useFakeTimers();
     stubMedia([]);
-    const start = vi.fn((update: () => void) => update());
-    Object.assign(document, { startViewTransition: start });
+    const root = document.documentElement;
     const look = { preference: "dark", reduceMotion: false, theme: DEFAULT_THEME } as const;
-    applyLook(look, document.documentElement, { transition: true });
-    expect(start).toHaveBeenCalledTimes(1);
-    applyLook({ ...look, reduceMotion: true }, document.documentElement, { transition: true });
-    expect(start).toHaveBeenCalledTimes(1);
-    Reflect.deleteProperty(document, "startViewTransition");
+    applyLook(look, root, { transition: true });
+    expect(root.dataset.themeSwitching).toBe("");
+    vi.advanceTimersByTime(THEME_FADE_MS + 100);
+    expect(root.dataset.themeSwitching).toBeUndefined();
+    applyLook({ ...look, reduceMotion: true }, root, { transition: true });
+    expect(root.dataset.themeSwitching).toBeUndefined();
+    stubMedia(["(prefers-reduced-motion: reduce)"]);
+    applyLook(look, root, { transition: true });
+    expect(root.dataset.themeSwitching).toBeUndefined();
+    vi.useRealTimers();
   });
 
   it("falls back to a built-in theme when a file cannot be used", () => {

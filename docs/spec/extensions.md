@@ -822,7 +822,7 @@ the editor, edited by hand or installed applies at once.
 appearance (system, light or dark). Every window (bar, HUD, settings, onboarding, widgets,
 desktop widgets, the dock) writes the theme's tokens as custom properties on its root; the main
 process injects the theme file into a new window so its first paint is already right. A switch
-cross-fades through a view transition (opacity only), instantly with reduced motion. The
+fades the colors over in 180 ms, instantly with reduced motion. The
 default theme turns into High Contrast while the system asks for more contrast (SET-9), and
 with the system's forced colors on, themes keep only their sizes and radii. Canvas widgets get
 the theme through their bridge (`spellbar.theme`, `onThemeChange`, and `--spellbar-<token>`

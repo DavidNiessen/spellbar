@@ -5,9 +5,10 @@
  * default one when the system asks for more contrast (SET-9). With the system's forced colors
  * on, colors are left to the system.
  *
- * Switching themes cross-fades through a view transition (opacity only, as the motion rules
- * ask) where the webview has them; with reduced motion, from the system or Spellbar's own
- * setting, the change is instant.
+ * Switching themes fades the colors over (`data-theme-switching` turns on short color
+ * transitions for a moment); with reduced motion, from the system or Spellbar's own setting,
+ * the change is instant. View transitions would cross-fade too, but WebKitGTK crashes in them
+ * in transparent windows, so they are not used.
  */
 
 import type { AppearancePreference } from "../appearance";
@@ -75,13 +76,15 @@ export function motionReduced(reduceMotion: boolean): boolean {
   return reduceMotion || media("(prefers-reduced-motion: reduce)")?.matches === true;
 }
 
-interface ViewTransitionDocument {
-  startViewTransition?: (update: () => void) => unknown;
-}
+/** How long colors take to fade to a new theme; `tokens.css` uses the same. */
+export const THEME_FADE_MS = 180;
+
+/** The pending end of a fade, per element. */
+const fading = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 
 /**
  * Applies `look` to `root` and keeps following the system until the returned function is
- * called. `transition` cross-fades from what was shown before.
+ * called. `transition` fades the colors over from what was shown before.
  */
 export function applyLook(
   look: Look,
@@ -98,9 +101,17 @@ export function applyLook(
     if (look.reduceMotion) root.dataset.reduceMotion = "";
     else delete root.dataset.reduceMotion;
   };
-  const doc = root.ownerDocument as Document & ViewTransitionDocument;
-  if (options.transition && !motionReduced(look.reduceMotion) && doc.startViewTransition) {
-    doc.startViewTransition(paint);
+  if (options.transition && !motionReduced(look.reduceMotion)) {
+    clearTimeout(fading.get(root));
+    root.dataset.themeSwitching = "";
+    paint();
+    fading.set(
+      root,
+      setTimeout(() => {
+        delete root.dataset.themeSwitching;
+        fading.delete(root);
+      }, THEME_FADE_MS + 60),
+    );
   } else {
     paint();
   }

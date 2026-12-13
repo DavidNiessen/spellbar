@@ -55,8 +55,8 @@ base −2, −1, 0, +2, +6, +14), how translucent the panel is, and the density 
 heights). The values in `tokens.css` are the default theme's; `@spellbar/ui`'s `theme` module
 turns any theme into the same custom properties. Built in: Spellbar (the default), High
 Contrast (AAA, solid panels, bolder borders and selection), Paper, Grove, Ember and Midnight.
-Theme switches cross-fade (opacity, 150 ms of the view transition), instantly with reduced
-motion.
+Theme switches fade the colors over in 180 ms, instantly with reduced motion. (View
+transitions are not used: WebKitGTK crashes in them in transparent windows.)
 
 ## 4. Motion
 
