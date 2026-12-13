@@ -48,10 +48,7 @@ describe("AI page", () => {
       "ollama",
     );
     await user.selectOptions(within(providers).getByLabelText("Translate answers with"), "ollama");
-    await user.selectOptions(
-      within(providers).getByLabelText("Extensions answers with"),
-      "ollama",
-    );
+    await user.selectOptions(within(providers).getByLabelText("Extensions answers with"), "ollama");
     await waitFor(() => expect(screen.queryByText(/Download a model below/)).toBeNull());
   });
 
