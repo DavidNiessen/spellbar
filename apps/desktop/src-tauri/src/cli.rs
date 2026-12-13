@@ -111,12 +111,14 @@ enum Command {
     },
     /// Open the settings window, at a page.
     Settings {
-        /// general, commands, fallbacks, clipboard, files, window-management, snippets,
-        /// quicklinks, scripts, advanced or about.
+        /// general, appearance, commands, fallbacks, clipboard, files, browsers, developer,
+        /// contacts-calendar, window-management, notes, focus, snippets, quicklinks, scripts,
+        /// workflows, ai, extensions, store, privacy, sync, advanced or about.
         #[arg(value_name = "PAGE")]
         page: Option<String>,
     },
-    /// Run the first-run setup again: hotkey, permissions, file search, clipboard history.
+    /// Run the first-run setup again: hotkey, permissions, file search, clipboard history and
+    /// the on-device AI model.
     Onboarding,
     /// Show the lines of standard input in the bar and print the one chosen.
     ///

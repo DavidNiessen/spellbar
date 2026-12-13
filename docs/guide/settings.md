@@ -5,7 +5,12 @@ with `spellbar://settings`. The sidebar has a search that finds every setting by
 
 Pages: General, Appearance, Commands, Fallback Commands, Clipboard, Files, Browsers, Developer,
 Contacts & Calendar, Window Management, Notes, Focus, Snippets, Quicklinks, Scripts &
-Automations, Workflows, AI, Extensions, Store, Privacy, Advanced and About.
+Automations, Workflows, AI, Extensions, Store, Privacy, Sync & Backup, Advanced and About.
+Links and the command line name them `general`, `appearance`, `commands`, `fallbacks`,
+`clipboard`, `files`, `browsers`, `developer`, `contacts-calendar`, `window-management`,
+`notes`, `focus`, `snippets`, `quicklinks`, `scripts`, `workflows`, `ai`, `extensions`,
+`store`, `privacy`, `sync`, `advanced` and `about` (`spellbar settings sync`,
+`spellbar://settings/sync`).
 
 ## Your configuration is files
 
