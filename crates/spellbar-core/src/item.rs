@@ -89,6 +89,8 @@ pub enum ItemKind {
     Contact,
     /// A text snippet.
     Snippet,
+    /// A note (NOTE-1).
+    Note,
     /// A settings page, Spellbar's or the operating system's.
     Setting,
     /// Lock, sleep, empty trash and similar.
