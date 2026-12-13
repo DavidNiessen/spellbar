@@ -5,7 +5,8 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use spellbar_builtins::customize::{HotkeyMode, Refusal};
+use spellbar_builtins::customize::launch;
+use spellbar_builtins::customize::{EnvVar, HotkeyMode, LaunchPreset, LaunchSettings, Refusal};
 use spellbar_builtins::general::{EditError, SettingChange};
 use spellbar_config::SaveError;
 use spellbar_core::protocol::Hotkey;
@@ -95,6 +96,37 @@ pub async fn update_setting(
     Ok(runtime.state())
 }
 
+/// Removes this system's override of a setting (`bar.hotkey`), so the value shared by every
+/// system applies again (SET-3). Returns the file as it is now.
+#[tauri::command]
+pub async fn remove_setting_override(
+    state: State<'_, AppState>,
+    key: String,
+) -> Result<SettingsState, CommandError> {
+    let runtime = state.settings_runtime();
+    runtime
+        .store
+        .edit(|file| file.remove_override(&key))
+        .map_err(|error| match error {
+            SaveError::Edit(EditError::Invalid(message)) => CommandError::InvalidArgument(message),
+            other => failed(other),
+        })?;
+    Ok(runtime.state())
+}
+
+/// How global hotkeys reach Spellbar here: registered with the system, bound by the desktop
+/// portal (Wayland), or not at all (Wayland without the portal), for the hotkey settings.
+#[tauri::command]
+pub fn hotkey_support() -> crate::portal_hotkeys::HotkeySupport {
+    crate::portal_hotkeys::support()
+}
+
+/// Opens the desktop's settings for Spellbar's shortcuts (Wayland, portal version 2).
+#[tauri::command]
+pub async fn configure_desktop_hotkeys() -> Result<(), CommandError> {
+    crate::portal_hotkeys::configure().map_err(CommandError::Failed)
+}
+
 /// Why `text` cannot be the bar's hotkey, if it cannot.
 pub fn check_bar_hotkey(app: &AppHandle, state: &AppState, text: &str) -> Result<(), String> {
     let hotkey: Hotkey = text.parse().map_err(|error| format!("{error}"))?;
@@ -128,6 +160,107 @@ pub struct CommandRow {
     pub enabled: bool,
     /// An application, whose hotkey can also hide it.
     pub application: bool,
+    /// How an application starts; `None` for other items.
+    pub launch: Option<LaunchForm>,
+}
+
+/// One way to start an application, as the settings window edits it: the arguments as one
+/// line with shell quoting, the environment as `NAME=value` lines.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchPresetForm {
+    /// The preset's name; `None` for the default one.
+    pub name: Option<String>,
+    /// Arguments, quoted like a shell command line.
+    pub arguments: String,
+    /// Environment variables, one `NAME=value` per line.
+    pub environment: String,
+    /// The working folder, absolute or starting with `~`.
+    pub working_directory: Option<String>,
+    /// Start it with administrator rights.
+    pub administrator: bool,
+}
+
+/// How an application starts (APP-2): Open's preset and the named ones.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchForm {
+    /// What Open, the alias and the hotkey use.
+    pub default: LaunchPresetForm,
+    /// Named presets, each an "Open with …" action in the bar.
+    pub presets: Vec<LaunchPresetForm>,
+    /// Whether this computer can start the app with administrator rights (filled in by
+    /// Spellbar, ignored when saving).
+    pub can_run_elevated: bool,
+}
+
+impl LaunchPresetForm {
+    fn from_preset(preset: &LaunchPreset) -> Self {
+        Self {
+            name: preset.name.clone(),
+            arguments: launch::join_arguments(&preset.arguments),
+            environment: preset
+                .environment
+                .iter()
+                .map(|variable| format!("{}={}", variable.name, variable.value))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            working_directory: preset.working_directory.clone(),
+            administrator: preset.administrator,
+        }
+    }
+
+    fn to_preset(&self) -> Result<LaunchPreset, String> {
+        let arguments = launch::split_arguments(&self.arguments)?;
+        let mut environment = Vec::new();
+        for line in self.environment.lines() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let (name, value) = line.split_once('=').ok_or_else(|| {
+                format!(
+                    "Write each environment variable as NAME=value, not “{}”",
+                    line.trim()
+                )
+            })?;
+            environment.push(EnvVar {
+                name: name.trim().to_owned(),
+                value: value.to_owned(),
+            });
+        }
+        Ok(LaunchPreset {
+            name: self.name.clone(),
+            arguments,
+            environment,
+            working_directory: self.working_directory.clone(),
+            administrator: self.administrator,
+        })
+    }
+}
+
+impl LaunchForm {
+    fn from_settings(settings: &LaunchSettings, can_run_elevated: bool) -> Self {
+        Self {
+            default: LaunchPresetForm::from_preset(&settings.default),
+            presets: settings
+                .presets
+                .iter()
+                .map(LaunchPresetForm::from_preset)
+                .collect(),
+            can_run_elevated,
+        }
+    }
+
+    fn to_settings(&self) -> Result<LaunchSettings, String> {
+        Ok(LaunchSettings {
+            default: self.default.to_preset()?,
+            presets: self
+                .presets
+                .iter()
+                .map(LaunchPresetForm::to_preset)
+                .collect::<Result<_, _>>()?,
+        })
+    }
 }
 
 /// The rows of one provider, or of several that belong together (a feature's items and its
@@ -163,13 +296,48 @@ fn group_of(provider: &str, section: SectionKind) -> (&'static str, &'static str
     }
 }
 
+/// The row of one item: its own settings from `settings` (the commands file's).
+pub fn command_row(
+    state: &AppState,
+    item: &Item,
+    settings: &[spellbar_builtins::customize::CommandSettings],
+) -> CommandRow {
+    let own = settings.iter().find(|command| command.id == item.id);
+    CommandRow {
+        id: item.id.to_string(),
+        title: item.title.clone(),
+        subtitle: item.subtitle.clone(),
+        icon: item.icon.clone(),
+        own_alias: item.alias.clone(),
+        alias: own.and_then(|command| command.alias.clone()),
+        hotkey: own.and_then(|command| command.hotkey.as_ref().map(ToString::to_string)),
+        hotkey_mode: own.map_or(HotkeyMode::Open, |command| command.hotkey_mode),
+        enabled: own.is_none_or(|command| command.enabled),
+        application: item.kind == ItemKind::Application,
+        launch: (item.kind == ItemKind::Application
+            && item.id.provider() == spellbar_core::providers::applications::PROVIDER_ID)
+            .then(|| {
+                LaunchForm::from_settings(
+                    &own.map(|command| command.launch.clone())
+                        .unwrap_or_default(),
+                    state.apps.can_run_elevated(item.id.key()),
+                )
+            }),
+    }
+}
+
+/// The commands file's settings of every item that has any.
+pub fn command_settings(state: &AppState) -> Vec<spellbar_builtins::customize::CommandSettings> {
+    state
+        .items()
+        .map(|items| items.store().read(|file| file.commands().to_vec()))
+        .unwrap_or_default()
+}
+
 /// Every root item, grouped, with the user's alias, hotkey and whether it is shown.
 #[tauri::command]
 pub async fn command_list(state: State<'_, AppState>) -> Result<Vec<CommandGroup>, CommandError> {
-    let settings = state
-        .items()
-        .map(|items| items.store().read(|file| file.commands().to_vec()))
-        .unwrap_or_default();
+    let settings = command_settings(&state);
     let mut groups: Vec<(u8, CommandGroup)> = Vec::new();
     for (provider, section, items) in state.engine.catalog() {
         let (id, title, place) = group_of(&provider, section);
@@ -187,21 +355,11 @@ pub async fn command_list(state: State<'_, AppState>) -> Result<Vec<CommandGroup
             groups.len() - 1
         };
         let rows = &mut groups[index].1.commands;
-        rows.extend(items.iter().map(|item| {
-            let own = settings.iter().find(|command| command.id == item.id);
-            CommandRow {
-                id: item.id.to_string(),
-                title: item.title.clone(),
-                subtitle: item.subtitle.clone(),
-                icon: item.icon.clone(),
-                own_alias: item.alias.clone(),
-                alias: own.and_then(|command| command.alias.clone()),
-                hotkey: own.and_then(|command| command.hotkey.as_ref().map(ToString::to_string)),
-                hotkey_mode: own.map_or(HotkeyMode::Open, |command| command.hotkey_mode),
-                enabled: own.is_none_or(|command| command.enabled),
-                application: item.kind == ItemKind::Application,
-            }
-        }));
+        rows.extend(
+            items
+                .iter()
+                .map(|item| command_row(&state, item, &settings)),
+        );
     }
     groups.sort_by_key(|(place, _)| *place);
     Ok(groups
@@ -259,6 +417,38 @@ pub async fn set_command_hotkey(
         Some(hotkey) => items.save_hotkey(&id, &hotkey, mode).map_err(refused),
         None => items.remove_hotkey(&id).map_err(failed),
     }
+}
+
+/// Sets how an application starts (APP-2): Open's arguments, environment, working folder
+/// and administrator rights, and its named presets. Running as administrator is refused
+/// where this computer cannot do it.
+#[tauri::command]
+pub async fn set_command_launch(
+    state: State<'_, AppState>,
+    item_id: String,
+    launch: LaunchForm,
+) -> Result<(), CommandError> {
+    let id = ItemId::from(item_id);
+    let settings = launch
+        .to_settings()
+        .map_err(CommandError::InvalidArgument)?;
+    let elevated = settings.default.administrator
+        || settings.presets.iter().any(|preset| preset.administrator);
+    if elevated && !state.apps.can_run_elevated(id.key()) {
+        return Err(CommandError::InvalidArgument(
+            if cfg!(target_os = "macos") {
+                "macOS does not let Spellbar start apps as administrator"
+            } else if cfg!(target_os = "linux") {
+                "Running as administrator needs pkexec (polkit), and Flatpak and Snap apps can't run elevated"
+            } else {
+                "This app can't run as administrator"
+            }
+            .into(),
+        ));
+    }
+    item_settings(&state)?
+        .save_launch(&id, settings)
+        .map_err(refused)
 }
 
 /// Shows or hides an item in root search.

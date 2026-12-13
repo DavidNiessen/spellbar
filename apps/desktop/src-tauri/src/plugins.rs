@@ -182,6 +182,32 @@ impl PluginUi for DesktopUi {
         spellbar_platform::shell::open_url(url).map_err(|error| error.to_string())
     }
 
+    fn ai_generate(
+        &self,
+        request: spellbar_ai::agent::Request,
+        sink: spellbar_ai::Sink,
+    ) -> Result<u64, String> {
+        let state = self
+            .app
+            .try_state::<AppState>()
+            .ok_or("Spellbar is still starting")?;
+        let ai = state
+            .ai
+            .clone()
+            .ok_or("AI is turned off in Settings › AI")?;
+        ai.generate(request, sink)
+    }
+
+    fn ai_cancel(&self, call: u64) {
+        if let Some(ai) = self
+            .app
+            .try_state::<AppState>()
+            .and_then(|state| state.ai.clone())
+        {
+            ai.cancel(call);
+        }
+    }
+
     fn open_path(&self, path: &Path) -> Result<(), String> {
         spellbar_platform::shell::open_path(path).map_err(|error| error.to_string())
     }
@@ -641,6 +667,9 @@ pub struct ExtensionCommand {
     pub interval_secs: Option<u32>,
     /// Its own preferences.
     pub preferences: FormView,
+    /// Its alias, hotkey and whether root search shows it, as the commands table has them;
+    /// `None` when search does not list it (a plugin that is turned off, say).
+    pub command: Option<crate::settings::ipc::CommandRow>,
 }
 
 /// A declared capability and the user's decision.
@@ -686,6 +715,17 @@ pub async fn extension_list(
     state: State<'_, AppState>,
 ) -> Result<Vec<ExtensionSettings>, CommandError> {
     let plugins = plugins_of(&state)?;
+    let settings = crate::settings::ipc::command_settings(&state);
+    let row = |plugin: &str, command: &str| {
+        let id = spellbar_core::ItemId::new(
+            spellbar_builtins::plugins::PROVIDER_ID,
+            &format!("{plugin}/{command}"),
+        );
+        state
+            .engine
+            .item(&id)
+            .map(|item| crate::settings::ipc::command_row(&state, &item, &settings))
+    };
     Ok(plugins
         .extensions()
         .into_iter()
@@ -723,6 +763,7 @@ pub async fn extension_list(
                 .commands
                 .into_iter()
                 .map(|command| ExtensionCommand {
+                    command: row(&extension.id.to_string(), &command.name),
                     name: command.name,
                     title: command.title,
                     mode: command.mode.to_owned(),

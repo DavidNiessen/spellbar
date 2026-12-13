@@ -76,6 +76,7 @@ export function ClipboardPage() {
           }
           controlId="clipboard-history-switch"
           problem={history.problem}
+          setting={history.key}
         >
           <Switch
             id="clipboard-history-switch"
@@ -90,6 +91,7 @@ export function ClipboardPage() {
           description="Older clips are deleted; pinned clips stay. 0 keeps them until the limit below."
           controlId="clipboard-keep-days"
           problem={keepDays.problem}
+          setting={keepDays.key}
         >
           <NumberField
             id="clipboard-keep-days"
@@ -109,6 +111,7 @@ export function ClipboardPage() {
           description="When there are more, the oldest unpinned clips go first."
           controlId="clipboard-max-items"
           problem={maxItems.problem}
+          setting={maxItems.key}
         >
           <NumberField
             id="clipboard-max-items"
@@ -128,6 +131,7 @@ export function ClipboardPage() {
           description={recognizeDescription(ocr)}
           controlId="clipboard-recognize"
           problem={recognize.problem}
+          setting={recognize.key}
         >
           <Switch
             id="clipboard-recognize"
@@ -162,6 +166,7 @@ export function ClipboardPage() {
           description="Skips what apps mark as concealed or temporary, such as passwords copied from a password manager, and common password managers."
           controlId="clipboard-passwords"
           problem={passwords.problem}
+          setting={passwords.key}
         >
           <Switch
             id="clipboard-passwords"
@@ -175,6 +180,7 @@ export function ClipboardPage() {
           label="Ignored Applications"
           description="Nothing copied in these apps is recorded."
           problem={exclude.problem}
+          setting={exclude.key}
           stacked
         >
           {excluded.length > 0 ? (

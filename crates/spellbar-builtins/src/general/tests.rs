@@ -8,6 +8,13 @@ fn parse(text: &str) -> SettingsFile {
     <SettingsFile as ConfigDocument>::parse(text).expect("parses")
 }
 
+fn override_keys(file: &SettingsFile) -> Vec<&str> {
+    file.overrides()
+        .iter()
+        .map(|entry| entry.key.as_str())
+        .collect()
+}
+
 fn keys_of(file: &SettingsFile) -> Vec<&str> {
     file.problems()
         .iter()
@@ -677,12 +684,112 @@ fn content_kinds_must_be_known() {
     );
 }
 
+const OVERRIDES: &str = r#"[bar]
+hotkey = "Alt+Space"
+compact = false
+
+[clipboard]
+max-items = 500
+
+[os.macos.bar]
+hotkey = "Super+Space" # the Mac way
+
+[os.linux.bar]
+compact = true
+
+[os.linux.clipboard]
+max-items = "lots"
+
+[os.windows.bar]
+hotkey = "Ctrl+Space"
+volume = 11
+
+[os.amiga.bar]
+hotkey = "F1"
+"#;
+
+#[test]
+fn per_os_overrides_win_on_their_system() {
+    let mac = SettingsFile::parse_for(OVERRIDES, "macos").expect("parses");
+    assert_eq!(mac.os(), "macos");
+    assert_eq!(mac.settings().bar.hotkey, "Super+Space");
+    assert!(!mac.settings().bar.compact);
+    assert_eq!(mac.settings().clipboard.max_items, 500);
+    assert_eq!(
+        mac.overrides(),
+        [Override {
+            key: "bar.hotkey".into(),
+            layer: OverrideLayer::Os
+        }]
+    );
+
+    let linux = SettingsFile::parse_for(OVERRIDES, "linux").expect("parses");
+    assert_eq!(linux.settings().bar.hotkey, "Alt+Space");
+    assert!(linux.settings().bar.compact);
+    // A bad override keeps the default, not the shared value, and says where it is.
+    assert_eq!(linux.settings().clipboard.max_items, DEFAULT_MAX_ITEMS);
+    let problem = linux
+        .problems()
+        .iter()
+        .find(|problem| problem.key == "clipboard.max-items")
+        .expect("reported");
+    assert!(
+        problem.message.starts_with("in [os.linux.clipboard]: "),
+        "{}",
+        problem.message
+    );
+    assert_eq!(
+        override_keys(&linux),
+        ["bar.compact", "clipboard.max-items"]
+    );
+
+    // Unknown keys and systems are reported for every system, wherever the file is read.
+    let keys = keys_of(&mac);
+    assert!(keys.contains(&"os.windows.bar.volume"), "{keys:?}");
+    assert!(keys.contains(&"os.amiga"), "{keys:?}");
+    assert!(!keys.contains(&"clipboard.max-items"), "{keys:?}");
+}
+
+#[test]
+fn edits_go_where_the_value_comes_from() {
+    let mut mac = SettingsFile::parse_for(OVERRIDES, "macos").expect("parses");
+    mac.apply(&SettingChange::Hotkey("Super+Shift+Space".into()))
+        .expect("saved");
+    let text = mac.to_text();
+    assert!(
+        text.contains("[os.macos.bar]\nhotkey = \"Shift+Super+Space\" # the Mac way"),
+        "{text}"
+    );
+    assert!(text.contains("[bar]\nhotkey = \"Alt+Space\""), "{text}");
+    assert_eq!(mac.settings().bar.hotkey, "Shift+Super+Space");
+
+    // Not overridden on macOS: the shared table changes.
+    mac.apply(&SettingChange::CompactBar(true)).expect("saved");
+    assert!(
+        mac.to_text()
+            .contains("[bar]\nhotkey = \"Alt+Space\"\ncompact = true")
+    );
+
+    // Removing the override brings back the shared value and drops the empty table.
+    assert!(mac.remove_override("bar.hotkey").expect("removed"));
+    assert_eq!(mac.settings().bar.hotkey, "Alt+Space");
+    assert!(mac.overrides().is_empty());
+    assert!(!mac.to_text().contains("os.macos"), "{}", mac.to_text());
+    assert!(
+        !mac.remove_override("bar.hotkey")
+            .expect("nothing to remove")
+    );
+    assert!(mac.remove_override("bar.nonsense").is_err());
+    // The other systems' overrides stay.
+    assert!(mac.to_text().contains("[os.windows.bar]"));
+}
+
 #[test]
 fn overrides_for_this_system_and_computer_win_and_edits_go_where_values_come_from() {
     set_machine("Test Laptop.local");
     assert_eq!(machine(), Some("test-laptop"));
     assert_eq!(machine_key("Ada's MacBook"), "ada-s-macbook");
-    let os = std::env::consts::OS;
+    let os = CURRENT_OS;
     let text = format!(
         "[bar]\nhotkey = \"Alt+Space\"\ncompact = false\n\n[os.{os}.bar]\ncompact = true\n\n\
          [machine.test-laptop.bar]\nhotkey = \"Ctrl+Space\"\n\n[machine.other.bar]\nhotkey = \"Alt+K\"\n"
@@ -750,4 +857,47 @@ fn overrides_for_this_system_and_computer_win_and_edits_go_where_values_come_fro
     // Unknown keys in overrides are reported with their whole path.
     let file = parse("[machine.other.bar]\nnonsense = 1\n");
     assert_eq!(keys_of(&file), ["machine.other.bar.nonsense"]);
+}
+
+#[test]
+fn pinning_keeps_what_applies_here_and_removing_an_override_steps_down_one_layer() {
+    set_machine("Test Laptop.local");
+    let text = "[bar]\nhotkey = \"Alt+Space\"\ncompact = false\n\n[os.linux.bar]\ncompact = true\n";
+    let mut file = SettingsFile::parse_for(text, "linux").expect("parses");
+
+    // Pinning copies the values that apply here, the system's over the shared ones.
+    file.pin("bar", true).expect("pinned");
+    assert!(file.settings().bar.compact);
+    assert!(
+        file.to_text()
+            .contains("[machine.test-laptop.bar]\nhotkey = \"Alt+Space\"\ncompact = true"),
+        "{}",
+        file.to_text()
+    );
+    file.apply(&SettingChange::CompactBar(false))
+        .expect("compact");
+    assert!(!file.settings().bar.compact);
+
+    // Removing this computer's value brings back the system's, and the table stays pinned.
+    assert!(file.remove_override("bar.compact").expect("removed"));
+    assert!(file.settings().bar.compact);
+    assert_eq!(file.pinned(), ["bar"]);
+    assert_eq!(
+        file.overrides(),
+        [
+            Override {
+                key: "bar.compact".into(),
+                layer: OverrideLayer::Os
+            },
+            Override {
+                key: "bar.hotkey".into(),
+                layer: OverrideLayer::Machine
+            },
+        ]
+    );
+
+    // Removing the system's brings back the shared value and drops the empty table.
+    assert!(file.remove_override("bar.compact").expect("removed"));
+    assert!(!file.settings().bar.compact);
+    assert!(!file.to_text().contains("[os.linux"), "{}", file.to_text());
 }

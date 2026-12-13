@@ -521,6 +521,11 @@ pub(crate) fn open_with(app: &AppEntry, target: OpenTarget<'_>) -> Result<()> {
     )
 }
 
+pub(crate) fn can_run_elevated(app: &AppEntry) -> bool {
+    app.kind == AppKind::DesktopEntry
+        && find_executable("pkexec", &ScanEnv::from_process().path).is_some()
+}
+
 pub(crate) fn launch(app: &AppEntry, options: &LaunchOptions) -> Result<()> {
     let text = std::fs::read_to_string(&app.path).map_err(|err| Error::io(&app.path, err))?;
     let entry = DesktopEntry::parse(&text).map_err(|err| Error::Parse {

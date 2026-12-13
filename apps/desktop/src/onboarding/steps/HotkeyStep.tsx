@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { PRODUCT_NAME } from "../../brand";
 import { useSettings } from "../../settings/context";
 import { Button, describedBy, Path } from "../../settings/controls";
+import { useHotkeySupport } from "../../settings/pages/HotkeySupportNote";
 import { useField } from "../../settings/useField";
 import { suggestedHotkeys } from "../flow";
 import styles from "../Onboarding.module.css";
@@ -51,6 +52,7 @@ export function HotkeyStep({ backend, access }: StepProps) {
 
   const tried = triedWith !== null && triedWith === current;
   const wayland = access?.session === "wayland";
+  const support = useHotkeySupport();
 
   return (
     <>
@@ -121,11 +123,20 @@ export function HotkeyStep({ backend, access }: StepProps) {
             </span>
           </p>
         )}
-        {wayland && current && !tried && (
+        {support === "unavailable" ? (
           <p className={styles.fieldHint}>
-            On Wayland, if nothing happens, add a shortcut in your desktop's keyboard settings that
-            runs <Path>spellbar toggle</Path>.
+            Your desktop does not let apps register global hotkeys. Add a shortcut in its keyboard
+            settings that runs <Path>spellbar toggle</Path>.
           </p>
+        ) : (
+          wayland &&
+          current &&
+          !tried && (
+            <p className={styles.fieldHint}>
+              Your desktop may ask you to confirm the hotkey. If nothing happens, add a shortcut in
+              its keyboard settings that runs <Path>spellbar toggle</Path>.
+            </p>
+          )
         )}
       </div>
     </>

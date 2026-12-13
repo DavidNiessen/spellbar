@@ -17,7 +17,7 @@ parse is never overwritten, and the last good version stays in use until you fix
 | File | Holds |
 | --- | --- |
 | `settings.toml` | general settings: hotkey, appearance, updates, clipboard, files, AI, plugins, logging |
-| `commands.toml` | favorites, aliases, hotkeys, turned-off commands, scope keywords |
+| `commands.toml` | favorites, aliases, hotkeys and their mode, turned-off commands, scope keywords, [launch options of apps](applications.md#launch-options-and-presets) |
 | `snippets.toml` | [snippets](snippets.md) and text expansion |
 | `quicklinks.toml` | [quicklinks](quicklinks.md) |
 | `scripts.toml` | folders of [script commands](script-commands.md) |
@@ -87,6 +87,44 @@ do-not-disturb = true       # where the system allows it
 focus-bar = true
 ```
 
+## Settings for one system or one computer
+
+Any table of `settings.toml` can be overridden for one operating system in `[os.macos.<table>]`,
+`[os.windows.<table>]` or `[os.linux.<table>]`, and for one computer in
+`[machine.<name>.<table>]` (the computer's name is shown in Settings › Sync & Backup › This
+Computer). A key there wins over the same key in the shared table: the computer's value wins
+over the system's, which wins over the shared one. Other systems' and computers' tables are
+kept but not used, so one synced file serves every computer:
+
+```toml
+[bar]
+hotkey = "Alt+Space"
+
+[os.macos.bar]
+hotkey = "Super+Space"      # on macOS only
+
+[os.linux.files]
+roots = ["~", "/data"]
+
+[machine.work-laptop.appearance]
+theme = "light"             # on the computer called work-laptop only
+```
+
+The settings window marks such a setting with “macOS only” (or Windows, Linux) or “This
+computer only”, and changing it there changes the table the value comes from. **Use Shared
+Value** removes that override, so the next one applies again (in the end the shared value).
+Keys Spellbar does not know are reported in every system's and computer's tables; wrong values
+only in the ones that apply on the computer you are on. To keep a whole group of settings for
+one computer, see [Sync between computers](#sync-between-computers) below.
+
+## Commands and extensions
+
+Settings › Commands lists every command and app with its alias, hotkey and whether root search
+shows it. Applications with a hotkey choose **Open** or **Toggle** (hide the app when it is in
+front), and **Launch…** sets their [launch options](applications.md#launch-options-and-presets).
+Settings › Extensions shows the same settings for each plugin command, next to the command's
+own preferences, under the plugin in the tree.
+
 ## Where files live
 
 | | Configuration | Data (history, index, models, plugins) |
@@ -125,22 +163,9 @@ keep this computer's, take the other's, or edit the merged text, then **Finish S
 
 **Settings for one computer.** Tick a group under **This Computer** and its settings are kept
 in `[machine.<name>.<group>]` of `settings.toml`, so they sync without changing your other
-computers. You can write such tables by hand, and `[os.macos.<group>]`, `[os.windows.<group>]`
-and `[os.linux.<group>]` for each system:
-
-```toml
-[appearance]
-theme = "dark"
-
-[os.linux.bar]
-hotkey = "Super+Space"
-
-[machine.work-laptop.appearance]
-theme = "light"
-```
-
-A computer's table wins over the system's, which wins over the shared one. Changes made in
-Settings go to the table the value comes from.
+computers: the values in use are copied there, and every change of those settings stays on
+this computer. Untick it to use the shared values again. How these tables work with the
+per-system ones is described in [Settings for one system or one computer](#settings-for-one-system-or-one-computer).
 
 **Import and export.** **Export…** saves every synced file in one `.spellbar-settings` file;
 **Import…** shows how each file would change and imports the ones left ticked, after a

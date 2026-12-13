@@ -83,6 +83,7 @@ export function FocusPage() {
           description="Used when a session starts without a length."
           controlId="focus-minutes-field"
           problem={minutes.problem}
+          setting={minutes.key}
         >
           <NumberField
             id="focus-minutes-field"
@@ -106,6 +107,7 @@ export function FocusPage() {
           description="The apps and sites a session blocks unless you pick another preset."
           controlId="focus-preset-select"
           problem={preset.problem}
+          setting={preset.key}
         >
           <Select
             id="focus-preset-select"
@@ -120,6 +122,7 @@ export function FocusPage() {
           label="Blocked Apps"
           description={BLOCKED_APPS_HINTS[focus.blockedApps]}
           problem={blocked.problem}
+          setting={blocked.key}
         >
           <Segmented
             label="What happens to a blocked app"
@@ -138,6 +141,7 @@ export function FocusPage() {
           }
           controlId="focus-dnd-switch"
           problem={dnd.problem}
+          setting={dnd.key}
         >
           <Switch
             id="focus-dnd-switch"
@@ -153,6 +157,7 @@ export function FocusPage() {
           description="A small floating bar with your goal and the time left. Without it, reminders show as a brief message."
           controlId="focus-bar-switch"
           problem={bar.problem}
+          setting={bar.key}
         >
           <Switch
             id="focus-bar-switch"

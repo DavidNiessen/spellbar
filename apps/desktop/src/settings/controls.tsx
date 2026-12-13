@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useOptionalSettings } from "./context";
 import styles from "./controls.module.css";
 
 /** A titled group of rows on a page. */
@@ -51,7 +52,59 @@ export interface SettingRowProps {
   problem?: string | null;
   /** Lay the control out under the text instead of beside it (lists, text areas). */
   stacked?: boolean;
+  /**
+   * The key in `settings.toml` (`bar.hotkey`), so the row can say when an
+   * `[os.<os>.<table>]` or `[machine.<name>.<table>]` table overrides it here (SET-3, SET-4).
+   */
+  setting?: string;
   children?: ReactNode;
+}
+
+const SYSTEM_NAMES: Record<string, string> = {
+  macos: "macOS",
+  windows: "Windows",
+  linux: "Linux",
+};
+
+/**
+ * Says that a setting comes from an override in `settings.toml`, for this system or this
+ * computer, and offers to use the shared value instead.
+ */
+function OverrideNote({ setting }: { setting: string }) {
+  const context = useOptionalSettings();
+  const [problem, setProblem] = useState<string | null>(null);
+  const found = context?.overrideOf(setting);
+  if (!context || !found) return null;
+  const { os, machine } = context.state;
+  const table = setting.split(".")[0];
+  const system = SYSTEM_NAMES[os] ?? os;
+  const [tag, title] =
+    found.layer === "machine"
+      ? [
+          "This computer only",
+          `Set in [machine.${machine ?? "…"}.${table}] of settings.toml, which wins over [${table}] on this computer`,
+        ]
+      : [
+          `${system} only`,
+          `Set in [os.${os}.${table}] of settings.toml, which wins over [${table}] on ${system}`,
+        ];
+  return (
+    <span className={styles.override}>
+      <span className={styles.overrideTag} title={title}>
+        {tag}
+      </span>
+      <button
+        type="button"
+        className={styles.overrideButton}
+        onClick={() => {
+          void context.removeOverride(setting).then(setProblem);
+        }}
+      >
+        Use Shared Value
+      </button>
+      {problem && <span role="alert">{problem}</span>}
+    </span>
+  );
 }
 
 /**
@@ -65,18 +118,22 @@ export function SettingRow({
   controlId,
   problem,
   stacked = false,
+  setting,
   children,
 }: SettingRowProps) {
   return (
     <div className={styles.row} id={rowAnchor(id)} data-stacked={stacked || undefined}>
       <div className={styles.text}>
-        {controlId ? (
-          <label className={styles.label} htmlFor={controlId}>
-            {label}
-          </label>
-        ) : (
-          <span className={styles.label}>{label}</span>
-        )}
+        <span className={styles.labelLine}>
+          {controlId ? (
+            <label className={styles.label} htmlFor={controlId}>
+              {label}
+            </label>
+          ) : (
+            <span className={styles.label}>{label}</span>
+          )}
+          {setting && <OverrideNote setting={setting} />}
+        </span>
         {description && (
           <p className={styles.description} id={controlId ? `${controlId}-description` : undefined}>
             {description}

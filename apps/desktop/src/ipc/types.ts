@@ -44,6 +44,7 @@ export type {
   Metadata,
   Pagination,
   PendingConfirmation_Serialize as PendingConfirmation,
+  PerfMark,
   PickerFrame,
   PickerPoint,
   PluginQuestion_Serialize as PluginQuestion,

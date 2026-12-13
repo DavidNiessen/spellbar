@@ -16,7 +16,7 @@ broker outside the plugin's runtime, whatever the code tries.
 
 | Capability | Example | Grants |
 | --- | --- | --- |
-| `network` | `["api.github.com", "*.example.org"]` | HTTP(S) to those hosts only |
+| `network` | `["api.github.com", "*.example.org"]` | HTTP(S) and WebSocket to those hosts only |
 | `fs.read`, `fs.write` | `["~/Documents/**/*.md"]` | files inside those globs; the plugin's own data folder is always allowed |
 | `clipboard` | `["read", "write"]` | read or write the clipboard |
 | `clipboard.history` | `true` | read the clipboard history |
@@ -26,12 +26,11 @@ broker outside the plugin's runtime, whatever the code tries.
 | `windows` | `true` | read and move windows |
 | `notifications` | `true` | show system notifications |
 | `system.stats` | `true` | CPU, memory and network use (`getSystemStats()`) |
-| `ai` | `true` | call the on-device model |
+| `ai` | `true` | ask the model the user chose for extensions in Settings › AI (`AI.ask`, `useAI`) |
 | `ai.tools` | `true` | offer [tools](ai-tools.md) to the model |
-| `oauth` | `["github.com"]` | sign in with that provider through a local redirect |
+| `oauth` | `["github.com"]` | sign in with that provider through a local redirect (`OAuthClient`) |
 
-Some of these belong to APIs that are still coming (`windows`, `ai`, `oauth`); declaring them
-now is accepted.
+`windows` belongs to an API that is still coming; declaring it now is accepted.
 
 ## What the user sees
 
@@ -54,7 +53,7 @@ the user what the plugin cannot do without it.
   official marketplace.
 - Prefer `Action.Copy` and `Action.Paste` to `clipboard.copy()`: the user's own action needs
   no capability.
-- `spellbar-plugin lint` reports hosts your `fetch` calls use that `network` does not list,
+- `spellbar-plugin lint` reports hosts your `fetch` calls and WebSockets use that `network` does not list,
   capabilities you use but did not declare, and ones you declared but never use.
 
 In the official marketplace, `shell`, `clipboard.history`, any host and broad file access

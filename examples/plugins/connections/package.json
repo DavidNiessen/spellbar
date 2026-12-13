@@ -1,0 +1,24 @@
+{
+  "name": "spellbar-example-connections",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Connections, an example Spellbar plugin: AI answers, a WebSocket and an OAuth sign-in.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "spellbar-plugin dev",
+    "build": "spellbar-plugin build",
+    "lint": "spellbar-plugin lint",
+    "test": "spellbar-plugin test",
+    "typecheck": "tsc",
+    "pack": "spellbar-plugin pack"
+  },
+  "devDependencies": {
+    "@spellbar/api": "workspace:*",
+    "@spellbar/cli": "workspace:*",
+    "@types/react": "19.3.3",
+    "react": "19.3.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

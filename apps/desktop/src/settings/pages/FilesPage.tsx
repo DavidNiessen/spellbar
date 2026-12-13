@@ -177,6 +177,7 @@ export function FilesPage() {
               : "File search looks in your home folder. Add a folder to choose your own."
           }
           problem={roots.problem}
+          setting="files.roots"
           stacked
         >
           <IndexedFolders folders={roots} />
@@ -187,6 +188,7 @@ export function FilesPage() {
           description="Also index files and folders whose names start with a dot."
           controlId="files-hidden"
           problem={hidden.problem}
+          setting={hidden.key}
         >
           <Switch
             id="files-hidden"
@@ -255,6 +257,7 @@ export function FilesPage() {
           description="Also show files whose text contains what you type. Search File Contents (or content: in a search) always looks inside files."
           controlId="files-contents"
           problem={contents.problem}
+          setting={contents.key}
         >
           <Switch
             id="files-contents"
@@ -269,6 +272,7 @@ export function FilesPage() {
           description={systemDescription(status)}
           controlId="files-system-contents"
           problem={systemContents.problem}
+          setting={systemContents.key}
         >
           <Switch
             id="files-system-contents"
@@ -287,6 +291,7 @@ export function FilesPage() {
           description="Reads the text of documents, PDFs, code and images in the indexed folders into an index on this computer, so content search finds words inside them. Results show where the words were found."
           controlId="files-content-index"
           problem={contentIndex.problem}
+          setting={contentIndex.key}
         >
           <Switch
             id="files-content-index"
@@ -323,6 +328,7 @@ export function FilesPage() {
           label="Files It Reads"
           description={kindsDescription(ocr)}
           problem={kinds.problem}
+          setting={kinds.key}
           stacked
         >
           <fieldset
@@ -348,6 +354,7 @@ export function FilesPage() {
           description="Larger files are found by name only. Only the first megabyte of text of any file is kept."
           controlId="files-content-max-mb"
           problem={maxMb.problem}
+          setting={maxMb.key}
         >
           <NumberField
             id="files-content-max-mb"
@@ -371,6 +378,7 @@ export function FilesPage() {
           description="Waits for a charger before reading many files. Search keeps working with what is already indexed."
           controlId="files-pause-on-battery"
           problem={battery.problem}
+          setting={battery.key}
         >
           <Switch
             id="files-pause-on-battery"
@@ -384,6 +392,7 @@ export function FilesPage() {
           label="Folders Not Read"
           description="Files in these folders are still found by name, but their text is not read."
           problem={excluded.problem}
+          setting={excluded.key}
           stacked
         >
           {files.contentExcluded.length > 0 && (

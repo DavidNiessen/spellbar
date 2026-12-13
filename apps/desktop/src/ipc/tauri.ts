@@ -12,6 +12,8 @@ export function createTauriBackend(platform: Platform): Backend {
   const canvasBase =
     platform === "windows" ? "http://widget-canvas.localhost" : "widget-canvas://localhost";
   const density = Math.max(1, Math.round(window.devicePixelRatio || 1));
+  // Asked once: the harness sets it when it starts the app.
+  let perfEnabled: Promise<boolean> | null = null;
 
   return {
     search: (query, scope) => commands.search(query, scope),
@@ -46,6 +48,12 @@ export function createTauriBackend(platform: Platform): Backend {
       await commands.openSettings(page);
     },
     hideBar: () => commands.hideBar(),
+    perfMark: (mark) => {
+      perfEnabled ??= commands.perfEnabled().catch(() => false);
+      void perfEnabled.then(async (enabled) => {
+        if (enabled) await commands.perfMark(mark);
+      });
+    },
     setBarExpanded: (expanded, animate) => commands.setBarExpanded(expanded, animate),
     onBarPreferencesChanged: (listener) =>
       deferUnlisten(

@@ -286,7 +286,7 @@ Providers adds a provider of one of four kinds: OpenAI-compatible (`POST
 Studio on this computer through their OpenAI-compatible APIs. Each has a name, a base URL and
 a model; its API key lives in the system's credential store (`ai-provider-key:<id>`), never
 in a file. Answer With picks the provider per feature (`chat`, `quick-ai`, `commands`,
-`translate`, the request's `feature`); a feature without one uses the on-device model, which
+`translate`, `extensions` for plugins' `AI.ask`, the request's `feature`); a feature without one uses the on-device model, which
 stays the default. `AiRuntime::generate` sends a request whose feature has a provider to it
 instead of the sidecar: on its own thread, streaming server-sent events into the same `Sink`,
 with tools in the API's own format and a JSON Schema constraint as `response_format` or
@@ -1557,7 +1557,7 @@ search history and remembered arguments).
 
 | Data | Where | Format |
 | --- | --- | --- |
-| Settings, hotkeys, aliases, quicklinks, snippets, workflows, installed plugin list | config folder | TOML, hot reloaded; `settings.toml` takes per-system `[os.<macos\|windows\|linux>.<table>]` and per-computer `[machine.<name>.<table>]` overrides (section 8.3) |
+| Settings, hotkeys, aliases, quicklinks, snippets, workflows, installed plugin list | config folder | TOML, hot reloaded; `settings.toml` takes per-system `[os.<macos\|windows\|linux>.<table>]` and per-computer `[machine.<name>.<table>]` overrides (section 8.1) |
 | Installed packs and the items each owns | config folder, `packs.toml` | TOML (section 8.3) |
 | Where the config folder is, git sync and backup choices of this computer | data folder, `sync.json` | JSON |
 | Backups of the config folder | data folder, `backups/<time>-<reason>.zip` | zip with `spellbar-archive.json` (section 8.3) |
@@ -1663,7 +1663,7 @@ it; hand edits apply at once, also to a running session.
 
 **AI providers** (`ai-providers.json`, AI-7) holds `providers` (each with `id`, `name`,
 `kind`: `openai`, `anthropic`, `ollama` or `lmStudio`, `baseUrl` and `model`) and `features`,
-which maps a feature (`chat`, `quick-ai`, `commands`, `translate`) to a provider's `id`.
+which maps a feature (`chat`, `quick-ai`, `commands`, `translate`, `extensions`) to a provider's `id`.
 Settings › AI writes it; API keys are in the credential store, not here.
 
 **AI tool policies** (`ai-tools.json`, AI-5) map tool keys (`spellbar:search-files`,
@@ -1686,10 +1686,36 @@ on its line and above it along. Problems in single settings (an alias with space
 twice, a hotkey that does not parse or is used twice, an unknown key) are logged and leave
 that setting out; unknown keys are kept. A `[scopes]` table sets the keywords of search
 scopes (section 4) by scope ID: a keyword, a list of keywords, or `false` to turn the scope
-off. The alias form refuses an alias that any other item
+off. Applications also keep how they start (APP-2): `arguments` (a list), `environment` (a
+table of strings), `working-directory` (absolute or `~`) and `run-as-administrator` are the
+default preset, which Open, the alias and the hotkey use, and `[[commands."<item ID>".presets]]`
+tables with a `name` and the same keys add an "Open with “name”" action each
+(`spellbar_builtins::customize::launch`; the desktop app hands them to the applications
+provider as `AppLaunch` whenever the file changes). The settings window edits them in
+Settings › Commands › Launch…, with the arguments as one shell-quoted line and the
+environment as `NAME=value` lines, and refuses administrator rights where the platform cannot
+grant them (macOS; Flatpak, Snap and packaged Windows apps; Linux without `pkexec`). The
+applications provider adds Quit and Force Quit… to every app: `spellbar_platform::apps::quit`
+uses `NSRunningApplication terminate`/`forceTerminate` for the bundle ID on macOS, and
+elsewhere asks the top process of each tree the app runs (`is_app_process`) to quit
+(`WM_CLOSE` to its windows, `SIGTERM`) or ends it (`TerminateProcess`, `SIGKILL`); Force
+Quit asks first. The alias form refuses an alias that any other item
 has, its own or the user's, and names that item; the hotkey form refuses a chord another
 item has, Spellbar's own hotkey, and one the OS will not register (Spellbar registers and
 releases it to find out).
+
+On Wayland (`portal_hotkeys` in the app, `spellbar_platform::global_shortcuts`), one
+`org.freedesktop.portal.GlobalShortcuts` session binds the bar's hotkey (`bar`) and every item
+hotkey (`item:<item ID>`), each with its chord as `preferred_trigger` in the XDG shortcuts
+notation (`Hotkey::to_xdg_trigger`, `CTRL+ALT+t`) and a description. The app registers its ID
+with `org.freedesktop.host.portal.Registry` first, opens the session on a thread of its own
+at start and binds whatever is wanted, again after each change; desktops let a session bind
+once, so a refused second bind closes the session and binds in a new one. `Activated`
+signals of the current session run the bar's toggle or the item. Until the session is open
+the wanted hotkeys are only remembered, and the hotkey forms accept any chord, since the
+desktop decides. Without the portal (wlroots desktops, GNOME before 48) the app falls back to
+the global shortcut plugin (which reaches X11 apps only) and `hotkey_support` reports
+`unavailable`, so Settings › General and onboarding say to bind `spellbar toggle`.
 
 Item hotkeys are registered through the same global shortcut layer as the bar's hotkey, and
 re-registered whenever the commands file changes. A press runs the item's primary action like
@@ -1699,6 +1725,27 @@ ran with, the first missing one focused), and one whose action asks for confirma
 with that question; an
 application in toggle mode whose window is in front has its windows minimized instead. Hotkeys
 the OS refuses after a hand edit are named in the HUD.
+
+**Overrides per system and per computer** (SET-3, SET-4). Every table of `settings.toml` may
+be repeated under `[os.<os>.<table>]` (`<os>` is `macos`, `windows` or `linux`) and
+`[machine.<name>.<table>]`, where `<name>` is the host name in lower case with runs of other
+characters turned into `-` (`.local` dropped; `general::machine_key`), set once at start
+before the file is read. Precedence, per key: this computer's table, then this system's, then
+the shared `[<table>]`, then the default. A wrong value in an override reports the problem
+under the key (prefixed with the override's table, `in [os.linux.bar]: …`) and falls back to
+the default, not to the next layer, so a mistake is visible. Other systems' and computers'
+tables are kept and checked for unknown keys (and unknown systems) wherever the file is read.
+
+An edit goes where this computer's value comes from: a table pinned to this computer
+(`[machine.<name>.<table>]` exists; `SettingsFile::pin`, Settings › Sync & Backup), else the
+most specific override that has the key, else the shared table, so syncing never spreads a
+value meant for one computer or system. Pinning copies the values that apply here (the
+system's over the shared ones) into the computer's table; unpinning deletes it.
+`SettingsState` carries `os`, `machine`, `pinned` and `overrides` (`{ key, layer }` with
+`layer` `machine` or `os`, for known settings only). The settings window marks those rows
+"This computer only" or "<system> only" and offers Use Shared Value
+(`remove_setting_override`), which deletes the key from the layer it came from, so the next
+layer applies: empty `[os.…]` tables go with it, a pinned table stays pinned.
 
 **General settings** live in `settings.toml` (`spellbar_builtins::general`), edited through
 `toml_edit` like the other files: a change rewrites one value in place, so comments, order and
@@ -1872,13 +1919,10 @@ the config folder). *Local* files are backed up but never leave the computer: `p
 *Secret* files are never copied (`mcp-token`). Hidden files are not config files. Secrets
 proper stay in the OS credential store and are never in the config folder.
 
-**Per-computer settings.** `settings.toml` values are read from, in order,
-`[machine.<name>.<table>]`, `[os.<os>.<table>]` and `[<table>]`, where `<name>` is the host
-name in lower case with runs of other characters turned into `-` (`.local` dropped) and `<os>`
-is `macos`, `windows` or `linux`. A change from the app goes to this computer's table when
-it has that table ("pinned" in Settings), else to the override the value came from, else to
-the shared table, so syncing never spreads a value meant for one computer. Settings lists the
-values that come from an override.
+**Per-computer settings.** A synced `settings.toml` holds every computer's values in
+`[machine.<name>.<table>]` and every system's in `[os.<os>.<table>]`; precedence, where edits
+go and pinning are described with the file (section 8.1). Settings › Sync & Backup pins tables
+to this computer and lists the values that come from an override.
 
 **Merging.** `diff` is a line diff (longest common subsequence) with unified previews;
 `merge::merge_text` is a three-way merge in the style of diff3: changes on one side apply,
@@ -1979,12 +2023,41 @@ asked, pushes it with the same push as git sync.
 | TypeScript unit and component | Vitest + Testing Library | every PR |
 | UI end to end | Playwright against the UI with a mocked IPC layer | every PR |
 | App end to end | WebDriver (`tauri-driver`) on Linux and Windows | every PR touching the app |
-| Performance | criterion benchmarks for search and calculator; startup and memory harness | every PR, compared with `master` |
+| Performance | `spellbar-perf` (`pnpm perf`): search latency, engine and app start, bar show time, memory; criterion benchmarks for finer work | every PR, compared with `master` |
 | Plugin SDK contract | the same headless test runner plugin authors use | every PR |
 | AI quality | `pnpm ai:eval`: task suites with pass rates (AI spec §7) | by hand, and the optional AI evaluation workflow |
 
 CI fails on lint warnings, type errors, coverage drops in core crates, and benchmark
 regressions beyond 10 %.
+
+### Performance harness
+
+`crates/spellbar-perf` measures what the budgets of the product spec (§7) are about and
+checks the results against `crates/spellbar-perf/budgets.toml`. `pnpm perf` runs it in
+release; the `perf` workflow runs it on every pull request and on `master` under Xvfb.
+
+| Metric | What is measured | Budget |
+| --- | --- | --- |
+| `search-keystroke-10k-p95-ms` | Every prefix of eight typed queries (words, an abbreviation, accents, a miss, arithmetic) against a root search engine over 10,000 synthetic apps, commands, quicklinks and snippets with the calculator and history, 20 rounds | 16 ms (product: keystroke to results) |
+| `search-keystroke-100k-p95-ms` | The same over 100,000 items, 5 rounds | 80 ms (a guard against work that grows with the corpus) |
+| `engine-ready-10k-ms` | Indexing 10,000 items and answering the first search, best of three | 100 ms |
+| `engine-memory-100k-mb` | Resident memory the engine over 100,000 items adds | 150 MB |
+| `app-cold-start-ms` | Starting the release app (empty home, no onboarding) until the bar's page has rendered its first state | 1.5 s (product: cold start) |
+| `app-bar-show-p95-ms` | `spellbar show`, 30 times: from the moment the app starts showing the bar (the hotkey's path) until the page has painted it, after two animation frames | 80 ms (product: hotkey to first paint on Linux) |
+| `app-idle-memory-mb` | The proportional set size (shared pages divided among the processes sharing them) of the app and its webview processes, idle after the shows | 400 MB, a regression guard: the product target of 150 MB is not met yet (about 330 MB without plugins, December 2026) |
+
+The app reports what it painted only when `SPELLBAR_PERF_REPORT` names a file
+(`apps/desktop/src-tauri/src/perf.rs`): one JSON object per line, `ready` with the wall-clock
+time and `barShown` with the milliseconds since the show started. The harness starts the app
+with its own `HOME` and XDG folders, so nothing of the person running it is read.
+
+A run fails when a metric is over its budget, or when a metric in `[regression] compare` grew
+by more than 10 % plus a little slack (1 ms, 5 MB) over the last run on `master`, which the
+workflow keeps in the Actions cache. Only metrics stable on shared CI machines are compared
+(search latency, the engine's and the app's memory); the app's times are held to their budgets
+alone. The app measurement is Linux-only, so the
+macOS and Windows hotkey budget (50 ms) is not measured in CI; the hotkey-to-paint time there
+covers the same path from `bar::show` and can be measured the same way by hand.
 
 ## 12. Distribution and updates
 

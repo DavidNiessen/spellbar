@@ -181,8 +181,10 @@ dev-folders = ["~/code/todo"]
 ```
 
 [`examples/plugins/issues`](../../../examples/plugins/issues) uses forms, navigation,
-`fetch`, a background command and a tray menu; `pnpm --filter "./examples/plugins/*" build`
-builds both examples.
+`fetch`, a background command and a tray menu, and
+[`examples/plugins/connections`](../../../examples/plugins/connections) asks the model, keeps
+a WebSocket open and signs in with OAuth; `pnpm --filter "./examples/plugins/*" build` builds
+every example.
 
 ## 7. Share it
 

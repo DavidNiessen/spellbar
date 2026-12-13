@@ -262,6 +262,7 @@ export function AiPage() {
           description="The installed model that answers. Best Installed picks the largest one that fits this computer's memory."
           controlId="ai-model-select"
           problem={model.problem}
+          setting={model.key}
         >
           <Select
             id="ai-model-select"
@@ -282,6 +283,7 @@ export function AiPage() {
           description="The language Translate writes unless you name one. Text already in it is translated into English (or your other language)."
           controlId="ai-translate-to"
           problem={translateTo.problem}
+          setting={translateTo.key}
         >
           <Select
             id="ai-translate-to"
@@ -323,6 +325,7 @@ export function AiPage() {
           description="Downloads the model that suits this computer when none is installed, as chosen during setup."
           controlId="ai-download"
           problem={download.problem}
+          setting={download.key}
         >
           <Switch
             id="ai-download"
@@ -360,6 +363,7 @@ export function AiPage() {
           description="Runs the model on the graphics processor where Spellbar supports it (Metal on macOS)."
           controlId="ai-gpu-switch"
           problem={gpu.problem}
+          setting={gpu.key}
         >
           <Switch
             id="ai-gpu-switch"
@@ -430,6 +434,7 @@ export function AiPage() {
           description="Saves conversations on this computer so you can search and continue them. When off, chats are forgotten when Spellbar quits."
           controlId="ai-keep-chats"
           problem={keep.problem}
+          setting={keep.key}
         >
           <Switch
             id="ai-keep-chats"

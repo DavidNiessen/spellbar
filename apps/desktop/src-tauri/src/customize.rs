@@ -13,6 +13,7 @@ use spellbar_builtins::customize::{
 };
 use spellbar_config::{ConfigStore, FileWatch, UserFile};
 use spellbar_core::protocol::Hotkey;
+use spellbar_core::providers::ApplicationsProvider;
 use spellbar_core::{ActionContext, ActionOutcome, Item, ItemId, ItemKind, SearchEngine};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
@@ -38,6 +39,7 @@ pub struct CustomizeRuntime {
 pub fn start(
     app: &AppHandle,
     engine: &Arc<SearchEngine>,
+    apps: &Arc<ApplicationsProvider>,
 ) -> Result<CustomizeRuntime, Box<dyn std::error::Error>> {
     let dir = crate::paths::config_dir()?;
     std::fs::create_dir_all(&dir)?;
@@ -52,6 +54,15 @@ pub fn start(
     let hotkeys = Arc::new(Hotkeys::new(app.clone()));
     let items = ItemSettings::install(&store, engine, Arc::clone(&hotkeys) as _);
     hotkeys.sync(&items.hotkeys(), false);
+    // How applications start (APP-2): Open, aliases and hotkeys all run Open.
+    apps.set_launch(store.read(CommandsFile::app_launch));
+    let weak_apps = Arc::downgrade(apps);
+    let weak_store = Arc::downgrade(&store);
+    store.on_change(move || {
+        if let (Some(apps), Some(store)) = (weak_apps.upgrade(), weak_store.upgrade()) {
+            apps.set_launch(store.read(CommandsFile::app_launch));
+        }
+    });
 
     // After the engine took the change (ItemSettings listens first): re-register hotkeys and
     // let the bar search again, so new aliases, favorites and hotkeys show right away.
@@ -165,10 +176,62 @@ impl Hotkeys {
         self.register(&all, report);
     }
 
+    /// Registers the wanted hotkeys again, with the global shortcut plugin when the desktop
+    /// portal turned out not to bind them (Wayland without the portal).
+    pub fn register_again(&self) {
+        let all = {
+            let wanted = self.wanted.lock().unwrap_or_else(PoisonError::into_inner);
+            merged(&wanted.0, &wanted.1)
+        };
+        self.register(&all, false);
+    }
+
+    /// Runs the item the desktop portal reports a press for (Wayland).
+    pub fn pressed_item(&self, item: &str) {
+        let binding = {
+            let wanted = self.wanted.lock().unwrap_or_else(PoisonError::into_inner);
+            merged(&wanted.0, &wanted.1)
+                .into_iter()
+                .find(|(id, _, _)| id.as_str() == item)
+                .map(|(item, hotkey, mode)| Binding { item, hotkey, mode })
+        };
+        let Some(binding) = binding else {
+            log::debug!("the desktop reported a hotkey of {item}, which has none now");
+            return;
+        };
+        let app = self.app.clone();
+        let spawned = std::thread::Builder::new()
+            .name("item-hotkey".into())
+            .spawn(move || run_item(&app, &binding));
+        if let Err(error) = spawned {
+            log::error!("could not run a hotkey: {error}");
+        }
+    }
+
     /// Registers exactly these hotkeys: new ones are registered, removed and changed ones
     /// unregistered. Hotkeys the operating system refuses are logged, and shown in the HUD
-    /// when `report` is set (after an edit, rather than at start).
+    /// when `report` is set (after an edit, rather than at start). On Wayland the desktop
+    /// portal binds them instead.
     fn register(&self, wanted: &[Wanted], report: bool) {
+        if crate::portal_hotkeys::handles() {
+            let engine = self
+                .app
+                .try_state::<AppState>()
+                .map(|state| Arc::clone(&state.engine));
+            crate::portal_hotkeys::set_items(
+                wanted
+                    .iter()
+                    .map(|(item, hotkey, _)| {
+                        let title = engine
+                            .as_ref()
+                            .and_then(|engine| engine.item(item))
+                            .map_or_else(|| item.to_string(), |found| found.title);
+                        (item.to_string(), hotkey.clone(), title)
+                    })
+                    .collect(),
+            );
+            return;
+        }
         let mut wanted_by_id: HashMap<u32, (Shortcut, Binding)> = HashMap::new();
         for (item, hotkey, mode) in wanted {
             match shortcut(hotkey) {
@@ -269,6 +332,10 @@ impl HotkeyHost for Hotkeys {
         let shortcut = shortcut(hotkey)?;
         if bar::is_bar_shortcut(&shortcut) {
             return Err(format!("{hotkey} opens Spellbar"));
+        }
+        if crate::portal_hotkeys::handles() {
+            // On Wayland the desktop decides when it binds the hotkey.
+            return Ok(());
         }
         let owner = self
             .bindings

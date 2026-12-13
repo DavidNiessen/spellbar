@@ -32,7 +32,8 @@
     "test": "node --test scripts/*.test.mjs scripts/marketplace/*.test.mjs && pnpm -r --if-present test",
     "rename-brand": "node scripts/rename-brand.mjs",
     "marketplace:check": "node scripts/marketplace/check.mjs",
-    "ai:eval": "node scripts/ai-eval.mjs"
+    "ai:eval": "node scripts/ai-eval.mjs",
+    "perf": "cargo run --release --locked -p spellbar-perf --"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

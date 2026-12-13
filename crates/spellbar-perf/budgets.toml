@@ -1,0 +1,44 @@
+# Performance budgets, checked by `pnpm perf` (spellbar-perf) and the `perf` CI job.
+#
+# The product budgets are in docs/spec/product.md §7; this file holds the numbers the harness
+# can measure, by metric name (see docs/spec/architecture.md, "Performance harness"). A metric
+# over its budget fails the run.
+
+[budgets]
+# Keystroke to results over 10k items, p95: product budget 16 ms (one frame at 60 Hz). Measured
+# in the engine alone; the bar's rendering of the results is part of the frame too.
+search-keystroke-10k-p95-ms = 16
+# The same over 100k items, ten times the budgeted corpus: a guard against work that grows with
+# the corpus rather than a product budget.
+search-keystroke-100k-p95-ms = 80
+# Indexing 10k items and answering the first search, a part of the cold start.
+engine-ready-10k-ms = 100
+# The engine's own memory over 100k items (about 110 MB in December 2026), well past the
+# budgeted 10k items: a guard against an index that grows faster than its corpus.
+engine-memory-100k-mb = 150
+# Hotkey to first paint, p95: product budget 80 ms on Linux (50 ms on macOS and Windows).
+# Measured from the moment the app starts showing the bar until the page has painted it.
+app-bar-show-p95-ms = 80
+# Cold start to ready: product budget 1.5 s. From starting the process until the bar's page
+# has painted its first frame.
+app-cold-start-ms = 1500
+# Idle memory: the product target is 150 MB with 10 plugins, which the app does not meet yet:
+# without plugins it measures about 330 MB (proportional set size of the app, about 120 MB, and
+# its three webview processes, December 2026, Linux under Xvfb). Until the memory audit of M9
+# brings it down, this budget holds the line where it is, and the run compares it with master.
+app-idle-memory-mb = 400
+
+[regression]
+# The CI job compares with the last run on master: a compared metric may grow by `tolerance`
+# (architecture §11: 10 %) plus a little slack, so noise in small numbers does not fail it.
+tolerance = 0.10
+slack-ms = 1.0
+slack-mb = 5.0
+# Only metrics stable enough between runs on shared CI machines are compared; the others are
+# held to their budgets alone.
+compare = [
+  "search-keystroke-10k-p95-ms",
+  "search-keystroke-100k-p95-ms",
+  "engine-memory-100k-mb",
+  "app-idle-memory-mb",
+]

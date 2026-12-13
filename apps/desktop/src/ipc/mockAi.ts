@@ -189,7 +189,7 @@ function mockProviders(): ProvidersState {
         problem: null,
       },
     ],
-    features: ["chat", "quick-ai", "commands", "translate"].map((feature) => ({
+    features: ["chat", "quick-ai", "commands", "translate", "extensions"].map((feature) => ({
       feature,
       provider: null,
     })),

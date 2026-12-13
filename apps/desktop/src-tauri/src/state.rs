@@ -192,7 +192,7 @@ impl AppState {
             .inspect_err(|error| log::error!("workflows are unavailable: {error}"))
             .ok();
         notify_view_changes(app, &engine);
-        let customize = crate::customize::start(app, &engine)
+        let customize = crate::customize::start(app, &engine, &apps)
             .inspect_err(|error| {
                 log::error!("favorites, aliases and hotkeys are unavailable: {error}");
             })

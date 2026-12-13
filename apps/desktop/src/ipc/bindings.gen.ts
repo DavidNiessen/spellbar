@@ -105,6 +105,10 @@ export const commands = {
 	 * would be lost.
 	 */
 	barState: (options?: InvokeOptions) => __TAURI_INVOKE<BarShown_Serialize | null>("bar_state", undefined, options),
+	/** Whether the page should report what it painted. */
+	perfEnabled: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("perf_enabled", undefined, options),
+	/** Reports that the bar's page painted `mark`. */
+	perfMark: (mark: PerfMark, options?: InvokeOptions) => __TAURI_INVOKE<void>("perf_mark", { mark }, options),
 	/** The HUD finished its fade-out and can be hidden. */
 	hudDone: (options?: InvokeOptions) => __TAURI_INVOKE<void>("hud_done", undefined, options),
 	/**
@@ -129,6 +133,18 @@ export const commands = {
 	/** The settings file: its values, problems and path. */
 	settingsState: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsState_Serialize>("settings_state", undefined, options),
 	/**
+	 * Removes this system's override of a setting (`bar.hotkey`), so the value shared by every
+	 * system applies again (SET-3). Returns the file as it is now.
+	 */
+	removeSettingOverride: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsState_Serialize>("remove_setting_override", { key }, options),
+	/**
+	 * How global hotkeys reach Spellbar here: registered with the system, bound by the desktop
+	 * portal (Wayland), or not at all (Wayland without the portal), for the hotkey settings.
+	 */
+	hotkeySupport: (options?: InvokeOptions) => __TAURI_INVOKE<HotkeySupport>("hotkey_support", undefined, options),
+	/** Opens the desktop's settings for Spellbar's shortcuts (Wayland, portal version 2). */
+	configureDesktopHotkeys: (options?: InvokeOptions) => __TAURI_INVOKE<null>("configure_desktop_hotkeys", undefined, options),
+	/**
 	 * Changes one setting in `settings.toml` and returns the file as it is now. A value the
 	 * file would not accept, and a bar hotkey another item or application has, are refused
 	 * with [`CommandError::InvalidArgument`] and the reason.
@@ -142,6 +158,12 @@ export const commands = {
 	setCommandHotkey: (itemId: string, hotkey: string | null, mode: HotkeyMode, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_command_hotkey", { itemId, hotkey, mode }, options),
 	/** Shows or hides an item in root search. */
 	setCommandEnabled: (itemId: string, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_command_enabled", { itemId, enabled }, options),
+	/**
+	 * Sets how an application starts (APP-2): Open's arguments, environment, working folder
+	 * and administrator rights, and its named presets. Running as administrator is refused
+	 * where this computer cannot do it.
+	 */
+	setCommandLaunch: (itemId: string, launch: LaunchForm_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_command_launch", { itemId, launch }, options),
 	/** The quick keys worth suggesting now, most used items first (BAR-16). */
 	quickKeySuggestions: (options?: InvokeOptions) => __TAURI_INVOKE<QuickKeyRow_Serialize[]>("quick_key_suggestions", undefined, options),
 	/** Stops suggesting a quick key for an item, until ranking is reset (BAR-16). */
@@ -2177,6 +2199,8 @@ export type CommandRow_Deserialize = {
 	enabled: boolean,
 	/**  An application, whose hotkey can also hide it. */
 	application: boolean,
+	/**  How an application starts; `None` for other items. */
+	launch?: LaunchForm_Deserialize | null,
 };
 
 /**  One row of the commands table. */
@@ -2201,6 +2225,8 @@ export type CommandRow_Serialize = {
 	enabled: boolean,
 	/**  An application, whose hotkey can also hide it. */
 	application: boolean,
+	/**  How an application starts; `None` for other items. */
+	launch: LaunchForm_Serialize | null,
 };
 
 /**  `commands.toml` or the list of items changed: the settings window lists them again. */
@@ -2763,6 +2789,11 @@ export type ExtensionCommand_Deserialize = {
 	intervalSecs?: number | null,
 	/**  Its own preferences. */
 	preferences: FormView_Deserialize,
+	/**
+	 *  Its alias, hotkey and whether root search shows it, as the commands table has them;
+	 *  `None` when search does not list it (a plugin that is turned off, say).
+	 */
+	command?: CommandRow_Deserialize | null,
 };
 
 /**  A command of a plugin with its settings. */
@@ -2777,6 +2808,11 @@ export type ExtensionCommand_Serialize = {
 	intervalSecs: number | null,
 	/**  Its own preferences. */
 	preferences: FormView_Serialize,
+	/**
+	 *  Its alias, hotkey and whether root search shows it, as the commands table has them;
+	 *  `None` when search does not list it (a plugin that is turned off, say).
+	 */
+	command: CommandRow_Serialize | null,
 };
 
 /**  A loaded plugin with its settings. */
@@ -3774,6 +3810,18 @@ export type HotkeyMode =
 /**  Bring it to the front, or hide it when it is in front already. */
 "toggle";
 
+/**  How global hotkeys reach Spellbar here. */
+export type HotkeySupport = 
+/**  The operating system registers them (macOS, Windows, X11). */
+"native" | 
+/**  The desktop portal binds them; the desktop may ask to confirm and can change them. */
+"portal" | 
+/**
+ *  Wayland without a global shortcuts portal: a desktop shortcut that runs
+ *  `spellbar toggle` opens the bar.
+ */
+"unavailable";
+
 /**  Show a short confirmation in the HUD window. */
 export type HudMessage = {
 	/**  Text to show, such as "Copied to Clipboard". */
@@ -4198,6 +4246,75 @@ export type LastRun_Serialize = {
 	status: RunStatus,
 	/**  Why it failed. */
 	error: string | null,
+};
+
+/**  How an application starts (APP-2): Open's preset and the named ones. */
+export type LaunchForm = LaunchForm_Serialize | LaunchForm_Deserialize;
+
+/**  How an application starts (APP-2): Open's preset and the named ones. */
+export type LaunchForm_Deserialize = {
+	/**  What Open, the alias and the hotkey use. */
+	default: LaunchPresetForm_Deserialize,
+	/**  Named presets, each an "Open with …" action in the bar. */
+	presets: LaunchPresetForm_Deserialize[],
+	/**
+	 *  Whether this computer can start the app with administrator rights (filled in by
+	 *  Spellbar, ignored when saving).
+	 */
+	canRunElevated: boolean,
+};
+
+/**  How an application starts (APP-2): Open's preset and the named ones. */
+export type LaunchForm_Serialize = {
+	/**  What Open, the alias and the hotkey use. */
+	default: LaunchPresetForm_Serialize,
+	/**  Named presets, each an "Open with …" action in the bar. */
+	presets: LaunchPresetForm_Serialize[],
+	/**
+	 *  Whether this computer can start the app with administrator rights (filled in by
+	 *  Spellbar, ignored when saving).
+	 */
+	canRunElevated: boolean,
+};
+
+/**
+ *  One way to start an application, as the settings window edits it: the arguments as one
+ *  line with shell quoting, the environment as `NAME=value` lines.
+ */
+export type LaunchPresetForm = LaunchPresetForm_Serialize | LaunchPresetForm_Deserialize;
+
+/**
+ *  One way to start an application, as the settings window edits it: the arguments as one
+ *  line with shell quoting, the environment as `NAME=value` lines.
+ */
+export type LaunchPresetForm_Deserialize = {
+	/**  The preset's name; `None` for the default one. */
+	name?: string | null,
+	/**  Arguments, quoted like a shell command line. */
+	arguments: string,
+	/**  Environment variables, one `NAME=value` per line. */
+	environment: string,
+	/**  The working folder, absolute or starting with `~`. */
+	workingDirectory?: string | null,
+	/**  Start it with administrator rights. */
+	administrator: boolean,
+};
+
+/**
+ *  One way to start an application, as the settings window edits it: the arguments as one
+ *  line with shell quoting, the environment as `NAME=value` lines.
+ */
+export type LaunchPresetForm_Serialize = {
+	/**  The preset's name; `None` for the default one. */
+	name: string | null,
+	/**  Arguments, quoted like a shell command line. */
+	arguments: string,
+	/**  Environment variables, one `NAME=value` per line. */
+	environment: string,
+	/**  The working folder, absolute or starting with `~`. */
+	workingDirectory: string | null,
+	/**  Start it with administrator rights. */
+	administrator: boolean,
 };
 
 /**  A display as the layout editor draws it. */
@@ -5029,6 +5146,13 @@ export type PendingConfirmation_Serialize = {
 	 */
 	fromAction: boolean,
 };
+
+/**  What the bar's page has just painted. */
+export type PerfMark = 
+/**  Its first state after loading. */
+"ready" | 
+/**  The bar after it was shown. */
+"barShown";
 
 /**  A privacy permission the user grants in the system settings. */
 export type PermissionKind = 
@@ -6560,6 +6684,13 @@ export type SettingsState_Deserialize = {
 	error?: string | null,
 	/**  The file's path. */
 	path: string,
+	/**
+	 *  The system whose `[os.<os>.<table>]` overrides apply: `macos`, `windows` or `linux`
+	 *  (SET-3).
+	 */
+	os: string,
+	/**  This computer's name in `[machine.<name>.<table>]`, when it has one (SET-4). */
+	machine?: string | null,
 	/**  The tables kept for this computer (`[machine.<name>.<table>]`). */
 	pinned: string[],
 	/**  Settings whose value here comes from a table for this computer or system. */
@@ -6579,6 +6710,13 @@ export type SettingsState_Serialize = {
 	error: string | null,
 	/**  The file's path. */
 	path: string,
+	/**
+	 *  The system whose `[os.<os>.<table>]` overrides apply: `macos`, `windows` or `linux`
+	 *  (SET-3).
+	 */
+	os: string,
+	/**  This computer's name in `[machine.<name>.<table>]`, when it has one (SET-4). */
+	machine: string | null,
 	/**  The tables kept for this computer (`[machine.<name>.<table>]`). */
 	pinned: string[],
 	/**  Settings whose value here comes from a table for this computer or system. */

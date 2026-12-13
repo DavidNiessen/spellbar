@@ -251,7 +251,8 @@ Snippet" use:
 - **System**: `clipboard`, `getSelectedText`, `getFrontmostApp`, `getApplications`, `open`,
   `reveal`, `trash`, `windows`, `notifications` — each gated by its capability.
 - **Network**: standard `fetch` and `WebSocket`, gated by `network`.
-- **AI**: `ai.ask(prompt, options)` returning a stream; `useAI` hook.
+- **AI**: `AI.ask(prompt, options)`, `AI.stream(prompt, options)` and the `useAI` hook, with
+  the model the user chose for the `extensions` feature.
 
 Available now:
 
@@ -281,7 +282,25 @@ Available now:
   changed), `hideToast`, `confirmAlert`, `closeBar`, `popToRoot`, `Clipboard.copy`,
   `Clipboard.paste`, `Clipboard.readText`, `getSelectedText`, `open`, `reveal`, `fetch`,
   `launchCommand`, `updateCommandMetadata`, `getPreferenceValues`, `environment`,
-  `LocalStorage`, `Cache` and `getSystemStats` (`system.stats`).
+  `LocalStorage`, `Cache`, `getSystemStats` (`system.stats`), `WebSocket`, `OAuthClient` and
+  `AI` with `useAI`.
+- **WebSocket.** The app holds each connection (tungstenite, TLS with the system's
+  verifier) and the plugin reads with `websocket.receive`, a call that waits up to 20 s for
+  something to arrive; sends are queued in the SDK so they arrive in order. Limits: 8 open
+  connections per plugin, 1 MB per message, 1024 unread events before the app closes the
+  connection with 1008. The broker checks `network` for the host on connect, and the audit log
+  records it with the method `WEBSOCKET` and status 101.
+- **OAuth.** `oauth.authorize` runs the authorization code flow with PKCE (S256) and a
+  loopback redirect (RFC 8252 §7.3) in the app: it opens the sign-in page, waits up to five
+  minutes on `127.0.0.1:<random port>/oauth/callback`, checks `state`, trades the code at the
+  token URL and keeps the tokens in the credential store as `<plugin>/oauth/<provider>`, for
+  that client ID. `oauth.tokens` refreshes expired tokens on the way; a refused refresh signs
+  the plugin out. The sign-in and token URLs must be https on the provider's host or below it,
+  and only a command the user started (or its view in the bar) can open the browser. Clearing
+  a plugin's data signs it out.
+- **AI.** `ai.ask` starts an answer through `AiRuntime::generate` with the feature
+  `extensions` (so the user's provider choice for it applies), and `ai.next` waits for what
+  arrived, joined into one piece. Up to 4 answers per plugin at once; prompts up to 64 KB.
 - **System load.** `getSystemStats()` answers `{ timestamp, cpu: { usage }, memory: { used,
   total }, network: { receivedPerSecond, transmittedPerSecond, receivedTotal,
   transmittedTotal } }` (bytes; a part is `null` where the OS cannot be read). One sampler in
@@ -296,7 +315,8 @@ A call the broker refuses rejects with an error whose `code` is `PermissionDenie
 names) and reads at most 10 MB.
 - **Hooks** (`@spellbar/api/hooks`): `usePromise`, `useCachedPromise`, `useFetch`, `useForm`,
   `useStorage`, `useCachedState`, `useFrecencySorting`, `useExec`.
-- **OAuth**: `oauth.pkce({ provider, clientId, scopes })` with token storage and refresh.
+- **OAuth**: `new OAuthClient({ provider, authorizeUrl, tokenUrl, clientId, scope })` with
+  `tokens`, `authorize`, `accessToken`, `refresh` and `signOut`; tokens in the keychain.
 
 ### 4.3 Runtime constraints
 

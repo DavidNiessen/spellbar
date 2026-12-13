@@ -61,6 +61,12 @@ pub(super) struct Api {
     pub widget_rendered: RwLock<Option<WidgetRendered>>,
     /// Readings for `system.stats`.
     pub system: super::system::SystemStats,
+    /// Open WebSocket connections.
+    pub sockets: super::streams::Sockets,
+    /// AI answers on their way.
+    pub answers: super::ai::Answers,
+    /// Sign-ins.
+    pub oauth: super::oauth::OAuth,
 }
 
 /// Called with the plugin and view of a widget the plugin rendered again.
@@ -129,15 +135,15 @@ pub fn permission_answer(choice: Option<&str>) -> Option<Permission> {
     }
 }
 
-fn invalid(message: impl Into<String>) -> ApiError {
+pub(super) fn invalid(message: impl Into<String>) -> ApiError {
     ApiError::new(ApiErrorCode::InvalidArgument, message)
 }
 
-fn failed(message: impl Into<String>) -> ApiError {
+pub(super) fn failed(message: impl Into<String>) -> ApiError {
     ApiError::new(ApiErrorCode::Failed, message)
 }
 
-fn text_param(params: &Value, name: &str) -> Result<String, ApiError> {
+pub(super) fn text_param(params: &Value, name: &str) -> Result<String, ApiError> {
     params
         .get(name)
         .and_then(Value::as_str)
@@ -146,7 +152,7 @@ fn text_param(params: &Value, name: &str) -> Result<String, ApiError> {
 }
 
 /// What the plugin gets for a decision: nothing, or a `PermissionDenied` error.
-fn permission_result(decision: Decision, request: &Request) -> Result<(), ApiError> {
+pub(super) fn permission_result(decision: Decision, request: &Request) -> Result<(), ApiError> {
     match decision {
         Decision::Allowed => Ok(()),
         Decision::Denied(denial) => Err(ApiError::new(
@@ -232,7 +238,7 @@ impl Api {
     }
 
     /// The command running for `plugin`, and whether the user started it.
-    fn current(&self, plugin: &PluginId) -> Option<(String, bool)> {
+    pub(super) fn current(&self, plugin: &PluginId) -> Option<(String, bool)> {
         lock(&self.running)
             .get(plugin)
             .and_then(|stack| stack.last())
@@ -240,7 +246,7 @@ impl Api {
     }
 
     /// Whether `plugin` shows a view in the bar, which the user opened.
-    fn shows_bar_view(&self, plugin: &PluginId) -> bool {
+    pub(super) fn shows_bar_view(&self, plugin: &PluginId) -> bool {
         lock(&self.views)
             .iter()
             .any(|((owner, _), state)| owner == plugin && state.kind == ViewKind::Bar)
@@ -262,7 +268,12 @@ impl Api {
 
     /// Decides a request like [`check`](Self::check), asking the user if needed, without
     /// recording it: the caller records what came of it.
-    fn authorize(&self, plugin: &PluginId, package: &Package, request: &Request) -> Decision {
+    pub(super) fn authorize(
+        &self,
+        plugin: &PluginId,
+        package: &Package,
+        request: &Request,
+    ) -> Decision {
         let declared = &package.manifest.capabilities;
         match self.broker.decide(plugin, declared, request) {
             Decision::Denied(Denial::NotApproved) => {}
@@ -676,6 +687,11 @@ impl ApiHandler for Api {
             "open" => self.open(plugin, &package, &text_param(&params, "target")?, false),
             "reveal" => self.open(plugin, &package, &text_param(&params, "path")?, true),
             "fetch" => self.fetch(plugin, &package, &params),
+            _ if method.starts_with("websocket.") => {
+                self.websocket(plugin, &package, method, &params)
+            }
+            _ if method.starts_with("oauth.") => self.oauth_call(plugin, &package, method, &params),
+            _ if method.starts_with("ai.") => self.ai_call(plugin, &package, method, &params),
             "launchCommand" => {
                 let name = text_param(&params, "name")?;
                 if package.manifest.command(&name).is_none() {

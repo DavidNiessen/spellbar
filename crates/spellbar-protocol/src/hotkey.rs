@@ -145,6 +145,54 @@ impl Hotkey {
     pub fn has_command_modifier(&self) -> bool {
         self.ctrl || self.alt || self.meta
     }
+
+    /// The chord as the XDG shortcuts specification writes a trigger, which the desktop
+    /// portal's `GlobalShortcuts` takes as `preferred_trigger`: modifiers `CTRL`, `ALT`,
+    /// `SHIFT` and `LOGO`, then the key's XKB keysym name (`CTRL+ALT+t`, `LOGO+space`).
+    pub fn to_xdg_trigger(&self) -> String {
+        let key = self.key.0;
+        let keysym = match key {
+            "Space" => "space",
+            "Enter" => "Return",
+            "Backspace" => "BackSpace",
+            "PageUp" => "Page_Up",
+            "PageDown" => "Page_Down",
+            "-" => "minus",
+            "=" => "equal",
+            "[" => "bracketleft",
+            "]" => "bracketright",
+            "\\" => "backslash",
+            ";" => "semicolon",
+            "'" => "apostrophe",
+            "," => "comma",
+            "." => "period",
+            "/" => "slash",
+            "`" => "grave",
+            _ => "",
+        };
+        let keysym = if !keysym.is_empty() {
+            keysym.to_owned()
+        } else if LETTERS.contains(&key) {
+            key.to_ascii_lowercase()
+        } else {
+            // Digits, F1–F24, Tab, Delete, Insert, Home, End, arrows and Escape are spelled
+            // as their keysyms already.
+            key.to_owned()
+        };
+        let modifiers = [
+            (self.ctrl, "CTRL"),
+            (self.alt, "ALT"),
+            (self.shift, "SHIFT"),
+            (self.meta, "LOGO"),
+        ];
+        modifiers
+            .iter()
+            .filter(|(held, _)| *held)
+            .map(|(_, name)| *name)
+            .chain(std::iter::once(keysym.as_str()))
+            .collect::<Vec<_>>()
+            .join("+")
+    }
 }
 
 impl FromStr for Hotkey {
@@ -263,5 +311,19 @@ mod tests {
         assert_eq!(parse("t"), Err(HotkeyError::NeedsModifier));
         assert_eq!(parse("shift+t"), Err(HotkeyError::NeedsModifier));
         assert_eq!(parse("shift+f13").as_deref(), Ok("Shift+F13"));
+    }
+
+    #[test]
+    fn xdg_triggers_use_keysym_names() {
+        let trigger = |text: &str| text.parse::<Hotkey>().expect("a hotkey").to_xdg_trigger();
+        assert_eq!(trigger("Ctrl+Alt+T"), "CTRL+ALT+t");
+        assert_eq!(trigger("Super+Space"), "LOGO+space");
+        assert_eq!(trigger("Alt+Shift+Enter"), "ALT+SHIFT+Return");
+        assert_eq!(trigger("Ctrl+PageDown"), "CTRL+Page_Down");
+        assert_eq!(trigger("Ctrl+Alt+Left"), "CTRL+ALT+Left");
+        assert_eq!(trigger("Ctrl+/"), "CTRL+slash");
+        assert_eq!(trigger("Ctrl+\\"), "CTRL+backslash");
+        assert_eq!(trigger("F5"), "F5");
+        assert_eq!(trigger("Alt+1"), "ALT+1");
     }
 }

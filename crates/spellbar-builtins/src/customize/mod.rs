@@ -16,6 +16,7 @@
 
 pub mod file;
 mod form;
+pub mod launch;
 #[cfg(test)]
 mod tests;
 
@@ -30,6 +31,7 @@ use spellbar_core::{
 
 pub use file::{CommandSettings, CommandsFile, EditError, HotkeyMode, check_alias};
 pub use form::{AliasForm, HotkeyForm};
+pub use launch::{EnvVar, LaunchPreset, LaunchSettings};
 
 /// The commands file, kept in step with the disk.
 pub type CommandsStore = ConfigStore<CommandsFile>;
@@ -199,6 +201,16 @@ impl ItemSettings {
             .map_err(|error| self.message(&error))
     }
 
+    /// Sets how an application starts (APP-2). Shared by the settings window.
+    ///
+    /// # Errors
+    ///
+    /// Why the settings were refused.
+    pub fn save_launch(&self, id: &ItemId, launch: LaunchSettings) -> Result<(), Refusal> {
+        self.edit(|file| file.set_launch(id, launch))
+            .map_err(|error| self.refusal(&error))
+    }
+
     /// Shows or hides an item in root search.
     ///
     /// # Errors
@@ -221,7 +233,10 @@ impl ItemSettings {
     fn refusal(&self, error: &SaveError<EditError>) -> Refusal {
         match error {
             SaveError::Edit(
-                EditError::AliasTaken(_) | EditError::InvalidAlias(_) | EditError::HotkeyTaken(_),
+                EditError::AliasTaken(_)
+                | EditError::InvalidAlias(_)
+                | EditError::HotkeyTaken(_)
+                | EditError::InvalidLaunch(_),
             ) => Refusal::Value(self.message(error)),
             other => Refusal::File(self.message(other)),
         }

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
+  "id": "spellbar.connections",
+  "name": "Connections",
+  "version": "1.0.0",
+  "description": "An example plugin: asks the model and streams the answer, chats over a WebSocket, and signs in to GitLab with OAuth.",
+  "author": "Spellbar contributors",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["developer-tools"],
+  "engine": "^1.0.0",
+  "capabilities": {
+    "ai": true,
+    "network": ["echo.websocket.org", "gitlab.com"],
+    "oauth": ["gitlab.com"]
+  },
+  "preferences": [
+    {
+      "name": "gitlabClientId",
+      "type": "text",
+      "title": "GitLab application ID",
+      "description": "The ID of a GitLab application you created (not confidential, scope read_api, redirect URI http://127.0.0.1/oauth/callback). Only GitLab Projects needs it."
+    }
+  ],
+  "commands": [
+    {
+      "name": "ask-ai",
+      "title": "Ask the Model",
+      "description": "Asks the model you chose for extensions in Settings › AI and shows the answer as it arrives.",
+      "mode": "view",
+      "keywords": ["ai", "question"],
+      "arguments": [
+        { "name": "question", "type": "text", "placeholder": "Question", "required": true }
+      ]
+    },
+    {
+      "name": "echo-chat",
+      "title": "Echo Chat",
+      "description": "Sends what you type to a WebSocket echo server and lists what comes back.",
+      "mode": "view",
+      "keywords": ["websocket", "echo"]
+    },
+    {
+      "name": "gitlab-projects",
+      "title": "GitLab Projects",
+      "description": "Signs in to GitLab with OAuth and lists your projects.",
+      "mode": "view",
+      "keywords": ["gitlab", "oauth", "repositories"]
+    }
+  ]
+}

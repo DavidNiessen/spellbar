@@ -236,14 +236,22 @@ impl Plugins {
         self.inner.api.broker.audit_size()
     }
 
-    /// Deletes what `plugin` keeps in its `LocalStorage` and cache. Its preferences and the
-    /// user's approvals stay. A running plugin starts over with a fresh runtime, so nothing
+    /// Deletes what `plugin` keeps in its `LocalStorage` and cache, and its sign-ins. Its
+    /// preferences and the user's approvals stay. A running plugin starts over with a fresh runtime, so nothing
     /// it read before lingers in memory.
     pub fn clear_data(&self, plugin: &PluginId) -> io::Result<()> {
         let api = &self.inner.api;
         api.storage.forget(plugin)?;
         api.cache.forget(plugin)?;
+        if let Some(package) = api.package(plugin) {
+            for provider in &package.manifest.capabilities.oauth {
+                api.oauth
+                    .sign_out(plugin, provider)
+                    .map_err(io::Error::other)?;
+            }
+        }
         self.inner.host.unload(plugin);
+        api.runtime_gone(plugin);
         Ok(())
     }
 
@@ -287,6 +295,7 @@ impl Plugins {
                 self.close_view(plugin, view);
             }
             self.inner.host.unload(plugin);
+            self.inner.api.runtime_gone(plugin);
         }
         // Widgets of plugins turned off or on show it.
         let changed: BTreeSet<PluginId> =

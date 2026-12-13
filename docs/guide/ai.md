@@ -69,7 +69,8 @@ bar and a choice in the chat window.
 
 Providers (Settings › AI › Providers, or `ai-providers.json`) let a feature answer with
 another model: a service compatible with the OpenAI or Anthropic API, or Ollama and LM
-Studio on your computer. Every feature uses the on-device model until you pick a provider
+Studio on your computer. Every feature (Chat, Quick AI, AI Commands, Translate, and
+Extensions for plugins that ask the model) uses the on-device model until you pick a provider
 for it; Settings › AI then asks for a model download only for the features still on the
 device. Edits to both files apply at once, without a restart.
 

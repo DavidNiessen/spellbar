@@ -88,6 +88,7 @@ export function WindowManagementPage() {
           description="Space left around windows that Spellbar moves or resizes, such as Left Half."
           controlId="window-gap"
           problem={gap.problem}
+          setting={gap.key}
         >
           <NumberField
             id="window-gap"
@@ -124,6 +125,7 @@ export function WindowManagementPage() {
           description="Also find the front app's menu items when you search from the bar."
           controlId="menu-items-in-root-switch"
           problem={inRoot.problem}
+          setting={inRoot.key}
         >
           <Switch
             id="menu-items-in-root-switch"

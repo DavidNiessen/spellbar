@@ -78,6 +78,11 @@ pub struct SettingsState {
     pub error: Option<String>,
     /// The file's path.
     pub path: String,
+    /// The system whose `[os.<os>.<table>]` overrides apply: `macos`, `windows` or `linux`
+    /// (SET-3).
+    pub os: String,
+    /// This computer's name in `[machine.<name>.<table>]`, when it has one (SET-4).
+    pub machine: Option<String>,
     /// The tables kept for this computer (`[machine.<name>.<table>]`).
     pub pinned: Vec<String>,
     /// Settings whose value here comes from a table for this computer or system.
@@ -144,21 +149,24 @@ impl SettingsRuntime {
 
     /// The file as the window shows it.
     pub fn state(&self) -> SettingsState {
-        let (settings, problems, pinned, overrides) = self.store.read(|file| {
+        let (settings, problems, os, pinned, overrides) = self.store.read(|file| {
             (
                 file.settings().clone(),
                 file.problems().to_vec(),
+                file.os(),
                 file.pinned(),
-                file.overrides(),
+                file.overrides().to_vec(),
             )
         });
         SettingsState {
             settings,
             problems,
-            pinned,
-            overrides,
             error: self.store.error(),
             path: self.store.path().display().to_string(),
+            os: os.to_owned(),
+            machine: spellbar_builtins::general::machine().map(str::to_owned),
+            pinned,
+            overrides,
         }
     }
 

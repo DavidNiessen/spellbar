@@ -18,6 +18,8 @@ struct FakeUi {
     questions: Mutex<Vec<String>>,
     /// Web requests, by method and URL.
     requests: Mutex<Vec<String>>,
+    /// The features of AI requests, and calls cancelled.
+    ai: Mutex<Vec<String>>,
 }
 
 impl PluginUi for FakeUi {
@@ -52,6 +54,30 @@ impl PluginUi for FakeUi {
             headers: Vec::new(),
             body: b"hello".to_vec(),
         })
+    }
+    fn ai_generate(
+        &self,
+        request: spellbar_ai::agent::Request,
+        mut sink: spellbar_ai::Sink,
+    ) -> Result<u64, String> {
+        lock(&self.ai).push(request.feature.clone().unwrap_or_default());
+        let prompt = request
+            .messages
+            .last()
+            .map(|message| message.content.clone());
+        sink(spellbar_ai::StreamEvent::Token("You said: ".into()));
+        sink(spellbar_ai::StreamEvent::Token(prompt.unwrap_or_default()));
+        sink(spellbar_ai::StreamEvent::Done(
+            spellbar_ai::ipc::Outcome::Finished {
+                reason: spellbar_ai::ipc::FinishReason::Stop,
+                usage: spellbar_ai::ipc::Usage::default(),
+                tool_calls: Vec::new(),
+            },
+        ));
+        Ok(42)
+    }
+    fn ai_cancel(&self, call: u64) {
+        lock(&self.ai).push(format!("cancel {call}"));
     }
     fn ask(&self, question: &Question) -> Option<String> {
         lock(&self.questions).push(question.title.clone());
@@ -1173,4 +1199,175 @@ fn plugin_tools_ask_for_their_capabilities_with_the_call() {
     // Turned off: no longer offered.
     fixture.broker.revoke(&plugin, "ai.tools").expect("revoked");
     assert!(provider.tools().is_empty());
+}
+
+#[test]
+fn websockets_go_through_the_broker_and_close_with_the_runtime() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("address").port();
+    let server = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("accept");
+        let mut socket = tungstenite::accept(stream).expect("handshake");
+        while let Ok(message) = socket.read() {
+            if let tungstenite::Message::Text(text) = message {
+                let _ = socket.send(tungstenite::Message::text(format!(
+                    "echo {}",
+                    text.as_str()
+                )));
+            }
+        }
+    });
+    let fixture = fixture(&json!({ "network": ["127.0.0.1"] }));
+    let api = &fixture.plugins.inner.api;
+    let plugin = hello_id();
+    fixture
+        .plugins
+        .set_capability(&plugin, "network", CapabilityState::Allowed)
+        .expect("allow");
+    api.begin(&plugin, "say-hello", false);
+    assert_eq!(
+        api.call(
+            &plugin,
+            "websocket.connect",
+            json!({ "url": "wss://other.example.com" })
+        )
+        .expect_err("not declared")
+        .code,
+        ApiErrorCode::PermissionDenied
+    );
+    assert_eq!(
+        api.call(
+            &plugin,
+            "websocket.connect",
+            json!({ "url": "https://127.0.0.1" })
+        )
+        .expect_err("not a socket URL")
+        .code,
+        ApiErrorCode::InvalidArgument
+    );
+    let opened = api
+        .call(
+            &plugin,
+            "websocket.connect",
+            json!({ "url": format!("ws://127.0.0.1:{port}/") }),
+        )
+        .expect("connect");
+    let id = opened["id"].as_u64().expect("an id");
+    api.call(&plugin, "websocket.send", json!({ "id": id, "text": "hi" }))
+        .expect("send");
+    let received = api
+        .call(
+            &plugin,
+            "websocket.receive",
+            json!({ "id": id, "wait": 5000 }),
+        )
+        .expect("receive");
+    assert_eq!(
+        received["events"],
+        json!([{ "type": "message", "text": "echo hi" }])
+    );
+    api.end(&plugin);
+
+    // Turning the plugin off ends its connections.
+    fixture.plugins.set_disabled(&[plugin.to_string()]);
+    assert_eq!(api.sockets.count(&plugin), 0);
+    server.join().expect("server");
+
+    let page = fixture
+        .plugins
+        .audit(&spellbar_broker::AuditFilter::default(), 10)
+        .expect("audit");
+    assert_eq!(page[0].method.as_deref(), Some("WEBSOCKET"));
+    assert_eq!(page[0].status, Some(101));
+    assert!(!page[1].allowed, "the undeclared host");
+}
+
+#[test]
+fn ai_answers_stream_with_the_extensions_provider_choice() {
+    let fixture = fixture(&json!({ "ai": true }));
+    let api = &fixture.plugins.inner.api;
+    let plugin = hello_id();
+    api.begin(&plugin, "say-hello", false);
+    // Not decided yet, and the question is dismissed: refused.
+    assert_eq!(
+        api.call(&plugin, "ai.ask", json!({ "prompt": "Hello" }))
+            .expect_err("not allowed")
+            .code,
+        ApiErrorCode::PermissionDenied
+    );
+    fixture
+        .plugins
+        .set_capability(&plugin, "ai", CapabilityState::Allowed)
+        .expect("allow");
+    assert_eq!(
+        api.call(&plugin, "ai.ask", json!({ "prompt": "" }))
+            .expect_err("empty")
+            .code,
+        ApiErrorCode::InvalidArgument
+    );
+    let id = api
+        .call(
+            &plugin,
+            "ai.ask",
+            json!({ "prompt": "Hello", "creativity": 0.2 }),
+        )
+        .expect("asked")["id"]
+        .clone();
+    let next = api
+        .call(&plugin, "ai.next", json!({ "id": id, "wait": 1000 }))
+        .expect("next");
+    assert_eq!(next, json!({ "text": "You said: Hello", "done": true }));
+    api.end(&plugin);
+    assert_eq!(*lock(&fixture.ui.ai), [ai::FEATURE]);
+}
+
+#[test]
+fn sign_ins_need_the_provider_and_a_command_the_user_started() {
+    let fixture = fixture(&json!({ "oauth": ["example.com"] }));
+    let api = &fixture.plugins.inner.api;
+    let plugin = hello_id();
+    fixture
+        .plugins
+        .set_capability(&plugin, "oauth", CapabilityState::Allowed)
+        .expect("allow");
+    let client = |provider: &str, token_url: &str| {
+        json!({ "client": {
+            "provider": provider,
+            "authorizeUrl": format!("https://{provider}/authorize"),
+            "tokenUrl": token_url,
+            "clientId": "spellbar",
+        }})
+    };
+    let good = client("example.com", "https://api.example.com/token");
+    assert_eq!(
+        api.call(&plugin, "oauth.tokens", good.clone()),
+        Ok(Value::Null)
+    );
+    assert_eq!(
+        api.call(
+            &plugin,
+            "oauth.tokens",
+            client("example.com", "https://example.net/token")
+        )
+        .expect_err("another host")
+        .code,
+        ApiErrorCode::InvalidArgument
+    );
+    assert_eq!(
+        api.call(
+            &plugin,
+            "oauth.tokens",
+            client("github.com", "https://github.com/token")
+        )
+        .expect_err("not declared")
+        .code,
+        ApiErrorCode::PermissionDenied
+    );
+    // A scheduled run cannot open the browser.
+    api.begin(&plugin, "sync", true);
+    let refused = api
+        .call(&plugin, "oauth.authorize", good)
+        .expect_err("background");
+    assert_eq!(refused.code, ApiErrorCode::Failed);
+    api.end(&plugin);
 }

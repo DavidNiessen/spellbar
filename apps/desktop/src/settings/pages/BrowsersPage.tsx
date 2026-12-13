@@ -28,6 +28,7 @@ export function BrowsersPage() {
           description="Show the bookmarks of your browsers in root search."
           controlId="browsers-bookmarks"
           problem={bookmarks.problem}
+          setting={bookmarks.key}
         >
           <Switch
             id="browsers-bookmarks"
@@ -42,6 +43,7 @@ export function BrowsersPage() {
           description="Also show pages you visited. Off by default, so your history only shows up when you search it on purpose. It never leaves this computer."
           controlId="browsers-history"
           problem={history.problem}
+          setting={history.key}
         >
           <Switch
             id="browsers-history"

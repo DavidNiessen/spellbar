@@ -17,6 +17,11 @@ export const PROVIDER_FEATURES: { feature: string; label: string; description: s
     description: "Writing tools and your own AI commands.",
   },
   { feature: "translate", label: "Translate", description: "Translate and Translate Selection." },
+  {
+    feature: "extensions",
+    label: "Extensions",
+    description: "Plugins that ask the model, when you allow them to.",
+  },
 ];
 
 /** The value of the on-device choice in the feature selects. */

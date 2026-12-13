@@ -10,9 +10,12 @@ import type {
   FocusCategory,
   FocusPreset,
   HotkeyMode,
+  HotkeySupport,
   HyperKeyStatus,
   Icon,
+  LaunchPresetForm,
   LibrarySummary,
+  Override,
   PimStatus,
   Problem,
   QuickKeyRow,
@@ -52,20 +55,47 @@ function row(id: string, title: string, icon: Icon, extra: Partial<CommandRow> =
     hotkeyMode: "open",
     enabled: true,
     application: false,
+    launch: null,
     ...extra,
   };
 }
 
+const plainPreset = (name: string | null = null): LaunchPresetForm => ({
+  name,
+  arguments: "",
+  environment: "",
+  workingDirectory: null,
+  administrator: false,
+});
+
 function initialGroups(): CommandGroup[] {
   const application = (key: string, title: string, extra: Partial<CommandRow> = {}) =>
-    row(`apps:${key}`, title, app(key), { application: true, ...extra });
+    row(`apps:${key}`, title, app(key), {
+      application: true,
+      launch: { default: plainPreset(), presets: [], canRunElevated: true },
+      ...extra,
+    });
   return [
     {
       id: "apps",
       title: "Applications",
       commands: [
         application("org.gnome.Calculator.desktop", "Calculator"),
-        application("firefox.desktop", "Firefox", { alias: "ff", hotkey: "Ctrl+Alt+F" }),
+        application("firefox.desktop", "Firefox", {
+          alias: "ff",
+          hotkey: "Ctrl+Alt+F",
+          launch: {
+            default: { ...plainPreset(), arguments: "--new-window" },
+            presets: [
+              {
+                ...plainPreset("Work Profile"),
+                arguments: "-P work",
+                environment: "MOZ_ENABLE_WAYLAND=1",
+              },
+            ],
+            canRunElevated: true,
+          },
+        }),
         application("org.keepassxc.KeePassXC.desktop", "KeePassXC"),
         application("org.gnome.Terminal.desktop", "Terminal", {
           hotkey: "Ctrl+Alt+T",
@@ -117,6 +147,19 @@ function initialGroups(): CommandGroup[] {
       id: "scripts",
       title: "Scripts",
       commands: [row("scripts:/home/ada/scripts/build.sh", "Build Project", glyph("terminal"))],
+    },
+    {
+      id: "plugins",
+      title: "Plugins",
+      commands: [
+        row("plugins:spellbar.issues/search-issues", "Search Issues", glyph("blocks"), {
+          subtitle: "Issues",
+          alias: "is",
+        }),
+        row("plugins:spellbar.issues/create-issue", "Create Issue", glyph("blocks"), {
+          subtitle: "Issues",
+        }),
+      ],
     },
   ];
 }
@@ -597,6 +640,8 @@ export interface MockSettingsOptions {
   updates?: MockUpdatesOptions;
   /** Why the hyper key does not work while it is on, if it does not (BAR-14). */
   hyperProblem?: Pick<HyperKeyStatus, "problem" | "permission">;
+  /** How global hotkeys reach the app: natively, through the desktop portal or not at all. */
+  hotkeySupport?: HotkeySupport;
 }
 
 /** The in-memory settings backend for the browser preview, tests and screenshots. */
@@ -655,6 +700,7 @@ function mockExtensions(): ExtensionSettings[] {
           title: "Search Issues",
           mode: "view",
           intervalSecs: null,
+          command: null,
           preferences: {
             description: null,
             loading: false,
@@ -676,6 +722,7 @@ function mockExtensions(): ExtensionSettings[] {
           title: "Count Open Issues",
           mode: "background",
           intervalSecs: 60,
+          command: null,
           preferences: { description: null, loading: false, actions: saveAction, fields: [] },
         },
         {
@@ -683,6 +730,7 @@ function mockExtensions(): ExtensionSettings[] {
           title: "Issues Menu",
           mode: "tray",
           intervalSecs: 300,
+          command: null,
           preferences: { description: null, loading: false, actions: saveAction, fields: [] },
         },
       ],
@@ -696,11 +744,17 @@ export function createMockSettingsBackend({
   ai: aiOptions = {},
   updates: updateOptions = {},
   hyperProblem,
+  hotkeySupport = "native",
 }: MockSettingsOptions = {}): SettingsBackend & {
   /** How many times the window asked to restart into an update. */
   updateRestarts(): number;
   /** Simulates a hand edit of settings.toml: new values, problems or a syntax error. */
-  handEdit(edit: { settings?: Settings; problems?: Problem[]; error?: string | null }): void;
+  handEdit(edit: {
+    settings?: Settings;
+    problems?: Problem[];
+    error?: string | null;
+    overrides?: Override[];
+  }): void;
   /** Simulates a hand edit of commands.toml. */
   editCommands(change: (groups: CommandGroup[]) => void): void;
   /** The current settings, as the file has them. */
@@ -719,6 +773,8 @@ export function createMockSettingsBackend({
     problems: [],
     error: null,
     path: "/home/ada/.config/spellbar/settings.toml",
+    os: "linux",
+    machine: "ada-laptop",
     pinned: [],
     overrides: [],
   };
@@ -831,6 +887,19 @@ export function createMockSettingsBackend({
       }
       return state;
     },
+    async hotkeySupport() {
+      await wait();
+      return hotkeySupport;
+    },
+    async configureDesktopHotkeys() {
+      await wait();
+    },
+    async removeOverride(key) {
+      await wait();
+      state = { ...state, overrides: state.overrides.filter((other) => other.key !== key) };
+      queueMicrotask(announce);
+      return state;
+    },
     async commandList() {
       await wait();
       return structuredClone(groups);
@@ -890,6 +959,37 @@ export function createMockSettingsBackend({
     async setEnabled(itemId, enabled) {
       await wait();
       findRow(itemId).enabled = enabled;
+      queueMicrotask(announceCommands);
+    },
+    async setLaunch(itemId, launch) {
+      await wait();
+      const target = findRow(itemId);
+      if (!target.launch) invalid("Only applications have launch settings");
+      const names = new Set<string>();
+      for (const preset of launch.presets) {
+        const name = preset.name?.trim() ?? "";
+        if (!name) invalid("Give the preset a name");
+        if (names.has(name)) invalid(`Two presets are called “${name}”`);
+        names.add(name);
+      }
+      for (const preset of [launch.default, ...launch.presets]) {
+        for (const line of preset.environment.split("\n")) {
+          if (line.trim() && !line.includes("="))
+            invalid(`Write each environment variable as NAME=value, not “${line.trim()}”`);
+        }
+        if ((preset.arguments.match(/"/g)?.length ?? 0) % 2)
+          invalid("A quote in the arguments is not closed");
+        if (preset.administrator && !target.launch.canRunElevated)
+          invalid("This app can't run as administrator");
+      }
+      target.launch = {
+        ...launch,
+        presets: launch.presets.map((preset: LaunchPresetForm) => ({
+          ...preset,
+          name: preset.name?.trim() ?? null,
+        })),
+        canRunElevated: target.launch.canRunElevated,
+      };
       queueMicrotask(announceCommands);
     },
     async fallbackList() {
@@ -1131,7 +1231,14 @@ export function createMockSettingsBackend({
     },
     async extensionList() {
       await wait();
-      return structuredClone(extensions);
+      const rows = allRows();
+      return structuredClone(extensions).map((extension) => ({
+        ...extension,
+        commands: extension.commands.map((command) => ({
+          ...command,
+          command: rows.find((row) => row.id === `plugins:${extension.id}/${command.name}`) ?? null,
+        })),
+      }));
     },
     async saveExtensionPreferences(plugin, command, values) {
       await wait();
@@ -1247,12 +1354,13 @@ export function createMockSettingsBackend({
     onCommandsChanged: (listener) => listen(commandListeners, listener),
     onShowPage: (listener) => listen(pageListeners, listener),
     iconUrl: () => null,
-    handEdit({ settings, problems, error }) {
+    handEdit({ settings, problems, error, overrides }) {
       state = {
         ...state,
         settings: settings ?? state.settings,
         problems: problems ?? state.problems,
         error: error === undefined ? state.error : error,
+        overrides: overrides ?? state.overrides,
       };
       announce();
     },

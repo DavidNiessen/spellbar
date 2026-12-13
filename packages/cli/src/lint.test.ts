@@ -79,6 +79,29 @@ describe("lint", () => {
     ]);
   });
 
+  it("checks WebSockets, AI and sign-ins against the capabilities", () => {
+    expect(
+      lint({
+        "spellbar.json": manifest({
+          icon: "assets/icon.png",
+          capabilities: { network: ["chat.example.com"], oauth: ["example.com"] },
+        }),
+        "src/todos.tsx": view(
+          [
+            'import { AI, WebSocket } from "@spellbar/api";',
+            'const a = () => new WebSocket("wss://chat.example.com/live");',
+            'const b = () => new WebSocket("wss://other.example.net");',
+            'const c = () => AI.ask("hi");',
+          ].join("\n"),
+        ),
+      }),
+    ).toEqual([
+      'capability error src/todos.tsx:5: the plugin asks the model, but the manifest does not declare "ai": true; the call will be refused',
+      "network error src/todos.tsx:4: other.example.net is not in the manifest's network capability (chat.example.com); the request will be refused",
+      "capability warning capabilities: oauth is declared but the code never seems to use it; users are asked for less when it goes",
+    ]);
+  });
+
   it("checks canvas widget scripts against the capabilities too", () => {
     const widget = {
       name: "load",

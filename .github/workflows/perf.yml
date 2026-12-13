@@ -1,0 +1,87 @@
+name: Performance
+
+# Measures search latency, the engine's memory, and the release app's cold start, bar show
+# time and idle memory (crates/spellbar-perf), and fails when a budget in
+# crates/spellbar-perf/budgets.toml is broken or a compared metric regressed by more than its
+# tolerance against the last run on master.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  perf:
+    name: Performance budgets
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+            libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev xvfb
+      - name: Install Rust toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: perf
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build frontend
+        run: pnpm --filter @spellbar/desktop build
+      # As released: the frontend embedded (custom-protocol), not served by a dev server.
+      - name: Build the app and the harness (release)
+        run: |
+          cargo build --release --locked -p spellbar-desktop --features tauri/custom-protocol
+          cargo build --release --locked -p spellbar-perf
+      # The newest report from master; none on the first run, which then checks budgets only.
+      - name: Restore the master baseline
+        uses: actions/cache/restore@v4
+        with:
+          path: perf-baseline
+          key: perf-baseline-${{ github.sha }}
+          restore-keys: perf-baseline-
+      - name: Measure
+        run: |
+          mkdir -p perf-report
+          xvfb-run -a -s "-screen 0 1600x1000x24" \
+            target/release/spellbar-perf \
+              --app target/release/spellbar-desktop \
+              --baseline perf-baseline/report.json \
+              --json perf-report/report.json | tee perf-report/table.txt
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f perf-report/table.txt ]; then
+            { echo '```'; cat perf-report/table.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-report
+          path: perf-report
+      - name: Keep this run as the master baseline
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: rm -rf perf-baseline && cp -r perf-report perf-baseline
+      - name: Save the master baseline
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/cache/save@v4
+        with:
+          path: perf-baseline
+          key: perf-baseline-${{ github.sha }}

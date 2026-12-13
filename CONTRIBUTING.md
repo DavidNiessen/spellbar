@@ -118,6 +118,20 @@ beside the module); UI tests are `*.test.tsx` next to the component and run agai
 in-memory backends in `apps/desktop/src/ipc/mock*.ts`, which you extend when you add a
 command. For anything visible, include a screenshot of the real app in the pull request.
 
+The [performance job](.github/workflows/perf.yml) holds every pull request to the budgets in
+`crates/spellbar-perf/budgets.toml` and to the last run on `master`. To measure locally:
+
+```sh
+pnpm perf                                   # search latency, engine start and memory
+pnpm --filter @spellbar/desktop build && \
+  cargo build --release -p spellbar-desktop --features tauri/custom-protocol && \
+  pnpm perf --app target/release/spellbar-desktop   # also cold start, bar show time, memory
+pnpm perf --json now.json; pnpm perf --baseline now.json   # compare two runs
+```
+
+Measuring the app needs Linux and a display (`xvfb-run -a pnpm perf --app …` without one).
+For finer work on one part, the criterion benchmarks remain: `cargo bench -p spellbar-core`.
+
 ## Common contributions
 
 ### A setting

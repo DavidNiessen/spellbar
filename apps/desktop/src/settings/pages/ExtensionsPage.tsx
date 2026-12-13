@@ -5,15 +5,26 @@ import { FormPane } from "../../bar/views/FormPane";
 import { errorMessage } from "../../ipc/backend";
 import type { FormValue } from "../../ipc/types";
 import { useSettings } from "../context";
-import { Banner, Button, Path, rowAnchor, Section, Segmented, SettingRow } from "../controls";
+import {
+  Banner,
+  Button,
+  Path,
+  rowAnchor,
+  Section,
+  Segmented,
+  SettingRow,
+  Switch,
+} from "../controls";
 import type {
   CapabilityDecision,
+  CommandRow,
   ExtensionCommand,
   ExtensionSettings,
   FormErrors,
   InstalledPlugin,
   StorePlan,
 } from "../types";
+import { AliasField, HotkeyCell } from "./CommandsPage";
 import styles from "./pages.module.css";
 import { InstallDialog, UninstallDialog } from "./StorePage";
 
@@ -305,6 +316,9 @@ function CommandSettings({
           </span>
         </SettingRow>
       </Section>
+      {command.command ? (
+        <SearchSettings extension={extension} row={command.command} onSaved={onSaved} />
+      ) : null}
       <PreferencesForm
         title="Command Preferences"
         extension={extension}
@@ -313,6 +327,77 @@ function CommandSettings({
         onSaved={onSaved}
       />
     </>
+  );
+}
+
+/**
+ * A plugin command's place in search (SET-1): shown in root search or not, its alias and its
+ * hotkey, saved in `commands.toml` like the rows of Settings › Commands.
+ */
+function SearchSettings({
+  extension,
+  row,
+  onSaved,
+}: {
+  extension: ExtensionSettings;
+  row: CommandRow;
+  onSaved(): void;
+}) {
+  const { backend } = useSettings();
+  const [problem, setProblem] = useState<string | null>(null);
+  const base = `extension-${extension.id}-${row.id}`;
+  const problemId = `${base}-problem`;
+  const run = async (task: Promise<void>) => {
+    try {
+      await task;
+      setProblem(null);
+      onSaved();
+    } catch (error) {
+      setProblem(errorMessage(error));
+    }
+  };
+  const describedBy = problem ? problemId : undefined;
+  return (
+    <Section
+      title="Search"
+      description="Saved in commands.toml, like the rows of Settings › Commands."
+    >
+      <SettingRow id={`${base}-enabled`} label="Show in Root Search">
+        <Switch
+          checked={row.enabled}
+          label={`Show ${row.title} in root search`}
+          onChange={(enabled) => void run(backend.setEnabled(row.id, enabled))}
+        />
+      </SettingRow>
+      <SettingRow
+        id={`${base}-alias`}
+        label="Alias"
+        description="Typing it ranks the command first."
+      >
+        <span className={styles.extensionAlias}>
+          <AliasField
+            row={row}
+            describedBy={describedBy}
+            onSave={(alias) => run(backend.setAlias(row.id, alias))}
+            onCancel={() => setProblem(null)}
+          />
+        </span>
+      </SettingRow>
+      <SettingRow id={`${base}-hotkey`} label="Hotkey" description="Runs the command from any app.">
+        <span className={styles.extensionHotkey}>
+          <HotkeyCell
+            row={row}
+            describedBy={describedBy}
+            onSave={(hotkey, mode) => run(backend.setHotkey(row.id, hotkey, mode))}
+          />
+        </span>
+      </SettingRow>
+      {problem ? (
+        <p id={problemId} className={styles.problemLine} role="alert">
+          {problem}
+        </p>
+      ) : null}
+    </Section>
   );
 }
 

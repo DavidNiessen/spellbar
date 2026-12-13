@@ -8,6 +8,7 @@
  * those three as externals.
  */
 
+export { AI, type AIState, type AnswerStream, type AskOptions, useAI } from "./ai";
 export {
   type AlertOptions,
   Cache,
@@ -100,8 +101,16 @@ export {
   usePreferences,
   usePromise,
 } from "./hooks";
+export { OAuthClient, type OAuthClientOptions, type OAuthTokens } from "./oauth";
 export { type Navigation, useNavigation } from "./runtime";
 export { defineTool, type Tool, type ToolDefinition, type ToolResult } from "./tools";
+export {
+  type CloseEvent,
+  type ErrorEvent,
+  type MessageEvent,
+  WebSocket,
+  type WebSocketEvent,
+} from "./websocket";
 export {
   type ChartProps,
   type ClockProps,

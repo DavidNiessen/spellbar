@@ -11,6 +11,10 @@ pub(crate) fn discover() -> Result<Vec<Candidate>> {
     Ok(Vec::new())
 }
 
+pub(crate) fn can_run_elevated(_app: &AppEntry) -> bool {
+    false
+}
+
 pub(crate) fn launch(_app: &AppEntry, _options: &LaunchOptions) -> Result<()> {
     Err(Error::unsupported(
         "launching applications on this platform",

@@ -17,6 +17,7 @@
 //! - [`dictionary`]: definitions from the operating system's dictionary, where it has one
 //!   (DICT-1).
 //! - [`files`]: file types and icons, and the files the user recently opened (FILE-8).
+//! - [`global_shortcuts`]: global shortcuts through the desktop portal on Wayland (BAR-1).
 //! - [`insert`]: inserting text into the application in front through the clipboard, which
 //!   is put back afterwards, for snippets (SNIP-1).
 //! - [`keyboard`]: watching what the user types in any application and sending keystrokes,
@@ -56,6 +57,7 @@ pub mod desktop_window;
 pub mod dictionary;
 mod error;
 pub mod files;
+pub mod global_shortcuts;
 pub mod insert;
 pub mod keyboard;
 #[cfg(target_os = "macos")]

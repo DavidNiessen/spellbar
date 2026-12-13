@@ -18,6 +18,7 @@ use std::path::PathBuf;
 use crate::Result;
 
 mod icon;
+mod running;
 pub mod watcher;
 
 #[cfg(any(target_os = "macos", test))]
@@ -53,6 +54,7 @@ use unsupported as sys;
 #[cfg(windows)]
 use win as sys;
 
+pub use running::{is_app_process, is_running, quit, top_processes};
 pub use watcher::AppWatcher;
 #[cfg(windows)]
 pub(crate) use win::{ComGuard, resolve_shortcut, shell_execute};
@@ -206,6 +208,15 @@ pub fn discover() -> Result<Vec<AppEntry>> {
 /// inherit Spellbar's standard streams and keeps running when Spellbar exits.
 pub fn launch(app: &AppEntry, options: &LaunchOptions) -> Result<()> {
     sys::launch(app, options)
+}
+
+/// Whether [`launch`] can start `app` with administrator rights ([`LaunchOptions::elevated`]):
+/// Start menu shortcuts on Windows (`runas`, which shows the consent prompt), and natively
+/// installed desktop entries on Linux when polkit's `pkexec` is installed. macOS has no
+/// supported way to start an application bundle as another user, Flatpak and Snap sandboxes
+/// cannot be elevated, and packaged Windows apps do not run elevated.
+pub fn can_run_elevated(app: &AppEntry) -> bool {
+    sys::can_run_elevated(app)
 }
 
 /// What [`open_with`] hands to an application.

@@ -58,6 +58,7 @@ export function ContactsCalendarPage() {
           description="Show people from your address book in root search, and offer Search Contacts."
           controlId="contacts-enabled-switch"
           problem={contactsEnabled.problem}
+          setting={contactsEnabled.key}
         >
           <Switch
             id="contacts-enabled-switch"
@@ -73,6 +74,7 @@ export function ContactsCalendarPage() {
           configured={settings.contacts.folders}
           defaults={status?.defaultContactFolders ?? []}
           problem={contactFolders.problem}
+          setting={contactFolders.key}
           onSave={(value) => void contactFolders.save({ setting: "contactFolders", value })}
         />
         <SourcesRow
@@ -90,6 +92,7 @@ export function ContactsCalendarPage() {
           description="Offer My Schedule and Join Next Meeting."
           controlId="calendar-enabled-switch"
           problem={calendarEnabled.problem}
+          setting={calendarEnabled.key}
         >
           <Switch
             id="calendar-enabled-switch"
@@ -103,6 +106,7 @@ export function ContactsCalendarPage() {
           label="Calendars Shown"
           description="My Schedule and Join Next Meeting use the calendars that are on."
           problem={hidden.problem}
+          setting={hidden.key}
           stacked
         >
           {status === null && <p className={styles.hint}>Reading calendars…</p>}
@@ -138,6 +142,7 @@ export function ContactsCalendarPage() {
           configured={settings.calendar.folders}
           defaults={status?.defaultCalendarFolders ?? []}
           problem={calendarFolders.problem}
+          setting={calendarFolders.key}
           onSave={(value) => void calendarFolders.save({ setting: "calendarFolders", value })}
         />
         <SourcesRow
@@ -159,6 +164,7 @@ function FolderRow({
   configured,
   defaults,
   problem,
+  setting,
   onSave,
 }: {
   id: string;
@@ -167,6 +173,8 @@ function FolderRow({
   configured: string[];
   defaults: string[];
   problem: string | null;
+  /** The key in `settings.toml`. */
+  setting: string;
   onSave(value: string[]): void;
 }) {
   const { backend } = useSettings();
@@ -186,6 +194,7 @@ function FolderRow({
           : `${PRODUCT_NAME} reads ${kind} files in the usual sync folders. Add a folder to choose your own.`
       }
       problem={problem}
+      setting={setting}
       stacked
     >
       <ul className={styles.pathList} aria-label={label}>

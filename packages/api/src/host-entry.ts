@@ -11,12 +11,14 @@ import { fetch, Headers, Response } from "./fetch";
 import * as Api from "./index";
 import { installPolyfills } from "./polyfills";
 import { renderer } from "./runtime";
+import { WebSocket } from "./websocket";
 
 installPolyfills();
 const global = globalThis as Record<string, unknown>;
 global.fetch ??= fetch;
 global.Headers ??= Headers;
 global.Response ??= Response;
+global.WebSocket ??= WebSocket;
 
 bridge().setRenderer(renderer);
 
