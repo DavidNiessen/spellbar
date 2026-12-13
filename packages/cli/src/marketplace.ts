@@ -29,6 +29,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, relative, resolve } from "node:path";
+import { themeSwatches } from "@spellbar/ui/theme";
 import type { ErrorObject } from "ajv";
 import Ajv2020 from "ajv/dist/2020.js";
 import catalogueSchema from "../../../schemas/catalogue.v1.json" with { type: "json" };
@@ -50,7 +51,7 @@ import {
 import { bold, dim, green, type Problem, report, say, UsageError, warn } from "./output";
 import { packageEntries } from "./pack";
 import { findProject } from "./project";
-import { type checkThemeFile, checkThemeFolder, THEME_FILE, themeSwatches } from "./theme";
+import { type checkThemeFile, checkThemeFolder, THEME_FILE } from "./theme";
 import { readZip, writeZip } from "./zip";
 
 /** The file at a marketplace's root. */

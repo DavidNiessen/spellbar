@@ -125,3 +125,16 @@ export function appearanceFor(theme: ThemeFile, wanted: Appearance): Appearance 
   if (theme.colors[wanted]) return wanted;
   return wanted === "light" ? "dark" : "light";
 }
+
+/** The colors a theme's card shows: panel, text, accent and selection per appearance. */
+export function themeSwatches(theme: ThemeFile): string[][] {
+  return themeAppearances(theme).map((appearance) => {
+    const palette = theme.colors[appearance] ?? {};
+    return [
+      palette.panel ?? "",
+      palette.text ?? "",
+      palette.accent ?? "",
+      palette.selection ?? palette.text ?? "",
+    ];
+  });
+}

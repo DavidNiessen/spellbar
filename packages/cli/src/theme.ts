@@ -99,19 +99,6 @@ export function checkThemeFolder(folder: string, id?: string): ThemeCheck {
   return checked;
 }
 
-/** The colors the store's cards show: panel, text, accent and selection per appearance. */
-export function themeSwatches(theme: ThemeFile): string[][] {
-  return themeAppearances(theme).map((appearance) => {
-    const palette = theme.colors[appearance] ?? {};
-    return [
-      palette.panel ?? "",
-      palette.text ?? "",
-      palette.accent ?? "",
-      palette.selection ?? palette.text ?? "",
-    ];
-  });
-}
-
 /** The `theme check` command: a theme file or a folder with one. */
 export function themeCheckCommand(path: string): number {
   const target = resolve(path);

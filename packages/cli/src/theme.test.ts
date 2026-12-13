@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { themeSwatches } from "@spellbar/ui/theme";
 import { describe, expect, it } from "vitest";
 import { tempFolder } from "./fixtures.test-utils";
 import { buildCatalogue, checkMarketplace, MARKETPLACE_FILE } from "./marketplace";
-import { checkThemeFile, checkThemeFolder, themeSwatches } from "./theme";
+import { checkThemeFile, checkThemeFolder } from "./theme";
 import { writeFiles } from "./theme.test-utils";
 
 const midnight = {

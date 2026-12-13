@@ -21,6 +21,7 @@ import type {
   HotkeyMode,
   Icon,
   InstalledPlugin,
+  InstalledThemeInfo,
   LibrarySummary,
   OpenMode,
   PimKind,
@@ -33,6 +34,10 @@ import type {
   StoreMarketplace,
   StorePlan,
   StoreTarget,
+  StoreThemeDetail,
+  Submission,
+  SubmissionWritten,
+  ThemeFileState,
 } from "./types";
 
 /**
@@ -137,6 +142,38 @@ export interface SettingsBackend {
   onStoreTarget(listener: (target: StoreTarget) => void): Unlisten;
   /** Calls `listener` when marketplaces or installs changed in the background. */
   onStoreChanged(listener: () => void): Unlisten;
+  /** A theme's store page: README, screenshots and its file for the preview (EXT-10). */
+  storeThemeDetail(marketplace: string, id: string): Promise<StoreThemeDetail>;
+  /** Installs a theme of a marketplace, or updates it to the listed version. */
+  installTheme(marketplace: string, id: string): Promise<InstalledThemeInfo>;
+  /** Uninstalls a theme; the default theme takes its place when it was in use. */
+  uninstallTheme(id: string): Promise<void>;
+  /** The themes the store installed. */
+  installedThemes(): Promise<InstalledThemeInfo[]>;
+  /** The theme files: the user's themes folder, then installed themes. */
+  themeFiles(): Promise<ThemeFileState[]>;
+  /** The file of theme `id` when it is not built in; `null` for built-in themes. */
+  themeSource(id: string): Promise<string | null>;
+  /** Saves a theme to the user's themes folder; `replaces` is the ID it was saved as before. */
+  saveTheme(text: string, replaces: string | null): Promise<ThemeFileState>;
+  /** Deletes a theme of the user's themes folder. */
+  deleteTheme(id: string): Promise<void>;
+  /** Asks for a theme file to import; its text, `null` when cancelled. */
+  importTheme(): Promise<string | null>;
+  /** Saves a theme file where the user picks; the path, `null` when cancelled. */
+  exportTheme(text: string, fileName: string): Promise<string | null>;
+  /**
+   * Writes `themes/<id>/` for a marketplace pull request into `folder` (or one the user
+   * picks, for `null`); `null` when cancelled.
+   */
+  prepareThemeSubmission(
+    submission: Submission,
+    folder: string | null,
+  ): Promise<SubmissionWritten | null>;
+  /** Picks a color from the screen; `#rrggbb`, `null` when cancelled. */
+  pickScreenColor(): Promise<string | null>;
+  /** Calls `listener` when theme files changed on disk, were saved, installed or removed. */
+  onThemesChanged(listener: () => void): Unlisten;
   openUrl(url: string): Promise<void>;
   /** Opens the first-run setup again. */
   openOnboarding(): Promise<void>;
@@ -243,6 +280,24 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     onStoreTarget: (listener) =>
       deferUnlisten(events.storeTargetChanged.listen((event) => listener(event.payload))),
     onStoreChanged: (listener) => deferUnlisten(events.storeChanged.listen(() => listener())),
+    storeThemeDetail: (marketplace, id) => commands.storeThemeDetail(marketplace, id),
+    installTheme: (marketplace, id) => commands.storeInstallTheme(marketplace, id),
+    uninstallTheme: async (id) => {
+      await commands.storeUninstallTheme(id);
+    },
+    installedThemes: () => commands.storeInstalledThemes(),
+    themeFiles: () => commands.themesList(),
+    themeSource: (id) => commands.themesSource(id),
+    saveTheme: (text, replaces) => commands.themesSave(text, replaces),
+    deleteTheme: async (id) => {
+      await commands.themesDelete(id);
+    },
+    importTheme: () => commands.themesImport(),
+    exportTheme: (text, fileName) => commands.themesExport(text, fileName),
+    prepareThemeSubmission: (submission, folder) =>
+      commands.themesPrepareSubmission(submission, folder),
+    pickScreenColor: () => commands.themesPickColor(),
+    onThemesChanged: (listener) => deferUnlisten(events.themesChanged.listen(() => listener())),
     openUrl: async (url) => {
       await commands.openUrl(url);
     },

@@ -222,6 +222,7 @@ export function createMockStore() {
         marketplaces: structuredClone(marketplaces),
         listings: plugins.map(listing),
         categories,
+        themes: [],
       };
     },
     async storeDetail(marketplace: string, id: string): Promise<StoreDetail> {
