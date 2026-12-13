@@ -30,9 +30,9 @@ pub(crate) fn load_icon(icon: &IconRef, size: u32) -> Result<Option<Vec<u8>>> {
     }
 }
 
-/// The system's fonts, loaded on first use and shared by every render. Icons that draw
-/// letters with `<text>` (common for terminal and editor icons) render empty without them.
-fn fonts() -> Arc<usvg::fontdb::Database> {
+/// The system's fonts, loaded on first use. Icons that draw letters with `<text>` (common for
+/// terminal and editor icons) render empty without them.
+fn system_fonts() -> Arc<usvg::fontdb::Database> {
     static FONTS: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
     FONTS
         .get_or_init(|| {
@@ -44,13 +44,20 @@ fn fonts() -> Arc<usvg::fontdb::Database> {
         .clone()
 }
 
+/// The font resolver shared by every render; it loads [`system_fonts`] the first time an
+/// icon draws text.
+fn font_resolver() -> &'static usvg::FontdbResolver {
+    static RESOLVER: OnceLock<usvg::FontdbResolver> = OnceLock::new();
+    RESOLVER.get_or_init(|| usvg::FontdbResolver::new(system_fonts))
+}
+
 /// Renders SVG data to a `size` × `size` PNG, centred and scaled to fit.
 pub(crate) fn render_svg(data: &[u8], size: u32) -> Result<Vec<u8>> {
-    let options = usvg::Options {
-        fontdb: fonts(),
-        ..usvg::Options::default()
+    let resolvers = usvg::Resolvers {
+        font: font_resolver(),
+        ..usvg::Resolvers::default()
     };
-    let tree = usvg::Tree::from_data(data, &options)
+    let tree = usvg::Tree::from_data(data, &usvg::Options::default(), &resolvers)
         .map_err(|err| Error::Icon(format!("cannot parse SVG: {err}")))?;
     let mut pixmap = tiny_skia::Pixmap::new(size, size)
         .ok_or_else(|| Error::Icon(format!("cannot allocate a {size}px image")))?;
@@ -542,7 +549,7 @@ Type=Fixed
 
     #[test]
     fn renders_svg_text_with_system_fonts() {
-        if fonts().is_empty() {
+        if system_fonts().is_empty() {
             eprintln!("skipped: this machine has no fonts");
             return;
         }
