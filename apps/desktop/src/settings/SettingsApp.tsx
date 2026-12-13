@@ -40,10 +40,10 @@ import {
   QuicklinksPage,
   ScriptsPage,
   SnippetsPage,
-  WindowManagementPage,
 } from "./pages/OtherPages";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { StorePage } from "./pages/StorePage";
+import { WindowManagementPage } from "./pages/WindowManagementPage";
 import styles from "./SettingsApp.module.css";
 import type { SettingsState } from "./types";
 

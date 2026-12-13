@@ -2,16 +2,7 @@ import { X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
-import {
-  Button,
-  ConfirmDialog,
-  NumberField,
-  Path,
-  Section,
-  Select,
-  SettingRow,
-  Switch,
-} from "../controls";
+import { Button, ConfirmDialog, Path, Section, Select, SettingRow, Switch } from "../controls";
 import type { AppInfo, ConfigFile, LibrarySummary, LogLevel } from "../types";
 import { useField } from "../useField";
 import styles from "./pages.module.css";
@@ -55,34 +46,6 @@ function useLibrary() {
 function count(value: number | undefined, one: string, many: string) {
   if (value === undefined) return "";
   return `${value.toLocaleString()} ${value === 1 ? one : many}`;
-}
-
-export function WindowManagementPage() {
-  const { settings } = useSettings();
-  const gap = useField("window-management.gap");
-  return (
-    <Section title="Layout">
-      <SettingRow
-        id="gap"
-        label="Gap Between Windows"
-        description="Space left around windows that Spellbar moves or resizes, such as Left Half."
-        controlId="window-gap"
-        problem={gap.problem}
-      >
-        <NumberField
-          id="window-gap"
-          value={settings.windowManagement.gap}
-          min={0}
-          max={64}
-          unit="px"
-          invalid={Boolean(gap.problem)}
-          describedBy="window-gap-description"
-          onProblem={gap.setRefused}
-          onCommit={(value) => gap.save({ setting: "windowGap", value })}
-        />
-      </SettingRow>
-    </Section>
-  );
 }
 
 function LibraryFilePage({

@@ -58,6 +58,9 @@ import type {
   ToolInfo,
   ToolPolicy,
   UpdateState,
+  WindowCommandFields,
+  WindowLayoutFields,
+  WindowLayouts,
 } from "./types";
 
 /**
@@ -107,6 +110,16 @@ export interface SettingsBackend {
   /** Adds a preset (empty `id`) or replaces one; resolves with it as saved. */
   saveFocusPreset(preset: FocusPreset): Promise<FocusPreset>;
   removeFocusPreset(id: string): Promise<void>;
+  /** Custom window commands, layouts, the displays and the built-in positions (WIN-3). */
+  windowLayouts(): Promise<WindowLayouts>;
+  /** Adds a custom window command (empty `id`) or replaces one; resolves with it as saved. */
+  saveWindowCommand(command: WindowCommandFields): Promise<WindowCommandFields>;
+  removeWindowCommand(id: string): Promise<void>;
+  /** Adds a layout (empty `id`) or replaces one; resolves with it as saved. */
+  saveWindowLayout(layout: WindowLayoutFields): Promise<WindowLayoutFields>;
+  removeWindowLayout(id: string): Promise<void>;
+  /** The windows on the current desktop as an unsaved layout called `name`. */
+  captureWindowLayout(name: string): Promise<WindowLayoutFields>;
   librarySummary(): Promise<LibrarySummary>;
   addScriptFolder(path: string): Promise<void>;
   removeScriptFolder(path: string): Promise<void>;
@@ -333,6 +346,16 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     removeFocusPreset: async (id) => {
       await commands.focusRemovePreset(id);
     },
+    windowLayouts: () => commands.windowLayouts(),
+    saveWindowCommand: (command) => commands.windowSaveCommand(command),
+    removeWindowCommand: async (id) => {
+      await commands.windowRemoveCommand(id);
+    },
+    saveWindowLayout: (layout) => commands.windowSaveLayout(layout),
+    removeWindowLayout: async (id) => {
+      await commands.windowRemoveLayout(id);
+    },
+    captureWindowLayout: (name) => commands.windowCaptureLayout(name),
     librarySummary: () => commands.librarySummary(),
     addScriptFolder: async (path) => {
       await commands.addScriptFolder(path);
