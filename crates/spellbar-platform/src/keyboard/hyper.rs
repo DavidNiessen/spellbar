@@ -1,0 +1,334 @@
+//! The hyper key (BAR-14): one key, Caps Lock by default, turned into Control, Option (Alt),
+//! Shift and Command (Super, the Windows key) held together, so that shortcuts with all four
+//! never clash with an application's own. Pressed and released alone, quickly, it does
+//! something else instead, such as Escape.
+//!
+//! | | How the key is taken over | How the modifiers are held |
+//! | --- | --- | --- |
+//! | macOS | the system's key remapping (`hidutil`, for this login session) turns the key into F18; an active `CGEventTap` swallows F18 | the tap adds the four modifier flags to every key and click while F18 is held |
+//! | Windows | a `WH_KEYBOARD_LL` hook swallows the key | `SendInput` presses Control, Alt, Shift and the Windows key while it is held |
+//! | Linux (X11) | the key's symbols and its place in the modifier map are cleared (core keyboard mapping), and its auto-repeat is turned off; XRecord reports its presses | XTest presses Control, Alt, Shift and Super while it is held |
+//! | Wayland | not possible: clients cannot see or change other clients' input; [`Error::Unsupported`] | |
+//!
+//! Everything is put back when the [`HyperKey`] is dropped: the macOS mapping as it was
+//! (mappings of other keys are kept), the X11 keyboard and modifier maps and auto-repeat.
+//! On X11, if the desktop applies its keyboard layout again (a layout switch, a keyboard
+//! plugged in), the key is taken over again. Should Spellbar end without dropping it (a
+//! crash, a forced quit), the macOS mapping stays until the next login or until Spellbar
+//! starts again, and the X11 one until the desktop applies its layout again
+//! (`setxkbmap` does it by hand).
+//!
+//! # The quick press
+//!
+//! [`Machine`] decides, the same way on every platform: the key was pressed and released
+//! without any other key or mouse button in between, within [`QUICK_PRESS_LIMIT`], so it
+//! sends the [`QuickPress`] key instead. Where the modifiers are real key presses (Windows,
+//! X11), a lone press and release of the Windows or Super key would open the Start menu or
+//! the desktop's overview, so an unassigned key is pressed in between first (the "mask").
+//!
+//! # Permissions
+//!
+//! macOS needs Accessibility (an active tap changes events) and Input Monitoring; without
+//! them [`HyperKey::start`] fails with [`Error::PermissionDenied`]. Windows' hook does not
+//! reach elevated applications unless Spellbar runs elevated. X11 needs none.
+
+use std::fmt;
+use std::time::{Duration, Instant};
+
+#[cfg(doc)]
+use crate::Error;
+use crate::Result;
+
+/// Longest press that still counts as a quick press.
+pub const QUICK_PRESS_LIMIT: Duration = Duration::from_millis(400);
+
+/// The key that becomes the hyper key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum HyperTrigger {
+    /// Caps Lock.
+    #[default]
+    CapsLock,
+    /// The right Control key.
+    RightControl,
+    /// The right Option key on macOS, right Alt elsewhere. On layouts with AltGr this is AltGr,
+    /// which then no longer types characters.
+    RightAlt,
+    /// The right Command key on macOS, the right Windows or Super key elsewhere.
+    RightMeta,
+}
+
+/// What a quick press of the hyper key alone does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum QuickPress {
+    /// Nothing.
+    Nothing,
+    /// Presses Escape.
+    #[default]
+    Escape,
+}
+
+/// How the hyper key works.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct HyperOptions {
+    /// The key that becomes the hyper key.
+    pub trigger: HyperTrigger,
+    /// What a quick press alone does.
+    pub quick_press: QuickPress,
+}
+
+/// The hyper key, working until dropped. See the [module documentation](self).
+pub struct HyperKey {
+    _backend: super::sys::Hyper,
+}
+
+impl fmt::Debug for HyperKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HyperKey").finish_non_exhaustive()
+    }
+}
+
+impl HyperKey {
+    /// Takes the key over until the returned value is dropped.
+    ///
+    /// Fails with [`Error::PermissionDenied`] on macOS without Accessibility or Input
+    /// Monitoring, with [`Error::Unsupported`] on Wayland and platforms without a backend,
+    /// and with [`Error::Os`] when the system refuses (no such key on the keyboard map,
+    /// `hidutil` missing).
+    pub fn start(options: HyperOptions) -> Result<Self> {
+        Ok(Self {
+            _backend: super::sys::Hyper::start(options)?,
+        })
+    }
+}
+
+/// What the backend does after the hyper key was released.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos", windows)),
+    allow(dead_code, reason = "no backend on this platform")
+)]
+pub(super) struct Release {
+    /// Nothing happened while the key was held: press an unassigned key before letting the
+    /// modifiers go, so that the Windows or Super key alone does not open a menu.
+    pub(super) mask: bool,
+    /// Send this key, for a quick press alone.
+    pub(super) quick: Option<QuickPress>,
+}
+
+/// The hyper key's state, the same on every platform: is it held, and was anything else
+/// pressed since.
+#[derive(Debug, Clone)]
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos", windows)),
+    allow(dead_code, reason = "no backend on this platform")
+)]
+pub(super) struct Machine {
+    quick_press: QuickPress,
+    /// When the key went down, while it is held.
+    held_since: Option<Instant>,
+    /// Another key or a mouse button was pressed while it was held.
+    used: bool,
+}
+
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos", windows)),
+    allow(dead_code, reason = "no backend on this platform")
+)]
+impl Machine {
+    pub(super) fn new(quick_press: QuickPress) -> Self {
+        Self {
+            quick_press,
+            held_since: None,
+            used: false,
+        }
+    }
+
+    /// Whether the hyper key is held.
+    pub(super) fn held(&self) -> bool {
+        self.held_since.is_some()
+    }
+
+    /// The key went down. Returns whether the modifiers are to be pressed now: not for the
+    /// repeats of a key that is held.
+    pub(super) fn press(&mut self, now: Instant) -> bool {
+        if self.held() {
+            return false;
+        }
+        self.held_since = Some(now);
+        self.used = false;
+        true
+    }
+
+    /// Another key or a mouse button was pressed.
+    pub(super) fn other_input(&mut self) {
+        if self.held() {
+            self.used = true;
+        }
+    }
+
+    /// The key went up. `None` when it was not held (it went down before the hyper key
+    /// started).
+    pub(super) fn release(&mut self, now: Instant) -> Option<Release> {
+        let since = self.held_since.take()?;
+        let alone = !self.used;
+        let quick = alone
+            && now.saturating_duration_since(since) <= QUICK_PRESS_LIMIT
+            && self.quick_press != QuickPress::Nothing;
+        Some(Release {
+            mask: alone,
+            quick: quick.then_some(self.quick_press),
+        })
+    }
+}
+
+/// The key mappings `hidutil property --get UserKeyMapping` printed, as (source, destination)
+/// HID usages. The output is a property list in the old text format; `(null)` without any.
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn parse_key_mappings(text: &str) -> Vec<(u64, u64)> {
+    let value = |block: &str, key: &str| -> Option<u64> {
+        let start = block.find(key)? + key.len();
+        let rest = block[start..].trim_start().strip_prefix('=')?;
+        let end = rest.find(';')?;
+        let number = rest[..end].trim();
+        number.strip_prefix("0x").map_or_else(
+            || number.parse().ok(),
+            |hex| u64::from_str_radix(hex, 16).ok(),
+        )
+    };
+    text.split('}')
+        .filter_map(|block| {
+            Some((
+                value(block, "HIDKeyboardModifierMappingSrc")?,
+                value(block, "HIDKeyboardModifierMappingDst")?,
+            ))
+        })
+        .collect()
+}
+
+/// The JSON `hidutil property --set` takes for `mappings`.
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn key_mappings_json(mappings: &[(u64, u64)]) -> String {
+    let entries: Vec<String> = mappings
+        .iter()
+        .map(|(source, destination)| {
+            format!(
+                "{{\"HIDKeyboardModifierMappingSrc\":{source},\"HIDKeyboardModifierMappingDst\":{destination}}}"
+            )
+        })
+        .collect();
+    format!("{{\"UserKeyMapping\":[{}]}}", entries.join(","))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(start: Instant, ms: u64) -> Instant {
+        start + Duration::from_millis(ms)
+    }
+
+    #[test]
+    fn a_quick_press_alone_sends_the_quick_press_key() {
+        let start = Instant::now();
+        let mut machine = Machine::new(QuickPress::Escape);
+        assert!(machine.press(start));
+        assert!(machine.held());
+        assert_eq!(
+            machine.release(at(start, 120)),
+            Some(Release {
+                mask: true,
+                quick: Some(QuickPress::Escape)
+            })
+        );
+        assert!(!machine.held());
+    }
+
+    #[test]
+    fn a_long_press_alone_only_lets_go() {
+        let start = Instant::now();
+        let mut machine = Machine::new(QuickPress::Escape);
+        machine.press(start);
+        assert_eq!(
+            machine.release(at(start, 401)),
+            Some(Release {
+                mask: true,
+                quick: None
+            })
+        );
+    }
+
+    #[test]
+    fn a_press_with_other_keys_is_a_shortcut() {
+        let start = Instant::now();
+        let mut machine = Machine::new(QuickPress::Escape);
+        // Input before the hyper key went down does not count.
+        machine.other_input();
+        machine.press(start);
+        machine.other_input();
+        assert_eq!(
+            machine.release(at(start, 50)),
+            Some(Release {
+                mask: false,
+                quick: None
+            })
+        );
+        // The next press starts afresh.
+        machine.press(at(start, 100));
+        assert_eq!(
+            machine
+                .release(at(start, 150))
+                .and_then(|release| release.quick),
+            Some(QuickPress::Escape)
+        );
+    }
+
+    #[test]
+    fn repeats_do_not_press_again_and_a_stray_release_does_nothing() {
+        let start = Instant::now();
+        let mut machine = Machine::new(QuickPress::Escape);
+        assert_eq!(machine.release(start), None);
+        assert!(machine.press(start));
+        assert!(!machine.press(at(start, 30)));
+        assert!(!machine.press(at(start, 60)));
+        // Repeats are measured from the first press.
+        assert_eq!(
+            machine.release(at(start, 500)),
+            Some(Release {
+                mask: true,
+                quick: None
+            })
+        );
+    }
+
+    #[test]
+    fn without_a_quick_press_key_nothing_is_sent() {
+        let start = Instant::now();
+        let mut machine = Machine::new(QuickPress::Nothing);
+        machine.press(start);
+        assert_eq!(
+            machine.release(at(start, 10)),
+            Some(Release {
+                mask: true,
+                quick: None
+            })
+        );
+    }
+
+    #[test]
+    fn reads_and_writes_hidutil_mappings() {
+        let printed = "(\n        {\n        HIDKeyboardModifierMappingDst = 30064771181;\n        HIDKeyboardModifierMappingSrc = 30064771129;\n    },\n        {\n        HIDKeyboardModifierMappingDst = 0x7000000e7;\n        HIDKeyboardModifierMappingSrc = 30064771299;\n    }\n)\n";
+        assert_eq!(
+            parse_key_mappings(printed),
+            [
+                (0x7_0000_0039, 0x7_0000_006D),
+                (0x7_0000_00E3, 0x7_0000_00E7)
+            ]
+        );
+        assert!(parse_key_mappings("(null)\n").is_empty());
+        assert_eq!(
+            key_mappings_json(&[(1, 2), (3, 4)]),
+            "{\"UserKeyMapping\":[{\"HIDKeyboardModifierMappingSrc\":1,\"HIDKeyboardModifierMappingDst\":2},{\"HIDKeyboardModifierMappingSrc\":3,\"HIDKeyboardModifierMappingDst\":4}]}"
+        );
+        assert_eq!(key_mappings_json(&[]), "{\"UserKeyMapping\":[]}");
+    }
+}

@@ -14,6 +14,14 @@ impl Monitor {
     }
 }
 
+pub(super) enum Hyper {}
+
+impl Hyper {
+    pub(super) fn start(_: super::HyperOptions) -> Result<Self> {
+        Err(Error::unsupported("the hyper key on this platform"))
+    }
+}
+
 pub(super) enum Injector {}
 
 impl Injector {

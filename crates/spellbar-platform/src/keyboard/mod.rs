@@ -1,6 +1,8 @@
 //! What the user types in any application, and keystrokes sent back to it: the OS layer of
 //! snippet expansion (SNIP-1) and paste sequentially (CLIP-1).
 //!
+//! The [`hyper`] module turns a key into a hyper key (BAR-14) with the same means.
+//!
 //! [`KeyMonitor`] watches the keyboard system-wide and reports [`KeyEvent`]s: the text that
 //! key presses produce after the active layout, Shift, AltGr and dead keys, a few editing keys,
 //! and [`KeyEvent::Reset`] whenever the caret may have moved or the context changed. A keyword
@@ -114,10 +116,12 @@ use std::time::Duration;
 use crate::{Error, Permission, Result};
 
 pub use crate::clipboard::{SourceApp, frontmost_app};
+pub use hyper::{HyperKey, HyperOptions, HyperTrigger, QUICK_PRESS_LIMIT, QuickPress};
 pub use shortcuts::{CopyChord, PasteChord, Shortcuts};
 
 #[cfg(any(windows, test))]
 mod dead_key;
+pub mod hyper;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]

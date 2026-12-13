@@ -34,6 +34,10 @@ use super::shortcuts::{Key as ChordKey, Keys, Modifier};
 use super::{Chord, Key, KeyEvent, Modifiers, PasteKey, ResetCause, classify, dead_key, pc_chord};
 use crate::{Error, Result};
 
+mod hyper;
+
+pub(super) use hyper::Hyper;
+
 /// The `dwExtraInfo` of input this crate sends.
 const OWN_EVENT: usize = 0x474c_494e;
 
@@ -482,6 +486,11 @@ fn taps(vk: VIRTUAL_KEY, count: usize) -> Vec<INPUT> {
 
 /// A key press or release (`up`) labelled as ours.
 fn input(vk: VIRTUAL_KEY, up: bool) -> INPUT {
+    input_marked(vk, up, OWN_EVENT)
+}
+
+/// A key press or release (`up`) carrying `extra` as its `dwExtraInfo`.
+fn input_marked(vk: VIRTUAL_KEY, up: bool, extra: usize) -> INPUT {
     // SAFETY: a lookup without pointers.
     let scan = unsafe { MapVirtualKeyW(u32::from(vk.0), MAPVK_VK_TO_VSC) };
     let mut flags = if up {
@@ -501,7 +510,7 @@ fn input(vk: VIRTUAL_KEY, up: bool) -> INPUT {
                 wScan: u16::try_from(scan).unwrap_or(0),
                 dwFlags: flags,
                 time: 0,
-                dwExtraInfo: OWN_EVENT,
+                dwExtraInfo: extra,
             },
         },
     }
