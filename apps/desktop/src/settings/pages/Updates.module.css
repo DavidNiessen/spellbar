@@ -11,3 +11,18 @@
   padding: var(--g-space-1) var(--g-space-4);
   font-size: var(--g-text-sm);
 }
+
+/* Release notes are written for the release page: smaller headings fit the settings card. */
+.notes :is(h1, h2, h3, h4) {
+  margin: var(--g-space-3) 0 var(--g-space-1);
+  font-size: var(--g-text-md);
+  font-weight: var(--g-weight-semibold);
+}
+
+.notes :is(h1, h2, h3, h4):first-child {
+  margin-top: var(--g-space-2);
+}
+
+.notes :is(ul, ol) {
+  margin: 0 0 var(--g-space-2);
+}
