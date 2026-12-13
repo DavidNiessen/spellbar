@@ -51,12 +51,28 @@ function linkDependencies(root: string): void {
   }
 }
 
+/**
+ * The protocol version the host speaks, read from the Rust side so this test always speaks
+ * the same one as the app.
+ */
+const PROTOCOL_VERSION = Number(
+  /pub const PROTOCOL_VERSION: u32 = (\d+);/.exec(
+    readFileSync(join(repository, "crates", "spellbar-plugin", "src", "ipc.rs"), "utf8"),
+  )?.[1],
+);
+
 /** The app's side of the plugin host protocol, enough to run commands. */
 class Host {
   private readonly child: ChildProcessWithoutNullStreams;
   private buffer = Buffer.alloc(0);
-  private readonly waiting: ((message: Record<string, unknown>) => void)[] = [];
+  private readonly waiting: {
+    resolve: (message: Record<string, unknown>) => void;
+    reject: (error: Error) => void;
+  }[] = [];
   private readonly queue: Record<string, unknown>[] = [];
+  /** Why the host can no longer answer: it exited or could not be started. */
+  private ended: Error | null = null;
+  private stderr = "";
   readonly api: { method: string; params: Record<string, unknown> }[] = [];
   readonly updates: Record<string, unknown>[] = [];
   readonly logs: string[] = [];
@@ -74,9 +90,33 @@ class Host {
         this.receive(message);
       }
     });
+    // The host's own log; read so that it can never fill the pipe, and kept for failures.
+    this.child.stderr.on("data", (chunk: Buffer) => {
+      this.stderr += chunk.toString("utf8");
+    });
+    // Writing to a host that exited fails; the exit below reports why.
+    this.child.stdin.on("error", () => {});
+    this.child.on("error", (error) => this.end(error));
+    // A host that exits answers nothing more: fail every wait at once instead of letting the
+    // test run into its timeout.
+    this.child.on("close", (code, signal) => {
+      this.end(
+        new Error(
+          `the plugin host exited (${signal ?? `code ${code}`})${
+            this.stderr ? `: ${this.stderr.trim()}` : ""
+          }`,
+        ),
+      );
+    });
+  }
+
+  private end(error: Error): void {
+    this.ended ??= error;
+    for (const waiter of this.waiting.splice(0)) waiter.reject(this.ended);
   }
 
   private send(message: object): void {
+    if (this.ended) return;
     const body = Buffer.from(JSON.stringify(message), "utf8");
     const head = Buffer.alloc(4);
     head.writeUInt32BE(body.length, 0);
@@ -104,18 +144,19 @@ class Host {
       return;
     }
     const waiter = this.waiting.shift();
-    if (waiter) waiter(message);
+    if (waiter) waiter.resolve(message);
     else this.queue.push(message);
   }
 
   private next(): Promise<Record<string, unknown>> {
     const queued = this.queue.shift();
     if (queued) return Promise.resolve(queued);
-    return new Promise((resolve) => this.waiting.push(resolve));
+    if (this.ended) return Promise.reject(this.ended);
+    return new Promise((resolve, reject) => this.waiting.push({ resolve, reject }));
   }
 
   async hello(): Promise<Record<string, unknown>> {
-    this.send({ type: "hello", protocol: 2 });
+    this.send({ type: "hello", protocol: PROTOCOL_VERSION });
     return this.next();
   }
 
@@ -145,6 +186,7 @@ class Host {
   close(): void {
     this.send({ type: "shutdown" });
     this.child.stdin.end();
+    if (!this.ended) this.child.kill();
   }
 }
 
@@ -204,7 +246,7 @@ describe("a new plugin", () => {
 
     const host = new Host(program as string);
     try {
-      expect(await host.hello()).toMatchObject({ type: "hello", protocol: 2 });
+      expect(await host.hello()).toMatchObject({ type: "hello", protocol: PROTOCOL_VERSION });
       const outcome = await host.run("search-fruit", "view", source);
       expect(outcome.type, JSON.stringify(outcome)).toBe("view");
       const tree = outcome.content as Node;

@@ -81,7 +81,7 @@ jobs:
           [ -f marketplace-labels.json ] && cp marketplace-labels.json marketplace-comment/labels.json
           echo "$PR_NUMBER" > marketplace-comment/pr-number.txt
           echo "$HEAD_SHA" > marketplace-comment/head-sha.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && github.event_name == 'pull_request'
         with:
           name: marketplace-comment
