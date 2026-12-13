@@ -4,9 +4,12 @@ import { AlertApp } from "./alert/AlertApp";
 import { BarApp } from "./bar/BarApp";
 import { reportEmojiSupport } from "./emoji/support";
 import { readEnv } from "./env";
+import { createTauriFocusBackend } from "./focus/backend";
+import { FocusBarApp } from "./focus/FocusBarApp";
 import { HudApp } from "./hud/HudApp";
 import type { Backend } from "./ipc/backend";
 import { createMockBackend } from "./ipc/mock";
+import { createMockFocusBackend } from "./ipc/mockFocus";
 import { createTauriBackend } from "./ipc/tauri";
 import { followLook } from "./look";
 import { PickerApp } from "./picker/PickerApp";
@@ -81,6 +84,10 @@ createRoot(container).render(
       <DesktopWidgetApp backend={backend} instance={env.instance ?? ""} />
     ) : env.view === "dock" ? (
       <DockApp backend={backend} />
+    ) : env.view === "focus-bar" ? (
+      <FocusBarApp
+        backend={env.host === "tauri" ? createTauriFocusBackend() : createMockFocusBackend()}
+      />
     ) : (
       <BarApp
         backend={backend}

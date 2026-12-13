@@ -364,7 +364,16 @@ pub struct Rules {
 impl Rules {
     /// The rules of `preset`.
     pub fn of(preset: &Preset) -> Self {
-        let mut apps: Vec<String> = preset.apps.iter().map(|app| app.to_lowercase()).collect();
+        // A Linux launcher entry (`firefox.desktop`) names the app its windows report without
+        // the extension.
+        let mut apps: Vec<String> = preset
+            .apps
+            .iter()
+            .map(|app| {
+                let app = app.trim().to_lowercase();
+                app.strip_suffix(".desktop").map_or_else(|| app.clone(), str::to_owned)
+            })
+            .collect();
         let mut sites: Vec<(String, String)> = preset
             .sites
             .iter()

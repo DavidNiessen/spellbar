@@ -19,6 +19,8 @@ import type {
   ExtensionSettings,
   FallbackList,
   FileIndexStatus,
+  FocusPreset,
+  FocusPresets,
   FormErrors,
   FormValues,
   HotkeyMode,
@@ -94,6 +96,15 @@ export interface SettingsBackend {
   saveIgnoreRules(rules: string): Promise<void>;
   /** Asks for a folder with the system's dialog; `null` when cancelled. */
   pickFolder(title: string): Promise<string | null>;
+  /** The notes folder in use (NOTE-1). */
+  notesFolder(): Promise<string>;
+  /** Shows the notes folder in the file manager. */
+  revealNotesFolder(): Promise<void>;
+  /** The focus presets, the built-in categories and whether Do Not Disturb works (FOCUS-1). */
+  focusPresets(): Promise<FocusPresets>;
+  /** Adds a preset (empty `id`) or replaces one; resolves with it as saved. */
+  saveFocusPreset(preset: FocusPreset): Promise<FocusPreset>;
+  removeFocusPreset(id: string): Promise<void>;
   librarySummary(): Promise<LibrarySummary>;
   addScriptFolder(path: string): Promise<void>;
   removeScriptFolder(path: string): Promise<void>;
@@ -308,6 +319,15 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
       await commands.saveFileIgnoreRules(rules);
     },
     pickFolder: (title) => commands.pickFolder(title),
+    notesFolder: () => commands.notesFolder(),
+    revealNotesFolder: async () => {
+      await commands.notesReveal(null);
+    },
+    focusPresets: () => commands.focusPresets(),
+    saveFocusPreset: (preset) => commands.focusSavePreset(preset),
+    removeFocusPreset: async (id) => {
+      await commands.focusRemovePreset(id);
+    },
     librarySummary: () => commands.librarySummary(),
     addScriptFolder: async (path) => {
       await commands.addScriptFolder(path);

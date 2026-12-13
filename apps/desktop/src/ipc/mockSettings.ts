@@ -7,6 +7,8 @@ import type {
   ExtensionSettings,
   FallbackRow,
   FileIndexStatus,
+  FocusCategory,
+  FocusPreset,
   HotkeyMode,
   HyperKeyStatus,
   Icon,
@@ -141,6 +143,14 @@ const DEFAULT_SETTINGS: Settings = {
   contacts: { enabled: true, folders: [] },
   calendar: { enabled: true, folders: [], hidden: [] },
   windowManagement: { gap: 0 },
+  notes: { folder: "", inRoot: true },
+  focus: {
+    defaultMinutes: 25,
+    preset: "deep-work",
+    blockedApps: "minimize",
+    doNotDisturb: true,
+    focusBar: true,
+  },
   ai: {
     downloadModel: false,
     model: "",
@@ -194,6 +204,13 @@ const KEYS: Record<SettingChange["setting"], string> = {
   calendarFolders: "calendar.folders",
   hiddenCalendars: "calendar.hidden",
   windowGap: "window-management.gap",
+  notesFolder: "notes.folder",
+  notesInRoot: "notes.in-root",
+  focusMinutes: "focus.default-minutes",
+  focusPreset: "focus.preset",
+  focusBlockedApps: "focus.blocked-apps",
+  focusDoNotDisturb: "focus.do-not-disturb",
+  focusBar: "focus.focus-bar",
   downloadModel: "ai.download-model",
   aiModel: "ai.model",
   translateTo: "ai.translate-to",
@@ -228,6 +245,12 @@ function check(change: SettingChange): string | null {
       return whole(change.value, 0, 1440);
     case "aiMemoryLimit":
       return whole(change.value, 0, 1024);
+    case "focusMinutes":
+      return whole(change.value, 1, 720);
+    case "notesFolder":
+      return change.value === "" || /^(~$|~[/\\]|\/|[A-Za-z]:[/\\])/.test(change.value)
+        ? null
+        : "must be a full path to a folder, or one starting with ~";
     case "popToRootAfter": {
       const seconds = change.value ?? Number.NaN;
       return seconds >= 0 && seconds <= 86400
@@ -378,6 +401,27 @@ function apply(settings: Settings, change: SettingChange): Settings {
       break;
     case "windowGap":
       next.windowManagement.gap = change.value;
+      break;
+    case "notesFolder":
+      next.notes.folder = change.value;
+      break;
+    case "notesInRoot":
+      next.notes.inRoot = change.value;
+      break;
+    case "focusMinutes":
+      next.focus.defaultMinutes = change.value;
+      break;
+    case "focusPreset":
+      next.focus.preset = change.value || "deep-work";
+      break;
+    case "focusBlockedApps":
+      next.focus.blockedApps = change.value;
+      break;
+    case "focusDoNotDisturb":
+      next.focus.doNotDisturb = change.value;
+      break;
+    case "focusBar":
+      next.focus.focusBar = change.value;
       break;
     case "downloadModel":
       next.ai.downloadModel = change.value;
@@ -645,6 +689,7 @@ export function createMockSettingsBackend({
   let clips = 42;
   let pinned = 3;
   let ignoreRules = "# Files and folders that file search leaves out.\n*.log\n/Downloads/\n";
+  let focusPresets: FocusPreset[] = structuredClone(FOCUS_PRESETS);
   const scriptFolders = [
     { path: "/home/ada/.config/spellbar/scripts", isDefault: true, problem: null },
   ];
@@ -873,6 +918,48 @@ export function createMockSettingsBackend({
       await wait();
       return "/home/ada/Projects";
     },
+    async notesFolder() {
+      await wait();
+      return state.settings.notes.folder || "/home/ada/.local/share/spellbar/notes";
+    },
+    async revealNotesFolder() {
+      await wait();
+    },
+    async focusPresets() {
+      await wait();
+      return {
+        presets: structuredClone(focusPresets),
+        categories: FOCUS_CATEGORIES,
+        doNotDisturb: true,
+        file: "/home/ada/.config/spellbar/focus-presets.json",
+      };
+    },
+    async saveFocusPreset(preset) {
+      await wait();
+      const name = preset.name.trim();
+      if (!name) throw { kind: "invalidArgument", message: "Give the preset a name" };
+      let saved: FocusPreset;
+      const index = focusPresets.findIndex((other) => preset.id && other.id === preset.id);
+      if (index >= 0) {
+        saved = { ...preset, name };
+        focusPresets[index] = saved;
+      } else {
+        const base =
+          name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, "") || "preset";
+        let id = base;
+        for (let n = 2; focusPresets.some((other) => other.id === id); n++) id = `${base}-${n}`;
+        saved = { ...preset, id, name };
+        focusPresets = [...focusPresets, saved];
+      }
+      return structuredClone(saved);
+    },
+    async removeFocusPreset(id) {
+      await wait();
+      focusPresets = focusPresets.filter((preset) => preset.id !== id);
+    },
     async librarySummary(): Promise<LibrarySummary> {
       await wait();
       return {
@@ -1037,3 +1124,43 @@ export function createMockSettingsBackend({
     },
   };
 }
+
+/** The built-in focus categories, as the main process lists them. */
+export const FOCUS_CATEGORIES: FocusCategory[] = [
+  {
+    id: "social",
+    name: "Social Media",
+    apps: [],
+    sites: ["facebook.com", "instagram.com", "x.com", "reddit.com", "linkedin.com", "tiktok.com"],
+  },
+  {
+    id: "video",
+    name: "Video & Streaming",
+    apps: ["Netflix", "Twitch"],
+    sites: ["youtube.com", "netflix.com", "twitch.tv"],
+  },
+  { id: "news", name: "News", apps: [], sites: ["news.ycombinator.com", "cnn.com", "bbc.com"] },
+  { id: "games", name: "Games", apps: ["Steam"], sites: [] },
+  { id: "shopping", name: "Shopping", apps: [], sites: ["amazon.com", "ebay.com"] },
+  { id: "chat", name: "Chat", apps: ["Slack", "Discord", "Telegram"], sites: [] },
+];
+
+/** The presets a new install starts with. */
+export const FOCUS_PRESETS: FocusPreset[] = [
+  {
+    id: "deep-work",
+    name: "Deep Work",
+    mode: "block",
+    categories: ["social", "video", "news", "games", "shopping"],
+    apps: [],
+    sites: [],
+  },
+  {
+    id: "no-chat",
+    name: "Deep Work, No Chat",
+    mode: "block",
+    categories: ["social", "video", "news", "games", "shopping", "chat"],
+    apps: [],
+    sites: [],
+  },
+];

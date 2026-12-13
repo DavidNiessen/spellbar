@@ -313,10 +313,17 @@ fn rules_match_apps_and_sites() {
         name: "P".into(),
         mode: Mode::Block,
         categories: vec!["social".into()],
-        apps: vec!["steam".into()],
+        apps: vec!["steam".into(), "org.gnome.Lollypop.desktop".into()],
         sites: vec!["https://www.Example.org/path".into()],
     });
     let allowed = Verdict::Allowed;
+    assert!(
+        matches!(
+            block.judge(&app("Lollypop", "org.gnome.Lollypop"), &[]),
+            Verdict::App { .. }
+        ),
+        "a launcher entry names the app without .desktop"
+    );
     assert!(matches!(
         block.judge(&app("Steam", "com.valvesoftware.steam"), &[]),
         Verdict::App { .. }
