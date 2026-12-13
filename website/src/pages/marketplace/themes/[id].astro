@@ -1,0 +1,162 @@
+---
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import Install from "../../../components/marketplace/Install.astro";
+import ThemePreview from "../../../components/marketplace/ThemePreview.astro";
+import {
+  asset,
+  readmeHtml,
+  size,
+  sourceUrl,
+  type Theme,
+  themes,
+  versions,
+} from "../../../lib/catalogue";
+import { brand, url } from "../../../lib/site";
+
+export function getStaticPaths() {
+  return themes.map((theme) => ({ params: { id: theme.id }, props: { theme } }));
+}
+
+const { theme } = Astro.props as { theme: Theme };
+const readme = await readmeHtml(theme);
+const releases = await versions(theme);
+const source = sourceUrl(theme.source);
+const appearances = theme.appearances.map((a) => (a === "dark" ? "Dark" : "Light")).join(" and ");
+const headings = [
+  ...(readme ? [{ depth: 2, slug: "about", text: "About" }] : []),
+  ...(releases.length ? [{ depth: 2, slug: "versions", text: "Versions" }] : []),
+  { depth: 2, slug: "details", text: "Details" },
+];
+---
+
+<StarlightPage
+  frontmatter={{
+    title: `${theme.name} theme`,
+    description: theme.description ?? `A theme for ${brand.name}.`,
+    editUrl: false,
+  }}
+  hasSidebar={false}
+  headings={headings}
+>
+  <div class="not-content">
+    <p class="crumbs"><a href={url("marketplace/")}>Marketplace</a> › Themes</p>
+    <p class="description">{theme.description}</p>
+    <p class="meta">
+      <span>{theme.author}</span>
+      <span>Version {theme.version}</span>
+      <span>{appearances}</span>
+      <span class="reviewed">Reviewed by {brand.name}</span>
+    </p>
+    <div class="preview">
+      <ThemePreview swatches={theme.swatches} appearances={theme.appearances} large />
+    </div>
+    <Install id={theme.id} name={theme.name} kind="theme" download={asset(theme.file.url)} />
+    {
+      theme.screenshots?.length ? (
+        <div class="shots">
+          {theme.screenshots.map((shot, index) => (
+            <img src={asset(shot)} alt={`The bar in ${theme.name}, screenshot ${index + 1}`} loading="lazy" />
+          ))}
+        </div>
+      ) : null
+    }
+  </div>
+
+  {
+    readme && (
+      <>
+        <h2 id="about">About</h2>
+        <Fragment set:html={readme} />
+      </>
+    )
+  }
+
+  {
+    releases.length > 0 && (
+      <>
+        <h2 id="versions">Versions</h2>
+        {releases.map((release) => (
+          <>
+            <h3>{release.version}</h3>
+            <Fragment set:html={release.html} />
+          </>
+        ))}
+      </>
+    )
+  }
+
+  <h2 id="details">Details</h2>
+  <p>
+    Themes run nothing and ask for no permissions. {brand.name} checks every theme's contrast
+    before it applies it.
+  </p>
+  <dl class="not-content details">
+    <dt>ID</dt><dd><code>{theme.id}</code></dd>
+    {theme.license && (<><dt>Licence</dt><dd>{theme.license}</dd></>)}
+    <dt>File</dt><dd><a href={asset(theme.file.url)}>theme.json</a> · {size(theme.file.size)}</dd>
+    <dt>SHA-256</dt><dd><code class="hash">{theme.file.sha256}</code></dd>
+    {source && (<><dt>Source</dt><dd><a href={source}>{theme.source.path ?? theme.source.repo ?? theme.source.url}</a></dd></>)}
+  </dl>
+</StarlightPage>
+
+<style>
+  .crumbs {
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+    margin: 0 0 1rem;
+  }
+  .crumbs a {
+    color: inherit;
+  }
+  .description {
+    margin: 0;
+    font-size: var(--sl-text-lg);
+    color: var(--sl-color-gray-1);
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1rem;
+    margin: 0.4rem 0 1.5rem;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+  }
+  .reviewed {
+    color: var(--sl-color-accent-high);
+    font-weight: 600;
+  }
+  .preview {
+    max-width: 34rem;
+    margin-bottom: 1.5rem;
+  }
+  .shots {
+    display: grid;
+    gap: 1rem;
+    margin-top: 1.75rem;
+  }
+  .shots img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 12px;
+    border: 1px solid var(--sl-color-gray-5);
+  }
+  .details {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.5rem 1.5rem;
+    margin: 1rem 0 0;
+    font-size: var(--sl-text-sm);
+  }
+  .details dt {
+    color: var(--sl-color-gray-3);
+  }
+  .details dd {
+    margin: 0;
+    color: var(--sl-color-gray-1);
+    min-width: 0;
+  }
+  .hash {
+    word-break: break-all;
+  }
+</style>

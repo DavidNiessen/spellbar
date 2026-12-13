@@ -1,0 +1,161 @@
+---
+// The marketplace's cards: one per plugin and theme, with what the index filters on.
+import {
+  asset,
+  categoryLabel,
+  type Plugin,
+  pluginPage,
+  type Theme,
+  themePage,
+} from "../../lib/catalogue";
+import ThemePreview from "./ThemePreview.astro";
+
+interface Props {
+  plugins: Plugin[];
+  themes: Theme[];
+}
+
+const { plugins, themes } = Astro.props;
+const words = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(" ").toLowerCase();
+---
+
+<ul class="cards" role="list" data-kind="plugins">
+  {
+    plugins.map((plugin) => (
+      <li
+        data-card
+        data-categories={(plugin.categories ?? []).join(" ")}
+        data-text={words(
+          plugin.name,
+          plugin.description,
+          plugin.author,
+          plugin.id,
+          ...(plugin.commands ?? []).map((command) => command.title),
+        )}
+      >
+        <a class="card" href={pluginPage(plugin.id)}>
+          <span class="head">
+            {plugin.icon ? (
+              <img src={asset(plugin.icon)} width="40" height="40" alt="" loading="lazy" />
+            ) : (
+              <span class="placeholder" />
+            )}
+            <span>
+              <strong>{plugin.name}</strong>
+              <span class="by">{plugin.author}</span>
+            </span>
+          </span>
+          <span class="description">{plugin.description}</span>
+          <span class="tags">
+            {(plugin.categories ?? []).map((category) => (
+              <span class="tag">{categoryLabel(category)}</span>
+            ))}
+            {plugin.widgets?.length ? <span class="tag accent">Widgets</span> : null}
+          </span>
+        </a>
+      </li>
+    ))
+  }
+</ul>
+
+<h2 class="kind-title" id="themes">Themes</h2>
+<ul class="cards" role="list" data-kind="themes">
+  {
+    themes.map((theme) => (
+      <li data-card data-categories="themes" data-text={words(theme.name, theme.description, theme.author, theme.id)}>
+        <a class="card" href={themePage(theme.id)}>
+          <ThemePreview swatches={theme.swatches} appearances={theme.appearances} />
+          <span class="head">
+            <span>
+              <strong>{theme.name}</strong>
+              <span class="by">{theme.author}</span>
+            </span>
+          </span>
+          <span class="description">{theme.description}</span>
+        </a>
+      </li>
+    ))
+  }
+</ul>
+
+<style>
+  .cards {
+    list-style: none;
+    padding: 0;
+    margin: 1rem 0 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+    gap: 1rem;
+  }
+  .cards li {
+    margin: 0;
+  }
+  .card {
+    display: grid;
+    gap: 0.75rem;
+    align-content: start;
+    height: 100%;
+    padding: 1.1rem 1.2rem 1.2rem;
+    border-radius: 14px;
+    border: 1px solid var(--sl-color-gray-5);
+    background: var(--sl-color-black);
+    color: var(--sl-color-gray-2);
+    text-decoration: none;
+    font-size: var(--sl-text-sm);
+    transition:
+      border-color 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .card:hover {
+    border-color: var(--sl-color-accent);
+    transform: translateY(-2px);
+  }
+  .head {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+  }
+  .head img,
+  .placeholder {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    flex: none;
+  }
+  .placeholder {
+    background: var(--sl-color-accent-low);
+  }
+  .head > span {
+    display: grid;
+  }
+  strong {
+    color: var(--sl-color-white);
+    font-size: var(--sl-text-base);
+  }
+  .by {
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-xs);
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .tag {
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: var(--sl-color-gray-6);
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-xs);
+  }
+  .tag.accent {
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-accent-high);
+  }
+  .kind-title {
+    margin-top: 3rem;
+  }
+  [hidden] {
+    display: none !important;
+  }
+</style>

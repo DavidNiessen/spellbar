@@ -666,7 +666,8 @@ plugins kept in `extensions/<id>/`, the themes kept in `themes/<id>/` and plugin
 other repositories. It is always there, cannot be removed, and its listings read "Reviewed by
 Spellbar". Its CI publishes the catalogue at
 `https://davidniessen.github.io/spellbar/extensions/index.json`, built with `spellbar-plugin
-marketplace build`; contribution rules, review and CI are in
+marketplace build` as part of the website (`.github/workflows/pages.yml`, on every push to
+`master`), with its packages and store assets beside it; contribution rules, review and CI are in
 [`extensions/CONTRIBUTING.md`](../../extensions/CONTRIBUTING.md).
 
 **Signatures.** CI signs with a minisign key (Ed25519 over the BLAKE2b-512 hash of the file,
@@ -753,10 +754,12 @@ A maintainer reviews. `CODEOWNERS` lets authors approve updates to their in-repo
 new plugins, external commit bumps and widened capabilities always need a maintainer.
 
 On merge, CI builds every changed plugin from source (never trusting a committed `dist/`),
-records the SHA-256, creates a signed build attestation, uploads the `.spellbar` package to the
-marketplace release, and regenerates `index.json` on GitHub Pages. The app reads the official
+records the SHA-256, creates a signed build attestation, publishes the `.spellbar` package beside
+the catalogue and regenerates `index.json` on GitHub Pages. The app reads the official
 catalogue from that index (fast, no clone needed) and verifies hash and attestation before
-installing. The marketplace web page is generated from the same index.
+installing. The website's marketplace pages (`/marketplace/`, a page per plugin and theme with
+its README, screenshots, permissions, versions and a `spellbar://store/<marketplace>/<id>`
+Install link) are generated from the same index in the same build.
 
 Policies (naming, quality bar, review times, removal, reporting a malicious plugin) are in
 [`extensions/CONTRIBUTING.md`](../../extensions/CONTRIBUTING.md). The first plugins in the

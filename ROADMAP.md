@@ -106,12 +106,12 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Presets: instructions, model or provider, temperature and allowed tools, as “Ask …” commands in the bar and a choice per chat, shared through the clipboard (AI-11)
 - ✅ Evaluation suite: writing, translation and tool-calling suites built with the app's own prompts, `pnpm ai:eval` with pass rates for the sidecar or a provider, and an optional workflow
 
-## M7 · Website ⏳
+## M7 · Website ✅
 
-- Landing page
-- Documentation: user guide, plugin developer guide, API reference generated from the SDK
-- Marketplace pages generated from the catalogue
-- GitHub Pages deployment
+- ✅ Landing page: animated bar, a live demo of the real bar on sample data, features, privacy, downloads per platform (GitHub releases), open source; light and dark (`website/`, Astro)
+- ✅ Documentation: the user guide and plugin developer guide from `docs/guide/`, a page per built-in feature, and an API reference generated from the SDK with TypeDoc at build time; local search with Pagefind; the build fails on broken internal links
+- ✅ Marketplace pages generated from the catalogue: an index with search and categories, a page per plugin and theme (README, screenshots, permissions, versions, Install with a `spellbar://store/…` link and fallback steps); the catalogue itself is served at `/extensions/index.json`
+- ✅ GitHub Pages deployment: `.github/workflows/pages.yml` builds and deploys with `actions/deploy-pages`; the address comes from the Pages settings, so a custom domain needs no change
 
 ## M8 · Open source and release ⏳
 

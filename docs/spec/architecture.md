@@ -55,7 +55,7 @@ packages/
 extensions/                official marketplace: in-repo plugins, contribution guide
 themes/                    official marketplace themes (theme.json, README, CHANGELOG, metadata/)
 models/                    model manifest published with model releases
-site/                      landing page, docs and marketplace (GitHub Pages)
+website/                   landing page, docs, API reference and marketplace pages (GitHub Pages)
 docs/spec/                 specifications
 schemas/                   JSON Schemas (plugin manifest, marketplace, catalogue, plugins.lock), published with the site
 examples/plugins/          example plugins, loadable as development folders

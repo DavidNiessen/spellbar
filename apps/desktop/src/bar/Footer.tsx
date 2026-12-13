@@ -50,7 +50,7 @@ export function Footer({
           </span>
         ) : (
           <span className={styles.brand}>
-            <img src="/spellbar.svg" width={16} height={16} alt="" />
+            <img src={`${import.meta.env.BASE_URL}spellbar.svg`} width={16} height={16} alt="" />
             Spellbar
           </span>
         )}

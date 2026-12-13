@@ -1,0 +1,128 @@
+---
+// The layout of the pages outside the documentation (the landing page): the same header,
+// colors and light/dark choice as the docs, which keep the choice under the same key.
+import "@spellbar/ui/tokens.css";
+import "../styles/site.css";
+import Icon from "../components/Icon.astro";
+import { brand, github, url } from "../lib/site";
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const image = new URL(url("screens/root-dark.webp"), Astro.site);
+const nav = [
+  { label: "Guide", href: url("docs/") },
+  { label: "Plugins", href: url("docs/plugins/") },
+  { label: "API", href: url("docs/api/") },
+  { label: "Marketplace", href: url("marketplace/") },
+];
+---
+
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href={url("favicon.svg")} type="image/svg+xml" />
+    <link rel="sitemap" href={url("sitemap-index.xml")} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={brand.name} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={image} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="color-scheme" content="dark light" />
+    <script is:inline>
+      // Before the first paint: the visitor's choice (shared with the docs), else the system's.
+      (() => {
+        const stored = localStorage.getItem("starlight-theme");
+        const light = stored ? stored === "light" : matchMedia("(prefers-color-scheme: light)").matches;
+        document.documentElement.dataset.theme = light ? "light" : "dark";
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="wrap header-row">
+        <a class="brand" href={url()} aria-label={`${brand.name} home`}>
+          <img src={url("favicon.svg")} width="28" height="28" alt="" />
+          <span>{brand.name}</span>
+        </a>
+        <nav aria-label="Site" class="header-nav">
+          {nav.map((link) => <a href={link.href}>{link.label}</a>)}
+        </nav>
+        <div class="header-tools">
+          <a class="icon-button" href={github.repo} aria-label="Source code on GitHub">
+            <Icon name="github" />
+          </a>
+          <button class="icon-button" type="button" data-theme-toggle aria-label="Switch to light mode">
+            <Icon name="sun" class="when-dark" />
+            <Icon name="moon" class="when-light" />
+          </button>
+        </div>
+      </div>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="wrap footer-grid">
+        <div>
+          <a class="brand" href={url()}>
+            <img src={url("favicon.svg")} width="24" height="24" alt="" />
+            <span>{brand.name}</span>
+          </a>
+          <p class="muted">Free and open source under the MIT licence. No account, no telemetry.</p>
+        </div>
+        <nav aria-label="Product">
+          <h2>Product</h2>
+          <a href={url("#features")}>Features</a>
+          <a href={url("#download")}>Download</a>
+          <a href={url("marketplace/")}>Marketplace</a>
+          <a href={url("demo/")}>Live demo</a>
+        </nav>
+        <nav aria-label="Documentation">
+          <h2>Docs</h2>
+          <a href={url("docs/")}>User guide</a>
+          <a href={url("docs/plugins/")}>Plugin guide</a>
+          <a href={url("docs/api/")}>API reference</a>
+          <a href={url("docs/guide/privacy/")}>Privacy</a>
+        </nav>
+        <nav aria-label="Project">
+          <h2>Project</h2>
+          <a href={github.repo}>Source code</a>
+          <a href={github.releases}>Releases</a>
+          <a href={github.issues}>Issues</a>
+          <a href={url("docs/plugins/official-marketplace/")}>Contribute a plugin</a>
+        </nav>
+      </div>
+    </footer>
+    <script is:inline>
+      // The light/dark switch; the docs' theme menu reads the same key.
+      (() => {
+        const button = document.querySelector("[data-theme-toggle]");
+        const label = () => {
+          const dark = document.documentElement.dataset.theme !== "light";
+          button.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+        };
+        label();
+        button.addEventListener("click", () => {
+          const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+          document.documentElement.dataset.theme = next;
+          localStorage.setItem("starlight-theme", next);
+          label();
+          document.dispatchEvent(new CustomEvent("themechange", { detail: next }));
+        });
+      })();
+    </script>
+  </body>
+</html>

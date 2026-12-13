@@ -1,0 +1,302 @@
+---
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import Install from "../../../components/marketplace/Install.astro";
+import {
+  asset,
+  categoryLabel,
+  disclosures,
+  MODE_LABELS,
+  type Plugin,
+  plugins,
+  readmeHtml,
+  size,
+  sourceUrl,
+  versions,
+} from "../../../lib/catalogue";
+import { brand, url } from "../../../lib/site";
+
+export function getStaticPaths() {
+  return plugins.map((plugin) => ({ params: { id: plugin.id }, props: { plugin } }));
+}
+
+const { plugin } = Astro.props as { plugin: Plugin };
+const readme = await readmeHtml(plugin);
+const releases = await versions(plugin);
+const permissions = disclosures(plugin.capabilities);
+const source = sourceUrl(plugin.source);
+const platforms = (plugin.platforms ?? ["macos", "windows", "linux"]).map(
+  (platform) => ({ macos: "macOS", windows: "Windows", linux: "Linux" })[platform] ?? platform,
+);
+const headings = [
+  ...(readme ? [{ depth: 2, slug: "about", text: "About" }] : []),
+  ...(plugin.commands?.length ? [{ depth: 2, slug: "commands", text: "Commands" }] : []),
+  { depth: 2, slug: "permissions", text: "Permissions" },
+  ...(releases.length ? [{ depth: 2, slug: "versions", text: "Versions" }] : []),
+  { depth: 2, slug: "details", text: "Details" },
+];
+---
+
+<StarlightPage
+  frontmatter={{ title: plugin.name, description: plugin.description, editUrl: false }}
+  hasSidebar={false}
+  headings={headings}
+>
+  <div class="not-content plugin" data-pagefind-meta={`title:${plugin.name}`}>
+    <p class="crumbs"><a href={url("marketplace/")}>Marketplace</a> › Plugins</p>
+    <div class="hero">
+      {plugin.icon && <img class="icon" src={asset(plugin.icon)} width="72" height="72" alt="" />}
+      <div>
+        <p class="description">{plugin.description}</p>
+        <p class="meta">
+          <span>{plugin.author}</span>
+          <span>Version {plugin.version}</span>
+          {plugin.license && <span>{plugin.license}</span>}
+          <span class="reviewed">Reviewed by {brand.name}</span>
+        </p>
+      </div>
+    </div>
+    <Install id={plugin.id} name={plugin.name} kind="plugin" download={asset(plugin.package.url)} />
+
+    {
+      plugin.screenshots?.length ? (
+        <div class="shots" role="list" aria-label="Screenshots">
+          {plugin.screenshots.map((shot, index) => (
+            <a role="listitem" href={asset(shot)}>
+              <img src={asset(shot)} alt={`${plugin.name}, screenshot ${index + 1}`} loading={index === 0 ? "eager" : "lazy"} />
+            </a>
+          ))}
+        </div>
+      ) : null
+    }
+  </div>
+
+  {
+    readme && (
+      <>
+        <h2 id="about">About</h2>
+        <Fragment set:html={readme} />
+      </>
+    )
+  }
+
+  {
+    plugin.commands?.length ? (
+      <>
+        <h2 id="commands">Commands</h2>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Command</th>
+              <th scope="col">Kind</th>
+              <th scope="col">What it does</th>
+            </tr>
+          </thead>
+          <tbody>
+            {plugin.commands.map((command) => (
+              <tr>
+                <td>
+                  <strong>{command.title}</strong>
+                </td>
+                <td>{MODE_LABELS[command.mode]}</td>
+                <td>{command.description}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {plugin.widgets?.length ? (
+          <p>
+            Widgets: {plugin.widgets.map((widget) => widget.title).join(", ")}. Add them to the bar, the
+            desktop or the dock with Customize Widgets.
+          </p>
+        ) : null}
+      </>
+    ) : null
+  }
+
+  <h2 id="permissions">Permissions</h2>
+  {
+    permissions.length === 0 ? (
+      <p>
+        This plugin asks for no permissions: it shows its views and keeps its own data, nothing
+        more.
+      </p>
+    ) : (
+      <>
+        <p>
+          What this plugin may do beyond its own views and data. {brand.name} enforces it, asks
+          you the first time each is used, and logs every use in the privacy dashboard.
+        </p>
+        <ul class="not-content permissions" role="list">
+          {permissions.map((permission) => (
+            <li class:list={{ broad: permission.broad }}>
+              <strong>{permission.title}</strong>
+              <code>{permission.key}</code>
+              {permission.broad && <span class="warning">Broad access</span>}
+              <span class="explain">{permission.description}</span>
+              {permission.values.length > 0 && (
+                <span class="values">
+                  {permission.values.map((value) => (
+                    <code>{value}</code>
+                  ))}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </>
+    )
+  }
+
+  {
+    releases.length > 0 && (
+      <>
+        <h2 id="versions">Versions</h2>
+        {releases.map((release) => (
+          <>
+            <h3>
+              {release.version}
+              {release.date && <span class="date"> · {release.date}</span>}
+            </h3>
+            <Fragment set:html={release.html} />
+          </>
+        ))}
+      </>
+    )
+  }
+
+  <h2 id="details">Details</h2>
+  <dl class="not-content details">
+    <dt>ID</dt><dd><code>{plugin.id}</code></dd>
+    <dt>Version</dt><dd>{plugin.version}</dd>
+    <dt>Platforms</dt><dd>{platforms.join(", ")}</dd>
+    {plugin.categories?.length ? (<><dt>Categories</dt><dd>{plugin.categories.map(categoryLabel).join(", ")}</dd></>) : null}
+    {plugin.engine && (<><dt>Plugin API</dt><dd><code>{plugin.engine}</code></dd></>)}
+    {plugin.license && (<><dt>Licence</dt><dd>{plugin.license}</dd></>)}
+    <dt>Package</dt><dd><a href={asset(plugin.package.url)}>{plugin.id}-{plugin.version}.spellbar</a> · {size(plugin.package.size)}</dd>
+    <dt>SHA-256</dt><dd><code class="hash">{plugin.package.sha256}</code></dd>
+    {source && (<><dt>Source</dt><dd><a href={source}>{plugin.source.path ?? plugin.source.repo ?? plugin.source.url}</a>{plugin.source.commit && <> at <code>{plugin.source.commit.slice(0, 12)}</code></>}</dd></>)}
+  </dl>
+</StarlightPage>
+
+<style>
+  .crumbs {
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+    margin: 0 0 1rem;
+  }
+  .crumbs a {
+    color: inherit;
+  }
+  .hero {
+    display: flex;
+    gap: 1.25rem;
+    align-items: center;
+    margin-bottom: 1.25rem;
+  }
+  .icon {
+    border-radius: 18px;
+    flex: none;
+  }
+  .description {
+    margin: 0;
+    font-size: var(--sl-text-lg);
+    color: var(--sl-color-gray-1);
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1rem;
+    margin: 0.4rem 0 0;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+  }
+  .reviewed {
+    color: var(--sl-color-accent-high);
+    font-weight: 600;
+  }
+  .shots {
+    display: flex;
+    gap: 1rem;
+    overflow-x: auto;
+    margin-top: 1.75rem;
+    padding-bottom: 0.5rem;
+    scroll-snap-type: x mandatory;
+  }
+  .shots a {
+    flex: 0 0 min(100%, 40rem);
+    scroll-snap-align: start;
+  }
+  .shots img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 12px;
+    border: 1px solid var(--sl-color-gray-5);
+  }
+  .permissions {
+    list-style: none;
+    padding: 0;
+    margin: 1rem 0 0;
+    display: grid;
+    gap: 0.75rem;
+  }
+  .permissions li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.6rem;
+    padding: 0.9rem 1rem;
+    border-radius: 12px;
+    border: 1px solid var(--sl-color-gray-5);
+  }
+  .permissions li.broad {
+    border-color: color-mix(in srgb, #f59e0b 60%, transparent);
+  }
+  .permissions strong {
+    color: var(--sl-color-white);
+  }
+  .permissions code {
+    font-size: var(--sl-text-xs);
+  }
+  .warning {
+    font-size: var(--sl-text-xs);
+    font-weight: 600;
+    color: #b45309;
+  }
+  :global([data-theme="dark"]) .warning {
+    color: #fbbf24;
+  }
+  .explain {
+    flex-basis: 100%;
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+  }
+  .values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .date {
+    color: var(--sl-color-gray-3);
+    font-weight: 400;
+    font-size: var(--sl-text-base);
+  }
+  .details {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.5rem 1.5rem;
+    margin: 1rem 0 0;
+    font-size: var(--sl-text-sm);
+  }
+  .details dt {
+    color: var(--sl-color-gray-3);
+  }
+  .details dd {
+    margin: 0;
+    color: var(--sl-color-gray-1);
+    min-width: 0;
+  }
+  .hash {
+    word-break: break-all;
+  }
+</style>

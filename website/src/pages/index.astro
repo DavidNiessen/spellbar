@@ -1,0 +1,421 @@
+---
+import Icon from "../components/Icon.astro";
+import Screen from "../components/Screen.astro";
+import SiteLayout from "../layouts/SiteLayout.astro";
+import { brand, github, url } from "../lib/site";
+
+const name = brand.name;
+
+const heroSlides = [
+  { name: "root", alt: `${name} with widgets, favorites and recent items` },
+  { name: "apps", alt: `${name} finding applications as you type “te”` },
+  { name: "calc", alt: `${name} answering 128 × 4 + 12 inline` },
+  { name: "clipboard", alt: `${name}'s clipboard history with a preview of the selected clip` },
+];
+
+const more = [
+  {
+    icon: "calculator",
+    title: "Answers as you type",
+    text: "Math, units, time zones, dates and colors are answered right in the search field.",
+    href: "docs/guide/calculator/",
+  },
+  {
+    icon: "folder",
+    title: "Files, instantly",
+    text: "An own incremental index that honours .gitignore, with previews, operators and recent files.",
+    href: "docs/guide/files/",
+  },
+  {
+    icon: "smile",
+    title: "Emoji and symbols",
+    text: "Search every emoji by name or keyword, with skin tones and pins.",
+    href: "docs/guide/emoji/",
+  },
+  {
+    icon: "terminal",
+    title: "Script commands",
+    text: "Drop a script with a small header into a folder and it becomes a command.",
+    href: "docs/guide/script-commands/",
+  },
+  {
+    icon: "link",
+    title: "Links and a command line",
+    text: `Start any command from a ${brand.slug}:// link, a terminal or a script.`,
+    href: "docs/guide/deep-links/",
+  },
+  {
+    icon: "timer",
+    title: "Timers and Pomodoro",
+    text: "Start a timer by typing “25m”; it keeps counting in a widget.",
+    href: "docs/guide/utilities/",
+  },
+  {
+    icon: "pipette",
+    title: "Color picker",
+    text: "Pick any pixel on screen, convert between formats and keep a history.",
+    href: "docs/guide/utilities/",
+  },
+  {
+    icon: "power",
+    title: "System commands",
+    text: "Lock, sleep, toggle dark mode, empty the trash or open any settings page.",
+    href: "docs/guide/system/",
+  },
+] as const;
+
+const platforms = [
+  {
+    id: "macos",
+    name: "macOS",
+    detail: "macOS 13 or later · Apple silicon and Intel",
+    files: "Disk image (.dmg)",
+  },
+  {
+    id: "windows",
+    name: "Windows",
+    detail: "Windows 10 22H2 and 11 · x64 and ARM64",
+    files: "Installer (.msi, .exe)",
+  },
+  {
+    id: "linux",
+    name: "Linux",
+    detail: "X11 and Wayland · Ubuntu 22.04+, Fedora 40+, Arch",
+    files: "AppImage, .deb, .rpm",
+  },
+];
+---
+
+<SiteLayout
+  title={`${name}: the command bar for your whole computer`}
+  description={`${name} is a fast, local-first keyboard launcher for macOS, Windows and Linux: search, clipboard history, snippets, window management, on-device AI, plugins and widgets. Free and open source.`}
+>
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wallpaper" aria-hidden="true"></div>
+    <div class="wrap hero-copy">
+      <p class="eyebrow">
+        <span class="keys"><kbd>⌥</kbd><kbd>Space</kbd></span>
+        <span>macOS · Windows · Linux</span>
+      </p>
+      <h1 id="hero-title">One keystroke<br />to everything.</h1>
+      <p class="lead">
+        {name} is a calm, fast command bar. Open apps and files, paste from your clipboard history,
+        tile windows, run scripts and ask an AI that never leaves your computer.
+      </p>
+      <div class="cta">
+        <a class="button primary" href="#download">
+          <Icon name="download" />
+          Download
+        </a>
+        <a class="button" href={url("demo/")} data-demo-open>
+          <Icon name="play" />
+          Try it in your browser
+        </a>
+      </div>
+    </div>
+    <div class="wrap">
+      <div class="stage" data-stage>
+        <div class="slides" data-slides>
+          {
+            heroSlides.map((slide, index) => (
+              <Screen
+                name={slide.name}
+                alt={slide.alt}
+                eager={index === 0}
+                class={`slide slide-${index + 1}`}
+              />
+            ))
+          }
+        </div>
+        <div class="demo" data-demo hidden>
+          <p class="demo-hint">
+            This is the real bar, running on sample data. Type, use ↑ ↓ and ↵, press{" "}
+            <kbd>Tab</kbd> to ask AI, <kbd>Esc</kbd> to go back.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="features" aria-labelledby="features-title">
+    <div class="wrap">
+      <h2 id="features-title" class="section-title">Everything is a few keys away</h2>
+      <p class="section-lead">
+        The small tools you install one by one, built in, consistent, and keyboard first.
+      </p>
+
+      <article class="feature">
+        <div class="feature-copy">
+          <span class="feature-icon"><Icon name="search" /></span>
+          <h3>Search that learns</h3>
+          <p>
+            One field finds applications, commands, files, settings, quicklinks and snippets.
+            Results rank by how you use them, and {name} can show why something came first and
+            let you change it.
+          </p>
+          <ul class="checks">
+            <li><Icon name="check" size={16} />Aliases, favorites and a hotkey for any command</li>
+            <li><Icon name="check" size={16} />Arguments right in the search field</li>
+            <li><Icon name="check" size={16} />Every action in one panel with <kbd>⌘K</kbd></li>
+          </ul>
+          <a class="more" href={url("docs/guide/the-bar/")}>How the bar works <Icon name="arrow" size={16} /></a>
+        </div>
+        <Screen name="actions" alt="The action panel open on an application, with shortcuts for each action" />
+      </article>
+
+      <article class="feature reverse">
+        <div class="feature-copy">
+          <span class="feature-icon"><Icon name="clipboard" /></span>
+          <h3>Clipboard history, private by default</h3>
+          <p>
+            Everything you copy, searchable: text, links, colors, images and files. Pin what you
+            need again, paste as plain text or paste several clips in sequence.
+          </p>
+          <ul class="checks">
+            <li><Icon name="check" size={16} />Encrypted at rest on your computer</li>
+            <li><Icon name="check" size={16} />Skips password managers and apps you exclude</li>
+            <li><Icon name="check" size={16} />You choose how long clips are kept</li>
+          </ul>
+          <a class="more" href={url("docs/guide/clipboard/")}>Clipboard history <Icon name="arrow" size={16} /></a>
+        </div>
+        <Screen name="clipboard" alt="Clipboard history with pinned and recent clips and a detail pane" />
+      </article>
+
+      <article class="feature">
+        <div class="feature-copy">
+          <span class="feature-icon"><Icon name="snippet" /></span>
+          <h3>Snippets and quicklinks</h3>
+          <p>
+            Type a keyword in any app and it expands into text, with placeholders for the date,
+            the clipboard, the cursor and more. Quicklinks open sites, folders and app links with
+            the words you type.
+          </p>
+          <a class="more" href={url("docs/guide/snippets/")}>Snippets <Icon name="arrow" size={16} /></a>
+        </div>
+        <Screen name="snippet" alt="The Create Snippet form with name, text, keyword and collection" />
+      </article>
+
+      <article class="feature reverse">
+        <div class="feature-copy">
+          <span class="feature-icon"><Icon name="windows" /></span>
+          <h3>Windows where you want them</h3>
+          <p>
+            Halves, thirds, quarters and sixths, centered or maximized, on this display or the
+            next, each a command with its own hotkey. A window switcher finds any window on any
+            desktop.
+          </p>
+          <a class="more" href={url("docs/guide/window-management/")}>Window management <Icon name="arrow" size={16} /></a>
+        </div>
+        <div class="tiling" role="img" aria-label="A screen with three windows tiled into a left half and two right quarters">
+          <div class="tile t1"><span></span></div>
+          <div class="tile t2"><span></span></div>
+          <div class="tile t3"><span></span></div>
+        </div>
+      </article>
+
+      <article class="feature">
+        <div class="feature-copy">
+          <span class="feature-icon"><Icon name="sparkles" /></span>
+          <h3>AI that stays on your computer</h3>
+          <p>
+            Press <kbd>Tab</kbd> on any search to ask a local model. Chat, rewrite the text you
+            selected, or run your own prompt templates. Models download once from this project's
+            releases and run offline. No account, no credits, no prompts sent anywhere.
+          </p>
+          <a class="more" href={url("docs/guide/ai/")}>On-device AI <Icon name="arrow" size={16} /></a>
+        </div>
+        <Screen name="chat" alt="The AI chat window with a conversation about a regular expression" width={1000} height={680} window />
+      </article>
+
+      <article class="feature reverse">
+        <div class="feature-copy">
+          <span class="feature-icon"><Icon name="puzzle" /></span>
+          <h3>Plugins with real permissions</h3>
+          <p>
+            Plugins are written in TypeScript and React and look like built-in commands. Each one
+            runs in a sandbox and can only do what its manifest declares: you see every
+            permission before you install, and decide the first time it is used.
+          </p>
+          <ul class="checks">
+            <li><Icon name="check" size={16} />A store with reviewed plugins and themes</li>
+            <li><Icon name="check" size={16} />Add any marketplace from a git repository</li>
+            <li><Icon name="check" size={16} />Official plugins built from source and signed</li>
+          </ul>
+          <a class="more" href={url("marketplace/")}>Browse the marketplace <Icon name="arrow" size={16} /></a>
+        </div>
+        <Screen name="store" alt="The store in settings with plugins, their descriptions and install buttons" width={1100} height={700} window />
+      </article>
+
+      <article class="feature">
+        <div class="feature-copy">
+          <span class="feature-icon"><Icon name="widgets" /></span>
+          <h3>Widgets in the bar, on the desktop, in a dock</h3>
+          <p>
+            Clocks, your next meetings, timers, recent clips and how busy the computer is, above
+            your results while the search is empty. Pin any widget to the desktop or a dock on
+            any screen edge. Plugins add their own.
+          </p>
+          <a class="more" href={url("docs/guide/widgets/")}>Widgets <Icon name="arrow" size={16} /></a>
+        </div>
+        <Screen name="root" alt="The bar's widget row with a clock, upcoming meetings and CPU use above favorites" />
+      </article>
+
+      <article class="feature reverse themes-feature">
+        <div class="feature-copy">
+          <span class="feature-icon"><Icon name="palette" /></span>
+          <h3>Make it look like yours</h3>
+          <p>
+            Light, dark and high-contrast themes are built in, and the theme editor checks every
+            color pair for contrast while you design your own. Share themes in the marketplace.
+          </p>
+          <a class="more" href={url("docs/guide/themes/")}>Themes <Icon name="arrow" size={16} /></a>
+        </div>
+        <div class="theme-stack">
+          <Screen name="paper" only="light" alt="The bar in the Paper theme" class="theme-card c1" />
+          <Screen name="grove" only="dark" alt="The bar in the Grove theme" class="theme-card c2" />
+          <Screen name="ember" only="light" alt="The bar in the Ember theme" class="theme-card c3" />
+          <Screen name="midnight" only="dark" alt="The bar in the Midnight theme" class="theme-card c4" />
+        </div>
+      </article>
+
+      <h3 class="grid-title">And much more</h3>
+      <ul class="grid" role="list">
+        {
+          more.map((item) => (
+            <li>
+              <a class="card" href={url(item.href)}>
+                <span class="feature-icon small"><Icon name={item.icon} /></span>
+                <strong>{item.title}</strong>
+                <span>{item.text}</span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="section privacy" aria-labelledby="privacy-title">
+    <div class="wrap privacy-grid">
+      <div>
+        <h2 id="privacy-title" class="section-title left">Local first. Really.</h2>
+        <p class="section-lead left">
+          {name} has no server. Your searches, clipboard, files and prompts stay on your computer,
+          and nothing goes out unless you turn a feature on.
+        </p>
+        <ul class="pillars" role="list">
+          <li>
+            <Icon name="wifiOff" />
+            <div><strong>Works offline</strong><span>Every built-in feature, including AI.</span></div>
+          </li>
+          <li>
+            <Icon name="eye" />
+            <div><strong>No account, no telemetry</strong><span>Nothing to sign up for, nothing reported.</span></div>
+          </li>
+          <li>
+            <Icon name="lock" />
+            <div><strong>Sandboxed plugins</strong><span>Declared permissions, asked for, enforced and logged.</span></div>
+          </li>
+          <li>
+            <Icon name="shield" />
+            <div><strong>A privacy dashboard</strong><span>See what each plugin did, revoke it, clear its data.</span></div>
+          </li>
+        </ul>
+        <a class="more" href={url("docs/guide/privacy/")}>Privacy and permissions <Icon name="arrow" size={16} /></a>
+      </div>
+      <Screen name="privacy" alt="The privacy dashboard listing a plugin's declared and granted permissions" width={1100} height={700} window />
+    </div>
+  </section>
+
+  <section class="section" id="download" aria-labelledby="download-title">
+    <div class="wrap">
+      <h2 id="download-title" class="section-title">Download {name}</h2>
+      <p class="section-lead">
+        Free on every platform. Builds are published on GitHub Releases with checksums, and update
+        themselves when you allow it.
+      </p>
+      <ul class="downloads" role="list">
+        {
+          platforms.map((platform) => (
+            <li>
+              <a class="download" href={github.latest} data-platform={platform.id}>
+                <Icon name="laptop" size={28} />
+                <strong>{platform.name}</strong>
+                <span>{platform.detail}</span>
+                <span class="files">{platform.files}</span>
+                <span class="button small">
+                  <Icon name="download" size={16} />
+                  Latest release
+                </span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="note">
+        {name} is in active development and the first public release is on its way. Until then,{" "}
+        <a href={github.releases}>watch the releases</a> or{" "}
+        <a href={github.tree("apps/desktop")}>build it from source</a>.
+      </p>
+    </div>
+  </section>
+
+  <section class="section open-source" aria-labelledby="oss-title">
+    <div class="wrap oss">
+      <div>
+        <h2 id="oss-title" class="section-title left">Open source, built in the open</h2>
+        <p class="section-lead left">
+          {name} is MIT licensed. The app, the plugin SDK, the official plugins and this website
+          live in one repository. Read the code, report an issue or send a pull request.
+        </p>
+        <div class="cta left">
+          <a class="button primary" href={github.repo}><Icon name="github" />View on GitHub</a>
+          <a class="button" href={url("docs/plugins/getting-started/")}><Icon name="code" />Build a plugin</a>
+        </div>
+      </div>
+      <pre class="code" aria-label="A plugin command in TypeScript"><code><span class="k">import</span> {"{"} List {"}"} <span class="k">from</span> <span class="s">"@{brand.slug}/api"</span>;
+
+<span class="k">export default function</span> <span class="f">Hello</span>() {"{"}
+  <span class="k">return</span> (
+    &lt;<span class="t">List</span>&gt;
+      &lt;<span class="t">List.Item</span> title=<span class="s">"Hello from a plugin"</span> /&gt;
+    &lt;/<span class="t">List</span>&gt;
+  );
+{"}"}</code></pre>
+    </div>
+  </section>
+
+  <script is:inline>
+    // The live demo: the app's bar in a frame, loaded only when asked for.
+    (() => {
+      const open = document.querySelector("[data-demo-open]");
+      const stage = document.querySelector("[data-stage]");
+      const demo = document.querySelector("[data-demo]");
+      if (!open || !stage || !demo) return;
+      const platform = /Mac/.test(navigator.platform) ? "macos" : /Win/.test(navigator.platform) ? "windows" : "linux";
+      const source = () =>
+        `${open.getAttribute("href")}?theme=${document.documentElement.dataset.theme}&platform=${platform}`;
+      open.addEventListener("click", (event) => {
+        event.preventDefault();
+        let frame = demo.querySelector("iframe");
+        if (!frame) {
+          frame = document.createElement("iframe");
+          frame.title = "Live demo of the bar";
+          frame.src = source();
+          demo.prepend(frame);
+          document.addEventListener("themechange", () => {
+            frame.src = source();
+          });
+        }
+        stage.classList.add("live");
+        demo.hidden = false;
+        stage.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+        frame.addEventListener("load", () => frame.contentWindow?.focus(), { once: true });
+        frame.contentWindow?.focus();
+      });
+
+      // Highlight the visitor's platform among the downloads.
+      document.querySelector(`[data-platform="${platform}"]`)?.classList.add("current");
+    })();
+  </script>
+</SiteLayout>

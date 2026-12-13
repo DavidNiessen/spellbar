@@ -53,7 +53,7 @@ The rest of this page writes a to-do plugin by hand to show what the files conta
 Capabilities (`"capabilities": { "clipboard": ["write"] }`) say what the plugin may do beyond
 its own storage. The first time a command uses one, the bar asks the user: Don't Allow, Always
 Allow or Allow Once. This plugin needs none: actions such as `Action.Copy` are the user's own
-doing, only calls like `Clipboard.copy()` need `clipboard`. `lint` reports capabilities that
+doing, only calls like `clipboard.copy()` need `clipboard`. `lint` reports capabilities that
 are used but not declared, and declared but never used. Required
 preferences without a default are asked for in a form before the first run.
 

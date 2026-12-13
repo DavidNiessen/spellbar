@@ -1,0 +1,52 @@
+# Privacy and permissions
+
+Spellbar has no server, no account and no telemetry. What you search, copy, type and ask
+stays on your computer. Network access happens only for things you turn on, and each is
+visible.
+
+## What goes online, and when
+
+| What | When |
+| --- | --- |
+| AI models | when you choose to download one, from this project's GitHub releases |
+| The dictionary (outside macOS) | when you accept the one-time download |
+| The store | when you open it, add or refresh a marketplace, or install |
+| Plugins | only to the hosts their manifest declares, after you allowed it |
+| Updates | when update checks are on |
+
+## Plugin permissions
+
+A plugin declares in its manifest what it may do beyond showing views and keeping its own
+data: talk to certain websites, read or write certain files, read the clipboard, run listed
+programs, read the selected text, and so on. Spellbar enforces it: a plugin cannot do more
+than it declared, whatever its code tries.
+
+- The install dialog lists every permission, with a warning for broad ones.
+- The first time a command uses a permission, the bar asks: **Don't Allow**, **Always Allow**
+  or **Allow Once**. Background work never asks; it waits until you decided.
+- An update that wants more asks again before it installs.
+- Settings › Extensions shows each plugin's permissions; revoke any at any time.
+
+Plugins run in a sandbox with limits on memory and time, separate from each other and from
+Spellbar.
+
+## The privacy dashboard
+
+**Settings › Privacy**, or **Privacy Dashboard** in root search, shows:
+
+- per plugin, what it declares beside what you granted, and when each permission was last
+  used;
+- the audit log of every decision, filtered by plugin, permission and period, exportable as
+  JSON. Web requests show the method, host, status and size, never their content;
+- what each plugin stores, and its schedule of background runs;
+- actions to revoke a permission, clear a plugin's data, or turn a plugin off;
+- Spellbar's own data: clipboard history, the file index, what ranking learned, search
+  history and remembered arguments, each with its size and a way to clear it.
+
+Nothing on the dashboard leaves your computer.
+
+## Your data at rest
+
+The clipboard history is encrypted on disk with a key in your system's credential store.
+Passwords that plugins ask for are kept in the credential store too, never in files. See
+[Settings](settings.md#where-files-live) for where everything is.

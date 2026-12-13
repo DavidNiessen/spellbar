@@ -1,0 +1,27 @@
+{
+  "name": "@spellbar/website",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The Spellbar website: landing page, documentation, API reference and marketplace pages.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "prepare-content": "node scripts/prepare.mjs",
+    "dev": "node scripts/prepare.mjs && astro dev",
+    "build": "node scripts/prepare.mjs && astro build && tsc -p tsconfig.json && node scripts/check-links.mjs",
+    "preview": "astro preview",
+    "check-links": "node scripts/check-links.mjs",
+    "test": "node --test scripts/*.test.mjs"
+  },
+  "devDependencies": {
+    "@astrojs/markdown-remark": "7.4.0",
+    "@astrojs/starlight": "0.43.3",
+    "@spellbar/cli": "workspace:*",
+    "@spellbar/desktop": "workspace:*",
+    "@spellbar/ui": "workspace:*",
+    "astro": "7.5.1",
+    "typedoc": "0.28.20",
+    "typedoc-plugin-markdown": "4.14.1",
+    "typescript": "6.0.3"
+  }
+}

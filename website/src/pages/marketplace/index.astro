@@ -1,0 +1,242 @@
+---
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import Cards from "../../components/marketplace/Cards.astro";
+import { catalogue, categories, plugins, themes } from "../../lib/catalogue";
+import { brand, url } from "../../lib/site";
+
+const filters = [
+  { id: "all", label: "All" },
+  ...categories().map(({ id, label }) => ({ id, label })),
+  { id: "themes", label: "Themes" },
+];
+---
+
+<StarlightPage
+  frontmatter={{
+    title: "Marketplace",
+    description: `Plugins and themes for ${brand.name}, reviewed by the maintainers and built from source.`,
+    template: "splash",
+    tableOfContents: false,
+    editUrl: false,
+  }}
+  hasSidebar={false}
+>
+  <div class="not-content market">
+    <p class="lead">
+      {catalogue.marketplace.description} Install them from the store in {brand.name}, or open a
+      page here and press Install.
+    </p>
+
+    <div class="toolbar" role="search">
+      <label class="search">
+        <span class="sr-only">Search plugins and themes</span>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+          ><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.6"
+          ></circle><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"
+          ></path></svg
+        >
+        <input type="search" placeholder="Search plugins and themes" data-search autocomplete="off" />
+      </label>
+      <div class="chips" role="group" aria-label="Category">
+        {
+          filters.map((filter, index) => (
+            <button type="button" class="chip" data-filter={filter.id} aria-pressed={index === 0 ? "true" : "false"}>
+              {filter.label}
+            </button>
+          ))
+        }
+      </div>
+    </div>
+    <p class="status" aria-live="polite" data-status>
+      {plugins.length} plugins and {themes.length} themes
+    </p>
+
+    <h2 class="kind-title" id="plugins">Plugins</h2>
+    <Cards plugins={plugins} themes={themes} />
+    <p class="empty" data-empty hidden>Nothing matches. Try other words or another category.</p>
+
+    <aside class="publish">
+      <div>
+        <h2>Publish yours</h2>
+        <p>
+          Write a plugin in TypeScript and React, then submit it to this marketplace or run a
+          marketplace of your own from any git repository.
+        </p>
+      </div>
+      <div class="links">
+        <a href={url("docs/plugins/getting-started/")}>Build a plugin →</a>
+        <a href={url("docs/plugins/official-marketplace/")}>Submit it here →</a>
+        <a href={url("docs/plugins/marketplaces/")}>Run a marketplace →</a>
+      </div>
+    </aside>
+  </div>
+</StarlightPage>
+
+<script>
+  // Search and category filters, without a reload. Every card is in the HTML, so the page
+  // works without this script too.
+  const input = document.querySelector<HTMLInputElement>("[data-search]");
+  const chips = [...document.querySelectorAll<HTMLButtonElement>("[data-filter]")];
+  const cards = [...document.querySelectorAll<HTMLElement>("[data-card]")];
+  const status = document.querySelector<HTMLElement>("[data-status]");
+  const empty = document.querySelector<HTMLElement>("[data-empty]");
+  const titles = {
+    plugins: document.getElementById("plugins"),
+    themes: document.getElementById("themes"),
+  };
+  let category = new URLSearchParams(location.search).get("category") ?? "all";
+
+  function apply() {
+    const words = (input?.value ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    let shownPlugins = 0;
+    let shownThemes = 0;
+    for (const card of cards) {
+      const isTheme = card.dataset.categories === "themes";
+      const inCategory =
+        category === "all" || (card.dataset.categories ?? "").split(" ").includes(category);
+      const matches = words.every((word) => (card.dataset.text ?? "").includes(word));
+      card.hidden = !(inCategory && matches);
+      if (!card.hidden) {
+        if (isTheme) shownThemes += 1;
+        else shownPlugins += 1;
+      }
+    }
+    if (titles.plugins) titles.plugins.hidden = shownPlugins === 0;
+    if (titles.themes) titles.themes.hidden = shownThemes === 0;
+    if (empty) empty.hidden = shownPlugins + shownThemes > 0;
+    if (status) {
+      status.textContent = `${shownPlugins} ${shownPlugins === 1 ? "plugin" : "plugins"} and ${shownThemes} ${shownThemes === 1 ? "theme" : "themes"}`;
+    }
+    for (const chip of chips) {
+      chip.setAttribute("aria-pressed", String(chip.dataset.filter === category));
+    }
+  }
+
+  for (const chip of chips) {
+    chip.addEventListener("click", () => {
+      category = chip.dataset.filter ?? "all";
+      const params = new URLSearchParams(location.search);
+      if (category === "all") params.delete("category");
+      else params.set("category", category);
+      history.replaceState(null, "", `${location.pathname}${params.size ? `?${params}` : ""}`);
+      apply();
+    });
+  }
+  input?.addEventListener("input", apply);
+  apply();
+</script>
+
+<style>
+  .market {
+    margin-top: 0.5rem;
+  }
+  .lead {
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-lg);
+    max-width: 44rem;
+    margin: 0 0 1.75rem;
+  }
+  .toolbar {
+    display: grid;
+    gap: 0.9rem;
+  }
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    height: 3rem;
+    padding: 0 1rem;
+    border-radius: 14px;
+    border: 1px solid var(--sl-color-gray-5);
+    background: var(--sl-color-black);
+    color: var(--sl-color-gray-3);
+    max-width: 36rem;
+  }
+  .search:focus-within {
+    border-color: var(--sl-color-accent);
+  }
+  .search input {
+    flex: 1;
+    border: 0;
+    background: transparent;
+    color: var(--sl-color-white);
+    font: inherit;
+    font-size: var(--sl-text-base);
+    outline: none;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .chip {
+    height: 2rem;
+    padding: 0 0.85rem;
+    border-radius: 999px;
+    border: 1px solid var(--sl-color-gray-5);
+    background: transparent;
+    color: var(--sl-color-gray-2);
+    font: inherit;
+    font-size: var(--sl-text-sm);
+    cursor: pointer;
+  }
+  .chip:hover {
+    color: var(--sl-color-white);
+  }
+  .chip[aria-pressed="true"] {
+    background: var(--sl-color-accent-low);
+    border-color: transparent;
+    color: var(--sl-color-white);
+    font-weight: 600;
+  }
+  .chip:focus-visible {
+    outline: 2px solid var(--sl-color-accent);
+    outline-offset: 2px;
+  }
+  .status {
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+    margin: 1rem 0 0;
+  }
+  .kind-title {
+    font-size: var(--sl-text-2xl);
+    margin: 1.5rem 0 0;
+    color: var(--sl-color-white);
+  }
+  .empty {
+    color: var(--sl-color-gray-3);
+  }
+  .publish {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 1.5rem;
+    margin-top: 4rem;
+    padding: 1.75rem 2rem;
+    border-radius: 18px;
+    background: var(--sl-color-accent-low);
+  }
+  .publish h2 {
+    margin: 0 0 0.4rem;
+    font-size: var(--sl-text-xl);
+    color: var(--sl-color-white);
+  }
+  .publish p {
+    margin: 0;
+    max-width: 32rem;
+    color: var(--sl-color-gray-1);
+  }
+  .links {
+    display: grid;
+    gap: 0.4rem;
+    align-content: center;
+    font-weight: 600;
+  }
+  .links a {
+    color: var(--sl-color-accent-high);
+    text-decoration: none;
+  }
+  [hidden] {
+    display: none !important;
+  }
+</style>
