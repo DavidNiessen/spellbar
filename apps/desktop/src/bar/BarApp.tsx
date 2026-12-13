@@ -1,4 +1,10 @@
-import { matchesShortcut, type Platform, parseShortcut } from "@spellbar/ui";
+import {
+  countMessage,
+  createAnnouncer,
+  matchesShortcut,
+  type Platform,
+  parseShortcut,
+} from "@spellbar/ui";
 import {
   type KeyboardEvent,
   useCallback,
@@ -24,7 +30,7 @@ import { QuestionDialog } from "./QuestionDialog";
 import { optionId, ResultList } from "./ResultList";
 import { SearchField } from "./SearchField";
 import { useBar } from "./useBar";
-import { useCompact } from "./useCompact";
+import { motionReduced, useCompact } from "./useCompact";
 import { DetailPane } from "./views/DetailPane";
 import { FIELD_ATTRIBUTE, FormPane, fieldControls } from "./views/FormPane";
 import { TileGrid } from "./views/TileGrid";
@@ -219,6 +225,16 @@ export function BarApp({
     return top.view.type === "list" ? listRows(top.view) : [];
   }, [top, bar.response]);
 
+  // Screen readers hear how many results a search found once typing and loading pause; the
+  // selected result itself is read through `aria-activedescendant`.
+  const [resultCount] = useState(() => createAnnouncer(600));
+  const listShown = !top || top.view.type === "list" || top.view.type === "grid";
+  useEffect(() => {
+    if (!bar.query || bar.loading || !listShown) resultCount.cancel();
+    else resultCount.say(countMessage(bar.count, "result", "results"));
+  }, [bar.query, bar.loading, bar.count, listShown, resultCount]);
+  useEffect(() => () => resultCount.cancel(), [resultCount]);
+
   /**
    * Focuses where typing goes on the current screen: in a form, the field it last had focus
    * in (or its first field); elsewhere the search field, optionally selecting the query.
@@ -346,7 +362,7 @@ export function BarApp({
   );
 
   const scrollDetail = (delta: number) => {
-    detailRef.current?.scrollBy({ top: delta, behavior: "smooth" });
+    detailRef.current?.scrollBy({ top: delta, behavior: motionReduced() ? "auto" : "smooth" });
   };
 
   /** Runs the action whose own shortcut was pressed (Enter belongs to the first two). */

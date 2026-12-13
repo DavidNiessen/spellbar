@@ -1,4 +1,5 @@
 import {
+  createStreamAnnouncer,
   Glyph,
   Kbd,
   matchesShortcut,
@@ -173,6 +174,16 @@ export function TranslatorApp({ backend, platform }: TranslatorAppProps) {
   const sourceLanguage = source ?? detected;
   const needsModel = failure !== null && /Settings › AI/.test(failure);
 
+  // Screen readers hear the translation by sentences as it streams, not token by token.
+  const [speaker] = useState(() => createStreamAnnouncer());
+  const resultDone = result?.done ?? false;
+  useEffect(() => {
+    if (!translation) speaker.reset();
+    else if (resultDone) speaker.finish(translation);
+    else speaker.update(translation);
+  }, [speaker, translation, resultDone]);
+  useEffect(() => () => speaker.reset(), [speaker]);
+
   const chooseTarget = useCallback(
     (language: string) => {
       immediate.current = true;
@@ -294,7 +305,8 @@ export function TranslatorApp({ backend, platform }: TranslatorAppProps) {
         </select>
       </header>
 
-      <div className={styles.panes}>
+      <main className={styles.panes}>
+        <h1 className="visually-hidden">Translator</h1>
         <section className={styles.pane} aria-label="Text">
           <textarea
             ref={sourceRef}
@@ -336,7 +348,7 @@ export function TranslatorApp({ backend, platform }: TranslatorAppProps) {
         </section>
 
         <section className={styles.pane} data-kind="result" aria-label="Translation">
-          <div className={styles.result} aria-live="polite" aria-busy={streaming}>
+          <div className={styles.result} aria-busy={streaming}>
             {translation ? (
               <p className={styles.translation}>{translation}</p>
             ) : streaming ? (
@@ -397,7 +409,7 @@ export function TranslatorApp({ backend, platform }: TranslatorAppProps) {
             )}
           </div>
         </section>
-      </div>
+      </main>
 
       <footer className={styles.footer}>
         <Glyph name={state?.provider?.leavesDevice ? "cloud" : "cpu"} size={12} />

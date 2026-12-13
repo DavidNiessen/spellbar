@@ -1,4 +1,5 @@
 import {
+  createStreamAnnouncer,
   Glyph,
   Kbd,
   matchesShortcut,
@@ -138,7 +139,7 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const transcriptRef = useRef<HTMLDivElement>(null);
+  const transcriptRef = useRef<HTMLElement>(null);
   const chatId = chat?.id ?? null;
   const chatIdRef = useRef<number | null>(null);
   chatIdRef.current = chatId;
@@ -214,9 +215,14 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
   // An answer that ends before `send` returns (it failed at once) ends a conversation the
   // window does not know yet: `send` finishes it.
   const earlyEnds = useRef(new Map<number, ChatStream>());
+  // Screen readers hear the answer by sentences as it streams, not token by token.
+  const [speaker] = useState(() => createStreamAnnouncer());
+  useEffect(() => () => speaker.reset(), [speaker]);
   const ended = useCallback(
     (stream: ChatStream) => {
       setStreaming(null);
+      if (!stream.error) speaker.finish(stream.text);
+      else speaker.reset();
       if (stream.error) {
         setProblem(stream.error);
         setNeedsModel(/Settings › AI/.test(stream.error));
@@ -226,7 +232,7 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
         .then((view) => setChat(view.chat))
         .catch(() => {});
     },
-    [backend],
+    [backend, speaker],
   );
 
   useEffect(
@@ -237,6 +243,7 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
           return;
         }
         if (!stream.done) {
+          speaker.update(stream.text);
           setStreaming({
             conversation: stream.conversation,
             text: stream.text,
@@ -253,7 +260,7 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
         }
         ended(stream);
       }),
-    [backend, ended],
+    [backend, ended, speaker],
   );
 
   // Keep the newest text in view while it streams.
@@ -706,7 +713,9 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
           </div>
         )}
 
-        <div className={styles.transcript} ref={transcriptRef} aria-live="polite">
+        {/* Not a live region: a new answer is read through the stream announcer, sentence by
+            sentence, and switching conversations would otherwise read the whole transcript. */}
+        <section className={styles.transcript} ref={transcriptRef} aria-label="Conversation">
           {!chat?.messages.length && !streaming && (
             <div className={styles.empty}>
               <Glyph name="sparkles" size={28} />
@@ -779,7 +788,7 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
               </button>
             </div>
           )}
-        </div>
+        </section>
 
         <div className={styles.composer}>
           {attachments.length > 0 && (
