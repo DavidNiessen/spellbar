@@ -272,6 +272,39 @@ export const commands = {
 	storeInstalled: (options?: InvokeOptions) => __TAURI_INVOKE<InstalledPlugin_Serialize[]>("store_installed", undefined, options),
 	/** Where a link asked the store to open, once. */
 	storeTakeTarget: (options?: InvokeOptions) => __TAURI_INVOKE<StoreTarget_Serialize | null>("store_take_target", undefined, options),
+	/** A theme's page: README, screenshots and its file for the preview. */
+	storeThemeDetail: (marketplace: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<StoreThemeDetail_Serialize>("store_theme_detail", { marketplace, id }, options),
+	/** Installs a theme of a marketplace, or updates it to the listed version. */
+	storeInstallTheme: (marketplace: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<InstalledThemeInfo_Serialize>("store_install_theme", { marketplace, id }, options),
+	/** Uninstalls a theme. When it was in use, the default theme takes its place. */
+	storeUninstallTheme: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("store_uninstall_theme", { id }, options),
+	/** The installed themes, by ID. */
+	storeInstalledThemes: (options?: InvokeOptions) => __TAURI_INVOKE<InstalledThemeInfo_Serialize[]>("store_installed_themes", undefined, options),
+	/** The theme files of the user's themes folder and the installed themes. */
+	themesList: (options?: InvokeOptions) => __TAURI_INVOKE<ThemeFileState[]>("themes_list", undefined, options),
+	/**
+	 * The text of the theme `id`, for a window to apply; `null` for themes that ship with the
+	 * app.
+	 */
+	themesSource: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("themes_source", { id }, options),
+	/** Saves a theme to the user's themes folder; `replaces` names the ID it had before. */
+	themesSave: (text: string, replaces: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ThemeFileState>("themes_save", { text, replaces }, options),
+	/**
+	 * Deletes a theme from the user's themes folder. When it was the theme in use, the default
+	 * theme takes its place.
+	 */
+	themesDelete: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("themes_delete", { id }, options),
+	/** Asks for a theme file to import; its text, or `null` when cancelled. */
+	themesImport: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("themes_import", undefined, options),
+	/** Saves a theme's text where the user picks; the path, or `null` when cancelled. */
+	themesExport: (text: string, fileName: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("themes_export", { text, fileName }, options),
+	/**
+	 * Writes `themes/<id>/` for a pull request to a marketplace: into `folder`, or a folder the
+	 * user picks when it is `null` (`null` when cancelled).
+	 */
+	themesPrepareSubmission: (submission: Submission, folder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<SubmissionWritten | null>("themes_prepare_submission", { submission, folder }, options),
+	/** Picks a color from the screen (COLOR-1's picker); `#rrggbb`, or `null` when cancelled. */
+	themesPickColor: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("themes_pick_color", undefined, options),
 	/** The widgets that can be placed and the bar's widget row. */
 	widgetRow: (options?: InvokeOptions) => __TAURI_INVOKE<WidgetRow_Serialize>("widget_row", undefined, options),
 	/**
@@ -333,6 +366,7 @@ export const events = {
 	showSettingsPage: makeEvent<ShowSettingsPage, ShowSettingsPage>("show-settings-page"),
 	storeChanged: makeEvent<StoreChanged, StoreChanged>("store-changed"),
 	storeTargetChanged: makeEvent<StoreTargetChanged_Serialize, StoreTargetChanged_Deserialize>("store-target-changed"),
+	themesChanged: makeEvent<ThemesChanged, ThemesChanged>("themes-changed"),
 	viewChanged: makeEvent<ViewChanged, ViewChanged>("view-changed"),
 	viewToast: makeEvent<ViewToast_Serialize, ViewToast_Deserialize>("view-toast"),
 	viewsClosed: makeEvent<ViewsClosed, ViewsClosed>("views-closed"),
@@ -647,6 +681,11 @@ export type AppInfo = {
 export type Appearance = {
 	/**  Light, dark or the system's. */
 	theme: Theme,
+	/**
+	 *  The theme's ID (EXT-10): built in, installed from a marketplace or in the user's
+	 *  themes folder. Windows show the default theme when no theme has this ID.
+	 */
+	themeId: string,
 	/**  Turn animations off even when the system does not ask for it. */
 	reduceMotion: boolean,
 };
@@ -2447,6 +2486,45 @@ export type InstalledPlugin_Serialize = {
 	missing: boolean,
 };
 
+/**  An installed theme, as `plugins.lock` records it. */
+export type InstalledThemeInfo = InstalledThemeInfo_Serialize | InstalledThemeInfo_Deserialize;
+
+/**  An installed theme, as `plugins.lock` records it. */
+export type InstalledThemeInfo_Deserialize = {
+	/**  Its ID. */
+	id: string,
+	/**  Its version. */
+	version: string,
+	/**  Its marketplace, or `None` once that marketplace was removed. */
+	marketplace?: string | null,
+	/**  Where it came from. */
+	source: string,
+	/**  The commit or checksum installed. */
+	pinned: string,
+	/**  A newer version its marketplace lists. */
+	update?: string | null,
+	/**  Its file is gone. */
+	missing: boolean,
+};
+
+/**  An installed theme, as `plugins.lock` records it. */
+export type InstalledThemeInfo_Serialize = {
+	/**  Its ID. */
+	id: string,
+	/**  Its version. */
+	version: string,
+	/**  Its marketplace, or `None` once that marketplace was removed. */
+	marketplace: string | null,
+	/**  Where it came from. */
+	source: string,
+	/**  The commit or checksum installed. */
+	pinned: string,
+	/**  A newer version its marketplace lists. */
+	update: string | null,
+	/**  Its file is gone. */
+	missing: boolean,
+};
+
 /**  One searchable thing: an app, a command, a file, an answer... */
 export type Item = Item_Serialize | Item_Deserialize;
 
@@ -3559,6 +3637,8 @@ export type SettingChange =
 { setting: "showInTray"; value: boolean } | 
 /**  Light, dark or the system's. */
 { setting: "theme"; value: Theme } | 
+/**  The theme by ID; the default one for `spellbar.default`. */
+{ setting: "themeId"; value: string } | 
 /**  Reduce motion. */
 { setting: "reduceMotion"; value: boolean } | 
 /**  The bar's hotkey; empty for none. */
@@ -3763,6 +3843,8 @@ export type StoreCatalogue_Deserialize = {
 	listings: StoreListing_Deserialize[],
 	/**  The categories with listings. */
 	categories: string[],
+	/**  Every theme of every marketplace. */
+	themes: StoreTheme_Deserialize[],
 };
 
 /**  The store's list. */
@@ -3773,6 +3855,8 @@ export type StoreCatalogue_Serialize = {
 	listings: StoreListing_Serialize[],
 	/**  The categories with listings. */
 	categories: string[],
+	/**  Every theme of every marketplace. */
+	themes: StoreTheme_Serialize[],
 };
 
 /**  Marketplaces were refreshed or plugins installed in the background. */
@@ -4085,6 +4169,112 @@ export type StoreTarget_Serialize = {
 	plugin: string | null,
 };
 
+/**  A theme in the store. */
+export type StoreTheme = StoreTheme_Serialize | StoreTheme_Deserialize;
+
+/**  A theme's page in the store. */
+export type StoreThemeDetail = StoreThemeDetail_Serialize | StoreThemeDetail_Deserialize;
+
+/**  A theme's page in the store. */
+export type StoreThemeDetail_Deserialize = {
+	/**  The listing. */
+	listing: StoreTheme_Deserialize,
+	/**  How far to trust it. */
+	trust: StoreTrust_Deserialize,
+	/**  Its README as Markdown. */
+	readme?: string | null,
+	/**  Its screenshots as `data:` URLs. */
+	screenshots: string[],
+	/**  Where it comes from. */
+	source: string,
+	/**  The theme file, for the preview. */
+	text: string,
+};
+
+/**  A theme's page in the store. */
+export type StoreThemeDetail_Serialize = {
+	/**  The listing. */
+	listing: StoreTheme_Serialize,
+	/**  How far to trust it. */
+	trust: StoreTrust_Serialize,
+	/**  Its README as Markdown. */
+	readme: string | null,
+	/**  Its screenshots as `data:` URLs. */
+	screenshots: string[],
+	/**  Where it comes from. */
+	source: string,
+	/**  The theme file, for the preview. */
+	text: string,
+};
+
+/**  A theme in the store. */
+export type StoreTheme_Deserialize = {
+	/**  Its marketplace. */
+	marketplace: string,
+	/**  That marketplace's title. */
+	marketplaceTitle: string,
+	/**  Its ID. */
+	id: string,
+	/**  Its name. */
+	name: string,
+	/**  The listed version. */
+	version: string,
+	/**  What it looks like. */
+	description: string,
+	/**  Who made it. */
+	author: string,
+	/**  Its licence. */
+	license?: string | null,
+	/**  Meant for people who need more contrast. */
+	highContrast: boolean,
+	/**  `light`, `dark` or both. */
+	appearances: string[],
+	/**  Panel, text, accent and selection per appearance, for its card. */
+	swatches: string[][],
+	/**  The installed version, from any marketplace. */
+	installed?: string | null,
+	/**  Whether the installed copy came from this marketplace. */
+	installedHere: boolean,
+	/**  Whether the listed version is newer than the installed one from here. */
+	update: boolean,
+	/**  When this version was published. */
+	updated?: string | null,
+};
+
+/**  A theme in the store. */
+export type StoreTheme_Serialize = {
+	/**  Its marketplace. */
+	marketplace: string,
+	/**  That marketplace's title. */
+	marketplaceTitle: string,
+	/**  Its ID. */
+	id: string,
+	/**  Its name. */
+	name: string,
+	/**  The listed version. */
+	version: string,
+	/**  What it looks like. */
+	description: string,
+	/**  Who made it. */
+	author: string,
+	/**  Its licence. */
+	license: string | null,
+	/**  Meant for people who need more contrast. */
+	highContrast: boolean,
+	/**  `light`, `dark` or both. */
+	appearances: string[],
+	/**  Panel, text, accent and selection per appearance, for its card. */
+	swatches: string[][],
+	/**  The installed version, from any marketplace. */
+	installed: string | null,
+	/**  Whether the installed copy came from this marketplace. */
+	installedHere: boolean,
+	/**  Whether the listed version is newer than the installed one from here. */
+	update: boolean,
+	/**  When this version was published. */
+	updated: string | null,
+};
+
 /**  How far to trust a plugin, for the user. */
 export type StoreTrust = StoreTrust_Serialize | StoreTrust_Deserialize;
 
@@ -4111,6 +4301,26 @@ export type StoreTrust_Serialize = {
 	kind: StoreTrustKind,
 	/**  The marketplace's title, if any. */
 	title: string | null,
+};
+
+/**  What "Prepare for Submission" writes. */
+export type Submission = {
+	/**  The theme file's text. */
+	theme: string,
+	/**  `README.md`. */
+	readme: string,
+	/**  `CHANGELOG.md`. */
+	changelog: string,
+	/**  PNG screenshots as base64 or `data:image/png;base64,` URLs. */
+	screenshots: string[],
+};
+
+/**  Where a submission was written. */
+export type SubmissionWritten = {
+	/**  The theme's folder. */
+	folder: string,
+	/**  The line to add under `themes` in `spellbar-marketplace.json`. */
+	entry: string,
 };
 
 /**  What the system lets Spellbar do, for the permissions step. */
@@ -4268,6 +4478,33 @@ export type Theme =
 "light" | 
 /**  Always dark. */
 "dark";
+
+/**  A theme file, as the gallery and the editor show it. */
+export type ThemeFileState = {
+	/**  The theme's ID: from the file when it can be read, else from the file name. */
+	id: string,
+	/**  Which folder it is in. */
+	origin: ThemeOrigin,
+	/**  The file. */
+	path: string,
+	/**  Its text; the window checks it with the editor's rules. */
+	text: string,
+	/**  Why the app cannot use it, when it cannot. */
+	problems: string[],
+};
+
+/**  Where a theme file is. */
+export type ThemeOrigin = 
+/**  The user's themes folder. */
+"user" | 
+/**  Installed from a marketplace. */
+"installed";
+
+/**
+ *  A theme file changed on disk, was saved, installed or removed. Windows read the file of
+ *  their theme again.
+ */
+export type ThemesChanged = null;
 
 /**  One tile of a [`TilesBody`]. */
 export type Tile = {

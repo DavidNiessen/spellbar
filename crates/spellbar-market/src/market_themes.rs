@@ -170,11 +170,7 @@ impl Market {
 
     /// Where a listed theme's files are: a folder (with its README and screenshots), or
     /// the downloaded file of a `bundle` entry.
-    fn theme_files(
-        &self,
-        origin: &Origin,
-        entry: &ThemeEntry,
-    ) -> Result<ThemeFiles, MarketError> {
+    fn theme_files(&self, origin: &Origin, entry: &ThemeEntry) -> Result<ThemeFiles, MarketError> {
         let pinned = |url: String, reference: Option<&String>, commit: Option<&String>| GitSource {
             url,
             reference: reference.cloned(),
