@@ -73,8 +73,8 @@
   --g-separator: rgb(255 255 255 / 0.08);
   --g-text-primary: rgb(255 255 255 / 0.94);
   --g-text-secondary: rgb(255 255 255 / 0.64);
-  --g-text-tertiary: rgb(255 255 255 / 0.46);
-  --g-text-placeholder: rgb(255 255 255 / 0.42);
+  --g-text-tertiary: rgb(255 255 255 / 0.54);
+  --g-text-placeholder: rgb(255 255 255 / 0.48);
   --g-accent: #8b7bff;
   --g-accent-strong: #a395ff;
   --g-accent-contrast: #14102e;
@@ -117,15 +117,15 @@
   --g-separator: rgb(0 0 0 / 0.08);
   --g-text-primary: rgb(0 0 0 / 0.88);
   --g-text-secondary: rgb(0 0 0 / 0.6);
-  --g-text-tertiary: rgb(0 0 0 / 0.5);
-  --g-text-placeholder: rgb(0 0 0 / 0.46);
+  --g-text-tertiary: rgb(0 0 0 / 0.57);
+  --g-text-placeholder: rgb(0 0 0 / 0.56);
   --g-accent: #6a4fe8;
   --g-accent-strong: #5a3fd8;
   --g-accent-contrast: #ffffff;
   --g-accent-soft: rgb(106 79 232 / 0.12);
-  --g-success: #15803d;
-  --g-warning: #b45309;
-  --g-danger: #dc2626;
+  --g-success: #166534;
+  --g-warning: #92400e;
+  --g-danger: #b91c1c;
   --g-kbd-bg: rgb(0 0 0 / 0.05);
   --g-kbd-border: rgb(0 0 0 / 0.1);
   --g-shadow-popover: 0 12px 32px rgb(0 0 0 / 0.16), 0 0 0 1px rgb(0 0 0 / 0.08);
@@ -191,5 +191,47 @@
     --g-duration-fast: 0ms;
     --g-duration-normal: 0ms;
     --g-duration-slow: 0ms;
+  }
+}
+
+/*
+ * Reduced motion catches every animation, also those with a duration of their own (a
+ * spinner, a shake, a plugin's view): each runs once, at once, ending where it would have
+ * ended. 1 ms rather than 0, so code waiting for animationend or transitionend still hears it.
+ */
+/* biome-ignore-start lint/complexity/noImportantStyles: reduced motion must win over every component's own animation */
+[data-reduce-motion] *,
+[data-reduce-motion] *::before,
+[data-reduce-motion] *::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: see above */
+
+/*
+ * Forced colors (Windows high contrast): box shadows are not drawn, so a focus ring made of
+ * one would vanish. Every focused control gets a system-colored outline instead.
+ */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
   }
 }

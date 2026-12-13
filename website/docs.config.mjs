@@ -21,6 +21,7 @@ export const sections = [
       { source: "docs/guide/install.md", slug: "docs/guide/install" },
       { source: "docs/guide/the-bar.md", slug: "docs/guide/the-bar" },
       { source: "docs/guide/keyboard.md", slug: "docs/guide/keyboard" },
+      { source: "docs/guide/accessibility.md", slug: "docs/guide/accessibility" },
     ],
   },
   {

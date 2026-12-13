@@ -152,6 +152,12 @@
   flex: none;
 }
 
+/* On the selection over the sidebar, tertiary text falls under AA; secondary does not. */
+.row[data-current="true"] .rowMeta,
+.row[data-active="true"] .rowMeta {
+  color: var(--g-text-secondary);
+}
+
 .empty {
   padding: var(--g-space-2);
   color: var(--g-text-tertiary);

@@ -41,32 +41,33 @@ export function AlertApp({ backend }: { backend: Backend }) {
           const time = shownAt(alert);
           const titleId = `alert-${alert.id}-title`;
           return (
-            <li
-              key={alert.id}
-              className={styles.card}
-              role="alert"
-              aria-labelledby={titleId}
-              data-single={alert.action ? undefined : ""}
-            >
-              <span className={styles.icon} aria-hidden="true">
-                <AlarmClock size={18} strokeWidth={2} />
-              </span>
-              <div className={styles.text}>
-                <div className={styles.heading}>
-                  <span id={titleId} className={styles.title}>
-                    {alert.title}
-                  </span>
-                  {time && <time className={styles.time}>{time}</time>}
+            <li key={alert.id} className={styles.item}>
+              <div
+                className={styles.card}
+                role="alert"
+                aria-labelledby={titleId}
+                data-single={alert.action ? undefined : ""}
+              >
+                <span className={styles.icon} aria-hidden="true">
+                  <AlarmClock size={18} strokeWidth={2} />
+                </span>
+                <div className={styles.text}>
+                  <div className={styles.heading}>
+                    <span id={titleId} className={styles.title}>
+                      {alert.title}
+                    </span>
+                    {time && <time className={styles.time}>{time}</time>}
+                  </div>
+                  <p className={styles.body}>{alert.body}</p>
                 </div>
-                <p className={styles.body}>{alert.body}</p>
-              </div>
-              <div className={styles.actions}>
-                {alert.action && (
-                  <Button onClick={() => backend.alertPerform(alert.id)}>{alert.action}</Button>
-                )}
-                <Button variant="primary" onClick={() => backend.alertDismiss(alert.id)}>
-                  Dismiss
-                </Button>
+                <div className={styles.actions}>
+                  {alert.action && (
+                    <Button onClick={() => backend.alertPerform(alert.id)}>{alert.action}</Button>
+                  )}
+                  <Button variant="primary" onClick={() => backend.alertDismiss(alert.id)}>
+                    Dismiss
+                  </Button>
+                </div>
               </div>
             </li>
           );

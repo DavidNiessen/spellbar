@@ -39,8 +39,10 @@
   text-align: left;
 }
 
-.kbd {
-  opacity: 0.8;
+/* Key caps in buttons take the button's text color, which meets AA on its background. */
+.newChat .kbd,
+.button .kbd {
+  color: inherit;
 }
 
 .search {
@@ -130,6 +132,11 @@
 
 .listTime {
   flex: none;
+}
+
+/* On the selection over the sidebar, tertiary text falls under AA; secondary does not. */
+.listItem[aria-current="page"] .listMeta {
+  color: var(--g-text-secondary);
 }
 
 .listEmpty {
@@ -314,7 +321,7 @@
   padding: 0;
   border: none;
   background: transparent;
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
   font: inherit;
   font-size: var(--g-text-sm);
   cursor: pointer;

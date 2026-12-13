@@ -35,7 +35,7 @@
 
 .icon {
   flex: none;
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
 }
 
 .panel[data-paused] .icon {

@@ -38,5 +38,5 @@
 .edit[data-selected] {
   border-style: solid;
   border-color: var(--g-accent);
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
 }

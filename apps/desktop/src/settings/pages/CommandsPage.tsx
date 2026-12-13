@@ -87,31 +87,33 @@ export function CommandsPage() {
       {loadError && <p className={styles.error}>{loadError}</p>}
       {groups && !count && <p className={styles.empty}>No commands match “{query}”.</p>}
       {count > 0 && (
-        <table id="commands-table" className={styles.table}>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Alias</th>
-              <th scope="col">Hotkey</th>
-              <th scope="col">
-                <span className={styles.visuallyHidden}>Shown in root search</span>
-                <span aria-hidden="true">On</span>
-              </th>
-            </tr>
-          </thead>
-          {shown.map((group) => (
-            <tbody key={group.id} className={styles.group}>
+        <div className={styles.tableScroll}>
+          <table id="commands-table" className={styles.table}>
+            <thead>
               <tr>
-                <th scope="colgroup" colSpan={4} className={styles.groupTitle}>
-                  {group.title}
+                <th scope="col">Name</th>
+                <th scope="col">Alias</th>
+                <th scope="col">Hotkey</th>
+                <th scope="col">
+                  <span className={styles.visuallyHidden}>Shown in root search</span>
+                  <span aria-hidden="true">On</span>
                 </th>
               </tr>
-              {group.commands.map((row) => (
-                <CommandTableRow key={row.id} row={row} />
-              ))}
-            </tbody>
-          ))}
-        </table>
+            </thead>
+            {shown.map((group) => (
+              <tbody key={group.id} className={styles.group}>
+                <tr>
+                  <th scope="colgroup" colSpan={4} className={styles.groupTitle}>
+                    {group.title}
+                  </th>
+                </tr>
+                {group.commands.map((row) => (
+                  <CommandTableRow key={row.id} row={row} />
+                ))}
+              </tbody>
+            ))}
+          </table>
+        </div>
       )}
     </div>
   );

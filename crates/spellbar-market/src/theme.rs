@@ -480,6 +480,8 @@ fn resolve(palette: &Palette, dark: bool) -> Result<Resolved, &'static str> {
     let solid_panel = panel.over(if dark { BLACK } else { WHITE });
     let tint = |alpha: f64| text.with_alpha(alpha);
     let secondary_shown = secondary.over(solid_panel);
+    let selection = optional("selection", &palette.selection)?
+        .unwrap_or_else(|| tint(if dark { 0.1 } else { 0.075 }));
     let semantic = |light: Rgba, dark_color: Rgba| if dark { dark_color } else { light };
     let hex = |value: &str| parse_color(value).unwrap_or(BLACK);
     Ok(Resolved {
@@ -490,14 +492,19 @@ fn resolve(palette: &Palette, dark: bool) -> Result<Resolved, &'static str> {
                 .with_alpha(0.98)
         }),
         border: optional("border", &palette.border)?.unwrap_or_else(|| tint(0.1)),
-        selection: optional("selection", &palette.selection)?
-            .unwrap_or_else(|| tint(if dark { 0.1 } else { 0.075 })),
+        selection,
         text,
         text_secondary: secondary,
-        text_tertiary: optional("textTertiary", &palette.text_tertiary)?
-            .unwrap_or_else(|| secondary_shown.mix(solid_panel, 0.22)),
+        text_tertiary: optional("textTertiary", &palette.text_tertiary)?.unwrap_or_else(|| {
+            fade_readable(
+                secondary_shown,
+                solid_panel,
+                22,
+                &[solid_panel, selection.over(solid_panel)],
+            )
+        }),
         placeholder: optional("placeholder", &palette.placeholder)?
-            .unwrap_or_else(|| secondary_shown.mix(solid_panel, 0.3)),
+            .unwrap_or_else(|| fade_readable(secondary_shown, solid_panel, 30, &[solid_panel])),
         accent,
         accent_contrast: optional("accentContrast", &palette.accent_contrast)?.unwrap_or_else(
             || {
@@ -510,12 +517,26 @@ fn resolve(palette: &Palette, dark: bool) -> Result<Resolved, &'static str> {
             },
         ),
         success: optional("success", &palette.success)?
-            .unwrap_or_else(|| semantic(hex("#15803d"), hex("#4ade80"))),
+            .unwrap_or_else(|| semantic(hex("#166534"), hex("#4ade80"))),
         warning: optional("warning", &palette.warning)?
-            .unwrap_or_else(|| semantic(hex("#b45309"), hex("#fbbf24"))),
+            .unwrap_or_else(|| semantic(hex("#92400e"), hex("#fbbf24"))),
         danger: optional("danger", &palette.danger)?
-            .unwrap_or_else(|| semantic(hex("#dc2626"), hex("#f87171"))),
+            .unwrap_or_else(|| semantic(hex("#b91c1c"), hex("#f87171"))),
     })
+}
+
+/// `from` faded toward `to` by `percent`, or by less where that would bring it under 4.5:1 on
+/// one of `grounds` (as `fadeReadable` in `@spellbar/ui`, in steps of 2 %).
+fn fade_readable(from: Rgba, to: Rgba, percent: u32, grounds: &[Rgba]) -> Rgba {
+    let mut step = percent / 2;
+    while step > 0 {
+        let color = from.mix(to, f64::from(step) / 50.0);
+        if grounds.iter().all(|&ground| color.contrast(ground) >= 4.5) {
+            return color;
+        }
+        step -= 1;
+    }
+    from
 }
 
 /// Where a role is painted.
@@ -536,6 +557,7 @@ const CHECKS: &[(&str, Ground, Option<f64>, f64)] = &[
     ("textSecondary", Ground::Panel, Some(3.0), 7.0),
     ("textSecondary", Ground::Selection, Some(3.0), 7.0),
     ("textTertiary", Ground::Panel, None, 4.5),
+    ("textTertiary", Ground::Selection, None, 4.5),
     ("placeholder", Ground::Panel, None, 4.5),
     ("accentContrast", Ground::Accent, Some(3.0), 7.0),
     ("accent", Ground::Panel, None, 4.5),

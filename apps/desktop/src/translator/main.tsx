@@ -1,8 +1,9 @@
-import { applyAppearance, applyReducedMotion } from "@spellbar/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { readEnv } from "../env";
+import { createTauriLookSource, STATIC_LOOK_SOURCE } from "../ipc/look";
 import { createMockTranslatorBackend } from "../ipc/mockTranslator";
+import { followLook } from "../look";
 import "../styles/global.css";
 import { createTauriTranslatorBackend, type TranslatorBackend } from "./backend";
 import { TranslatorApp } from "./TranslatorApp";
@@ -22,8 +23,12 @@ const backend: TranslatorBackend =
         },
       });
 
-applyAppearance(env.appearance.theme);
-applyReducedMotion(env.appearance.reduceMotion);
+// The look the settings file asks for (appearance, theme, motion), then every change of it.
+followLook(
+  env.appearance,
+  env.themeSource,
+  env.host === "tauri" ? createTauriLookSource() : STATIC_LOOK_SOURCE,
+);
 
 const container = document.getElementById("root");
 if (!container) throw new Error("Root element #root is missing from translator.html");

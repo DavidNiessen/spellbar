@@ -14,6 +14,7 @@ export interface ConfirmDialogProps {
 /** Asks before an action with consequences runs: ↵ confirms, Esc cancels. */
 export function ConfirmDialog({ confirmation, platform, onConfirm, onCancel }: ConfirmDialogProps) {
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const messageId = useId();
 
@@ -28,7 +29,9 @@ export function ConfirmDialog({ confirmation, platform, onConfirm, onCancel }: C
       onCancel();
     } else if (event.key === "Tab") {
       // Keep focus inside the dialog: there are only the two buttons.
-      const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
+      const buttons = Array.from(
+        dialogRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? [],
+      );
       const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
       const next = buttons[(index + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length];
       event.preventDefault();
@@ -39,6 +42,7 @@ export function ConfirmDialog({ confirmation, platform, onConfirm, onCancel }: C
   return (
     <div className={styles.backdrop}>
       <div
+        ref={dialogRef}
         className={styles.dialog}
         role="alertdialog"
         aria-modal="true"

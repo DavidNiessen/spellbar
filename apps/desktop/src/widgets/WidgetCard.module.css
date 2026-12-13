@@ -321,7 +321,7 @@ button.rowButton:hover {
 [data-tone="accent"] > .value,
 [data-tone="accent"] .tileValue,
 .trend[data-tone="accent"] {
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
 }
 
 [data-tone="success"] > .value,

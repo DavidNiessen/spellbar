@@ -47,8 +47,8 @@
   position: absolute;
   top: 4px;
   right: 4px;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -60,7 +60,14 @@
   transition: opacity var(--g-duration-fast) var(--g-ease-standard);
 }
 
-.item:hover .remove {
+.remove:focus-visible {
+  outline: 2px solid var(--g-accent);
+  outline-offset: 1px;
+}
+
+/* Shown on hover, and while the keyboard is on the widget, so focus is never invisible. */
+.item:hover .remove,
+.item:focus-within .remove {
   opacity: 1;
 }
 
@@ -74,12 +81,14 @@
   transition: opacity var(--g-duration-fast) var(--g-ease-standard);
 }
 
-.dock:hover .toolbar {
+.dock:hover .toolbar,
+.dock:focus-within .toolbar {
   opacity: 1;
 }
 
 .toolbar button {
-  height: 18px;
+  min-width: 24px;
+  height: 24px;
   padding: 0 6px;
   border: 1px solid var(--g-panel-border);
   border-radius: var(--g-radius-sm);
@@ -90,7 +99,12 @@
 }
 
 .toolbar button[aria-pressed="true"] {
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
+}
+
+.toolbar button:focus-visible {
+  outline: 2px solid var(--g-accent);
+  outline-offset: 1px;
 }
 
 .sliver {
