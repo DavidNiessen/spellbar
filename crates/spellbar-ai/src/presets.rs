@@ -61,9 +61,18 @@ impl Preset {
         if let Some(object) = value.as_object_mut() {
             object.remove("id");
             object.insert("kind".into(), SHARED_KIND.into());
+            if let Some(temperature) = self.temperature {
+                object.insert("temperature".into(), decimal(temperature).into());
+            }
         }
         serde_json::to_string_pretty(&value).unwrap_or_default()
     }
+}
+
+/// `value` as the decimal it was written as: 0.4, not the 0.4000000059604645 a plain
+/// widening gives.
+pub(crate) fn decimal(value: f32) -> f64 {
+    value.to_string().parse().unwrap_or(f64::from(value))
 }
 
 /// A shared preset, as [`Preset::share`] writes it.
@@ -199,6 +208,7 @@ mod tests {
         let shared = pirate.share();
         assert!(!shared.contains("\"id\""), "{shared}");
         assert!(shared.contains(SHARED_KIND));
+        assert!(shared.contains("\"temperature\": 0.3,"), "{shared}");
         let imported = file.import(&shared).expect("import");
         assert_eq!(imported.id, "pirate-2");
         assert_eq!(imported.tools, pirate.tools);

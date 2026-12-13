@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockChatBackend, type MockChatOptions, SAMPLE_CHATS } from "../ipc/mockChat";
-import { ChatApp, composerPlaceholder, updatedText } from "./ChatApp";
+import { ChatApp, composerPlaceholder, emptyNote, updatedText } from "./ChatApp";
 
 afterEach(cleanup);
 
@@ -106,6 +106,38 @@ describe("chat window", () => {
     );
   });
 
+  it("shows an answer that failed before the window knew the chat", async () => {
+    const backend = createMockChatBackend({ chats: [] });
+    const listeners: Parameters<typeof backend.onStream>[0][] = [];
+    const onStream = backend.onStream.bind(backend);
+    backend.onStream = (listener) => {
+      listeners.push(listener);
+      return onStream(listener);
+    };
+    const send = backend.send.bind(backend);
+    backend.send = async (...args) => {
+      const sent = await send(...args);
+      await backend.stop(sent.id);
+      for (const listener of listeners) {
+        listener({
+          conversation: sent.id,
+          text: "",
+          done: true,
+          error: "No model",
+          saved: false,
+          card: null,
+          running: null,
+        });
+      }
+      return sent;
+    };
+    const user = userEvent.setup();
+    render(<ChatApp backend={backend} platform="linux" />);
+    await user.type(composer(), "Hello{Enter}");
+    expect(await screen.findByText("No model")).toBeTruthy();
+    expect(screen.queryByText("Thinking…")).toBeNull();
+  });
+
   it("stops an answer with Escape and keeps what was written", async () => {
     const { user, backend } = setup({
       chats: [],
@@ -175,6 +207,16 @@ describe("composerPlaceholder", () => {
     );
     expect(composerPlaceholder(true, { name: "Cloud", leavesDevice: true })).toBe(
       "Reply (sent to Cloud)…",
+    );
+  });
+
+  it("says in an empty chat where messages go", () => {
+    expect(emptyNote(null)).toMatch(/runs on this computer/);
+    expect(emptyNote({ name: "Ollama", leavesDevice: false })).toMatch(
+      /nothing you write leaves it/,
+    );
+    expect(emptyNote({ name: "Work", leavesDevice: true })).toBe(
+      "Ask anything. Work answers, so what you write is sent to it.",
     );
   });
 

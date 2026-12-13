@@ -324,7 +324,7 @@ function PresetEditor({
             onChange={(value) => set("answerer", value)}
           />
         </label>
-        <label className={styles.field} htmlFor={`${id}-temperature`}>
+        <label className={`${styles.field} ${styles.narrowField}`} htmlFor={`${id}-temperature`}>
           <span>Temperature</span>
           <input
             id={`${id}-temperature`}
@@ -349,7 +349,7 @@ function PresetEditor({
           onChange={(event) => set("instructions", event.target.value)}
         />
       </label>
-      <fieldset className={styles.field}>
+      <fieldset className={`${styles.field} ${styles.toolsField}`}>
         <legend>Tools in Chat</legend>
         <label className={styles.toolCheck}>
           <input

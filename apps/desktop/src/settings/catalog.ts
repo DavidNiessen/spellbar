@@ -225,6 +225,15 @@ export const SETTINGS: readonly SettingEntry[] = [
     "lm studio",
     "external",
   ]),
+  entry("ai", "ai-tools", "Tools", ["ai", "tools", "function calling", "permissions", "allow"]),
+  entry("ai", "mcp-servers", "MCP Servers", ["ai", "mcp", "model context protocol", "tools"]),
+  entry("ai", "mcp-local-server", "Spellbar as an MCP Server", [
+    "ai",
+    "mcp",
+    "agents",
+    "server",
+    "token",
+  ]),
   entry("ai", "context-length", "Context Length", ["ai", "tokens", "window", "memory"]),
   entry("ai", "download-model", "Download the Recommended Model", [
     "ai",

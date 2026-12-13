@@ -24,6 +24,7 @@ import type {
   ChatMessage,
   ChatPreset,
   ChatProvider,
+  ChatStream,
   ChatSummary,
   ToolCard,
   ToolChoice,
@@ -90,6 +91,15 @@ export interface ChatAppProps {
 }
 
 /** What the composer asks for, naming who answers. */
+/** What the empty chat says about where messages go. */
+export function emptyNote(provider: ChatProvider | null): string {
+  if (!provider)
+    return "Ask anything. The model runs on this computer, and nothing you write leaves it.";
+  return provider.leavesDevice
+    ? `Ask anything. ${provider.name} answers, so what you write is sent to it.`
+    : `Ask anything. ${provider.name} answers on this computer, and nothing you write leaves it.`;
+}
+
 export function composerPlaceholder(replying: boolean, provider: ChatProvider | null): string {
   if (replying) return provider?.leavesDevice ? `Reply (sent to ${provider.name})…` : "Reply…";
   if (!provider) return "Ask the on-device model…";
@@ -187,10 +197,31 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
     return backend.onShow(take);
   }, [backend, pending, show]);
 
+  // An answer that ends before `send` returns (it failed at once) ends a conversation the
+  // window does not know yet: `send` finishes it.
+  const earlyEnds = useRef(new Map<number, ChatStream>());
+  const ended = useCallback(
+    (stream: ChatStream) => {
+      setStreaming(null);
+      if (stream.error) {
+        setProblem(stream.error);
+        setNeedsModel(/Settings › AI/.test(stream.error));
+      }
+      backend
+        .get(stream.conversation)
+        .then((view) => setChat(view.chat))
+        .catch(() => {});
+    },
+    [backend],
+  );
+
   useEffect(
     () =>
       backend.onStream((stream) => {
-        if (stream.conversation !== chatIdRef.current) return;
+        if (stream.conversation !== chatIdRef.current) {
+          if (stream.done) earlyEnds.current.set(stream.conversation, stream);
+          return;
+        }
         if (!stream.done) {
           setStreaming({
             conversation: stream.conversation,
@@ -206,17 +237,9 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
           }
           return;
         }
-        setStreaming(null);
-        if (stream.error) {
-          setProblem(stream.error);
-          setNeedsModel(/Settings › AI/.test(stream.error));
-        }
-        backend
-          .get(stream.conversation)
-          .then((view) => setChat(view.chat))
-          .catch(() => {});
+        ended(stream);
       }),
-    [backend],
+    [backend, ended],
   );
 
   // Keep the newest text in view while it streams.
@@ -274,6 +297,12 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
       // Take this conversation's events from now on, before the next render.
       chatIdRef.current = sent.id;
       setChat(sent);
+      const early = earlyEnds.current.get(sent.id);
+      earlyEnds.current.clear();
+      if (early) {
+        ended(early);
+        return;
+      }
       setStreaming((current) =>
         current?.conversation === sent.id ? current : { conversation: sent.id, text: "" },
       );
@@ -288,7 +317,7 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
     } catch (error) {
       setProblem(errorMessage(error));
     }
-  }, [attachments, backend, chatId, draft, newPreset, streaming]);
+  }, [attachments, backend, chatId, draft, ended, newPreset, streaming]);
 
   const decideTool = useCallback(
     (choice: ToolChoice) => {
@@ -666,7 +695,7 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
           {!chat?.messages.length && !streaming && (
             <div className={styles.empty}>
               <Glyph name="sparkles" size={28} />
-              <p>Ask anything. The model runs on this computer, and nothing you write leaves it.</p>
+              <p>{emptyNote(provider)}</p>
             </div>
           )}
           {chat?.messages.map((message) =>

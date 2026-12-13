@@ -361,7 +361,11 @@ function ProviderEditor({
           autoComplete="off"
           value={draft.key}
           placeholder={
-            draft.hasKey && !draft.forgetKey ? "Kept in the keychain" : "None (fine for Ollama)"
+            draft.hasKey && !draft.forgetKey
+              ? "Kept in the keychain"
+              : draft.kind === "ollama" || draft.kind === "lmStudio"
+                ? "None (usually not needed)"
+                : "Paste the key from the service"
           }
           onKeyDown={onKeyDown}
           onChange={(event) => set("key", event.target.value)}

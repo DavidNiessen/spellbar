@@ -26,7 +26,7 @@ pub fn body(model: &str, request: &Request, max_tokens: u32, legacy_max: bool) -
     };
     body[limit] = json!(max_tokens);
     if let Some(temperature) = request.temperature {
-        body["temperature"] = json!(temperature);
+        body["temperature"] = json!(crate::presets::decimal(temperature));
     }
     if !request.tools.is_empty() {
         body["tools"] = request
@@ -237,7 +237,7 @@ mod tests {
         assert_eq!(body["messages"][3]["tool_call_id"], "c1");
         assert_eq!(body["tools"][0]["function"]["parameters"]["type"], "object");
         assert_eq!(body["response_format"]["type"], "json_schema");
-        assert!((body["temperature"].as_f64().expect("temperature") - 0.2).abs() < 1e-6);
+        assert_eq!(body["temperature"], json!(0.2));
     }
 
     #[test]

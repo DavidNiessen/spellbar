@@ -290,6 +290,9 @@ impl AiRuntime {
             ..Request::new(chat.transcript(system), fresh_seed())
         };
         let allowed = preset.and_then(|preset| preset.tools);
+        // The window hears that the answer started before anything of the answer: an answer
+        // that fails at once ends before this function returns.
+        self.stream(&ChatStream::text(id, String::new()));
         let runtime = Arc::clone(self);
         let spawned = std::thread::Builder::new()
             .name("chat-answer".into())
@@ -297,9 +300,7 @@ impl AiRuntime {
         if let Err(error) = spawned {
             super::lock(&self.chat_calls).remove(&id);
             self.stream(&ChatStream::ended(id, Some(error.to_string())));
-            return;
         }
-        self.stream(&ChatStream::text(id, String::new()));
     }
 
     /// The answer's thread: the tool loop, saving each message as it ends.
