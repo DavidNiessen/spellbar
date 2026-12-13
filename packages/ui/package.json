@@ -4,6 +4,20 @@
   "private": true,
   "description": "Design tokens and shared components for the Spellbar app, website and themes.",
   "license": "MIT",
+  "author": "David Nießen and Spellbar contributors",
+  "homepage": "https://davidniessen.github.io/spellbar/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DavidNiessen/spellbar.git",
+    "directory": "packages/ui"
+  },
+  "bugs": "https://github.com/DavidNiessen/spellbar/issues",
+  "keywords": [
+    "spellbar",
+    "design-tokens",
+    "react",
+    "components"
+  ],
   "type": "module",
   "sideEffects": [
     "**/*.css"

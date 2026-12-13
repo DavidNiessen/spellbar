@@ -4,6 +4,14 @@
   "version": "0.0.0",
   "description": "The Spellbar website: landing page, documentation, API reference and marketplace pages.",
   "license": "MIT",
+  "author": "David Nießen and Spellbar contributors",
+  "homepage": "https://davidniessen.github.io/spellbar/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DavidNiessen/spellbar.git",
+    "directory": "website"
+  },
+  "bugs": "https://github.com/DavidNiessen/spellbar/issues",
   "type": "module",
   "scripts": {
     "prepare-content": "node scripts/prepare.mjs",

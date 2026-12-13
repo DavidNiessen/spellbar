@@ -3,6 +3,21 @@
   "version": "0.1.0",
   "description": "The Spellbar plugin developer tool: create, develop with hot reload, build, lint, test and package plugins.",
   "license": "MIT",
+  "author": "David Nießen and Spellbar contributors",
+  "homepage": "https://davidniessen.github.io/spellbar/docs/plugins/cli/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DavidNiessen/spellbar.git",
+    "directory": "packages/cli"
+  },
+  "bugs": "https://github.com/DavidNiessen/spellbar/issues",
+  "keywords": [
+    "spellbar",
+    "plugin",
+    "cli",
+    "scaffold",
+    "launcher"
+  ],
   "type": "module",
   "bin": {
     "spellbar-plugin": "./bin/spellbar-plugin.js"

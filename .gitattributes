@@ -1,8 +1,43 @@
+# Line endings: LF in the repository and in every checkout, Windows included (rustfmt, Biome
+# and the generated files expect LF).
 * text=auto eol=lf
+
+# Binary files: never converted or diffed as text.
 *.png binary
 *.ico binary
 *.icns binary
+*.webp binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.zip binary
+*.gz binary
 *.gguf binary
+*.spellbar binary
 
-# Generated data
+# Windows scripts keep CRLF, which cmd.exe needs.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Generated files: collapsed in pull request diffs and left out of the language statistics.
+# Regenerate them instead of editing them (see CONTRIBUTING.md).
+Cargo.lock linguist-generated=true
+pnpm-lock.yaml linguist-generated=true
+apps/desktop/src/ipc/bindings.gen.ts linguist-generated=true
+crates/spellbar-plugin-host/src/js/*.gen.js linguist-generated=true
+crates/spellbar-core/src/brand.rs linguist-generated=true
 crates/spellbar-emoji/data/emoji.tsv linguist-generated=true
+packages/cli/src/__snapshots__/** linguist-generated=true
+# Built plugin modules, committed as plugin repositories do; CI checks them against src/.
+extensions/*/dist/** linguist-generated=true
+examples/plugins/*/dist/** linguist-generated=true
+# Release-please keeps these; edit the commits, not the files.
+CHANGELOG.md linguist-generated=true
+packages/*/CHANGELOG.md linguist-generated=true
+.release-please-manifest.json linguist-generated=true
+
+# Screenshots of the app and the docs site count as documentation, not code.
+website/public/screens/** linguist-documentation=true

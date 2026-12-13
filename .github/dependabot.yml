@@ -1,0 +1,67 @@
+# Keeps dependencies current: one grouped pull request per ecosystem each week, with
+# security updates as soon as they are published. Titles follow the conventional commit
+# check (pr-title.yml): "chore(deps): …".
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      # Tauri and its plugins move together; a mixed set does not build.
+      tauri:
+        patterns: ["tauri", "tauri-*", "wry", "tao"]
+      rust:
+        patterns: ["*"]
+        exclude-patterns: ["tauri", "tauri-*", "wry", "tao"]
+        update-types: [minor, patch]
+    ignore:
+      # Pre-release crates pinned with the bindings they generate; updated by hand with the
+      # bindings regenerated and checked (tauri-specta, specta, specta-typescript).
+      - dependency-name: "specta*"
+      - dependency-name: "tauri-specta"
+      # llama.cpp bindings: a new version changes the inference engine and needs the AI
+      # evaluation suite (pnpm ai:eval) before it is merged.
+      - dependency-name: "llama-cpp-2"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+
+  # pnpm workspace: the app, the packages, the website, examples and in-repo plugins share
+  # one lockfile at the root.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    versioning-strategy: increase
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      tauri-js:
+        patterns: ["@tauri-apps/*"]
+      react:
+        patterns: ["react", "react-dom", "react-reconciler", "@types/react*"]
+      tooling:
+        patterns: ["@biomejs/*", "typescript", "vite", "vitest", "@vitejs/*", "esbuild"]
+      website:
+        patterns: ["astro", "@astrojs/*", "pagefind", "typedoc*"]
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]

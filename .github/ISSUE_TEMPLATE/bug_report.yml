@@ -1,0 +1,92 @@
+name: Bug report
+description: Something in Spellbar does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Search [existing issues](https://github.com/DavidNiessen/spellbar/issues?q=is%3Aissue) first.
+        Security problems go to [private reporting](https://github.com/DavidNiessen/spellbar/security/advisories/new), not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the bar with ⌥Space
+        2. Type "clip" and press ↵
+        3. …
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where in Spellbar
+      options:
+        - The bar and root search
+        - A built-in command (applications, files, calculator, clipboard, snippets…)
+        - Settings
+        - Store, plugins or themes
+        - On-device AI, chat or MCP
+        - Widgets, desktop widgets or the dock
+        - Hotkeys, deep links or the command line
+        - Install, updates or first start
+        - Website or documentation
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Windows x64
+        - Windows ARM64
+        - Linux, X11
+        - Linux, Wayland
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: System version
+      description: For Linux, the distribution and desktop too.
+      placeholder: macOS 15.2 · Windows 11 24H2 · Fedora 41, GNOME 47
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Spellbar version
+      description: Settings › About, or `spellbar --version`. Say how you installed it (download, Homebrew, winget, Scoop, AUR, Flatpak, from source).
+      placeholder: 0.2.0, AppImage
+    validations:
+      required: true
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin
+      description: If a plugin is involved, its ID and version (Settings › Extensions).
+      placeholder: spellbar.github 1.2.0
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: |
+        Set Log Level to Debug in Settings › Advanced, reproduce the problem, then paste the relevant lines.
+        The log is in `~/Library/Logs/io.github.davidniessen.spellbar/` (macOS), `%LOCALAPPDATA%\io.github.davidniessen.spellbar\logs\` (Windows) or `~/.local/share/io.github.davidniessen.spellbar/logs/` (Linux).
+        Remove anything private.
+      render: text
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots, the relevant part of `settings.toml`, what you already tried.

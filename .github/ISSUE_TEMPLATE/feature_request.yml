@@ -1,0 +1,51 @@
+name: Feature request
+description: An idea for Spellbar itself, its settings or the plugin API.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check [the roadmap](https://github.com/DavidNiessen/spellbar/blob/master/ROADMAP.md) and existing issues first: it may be planned already.
+        Something a plugin could do? Use the plugin request form instead, or [build it](https://davidniessen.github.io/spellbar/docs/plugins/getting-started/).
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+      placeholder: When I copy a table from a spreadsheet, I want to paste it as Markdown, but…
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: How it could work, from the keyboard. Commands, keys, settings, what the bar shows.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - The bar and search
+        - Built-in commands
+        - Settings and configuration files
+        - Store, plugins or themes
+        - Plugin API (@spellbar/api) or the plugin CLI
+        - On-device AI, chat or MCP
+        - Widgets
+        - Platform integration (hotkeys, permissions, Wayland…)
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Workarounds you use today, or other ways it could work.
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I would like to work on this myself, after we agree on the approach.

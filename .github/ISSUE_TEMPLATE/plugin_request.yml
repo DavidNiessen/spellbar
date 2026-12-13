@@ -1,0 +1,49 @@
+name: Plugin request
+description: Ask for a plugin, a theme or a new integration for the store.
+labels: [plugin request]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Plugins are written in TypeScript and React. If you want to build it yourself, see [getting started](https://davidniessen.github.io/spellbar/docs/plugins/getting-started/) and [submitting to the official store](https://github.com/DavidNiessen/spellbar/blob/master/extensions/CONTRIBUTING.md).
+        Search the [marketplace](https://davidniessen.github.io/spellbar/marketplace/) and open plugin requests first.
+  - type: input
+    id: name
+    attributes:
+      label: Service or tool
+      description: What the plugin works with.
+      placeholder: Linear, a password manager CLI, a home automation hub…
+    validations:
+      required: true
+  - type: textarea
+    id: commands
+    attributes:
+      label: Commands and widgets
+      description: What you want to do from the bar, one per line.
+      placeholder: |
+        Search issues assigned to me
+        Create an issue with a title and a team
+        A widget with my open issues
+    validations:
+      required: true
+  - type: textarea
+    id: access
+    attributes:
+      label: What it needs
+      description: The web API, command-line tool or files it would use, and whether it needs an account or an API key. This helps decide the capabilities it asks for.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - Plugin
+        - Theme
+        - AI tool for plugins
+    validations:
+      required: true
+  - type: checkboxes
+    id: build
+    attributes:
+      label: Building it
+      options:
+        - label: I would like to build it and submit it to the official store.
