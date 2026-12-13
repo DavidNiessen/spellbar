@@ -199,9 +199,27 @@ describe("the setting steps", () => {
     await continueTo(user, /On-Device AI/);
     const model = screen.getByRole("switch", { name: "Download the model now" });
     expect(model.getAttribute("aria-checked")).toBe("false");
-    expect(await screen.findByText(/downloads Chat \(Small\) \(1\.3 GB\)/)).toBeTruthy();
+    expect(
+      await screen.findByText(/downloads the Chat \(Small\) model \(1\.3 GB\), which suits/),
+    ).toBeTruthy();
     await user.click(model);
     await waitFor(() => expect(backend.current().ai.downloadModel).toBe(true));
     expect(await screen.findByText("Chat (Small): Installed · in use")).toBeTruthy();
+  });
+
+  it("says why the model could not be downloaded", async () => {
+    const { user } = setup({
+      session: "x11",
+      ai: { downloadError: "The model is not published yet (the release has no such file)" },
+    });
+    await heading(/Welcome/);
+    for (const title of [/Pick Your Hotkey/, /Search Your Files/, /Clipboard History/]) {
+      await continueTo(user, title);
+    }
+    await continueTo(user, /On-Device AI/);
+    await user.click(screen.getByRole("switch", { name: "Download the model now" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Could not download the Chat (Small) model: The model is not published yet (the release has no such file). You can try again in Settings › AI.",
+    );
   });
 });

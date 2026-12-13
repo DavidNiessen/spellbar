@@ -47,7 +47,7 @@ Models are published as assets on dedicated GitHub releases of this repository
   "models": [
     {
       "id": "chat-small",
-      "title": "Compact (recommended for 8 GB RAM)",
+      "title": "Compact",
       "family": "Qwen3.5 2B",
       "description": "Writing help, summaries and quick answers on most laptops.",
       "license": "Apache-2.0",

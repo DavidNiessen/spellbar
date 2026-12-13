@@ -64,9 +64,15 @@ export function AiStep() {
         </div>
         <p className={styles.fieldHint} id="onboarding-model-description">
           {recommended
-            ? `${PRODUCT_NAME} downloads ${recommended.title} (${formatBytes(recommended.size ?? 0)}), the model that suits ${ai?.memoryGb ? `${ai.memoryGb} GB of memory` : "this computer"}, in the background. You can change models in Settings › AI.`
+            ? `${PRODUCT_NAME} downloads the ${recommended.title} model (${formatBytes(recommended.size ?? 0)}), which suits ${ai?.memoryGb ? `this computer's ${ai.memoryGb} GB of memory` : "this computer"}, in the background. You can change models in Settings › AI.`
             : `${PRODUCT_NAME} downloads the model that suits this computer's memory in the background. You can change models in Settings › AI.`}
         </p>
+        {settings.ai.downloadModel && !active && recommended?.error && (
+          <p className={styles.problem} role="alert">
+            Could not download the {recommended.title} model:{" "}
+            {recommended.error.replace(/\.?$/, ".")} You can try again in Settings › AI.
+          </p>
+        )}
         {settings.ai.downloadModel && active && (
           <p className={styles.fieldHint} aria-live="polite">
             {active.title}: {statusText(active, progress ?? active.progress)}
