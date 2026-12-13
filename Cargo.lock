@@ -7285,6 +7285,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "spellbar-flows"
+version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "globset",
+ "jiff 1.1.1",
+ "log",
+ "regex",
+ "serde",
+ "serde_json",
+ "specta",
+ "spellbar-config",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml_edit",
+]
+
+[[package]]
 name = "spellbar-index"
 version = "0.0.0"
 dependencies = [
