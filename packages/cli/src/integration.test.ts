@@ -208,29 +208,37 @@ function find(node: Node, type: string, title?: string): Node | undefined {
 const program = hostProgram();
 
 describe("a new plugin", () => {
-  it.each(TEMPLATES)("from the %s template passes lint and its tests", (template) => {
-    const parent = tempFolder();
-    const created = tool(
-      parent,
-      "create",
-      "todo",
-      "--yes",
-      "--name",
-      "Todo",
-      "--author",
-      "acme",
-      "--template",
-      template,
-    );
-    expect(created.status, created.output).toBe(0);
-    const root = join(parent, "todo");
-    linkDependencies(root);
-    const lint = tool(root, "lint");
-    expect(lint.status, lint.output).toBe(0);
-    const test = tool(root, "test");
-    expect(test.status, test.output).toBe(0);
-    expect(test.output).toMatch(/passed/);
-  });
+  it.each(TEMPLATES)(
+    "from the %s template passes lint and its tests, builds and packs",
+    (template) => {
+      const parent = tempFolder();
+      const created = tool(
+        parent,
+        "create",
+        "todo",
+        "--yes",
+        "--name",
+        "Todo",
+        "--author",
+        "acme",
+        "--template",
+        template,
+      );
+      expect(created.status, created.output).toBe(0);
+      const root = join(parent, "todo");
+      linkDependencies(root);
+      const lint = tool(root, "lint");
+      expect(lint.status, lint.output).toBe(0);
+      const test = tool(root, "test");
+      expect(test.status, test.output).toBe(0);
+      expect(test.output).toMatch(/passed/);
+      const build = tool(root, "build");
+      expect(build.status, build.output).toBe(0);
+      const pack = tool(root, "pack", "--no-build");
+      expect(pack.status, pack.output).toBe(0);
+      expect(existsSync(join(root, "acme.todo-1.0.0.spellbar")), pack.output).toBe(true);
+    },
+  );
 
   it.skipIf(!program)("builds and runs in the plugin host", async () => {
     const parent = tempFolder();

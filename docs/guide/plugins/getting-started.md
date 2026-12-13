@@ -23,10 +23,11 @@ pnpm install                                                           # npm ins
 
 `create` asks for a name, author, description, template and the first command's title; pass
 `--yes` with `--name`, `--author`, `--description`, `--template` and `--title` to ask nothing.
-The templates are `list`, `detail`, `form`, `no-view`, `background`, `tray`, `widget` and
-`canvas-widget`. Each writes `spellbar.json`, `package.json`, `tsconfig.json`, `biome.json`, a
-README, a CHANGELOG, a 512 px icon, the command in `src/` and a test next to it; the widget
-templates write a widget instead (see [Widgets](widgets.md)).
+The templates are `list`, `detail`, `form`, `no-view`, `background`, `tray`, `widget`,
+`canvas-widget` and `ai-tool`. Each writes `spellbar.json`, `package.json`, `tsconfig.json`,
+`biome.json`, a README, a CHANGELOG, a 512 px icon, the command in `src/` and a test next to it;
+the widget templates write a widget instead (see [Widgets](widgets.md)) and `ai-tool` a tool
+the model may call (see [AI tools](ai-tools.md)).
 
 The rest of this page writes a to-do plugin by hand to show what the files contain.
 

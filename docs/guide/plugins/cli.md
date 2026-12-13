@@ -13,9 +13,9 @@ commands, so `pnpm dev`, `pnpm build` and so on work in a new plugin.
 
 | Command | Does |
 | --- | --- |
-| `spellbar-plugin create [folder]` | Scaffolds a plugin from a template: `list`, `detail`, `form`, `no-view`, `background`, `tray`, `widget` or `canvas-widget`. Asks for what `--name`, `--id`, `--author`, `--description`, `--template` and `--title` leave out, or nothing with `--yes`. |
+| `spellbar-plugin create [folder]` | Scaffolds a plugin from a template: `list`, `detail`, `form`, `no-view`, `background`, `tray`, `widget`, `canvas-widget` or `ai-tool`. Asks for what `--name`, `--id`, `--author`, `--description`, `--template` and `--title` leave out, or nothing with `--yes`. |
 | `spellbar-plugin dev` | Builds on save, loads the plugin into the running app, reloads it after each build and streams its logs with stack traces mapped back to `src/`. `--socket` names the app's control socket. |
-| `spellbar-plugin build` | Validates the manifest and bundles each command into `dist/<name>.js`. |
+| `spellbar-plugin build` | Validates the manifest and bundles each command into `dist/<name>.js`, each template widget into `dist/widgets/` and each AI tool into `dist/tools/`. Canvas widgets need no bundle: they are served from `assets/`. |
 | `spellbar-plugin lint` | The build's checks, plus Biome, the icon, the README, hosts used by `fetch` but missing from `capabilities.network`, capabilities used but not declared or declared but unused, Node built-ins and `eval`. `--fix` lets Biome fix what it can. |
 | `spellbar-plugin test` | Runs `src/**/*.test.ts[x]` with Vitest. `--watch`, `--update`. |
 | `spellbar-plugin pack` | Builds, then writes `<id>-<version>.spellbar` and prints its SHA-256. `--out`, `--no-build`. |
