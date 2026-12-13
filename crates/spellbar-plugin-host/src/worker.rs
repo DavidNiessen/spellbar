@@ -561,6 +561,25 @@ impl PluginThread {
             let promise: Promise<'_> = run.call((command, ctx.json_parse(props)?, mode_name))?;
             let value = this.wait(ctx, &promise)?;
             this.settle(ctx)?;
+            if mode == RunMode::Tool {
+                let Some(json) = value
+                    .as_string()
+                    .map(rquickjs::String::to_string)
+                    .transpose()?
+                else {
+                    return Ok(failed(
+                        RunErrorKind::InvalidModule,
+                        "a tool must export defineTool(…)",
+                    ));
+                };
+                return Ok(match serde_json::from_str(&json) {
+                    Ok(value) => RunOutcome::Value { value },
+                    Err(error) => failed(
+                        RunErrorKind::InvalidModule,
+                        format!("the tool's result is not JSON: {error}"),
+                    ),
+                });
+            }
             if !renders {
                 return Ok(RunOutcome::Done);
             }

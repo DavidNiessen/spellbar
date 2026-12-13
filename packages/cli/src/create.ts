@@ -46,6 +46,7 @@ const DEFAULT_TITLES: Record<Template, string> = {
   tray: "Counter",
   widget: "Fruit Basket",
   "canvas-widget": "Bouncing Ball",
+  "ai-tool": "Count Text",
 };
 
 /** Asks questions on the terminal. */
@@ -110,7 +111,11 @@ export async function resolveSpec(
   }
   const commandTitle = await ask(
     options.title,
-    isWidgetTemplate(template) ? "Title of its widget:" : "Title of its first command:",
+    isWidgetTemplate(template)
+      ? "Title of its widget:"
+      : template === "ai-tool"
+        ? "Title of its tool:"
+        : "Title of its first command:",
     DEFAULT_TITLES[template],
   );
   const id = options.id ?? pluginId(author, name);
@@ -202,21 +207,26 @@ export async function createCommand(options: CreateOptions): Promise<number> {
   say(`  cd ${shown}`);
   say(workspace ? "  pnpm install" : "  npm install");
   const widget = isWidgetTemplate(spec.template);
+  const isTool = spec.template === "ai-tool";
   const next = widget
     ? `# then add “${spec.commandTitle}” with Customize Widgets in ${PRODUCT}`
-    : `# then run “${spec.commandTitle}” in ${PRODUCT}`;
+    : isTool
+      ? `# then ask AI Chat in ${PRODUCT} to use “${spec.commandTitle}”`
+      : `# then run “${spec.commandTitle}” in ${PRODUCT}`;
   say(`  ${workspace ? "pnpm" : "npm run"} dev     ${dim(next)}`);
   const prefix =
     spec.template === "canvas-widget"
       ? `assets/${commandName(spec)}/index`
-      : `src/${widget ? "widgets/" : ""}${commandName(spec)}.`;
+      : `src/${widget ? "widgets/" : isTool ? "tools/" : ""}${commandName(spec)}.`;
   const source =
     written.find((path) => path.startsWith(prefix) && !path.includes(".test.")) ?? prefix;
   say(
     dim(
-      `Its ${widget ? "widget" : "command"} lives in ${source}; edit it and ${
-        widget ? "the widget" : "the bar"
-      } updates.`,
+      isTool
+        ? `Its tool lives in ${source}; the model gets the new version with the next call.`
+        : `Its ${widget ? "widget" : "command"} lives in ${source}; edit it and ${
+            widget ? "the widget" : "the bar"
+          } updates.`,
     ),
   );
   return 0;

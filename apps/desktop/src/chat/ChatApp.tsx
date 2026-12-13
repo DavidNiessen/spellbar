@@ -141,7 +141,9 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
         try {
           const view = await backend.get(id);
           setChat(view.chat);
-          setStreaming(view.answering ? { conversation: id, text: "", card: view.card ?? null } : null);
+          setStreaming(
+            view.answering ? { conversation: id, text: "", card: view.card ?? null } : null,
+          );
         } catch (error) {
           setProblem(errorMessage(error));
         }

@@ -1087,3 +1087,90 @@ fn widgets_are_listed_and_canvas_frames_get_a_narrow_api() {
         "template widgets have no frame"
     );
 }
+
+#[test]
+fn plugin_tools_ask_for_their_capabilities_with_the_call() {
+    use crate::ai::tools::{Policy, ToolProvider};
+
+    let fixture = fixture(&json!({}));
+    let root = fixture.folder.join("issues");
+    write(
+        &root,
+        MANIFEST_FILE,
+        &json!({
+            "id": "acme.issues",
+            "name": "Issues",
+            "version": "1.0.0",
+            "description": "Issues.",
+            "author": "acme",
+            "engine": "^1.0.0",
+            "capabilities": { "ai.tools": true, "network": ["api.example.com"], "clipboard": ["write"] },
+            "tools": [{
+                "name": "create-issue",
+                "title": "Create Issue",
+                "description": "Creates an issue.",
+                "input": { "type": "object", "properties": { "title": { "type": "string" } } },
+                "capabilities": ["network"],
+                "approval": "ask"
+            }]
+        })
+        .to_string(),
+    );
+    write(
+        &root,
+        "dist/tools/create-issue.js",
+        "export default async () => 'ok';",
+    );
+    fixture.plugins.load(std::slice::from_ref(&fixture.folder));
+    let provider = tools::PluginTools(fixture.plugins.clone());
+    let offered = provider.tools();
+    assert_eq!(offered.len(), 1);
+    let tool = &offered[0];
+    assert_eq!(tool.key, "plugin:acme.issues/create-issue");
+    assert_eq!(tool.spec.name, "issues_create_issue");
+    assert_eq!(tool.default_policy, Policy::Ask);
+    assert_eq!(tool.capabilities, ["Connect to api.example.com"]);
+    let consent = tool.consent.as_ref().expect("consent");
+    assert_eq!(
+        consent.pending(),
+        [
+            "Issues may connect to api.example.com",
+            "Issues may offer tools to the on-device model"
+        ]
+    );
+    // Not approved yet: the tool refuses to run without the card.
+    let plugin = PluginId::parse("acme.issues").expect("id");
+    assert!(
+        fixture
+            .plugins
+            .run_tool(&plugin, "create-issue", &json!({}))
+            .expect_err("pending")
+            .contains("not approved")
+    );
+    consent.grant().expect("granted");
+    assert!(consent.pending().is_empty());
+    // Approved: it would run now (this fixture has no plugin host).
+    let error = fixture
+        .plugins
+        .run_tool(&plugin, "create-issue", &json!({ "title": "Bug" }))
+        .expect_err("no host");
+    assert!(!error.contains("not approved"), "{error}");
+    // Calls are audited under the tool's owner.
+    let call = spellbar_ai::ipc::ToolCall {
+        id: "call_1".into(),
+        name: tool.spec.name.clone(),
+        arguments: "{}".into(),
+    };
+    crate::ai::tools::ToolAudit::record(&fixture.plugins, tool, &call, false, None);
+    let filter = spellbar_broker::AuditFilter {
+        capability: Some("ai.tools".into()),
+        ..spellbar_broker::AuditFilter::default()
+    };
+    let entries = fixture.plugins.audit(&filter, 10).expect("audit");
+    assert_eq!(entries[0].plugin, "acme.issues");
+    assert_eq!(entries[0].detail, "Create Issue");
+    assert!(!entries[0].allowed);
+    // Turned off: no longer offered.
+    fixture.broker.revoke(&plugin, "ai.tools").expect("revoked");
+    assert!(provider.tools().is_empty());
+}

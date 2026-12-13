@@ -284,6 +284,26 @@ again after switching chats); `chat_tool_decide` answers it with `allow`, `alway
 `deny`, and stopping the answer denies it. Regenerate removes everything after the last
 question, tool calls included.
 
+### 3.3 AI tools
+
+`ToolHub` (`spellbar_builtins::ai::tools`) gathers the tools from its providers each time a
+chat answers: `SpellbarTools` (Spellbar's own, reaching the app through the `Services` the
+desktop implements over `AppState`) and `PluginTools` (each tool of a loaded, enabled plugin
+whose `ai.tools` and listed capabilities are not revoked). A tool has a stable key
+(`spellbar:<id>`, `plugin:<plugin>/<tool>`, `mcp:<server>/<tool>`), a model-facing name made
+unique and valid, a title, a source, the capabilities it reaches in words, a default policy
+and a runner. The user's policies live in `ai-tools.json` in the config folder (section 8.1).
+
+For each call, the hub's toolbox decides by the policy: `allow` runs it, `off` tools are never
+offered, `ask` and `ask-once` (once per conversation, forgotten when the app quits) send a
+`ToolCard` to the chat window and wait for Allow Once, Always Allow (sets the policy to
+`allow`) or Don't Allow. A plugin tool whose capabilities are still undecided always asks; its
+card lists them, and allowing approves them in the broker. A plugin tool runs in the plugin
+host in `tool` mode (protocol 4): the host imports `dist/tools/<name>.js`, calls its default
+export with the arguments and answers `RunOutcome::Value` with the JSON result. Like a
+background run it cannot prompt, so a capability it did not list is refused. Every decision
+and run is recorded in the broker's audit log (`ai.tools`, the tool's title, its owner).
+
 ## 4. Search pipeline
 
 1. The bar sends `search(query, seq)` on every keystroke. Rust does all matching; the UI
@@ -1007,7 +1027,7 @@ output, and plugin code reaches nothing else.
 
 Both directions carry frames: a 4-byte big-endian length, then that many bytes of UTF-8
 JSON, one message each, at most 16 MiB. Messages are objects tagged by `type`
-(`spellbar_plugin::ipc`). The first frame each way is `hello` with the protocol version (2); a
+(`spellbar_plugin::ipc`). The first frame each way is `hello` with the protocol version (4); a
 host that answers with another version is stopped.
 
 | App → host | Fields | Answer |
@@ -1313,6 +1333,11 @@ pastes it over the selection, `"copy"` copies it) and an optional emoji `icon`; 
 stable `id` on first save. They are root search commands `ai-commands:<id>` with their
 arguments, and are edited in Settings › AI or by hand; a broken entry is listed there with
 its problem and left out.
+
+**AI tool policies** (`ai-tools.json`, AI-5) map tool keys (`spellbar:search-files`,
+`plugin:acme.issues/create-issue`) to `"allow"`, `"ask-once"`, `"ask"` or `"off"` under
+`policies`; tools not listed keep their defaults. Settings › AI › Tools, the privacy
+dashboard and Always Allow on a tool card write it.
 
 **Commands** (`commands.toml`) hold the user's settings for single items, keyed by item ID
 (BAR-5, BAR-8, APP-2): a top-level `favorites` list in display order, and per item a

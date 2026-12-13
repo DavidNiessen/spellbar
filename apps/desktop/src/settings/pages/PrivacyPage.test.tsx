@@ -128,6 +128,18 @@ describe("privacy dashboard", () => {
     expect(await within(log).findByText("Exported 0 entries.")).toBeTruthy();
   });
 
+  it("lists the model's tools with when they were last called", async () => {
+    const { user, backend } = setup();
+    const tools = await section("Model Tools");
+    expect(
+      within(tools).getByText("Spellbar · Last called 5 minutes ago · Search the file index"),
+    ).toBeTruthy();
+    expect(within(tools).getByText(/Never called/)).toBeTruthy();
+    const setPolicy = vi.spyOn(backend, "setToolPolicy");
+    await user.selectOptions(within(tools).getByLabelText("Search Files: approval"), "ask");
+    expect(setPolicy).toHaveBeenCalledWith("spellbar:search-files", "ask");
+  });
+
   it("shows the app's own data and clears it after asking", async () => {
     const { user } = setup();
     const data = await section("Spellbar's Data");

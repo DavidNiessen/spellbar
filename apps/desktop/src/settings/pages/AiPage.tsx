@@ -14,6 +14,7 @@ import {
   SettingRow,
   Switch,
 } from "../controls";
+import { TOOL_POLICIES } from "../privacy";
 import type {
   AiCommandFields,
   AiCommandRow,
@@ -21,6 +22,8 @@ import type {
   AiOutput,
   AiState,
   ModelProgress,
+  ToolInfo,
+  ToolPolicy,
 } from "../types";
 import { useField } from "../useField";
 import styles from "./AiPage.module.css";
@@ -387,6 +390,12 @@ export function AiPage() {
       </Section>
 
       {state && <AiCommands state={state} onChanged={load} />}
+      {state && (
+        <AiTools
+          tools={state.tools}
+          onChanged={(tools) => setState((current) => current && { ...current, tools })}
+        />
+      )}
 
       {deleting && (
         <ConfirmDialog
@@ -611,6 +620,69 @@ function AiCommands({ state, onChanged }: { state: AiState; onChanged(): void })
           }}
         />
       )}
+    </Section>
+  );
+}
+
+/** Who offers a tool, for its row. */
+export function toolSource(tool: ToolInfo): string {
+  switch (tool.source.kind) {
+    case "spellbar":
+      return "Spellbar";
+    case "plugin":
+      return tool.source.name;
+    case "mcp":
+      return `MCP · ${tool.source.server}`;
+  }
+}
+
+/** The tools the model may call in chat, grouped by who offers them, each with its policy. */
+function AiTools({ tools, onChanged }: { tools: ToolInfo[]; onChanged(tools: ToolInfo[]): void }) {
+  const { backend } = useSettings();
+  const [problem, setProblem] = useState<string | null>(null);
+  const change = (tool: ToolInfo, policy: ToolPolicy) => {
+    setProblem(null);
+    backend
+      .setToolPolicy(tool.key, policy === tool.defaultPolicy ? null : policy)
+      .then(onChanged)
+      .catch((error: unknown) => setProblem(errorMessage(error)));
+  };
+  return (
+    <Section
+      title="Tools"
+      description="What the model may do for you in chat. Calls that ask show a card where you allow or deny them; every call is in the Privacy Dashboard's audit log."
+    >
+      <div id={rowAnchor("ai-tools")}>
+        {problem && (
+          <p className={pageStyles.problemLine} role="alert">
+            {problem}
+          </p>
+        )}
+        {tools.length === 0 && <p className={pageStyles.hint}>No tools yet.</p>}
+        {tools.map((tool) => (
+          <div key={tool.key} className={styles.command}>
+            <span className={styles.commandIcon} aria-hidden="true">
+              <Glyph name={tool.source.kind === "spellbar" ? "wrench" : "blocks"} size={16} />
+            </span>
+            <div className={styles.modelText}>
+              <span className={styles.commandName}>
+                {tool.title} <Tag>{toolSource(tool)}</Tag>
+              </span>
+              <span className={styles.commandPrompt}>{tool.description}</span>
+              {tool.capabilities.length > 0 && (
+                <span className={styles.toolCapabilities}>{tool.capabilities.join(" · ")}</span>
+              )}
+            </div>
+            <Select
+              id={`ai-tool-${tool.key}`}
+              label={`${tool.title}: approval`}
+              value={tool.policy}
+              options={TOOL_POLICIES}
+              onChange={(policy) => change(tool, policy)}
+            />
+          </div>
+        ))}
+      </div>
     </Section>
   );
 }

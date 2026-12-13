@@ -242,7 +242,7 @@ impl Plugins {
                 };
                 (shown, Some(view), None)
             }
-            Ok(RunOutcome::Done) => {
+            Ok(RunOutcome::Done | RunOutcome::Value { .. }) => {
                 let message = format!("{name}: the widget rendered nothing");
                 (problem(message.clone()), None, Some(message))
             }

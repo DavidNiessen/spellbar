@@ -42,6 +42,8 @@ import type {
   Submission,
   SubmissionWritten,
   ThemeFileState,
+  ToolInfo,
+  ToolPolicy,
 } from "./types";
 
 /**
@@ -201,6 +203,8 @@ export interface SettingsBackend {
   addAiCommand(fields: AiCommandFields): Promise<AiCommandRow>;
   updateAiCommand(id: string, fields: AiCommandFields): Promise<AiCommandRow>;
   removeAiCommand(id: string): Promise<void>;
+  /** Changes how a tool's calls are approved; `null` goes back to its default. */
+  setToolPolicy(key: string, policy: ToolPolicy | null): Promise<ToolInfo[]>;
   /** Deletes every chat conversation. */
   clearChats(): Promise<void>;
   openChat(): Promise<void>;
@@ -352,6 +356,7 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     removeAiCommand: async (id) => {
       await commands.aiRemoveCommand(id);
     },
+    setToolPolicy: (key, policy) => commands.aiSetToolPolicy(key, policy),
     clearChats: async () => {
       await commands.chatClearAll();
     },

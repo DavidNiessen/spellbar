@@ -18,9 +18,9 @@ serde.workspace = true
 serde_json.workspace = true
 serde_path_to_error.workspace = true
 thiserror.workspace = true
+jsonschema.workspace = true
 
 [dev-dependencies]
-jsonschema.workspace = true
 tempfile.workspace = true
 
 [lints]

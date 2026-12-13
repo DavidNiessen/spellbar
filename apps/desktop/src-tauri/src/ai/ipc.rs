@@ -8,7 +8,7 @@ use spellbar_ai::chats::{Attachment, Chat, ChatSummary};
 use spellbar_ai::hardware;
 use spellbar_ai::manifest::{Capability, ModelEntry};
 use spellbar_ai::models::{ModelStatus, Progress};
-use spellbar_builtins::ai::tools::{Choice, ToolCard};
+use spellbar_builtins::ai::tools::{Choice, Policy, ToolCard, ToolInfo};
 use spellbar_builtins::ai::{AiCommandFields, EditError, StoreError};
 use spellbar_platform::clipboard::Clipboard;
 use tauri::{AppHandle, State};
@@ -193,6 +193,8 @@ pub struct AiState {
     /// Conversations in the chat history.
     #[specta(type = f64)]
     pub chats: u64,
+    /// The tools the model may call, with the user's policies.
+    pub tools: Vec<ToolInfo>,
 }
 
 fn failed(error: impl std::fmt::Display) -> CommandError {
@@ -281,6 +283,7 @@ impl AiRuntime {
             problems: self.ai.problems().iter().map(ToString::to_string).collect(),
             commands_path: store.path().display().to_string(),
             chats: self.chats().count().unwrap_or(0),
+            tools: self.tools.infos(),
         }
     }
 }
@@ -384,6 +387,22 @@ pub async fn ai_remove_command(state: State<'_, AppState>, id: String) -> Result
         .edit(|file| file.remove(&id))
         .map_err(edit_error)?;
     Ok(())
+}
+
+/// Changes how a tool's calls are approved; `None` goes back to the tool's default. Answers
+/// the tools anew.
+#[tauri::command]
+pub async fn ai_set_tool_policy(
+    state: State<'_, AppState>,
+    key: String,
+    policy: Option<Policy>,
+) -> Result<Vec<ToolInfo>, CommandError> {
+    let runtime = runtime(&state)?;
+    blocking(move || {
+        runtime.tools.set_policy(&key, policy).map_err(failed)?;
+        Ok(runtime.tools.infos())
+    })
+    .await
 }
 
 /// Opens the chat window at a new conversation.

@@ -118,7 +118,8 @@
       modules.set(name, namespace);
     },
     // Runs a command: the component of a view or tray command or of a widget is rendered and
-    // its view number returned; any other command's function is called and awaited.
+    // its view number returned; a tool's result is returned as JSON text; any other
+    // command's function is called and awaited.
     async run(name, props, mode) {
       const command = modules.get(name)?.default;
       if (typeof command !== "function") {
@@ -130,6 +131,11 @@
         return view().mount(command, { widget, size: props.arguments?.size ?? "small" });
       }
       if (mode === "view" || mode === "tray") return view().mount(command, props);
+      if (mode === "tool") {
+        // A tool (`defineTool`) gets its input and answers a JSON value, sent as text.
+        const result = await command(props.arguments ?? {});
+        return JSON.stringify(result === undefined ? null : result);
+      }
       await command(props);
       return null;
     },

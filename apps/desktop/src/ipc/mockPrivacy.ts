@@ -1,4 +1,5 @@
 import type {
+  AiToolRow,
   AuditQuery,
   AuditRow,
   CapabilityDecision,
@@ -170,6 +171,24 @@ export function createMockPrivacy(setDisabled: (ids: string[]) => void) {
   const plugins = mockPlugins();
   let audit = mockAudit();
   const stores = mockStores();
+  const aiTools: AiToolRow[] = [
+    {
+      key: "spellbar:search-files",
+      title: "Search Files",
+      source: "Spellbar",
+      policy: "allow",
+      capabilities: ["Search the file index"],
+      lastUsed: MOCK_NOW - 5 * 60_000,
+    },
+    {
+      key: "spellbar:clipboard-history",
+      title: "Read Clipboard History",
+      source: "Spellbar",
+      policy: "ask",
+      capabilities: ["Read clipboard history"],
+      lastUsed: null,
+    },
+  ];
   const plugin = (id: string) => {
     const found = plugins.find((candidate) => candidate.id === id);
     if (!found) throw { kind: "notFound", message: `${id} is not known` };
@@ -182,6 +201,7 @@ export function createMockPrivacy(setDisabled: (ids: string[]) => void) {
         plugins: structuredClone(plugins),
         auditBytes: audit.length * 180,
         stores: structuredClone(stores),
+        aiTools: structuredClone(aiTools),
       };
     },
     audit(query: AuditQuery, limit: number): AuditRow[] {
@@ -200,6 +220,11 @@ export function createMockPrivacy(setDisabled: (ids: string[]) => void) {
       if (found.loaded) throw { kind: "failed", message: `${id} is still loaded` };
       plugins.splice(plugins.indexOf(found), 1);
       audit = audit.filter((row) => row.plugin !== id);
+    },
+    /** Follows a tool's policy changed in the AI mock. */
+    setToolPolicy(key: string, policy: AiToolRow["policy"]) {
+      const tool = aiTools.find((candidate) => candidate.key === key);
+      if (tool) tool.policy = policy;
     },
     setEnabled(id: string, enabled: boolean) {
       plugin(id).userDisabled = !enabled;

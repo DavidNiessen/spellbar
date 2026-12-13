@@ -933,3 +933,62 @@ fn the_widget_example_renders_at_every_size() {
         host.release(&plugin, view);
     }
 }
+
+#[test]
+fn a_tool_answers_its_input_as_json() {
+    let (host, _) = host();
+    let source = r#"
+        import { defineTool } from "@spellbar/api";
+        export default defineTool({
+            async run(input) {
+                return { greeting: `Hello, ${input.name}`, at: 3 };
+            },
+        });
+    "#;
+    let outcome = host
+        .run(
+            &id("acme.tools"),
+            "tool:greet",
+            RunMode::Tool,
+            source.to_owned(),
+            limits(),
+            Launch {
+                arguments: json!({ "name": "Ada" })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default(),
+            },
+        )
+        .expect("the host answers");
+    assert_eq!(
+        outcome,
+        RunOutcome::Value {
+            value: json!({ "greeting": "Hello, Ada", "at": 3 })
+        }
+    );
+    // A tool that throws fails like a command; one that returns nothing answers null.
+    let failing = "export default async () => { throw new Error('no network'); };";
+    let outcome = host
+        .run(
+            &id("acme.tools"),
+            "tool:fail",
+            RunMode::Tool,
+            failing.to_owned(),
+            limits(),
+            Launch::default(),
+        )
+        .expect("the host answers");
+    assert!(failure(&outcome).1.contains("no network"));
+    let nothing = "export default async () => {};";
+    let outcome = host
+        .run(
+            &id("acme.tools"),
+            "tool:nothing",
+            RunMode::Tool,
+            nothing.to_owned(),
+            limits(),
+            Launch::default(),
+        )
+        .expect("the host answers");
+    assert_eq!(outcome, RunOutcome::Value { value: json!(null) });
+}

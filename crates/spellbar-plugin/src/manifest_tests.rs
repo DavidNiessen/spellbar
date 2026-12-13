@@ -56,7 +56,8 @@ fn the_spec_example_is_valid() {
         "capabilities": {
             "network": ["api.example.com"],
             "clipboard": ["write"],
-            "notifications": true
+            "notifications": true,
+            "ai.tools": true
         },
         "preferences": [
             { "name": "token", "type": "password", "title": "API token", "required": true }
@@ -78,7 +79,18 @@ fn the_spec_example_is_valid() {
             { "name": "burndown", "title": "Burndown", "sizes": ["large"], "kind": "canvas",
               "entry": "assets/burndown/index.html" }
         ],
-        "tools": [{ "name": "create-issue", "title": "Create issue", "confirm": true }]
+        "tools": [{
+            "name": "create-issue",
+            "title": "Create issue",
+            "description": "Creates an issue in the tracker.",
+            "input": {
+                "type": "object",
+                "properties": { "title": { "type": "string" }, "body": { "type": "string" } },
+                "required": ["title"]
+            },
+            "capabilities": ["network"],
+            "approval": "ask"
+        }]
     });
     assert_eq!(errors(&example), Vec::<String>::new());
     assert!(SCHEMA.is_valid(&example));
@@ -523,4 +535,53 @@ fn plugin_ids() {
     ] {
         assert!(PluginId::parse(bad).is_err(), "{bad}");
     }
+}
+
+#[test]
+fn tools_are_described_typed_and_declared() {
+    let tool = |extra: Value| {
+        with(|manifest| {
+            let mut tool =
+                json!({ "name": "lookup", "title": "Look Up", "description": "Finds it" });
+            if let (Some(tool), Some(extra)) = (tool.as_object_mut(), extra.as_object()) {
+                tool.extend(extra.clone());
+            }
+            manifest["tools"] = json!([tool]);
+            manifest["capabilities"] = json!({ "ai.tools": true, "network": ["api.example.com"] });
+        })
+    };
+    let valid = tool(json!({
+        "input": { "type": "object", "properties": { "q": { "type": "string" } } },
+        "capabilities": ["network"],
+        "approval": "allow"
+    }));
+    assert_eq!(errors(&valid), Vec::<String>::new());
+    assert!(SCHEMA.is_valid(&valid));
+    let manifest = Manifest::parse(&valid.to_string()).expect("valid");
+    assert_eq!(manifest.tools[0].approval(), ToolApproval::Allow);
+
+    let confirm = Manifest::parse(&tool(json!({ "confirm": true })).to_string()).expect("valid");
+    assert_eq!(confirm.tools[0].approval(), ToolApproval::Ask);
+    let plain = Manifest::parse(&tool(json!({})).to_string()).expect("valid");
+    assert_eq!(plain.tools[0].approval(), ToolApproval::AskOnce);
+
+    assert_eq!(
+        errors(&tool(json!({ "description": " " }))),
+        vec!["tools[0].description: describe what the tool does, for the model"]
+    );
+    assert_eq!(
+        errors(&tool(json!({ "input": { "type": "string" } }))),
+        vec!["tools[0].input: the input must be a JSON Schema of an object (\"type\": \"object\")"]
+    );
+    assert_eq!(
+        errors(&tool(json!({ "capabilities": ["clipboard"] }))),
+        vec!["tools[0].capabilities[0]: \"clipboard\" is not among the plugin's capabilities"]
+    );
+    let undeclared = with(|manifest| {
+        manifest["tools"] = json!([{ "name": "lookup", "title": "Look Up", "description": "x" }]);
+    });
+    assert_eq!(
+        errors(&undeclared),
+        vec!["tools: declare \"ai.tools\": true in capabilities to offer tools to the model"]
+    );
 }

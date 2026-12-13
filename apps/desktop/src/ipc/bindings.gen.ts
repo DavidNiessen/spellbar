@@ -366,6 +366,11 @@ export const commands = {
 	aiUpdateCommand: (id: string, fields: AiCommandFields, options?: InvokeOptions) => __TAURI_INVOKE<AiCommandRow>("ai_update_command", { id, fields }, options),
 	/** Removes an AI command. */
 	aiRemoveCommand: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("ai_remove_command", { id }, options),
+	/**
+	 * Changes how a tool's calls are approved; `None` goes back to the tool's default. Answers
+	 * the tools anew.
+	 */
+	aiSetToolPolicy: (key: string, policy: Policy | null, options?: InvokeOptions) => __TAURI_INVOKE<ToolInfo[]>("ai_set_tool_policy", { key, policy }, options),
 	/** Opens the chat window at a new conversation. */
 	openChat: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_chat", undefined, options),
 	/** What the chat window should show: once, after it opened or got [`ShowChat`]. */
@@ -815,6 +820,8 @@ export type AiState_Deserialize = {
 	commandsPath: string,
 	/**  Conversations in the chat history. */
 	chats: number | null,
+	/**  The tools the model may call, with the user's policies. */
+	tools: ToolInfo[],
 };
 
 /**  Everything Settings › AI shows. */
@@ -845,6 +852,43 @@ export type AiState_Serialize = {
 	commandsPath: string,
 	/**  Conversations in the chat history. */
 	chats: number | null,
+	/**  The tools the model may call, with the user's policies. */
+	tools: ToolInfo[],
+};
+
+/**  A tool the on-device model may call. */
+export type AiToolRow = AiToolRow_Serialize | AiToolRow_Deserialize;
+
+/**  A tool the on-device model may call. */
+export type AiToolRow_Deserialize = {
+	/**  Its stable key, for Settings › AI. */
+	key: string,
+	/**  Its title. */
+	title: string,
+	/**  Who offers it: Spellbar, a plugin's name or an MCP server. */
+	source: string,
+	/**  How its calls are approved. */
+	policy: Policy,
+	/**  What it may reach. */
+	capabilities: string[],
+	/**  When the model last called it, allowed or not, in milliseconds since the Unix epoch. */
+	lastUsed?: number | null,
+};
+
+/**  A tool the on-device model may call. */
+export type AiToolRow_Serialize = {
+	/**  Its stable key, for Settings › AI. */
+	key: string,
+	/**  Its title. */
+	title: string,
+	/**  Who offers it: Spellbar, a plugin's name or an MCP server. */
+	source: string,
+	/**  How its calls are approved. */
+	policy: Policy,
+	/**  What it may reach. */
+	capabilities: string[],
+	/**  When the model last called it, allowed or not, in milliseconds since the Unix epoch. */
+	lastUsed: number | null,
 };
 
 /**  An alert the window shows. */
@@ -3591,6 +3635,17 @@ export type PluginSettings = {
 	disabled: string[],
 };
 
+/**  Whether a tool's calls need the user's approval. */
+export type Policy = 
+/**  Calls run without asking. */
+"allow" | 
+/**  The first call in each chat asks; later ones in that chat run. */
+"ask-once" | 
+/**  Every call asks. */
+"ask" | 
+/**  The model is not offered the tool. */
+"off";
+
 /**  An item shown alone at root search, selected, with its arguments filled in. */
 export type PresentedItem = PresentedItem_Serialize | PresentedItem_Deserialize;
 
@@ -3675,6 +3730,8 @@ export type PrivacyOverview_Deserialize = {
 	auditBytes: number | null,
 	/**  The data Spellbar keeps itself. */
 	stores: DataStore[],
+	/**  The tools the on-device model may call, and when each was last called. */
+	aiTools: AiToolRow_Deserialize[],
 };
 
 /**  Everything the dashboard shows but the audit log itself. */
@@ -3687,6 +3744,8 @@ export type PrivacyOverview_Serialize = {
 	auditBytes: number | null,
 	/**  The data Spellbar keeps itself. */
 	stores: DataStore[],
+	/**  The tools the on-device model may call, and when each was last called. */
+	aiTools: AiToolRow_Serialize[],
 };
 
 /**  A setting the file has a problem with: it keeps its default until the user fixes it. */
@@ -5137,6 +5196,26 @@ export type ToolCard = {
 	capabilities: string[],
 };
 
+/**  A tool as Settings › AI lists it. */
+export type ToolInfo = {
+	/**  Its stable key. */
+	key: string,
+	/**  The name the model sees. */
+	name: string,
+	/**  Its title. */
+	title: string,
+	/**  What it does. */
+	description: string,
+	/**  Where it comes from. */
+	source: ToolSource,
+	/**  Its policy now. */
+	policy: Policy,
+	/**  Its policy until the user picks one. */
+	defaultPolicy: Policy,
+	/**  What it may reach. */
+	capabilities: string[],
+};
+
 /**  A tool call that ran or was refused, kept with its result. */
 export type ToolRun = {
 	/**  The call's ID in the answer. */
@@ -5152,6 +5231,21 @@ export type ToolRun = {
 	/**  How it went. */
 	status: ToolStatus,
 };
+
+/**  Where a tool comes from. */
+export type ToolSource = 
+/**  Spellbar itself. */
+{ kind: "spellbar" } | 
+/**  A plugin. */
+{ kind: "plugin"; 
+/**  Its ID. */
+id: string; 
+/**  Its name. */
+name: string } | 
+/**  An MCP server the user added. */
+{ kind: "mcp"; 
+/**  The server's name. */
+server: string };
 
 /**  How a tool call went. */
 export type ToolStatus = 

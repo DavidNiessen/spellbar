@@ -277,6 +277,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             ai::ai_add_command,
             ai::ai_update_command,
             ai::ai_remove_command,
+            ai::ai_set_tool_policy,
             ai::open_chat,
             ai::chat_take_target,
             ai::chat_list,

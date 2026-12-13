@@ -83,6 +83,25 @@ describe("AI page", () => {
   });
 });
 
+describe("AI tools", () => {
+  it("lists the tools by who offers them and changes how they are approved", async () => {
+    const { user, backend } = setup();
+    const tools = await screen.findByRole("region", { name: "Tools" });
+    expect(within(tools).getByText("Search Files")).toBeTruthy();
+    expect(within(tools).getByText("Issues")).toBeTruthy();
+    expect(within(tools).getByText("Connect to api.example.com")).toBeTruthy();
+    const policy = within(tools).getByLabelText("Read Clipboard History: approval");
+    expect((policy as HTMLSelectElement).value).toBe("ask");
+    await user.selectOptions(policy, "off");
+    await waitFor(async () => {
+      const tool = (await backend.aiState()).tools.find(
+        (candidate) => candidate.key === "spellbar:clipboard-history",
+      );
+      expect(tool?.policy).toBe("off");
+    });
+  });
+});
+
 describe("statusText", () => {
   const model = {
     size: 1000,

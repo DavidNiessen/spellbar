@@ -4,6 +4,8 @@ import type {
   AiModel,
   AiState,
   ModelProgress,
+  ToolInfo,
+  ToolPolicy,
 } from "../settings/types";
 
 const GB = 1024 ** 3;
@@ -45,6 +47,70 @@ function mockModels(): AiModel[] {
   ];
 }
 
+function mockTools(): ToolInfo[] {
+  const spellbar = (
+    key: string,
+    name: string,
+    title: string,
+    description: string,
+    policy: ToolPolicy,
+    capabilities: string[],
+  ): ToolInfo => ({
+    key: `spellbar:${key}`,
+    name,
+    title,
+    description,
+    source: { kind: "spellbar" },
+    policy,
+    defaultPolicy: policy,
+    capabilities,
+  });
+  return [
+    spellbar(
+      "current-time",
+      "current_time",
+      "Current Date and Time",
+      "The current local date, time, weekday and time zone.",
+      "allow",
+      [],
+    ),
+    spellbar(
+      "search-files",
+      "search_files",
+      "Search Files",
+      "Finds files and folders on this computer by name.",
+      "allow",
+      ["Search the file index"],
+    ),
+    spellbar(
+      "clipboard-history",
+      "read_clipboard_history",
+      "Read Clipboard History",
+      "Reads the text of the most recently copied items, newest first.",
+      "ask",
+      ["Read clipboard history"],
+    ),
+    spellbar(
+      "start-timer",
+      "start_timer",
+      "Start Timer",
+      "Starts a timer: a duration and an optional label, or an end time.",
+      "ask-once",
+      ["Start timers"],
+    ),
+    {
+      key: "plugin:acme.issues/create-issue",
+      name: "issues_create_issue",
+      title: "Create Issue",
+      description: "Files an issue in the team's tracker.",
+      source: { kind: "plugin", id: "acme.issues", name: "Issues" },
+      policy: "ask",
+      defaultPolicy: "ask",
+      capabilities: ["Connect to api.example.com"],
+    },
+  ];
+}
+
 export interface MockAiOptions {
   /** Models installed from the start, by ID. */
   installed?: string[];
@@ -64,6 +130,7 @@ export function createMockAi(options: MockAiOptions = {}) {
     }
   }
   const commands: AiCommandRow[] = structuredClone(options.commands ?? []);
+  const tools = mockTools();
   const stepMs = options.stepMs ?? 0;
   const timers = new Map<string, ReturnType<typeof setInterval>>();
   const changeListeners = new Set<() => void>();
@@ -100,6 +167,7 @@ export function createMockAi(options: MockAiOptions = {}) {
     problems: [],
     commandsPath: "/home/ada/.config/spellbar/ai-commands.toml",
     chats,
+    tools: structuredClone(tools),
   });
 
   return {
@@ -171,6 +239,12 @@ export function createMockAi(options: MockAiOptions = {}) {
       const at = commands.findIndex((candidate) => candidate.id === id);
       if (at !== -1) commands.splice(at, 1);
       changed();
+    },
+    setToolPolicy: async (key: string, policy: ToolPolicy | null) => {
+      const tool = tools.find((candidate) => candidate.key === key);
+      if (!tool) throw { kind: "notFound", message: `No tool ${key}` };
+      tool.policy = policy ?? tool.defaultPolicy;
+      return structuredClone(tools);
     },
     clearChats: async () => {
       chats = 0;

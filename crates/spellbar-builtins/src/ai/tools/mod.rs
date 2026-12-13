@@ -118,6 +118,23 @@ pub struct Tool {
     pub capabilities: Vec<String>,
     /// Runs it.
     pub runner: Arc<dyn ToolRunner>,
+    /// Approvals the tool still needs from its source (a plugin's capabilities), which the
+    /// card asks for together with the call.
+    pub consent: Option<Arc<dyn Consent>>,
+}
+
+/// Approvals a tool's source needs before the tool may run, such as a plugin's capabilities
+/// the user has not decided on yet.
+pub trait Consent: Send + Sync {
+    /// What still needs approval, one line each for the card; empty when nothing does.
+    fn pending(&self) -> Vec<String>;
+
+    /// Approves what is pending: the user allowed the call that needs it.
+    ///
+    /// # Errors
+    ///
+    /// When the approval cannot be saved.
+    fn grant(&self) -> Result<(), String>;
 }
 
 impl Tool {
@@ -466,15 +483,21 @@ impl Toolbox for HubToolbox<'_> {
                 .get(&self.chat)
                 .is_some_and(|keys| keys.contains(&tool.key))
         };
-        let ask = match policy {
-            Policy::Allow => false,
-            Policy::AskOnce => !allowed_in_chat(),
-            Policy::Ask => true,
-            Policy::Off => {
-                self.audit(tool, call, false, None);
-                return Decision::Deny("The user turned this tool off.".into());
-            }
-        };
+        let pending = tool
+            .consent
+            .as_ref()
+            .map(|consent| consent.pending())
+            .unwrap_or_default();
+        let ask = !pending.is_empty()
+            || match policy {
+                Policy::Allow => false,
+                Policy::AskOnce => !allowed_in_chat(),
+                Policy::Ask => true,
+                Policy::Off => {
+                    self.audit(tool, call, false, None);
+                    return Decision::Deny("The user turned this tool off.".into());
+                }
+            };
         if ask {
             let card = ToolCard {
                 call_id: call.id.clone(),
@@ -483,7 +506,12 @@ impl Toolbox for HubToolbox<'_> {
                 title: tool.title.clone(),
                 source: tool.source.label(),
                 arguments: pretty_arguments(&call.arguments),
-                capabilities: tool.capabilities.clone(),
+                capabilities: tool
+                    .capabilities
+                    .iter()
+                    .cloned()
+                    .chain(pending.iter().map(|line| format!("Approves: {line}")))
+                    .collect(),
             };
             match self.approver.ask(&card, cancel) {
                 Choice::Allow => {}
@@ -500,6 +528,13 @@ impl Toolbox for HubToolbox<'_> {
                         "The user denied this call.".into()
                     });
                 }
+            }
+            if !pending.is_empty()
+                && let Some(consent) = &tool.consent
+                && let Err(error) = consent.grant()
+            {
+                self.audit(tool, call, false, None);
+                return Decision::Deny(error);
             }
             if policy == Policy::AskOnce {
                 self.hub

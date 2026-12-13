@@ -1,5 +1,195 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`create > writes the ai-tool template > contents 1`] = `
+{
+  ".gitignore": "node_modules/
+*.spellbar
+# Source maps of development builds; dist/ itself is committed for the marketplace.
+dist/*.map
+",
+  "CHANGELOG.md": "# Changelog
+
+## 1.0.0
+
+- First release.
+",
+  "README.md": "# Todo
+
+To-dos in the bar.
+
+## AI Tools
+
+- **Count Text**: a tool the on-device model may call in chat.
+
+## Permissions
+
+This plugin offers tools to the on-device model (\`ai.tools\`); it asks for nothing else.
+
+## Development
+
+\`\`\`sh
+npm install
+npm run dev     # builds on save and reloads the plugin in the running app
+npm test        # runs the tests in src/*.test.tsx
+npm run lint    # checks the manifest, the code and the assets
+npm run build   # the production build in dist/
+npm run pack    # acme.todo-<version>.spellbar, for release assets and direct installs
+\`\`\`
+",
+  "biome.json": "{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": {
+    "includes": ["**", "!dist", "!node_modules"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noConsole": "off"
+      }
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
+}
+",
+  "package.json": "{
+  "name": "todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "To-dos in the bar.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "spellbar-plugin dev",
+    "build": "spellbar-plugin build",
+    "lint": "spellbar-plugin lint",
+    "test": "spellbar-plugin test",
+    "typecheck": "tsc",
+    "pack": "spellbar-plugin pack"
+  },
+  "devDependencies": {
+    "@spellbar/api": "^1.0.0",
+    "@spellbar/cli": "^1.0.0",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
+",
+  "spellbar.json": "{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/plugin-manifest.v1.json",
+  "id": "acme.todo",
+  "name": "Todo",
+  "version": "1.0.0",
+  "description": "To-dos in the bar.",
+  "author": "Acme",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "categories": ["other"],
+  "engine": "^1.0.0",
+  "capabilities": {
+    "ai.tools": true
+  },
+  "tools": [
+    {
+      "name": "count-text",
+      "title": "Count Text",
+      "description": "Counts the words, sentences and characters of a text. Use it when the user asks how long a text is.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The text to count"
+          }
+        },
+        "required": ["text"]
+      },
+      "approval": "allow"
+    }
+  ]
+}
+",
+  "src/tools/count-text.test.ts": "import { expect, test } from "vitest";
+import countText from "./count-text";
+
+test("counts words, sentences and characters", async () => {
+  await expect(countText({ text: "One two. Three!" })).resolves.toEqual({
+    words: 3,
+    sentences: 2,
+    characters: 15,
+  });
+});
+
+test("refuses an empty text", async () => {
+  await expect(countText({ text: "  " })).rejects.toThrow("empty");
+});
+",
+  "src/tools/count-text.ts": "import { defineTool } from "@spellbar/api";
+
+/**
+ * The model calls this tool with input checked against the schema in spellbar.json. What
+ * \`run\` returns goes back to the model; throw an Error to tell it what went wrong.
+ */
+export default defineTool<{ text: string }>({
+  run({ text }) {
+    const trimmed = text.trim();
+    if (!trimmed) throw new Error("The text is empty.");
+    return {
+      words: trimmed.split(/\\s+/).length,
+      sentences: trimmed.split(/[.!?]+(?:\\s|$)/).filter(Boolean).length,
+      characters: [...text].length,
+    };
+  },
+});
+",
+  "tsconfig.json": "{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["src", "node_modules/@spellbar/api/src/globals.d.ts"]
+}
+",
+}
+`;
+
+exports[`create > writes the ai-tool template > files 1`] = `
+[
+  ".gitignore",
+  "CHANGELOG.md",
+  "README.md",
+  "assets/icon.png",
+  "biome.json",
+  "package.json",
+  "spellbar.json",
+  "src/tools/count-text.test.ts",
+  "src/tools/count-text.ts",
+  "tsconfig.json",
+]
+`;
+
 exports[`create > writes the background template > contents 1`] = `
 {
   ".gitignore": "node_modules/

@@ -1,6 +1,6 @@
 /**
  * What `create` writes: a manifest, the npm and TypeScript set-up, Biome's configuration, a
- * README, an icon, and one command or widget with a test, from one of eight templates.
+ * README, an icon, and one command, widget or AI tool with a test, from one of nine templates.
  */
 
 import { CLI_COMMAND, CLI_PACKAGE, MANIFEST_FILE, SCHEMA_URL, SDK_PACKAGE } from "./brand";
@@ -16,6 +16,7 @@ export const TEMPLATES = [
   "tray",
   "widget",
   "canvas-widget",
+  "ai-tool",
 ] as const;
 export type Template = (typeof TEMPLATES)[number];
 
@@ -28,6 +29,7 @@ export const TEMPLATE_DESCRIPTIONS: Record<Template, string> = {
   tray: "a menu in the menu bar or tray",
   widget: "a widget for the bar's widget row, the desktop and the dock",
   "canvas-widget": "a widget drawn with your own HTML, CSS and JavaScript",
+  "ai-tool": "a tool the on-device model may call in chat",
 };
 
 /** Templates that make a widget instead of a command. */
@@ -35,7 +37,10 @@ export function isWidgetTemplate(template: Template): boolean {
   return template === "widget" || template === "canvas-widget";
 }
 
-const MODES: Record<Exclude<Template, "widget" | "canvas-widget">, CommandMode> = {
+/** Templates that make something other than a command. */
+type NotCommand = "widget" | "canvas-widget" | "ai-tool";
+
+const MODES: Record<Exclude<Template, NotCommand>, CommandMode> = {
   list: "view",
   detail: "view",
   form: "view",
@@ -148,6 +153,24 @@ function manifest(spec: PluginSpec): string {
     ];
     return json(value);
   }
+  if (spec.template === "ai-tool") {
+    value.capabilities = { "ai.tools": true };
+    value.tools = [
+      {
+        name: commandName(spec),
+        title: spec.commandTitle,
+        description:
+          "Counts the words, sentences and characters of a text. Use it when the user asks how long a text is.",
+        input: {
+          type: "object",
+          properties: { text: { type: "string", description: "The text to count" } },
+          required: ["text"],
+        },
+        approval: "allow",
+      },
+    ];
+    return json(value);
+  }
   const mode = MODES[spec.template];
   const command: Record<string, unknown> = {
     name: commandName(spec),
@@ -232,13 +255,17 @@ function readme(spec: PluginSpec): string {
 
 ${spec.description}
 
-## ${isWidgetTemplate(spec.template) ? "Widgets" : "Commands"}
+## ${isWidgetTemplate(spec.template) ? "Widgets" : spec.template === "ai-tool" ? "AI Tools" : "Commands"}
 
 - **${spec.commandTitle}**: ${TEMPLATE_DESCRIPTIONS[spec.template]}.
 
 ## Permissions
 
-This plugin asks for no capabilities.
+${
+  spec.template === "ai-tool"
+    ? "This plugin offers tools to the on-device model (`ai.tools`); it asks for nothing else."
+    : "This plugin asks for no capabilities."
+}
 
 ## Development
 
@@ -717,10 +744,7 @@ test("the script talks to the app only through the bridge", () => {
 `;
 }
 
-const COMMANDS: Record<
-  Exclude<Template, "widget" | "canvas-widget">,
-  (spec: PluginSpec) => [string, string]
-> = {
+const COMMANDS: Record<Exclude<Template, NotCommand>, (spec: PluginSpec) => [string, string]> = {
   list: listCommand,
   detail: detailCommand,
   form: formCommand,
@@ -728,6 +752,47 @@ const COMMANDS: Record<
   background: backgroundCommand,
   tray: trayCommand,
 };
+
+// --- AI tools -------------------------------------------------------------------------
+
+function aiTool(spec: PluginSpec): [string, string] {
+  const name = commandName(spec);
+  return [
+    `import { defineTool } from "${SDK_PACKAGE}";
+
+/**
+ * The model calls this tool with input checked against the schema in spellbar.json. What
+ * \`run\` returns goes back to the model; throw an Error to tell it what went wrong.
+ */
+export default defineTool<{ text: string }>({
+  run({ text }) {
+    const trimmed = text.trim();
+    if (!trimmed) throw new Error("The text is empty.");
+    return {
+      words: trimmed.split(/\\s+/).length,
+      sentences: trimmed.split(/[.!?]+(?:\\s|$)/).filter(Boolean).length,
+      characters: [...text].length,
+    };
+  },
+});
+`,
+    `import { expect, test } from "vitest";
+import countText from "./${name}";
+
+test("counts words, sentences and characters", async () => {
+  await expect(countText({ text: "One two. Three!" })).resolves.toEqual({
+    words: 3,
+    sentences: 2,
+    characters: 15,
+  });
+});
+
+test("refuses an empty text", async () => {
+  await expect(countText({ text: "  " })).rejects.toThrow("empty");
+});
+`,
+  ];
+}
 
 /** Colours of the placeholder icon, picked by the plugin ID. */
 const PALETTE: [string, string][] = [
@@ -771,6 +836,14 @@ export function pluginFiles(spec: PluginSpec): Map<string, string | Buffer> {
       [`assets/${name}/widget.js`, CANVAS_SCRIPT],
       ["src/raw.d.ts", RAW_TYPES],
       [`src/${name}.test.ts`, canvasTest(spec)],
+    ]);
+  }
+  if (spec.template === "ai-tool") {
+    const [source, test] = aiTool(spec);
+    return new Map([
+      ...common,
+      [`src/tools/${name}.ts`, source],
+      [`src/tools/${name}.test.ts`, test],
     ]);
   }
   const extension = spec.template === "no-view" || spec.template === "background" ? "ts" : "tsx";

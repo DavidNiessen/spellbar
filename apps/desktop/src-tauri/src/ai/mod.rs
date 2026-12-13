@@ -7,6 +7,7 @@
 
 pub mod chat;
 pub mod ipc;
+pub mod tools;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -20,7 +21,6 @@ use spellbar_ai::ipc::{GenerateRequest, ModelSpec, Sampling};
 use spellbar_ai::manifest::{self, Manifest, ModelEntry};
 use spellbar_ai::models::{HttpSource, ModelStatus, ModelStore, Progress, Source};
 use spellbar_ai::{AiHost, HostConfig, Sink, hardware};
-use spellbar_builtins::ai::tools::builtin::{self as builtin_tools, BuiltinTools};
 use spellbar_builtins::ai::tools::{Choice, ToolCard, ToolHub};
 use spellbar_builtins::ai::{Ai, AiCommandHost, AiCommandStore, Assistant, Request};
 use spellbar_builtins::general::Ai as AiSettings;
@@ -145,7 +145,7 @@ pub fn start(
     let tools = Arc::new(ToolHub::new(Some(UserFile::new(
         config_dir.join(TOOLS_FILE),
     ))));
-    tools.add_provider(Arc::new(BuiltinTools(vec![builtin_tools::current_time()])));
+    tools::add_spellbar_tools(app, &tools);
     let chats = open_chats(&chats_path, settings.keep_chats);
 
     let runtime = Arc::new_cyclic(|weak: &std::sync::Weak<AiRuntime>| {

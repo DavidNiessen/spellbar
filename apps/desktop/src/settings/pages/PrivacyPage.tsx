@@ -23,10 +23,12 @@ import {
   type Period,
   STORE_TEXT,
   storeSummary,
+  TOOL_POLICIES,
   timeAgo,
   timeUntil,
 } from "../privacy";
 import type {
+  AiToolRow,
   AuditQuery,
   AuditRow,
   CapabilityUseRow,
@@ -124,6 +126,21 @@ export function PrivacyPage() {
           />
         ))
       )}
+      {overview.aiTools.length > 0 ? (
+        <Section
+          title="Model Tools"
+          description="What the on-device model may do in chat, and when it last asked. Calls are in the audit log under Model Tools."
+        >
+          {overview.aiTools.map((tool) => (
+            <AiToolPrivacyRow
+              key={tool.key}
+              tool={tool}
+              now={now}
+              onChange={(policy) => change(() => backend.setToolPolicy(tool.key, policy))}
+            />
+          ))}
+        </Section>
+      ) : null}
       {overview.pluginsAvailable ? (
         <AuditLog
           plugins={overview.plugins}
@@ -321,6 +338,39 @@ function CapabilityRow({
           Revoke
         </Button>
       ) : null}
+    </SettingRow>
+  );
+}
+
+function AiToolPrivacyRow({
+  tool,
+  now,
+  onChange,
+}: {
+  tool: AiToolRow;
+  now: number;
+  onChange(policy: AiToolRow["policy"]): void;
+}) {
+  const facts = [
+    tool.source,
+    tool.lastUsed == null ? "Never called" : `Last called ${timeAgo(tool.lastUsed, now)}`,
+    ...tool.capabilities,
+  ];
+  const id = `privacy-tool-${tool.key}`;
+  return (
+    <SettingRow
+      id={id}
+      label={tool.title}
+      controlId={`${id}-policy`}
+      description={<span className={styles.privacyFacts}>{facts.join(" · ")}</span>}
+    >
+      <Select
+        id={`${id}-policy`}
+        label={`${tool.title}: approval`}
+        value={tool.policy}
+        options={TOOL_POLICIES}
+        onChange={onChange}
+      />
     </SettingRow>
   );
 }

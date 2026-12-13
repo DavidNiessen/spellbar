@@ -5,6 +5,7 @@ export type {
   AiCommandRow,
   AiModel_Serialize as AiModel,
   AiState_Serialize as AiState,
+  AiToolRow_Serialize as AiToolRow,
   AppChoice,
   AppInfo,
   AuditQuery_Deserialize as AuditQuery,
@@ -45,6 +46,7 @@ export type {
   PimSource_Serialize as PimSource,
   PimStatus_Serialize as PimStatus,
   PluginPrivacyRow_Serialize as PluginPrivacyRow,
+  Policy as ToolPolicy,
   PrivacyOverview_Serialize as PrivacyOverview,
   Problem,
   Progress as ModelProgress,
@@ -71,4 +73,6 @@ export type {
   Theme,
   ThemeFileState,
   ThemeOrigin,
+  ToolInfo,
+  ToolSource,
 } from "../ipc/bindings.gen";

@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use spellbar_broker::{AuditEntry, AuditFilter};
+use spellbar_builtins::ai::tools::Policy;
 use spellbar_builtins::general::SettingChange;
 use spellbar_builtins::plugins::{CapabilityState, CapabilityUse, PluginPrivacy, Plugins};
 use spellbar_core::providers::Command;
@@ -66,6 +67,26 @@ pub struct PrivacyOverview {
     pub audit_bytes: f64,
     /// The data Spellbar keeps itself.
     pub stores: Vec<DataStore>,
+    /// The tools the on-device model may call, and when each was last called.
+    pub ai_tools: Vec<AiToolRow>,
+}
+
+/// A tool the on-device model may call.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiToolRow {
+    /// Its stable key, for Settings › AI.
+    pub key: String,
+    /// Its title.
+    pub title: String,
+    /// Who offers it: Spellbar, a plugin's name or an MCP server.
+    pub source: String,
+    /// How its calls are approved.
+    pub policy: Policy,
+    /// What it may reach.
+    pub capabilities: Vec<String>,
+    /// When the model last called it, allowed or not, in milliseconds since the Unix epoch.
+    pub last_used: Option<f64>,
 }
 
 /// A plugin on the dashboard.
@@ -388,6 +409,49 @@ fn data_stores(state: &AppState, data_dir: Option<&Path>) -> Vec<DataStore> {
     ]
 }
 
+/// Entries of the audit log looked at for when each tool was last called.
+const TOOL_AUDIT_PAGE: usize = 500;
+
+/// The AI tools and when the model last called each, from the audit log.
+fn ai_tools(state: &AppState) -> Vec<AiToolRow> {
+    let Some(ai) = &state.ai else {
+        return Vec::new();
+    };
+    let calls = state
+        .plugins
+        .as_ref()
+        .and_then(|plugins| {
+            let filter = AuditFilter {
+                capability: Some(spellbar_builtins::plugins::tools::AI_TOOLS.into()),
+                ..AuditFilter::default()
+            };
+            plugins
+                .audit(&filter, TOOL_AUDIT_PAGE)
+                .inspect_err(|error| log::warn!("cannot read the audit log: {error}"))
+                .ok()
+        })
+        .unwrap_or_default();
+    ai.tools
+        .all()
+        .into_iter()
+        .map(|tool| {
+            let owner = tool.source.audit_id();
+            let last_used = calls
+                .iter()
+                .find(|entry| entry.plugin == owner && entry.detail == tool.title)
+                .map(|entry| number(entry.time));
+            AiToolRow {
+                policy: ai.tools.policy(&tool.key, tool.default_policy),
+                key: tool.key,
+                title: tool.title,
+                source: tool.source.label(),
+                capabilities: tool.capabilities,
+                last_used,
+            }
+        })
+        .collect()
+}
+
 /// Plugins, their capabilities, data and schedules, and Spellbar's own data.
 #[tauri::command]
 pub async fn privacy_overview(
@@ -396,18 +460,21 @@ pub async fn privacy_overview(
 ) -> Result<PrivacyOverview, CommandError> {
     let data_dir: Option<PathBuf> = app.path().app_data_dir().ok();
     let stores = data_stores(&state, data_dir.as_deref());
+    let ai_tools = ai_tools(&state);
     Ok(match &state.plugins {
         Some(plugins) => PrivacyOverview {
             plugins_available: true,
             plugins: plugins.privacy().into_iter().map(plugin_row).collect(),
             audit_bytes: number(plugins.audit_size()),
             stores,
+            ai_tools,
         },
         None => PrivacyOverview {
             plugins_available: false,
             plugins: Vec::new(),
             audit_bytes: 0.0,
             stores,
+            ai_tools,
         },
     })
 }

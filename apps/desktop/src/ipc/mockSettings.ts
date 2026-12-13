@@ -891,6 +891,12 @@ export function createMockSettingsBackend({
     },
     ...store,
     ...ai,
+    async setToolPolicy(key, policy) {
+      const tools = await ai.setToolPolicy(key, policy);
+      const tool = tools.find((candidate) => candidate.key === key);
+      if (tool) privacy.setToolPolicy(key, tool.policy);
+      return tools;
+    },
     ...themes,
     async storeCatalogue() {
       return { ...(await store.storeCatalogue()), themes: themes.catalogueThemes() };

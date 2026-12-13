@@ -70,10 +70,6 @@ pub struct AppState {
     /// could not be opened.
     pub ai: Option<Arc<crate::ai::AiRuntime>>,
     /// Timers and stopwatches, ticking; `None` when they could not start.
-    #[expect(
-        dead_code,
-        reason = "only held, so the timers tick as long as the app runs"
-    )]
     timers: Option<Arc<spellbar_builtins::timers::Timers>>,
     /// Widgets on the bar's row, the desktop and the dock; `None` when the config folder
     /// could not be opened.
@@ -167,6 +163,9 @@ impl AppState {
 
         let (scripts, automations) = start_automations(app, &engine, &output, &initial);
         let (plugins, store) = start_plugins(app, &engine, &output, &initial);
+        if let (Some(ai), Some(plugins)) = (&ai, &plugins) {
+            crate::ai::tools::add_plugin_tools(&ai.tools, plugins);
+        }
         let widgets = crate::widgets::start(
             app,
             crate::widgets::Sources {
@@ -222,6 +221,11 @@ impl AppState {
     /// Favorites, aliases and hotkeys of items, once they could be set up.
     pub fn items(&self) -> Option<&Arc<spellbar_builtins::customize::ItemSettings>> {
         self.customize.as_ref().map(|runtime| &runtime.items)
+    }
+
+    /// Timers and stopwatches, once they could start.
+    pub fn timers(&self) -> Option<&Arc<spellbar_builtins::timers::Timers>> {
+        self.timers.as_ref()
     }
 
     /// Whether typing is watched (text expansion, paste sequences). On macOS the monitor

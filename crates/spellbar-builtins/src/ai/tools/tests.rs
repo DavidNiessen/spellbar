@@ -191,3 +191,150 @@ fn the_clock_answers() {
         .expect("time");
     assert!(text.contains("time zone"), "{text}");
 }
+
+#[derive(Default)]
+struct FakeServices {
+    snippets: Mutex<Vec<(String, String, String)>>,
+    opened: Mutex<Vec<(String, Vec<String>)>>,
+}
+
+impl builtin::Services for FakeServices {
+    fn search_files(&self, query: &str, limit: usize) -> Result<Vec<String>, String> {
+        Ok((1..=limit.min(2))
+            .map(|n| format!("/home/ada/{query}-{n}.md"))
+            .collect())
+    }
+
+    fn clipboard_history(&self, count: usize) -> Result<Vec<String>, String> {
+        Ok(["latest", "older", "oldest"]
+            .into_iter()
+            .take(count)
+            .map(str::to_owned)
+            .collect())
+    }
+
+    fn calendar_today(&self) -> Result<Vec<String>, String> {
+        Err("Calendars are off in Settings › Contacts & Calendar.".into())
+    }
+
+    fn quicklinks(&self) -> Vec<(String, String)> {
+        vec![("Docs".into(), "https://docs.example.com?q={Query}".into())]
+    }
+
+    fn open_quicklink(&self, name: &str, arguments: &[String]) -> Result<String, String> {
+        self.opened
+            .lock()
+            .expect("lock")
+            .push((name.to_owned(), arguments.to_vec()));
+        Ok(format!("Opened {name}"))
+    }
+
+    fn create_snippet(&self, name: &str, text: &str, keyword: &str) -> Result<String, String> {
+        self.snippets
+            .lock()
+            .expect("lock")
+            .push((name.into(), text.into(), keyword.into()));
+        Ok(name.to_owned())
+    }
+
+    fn timers(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn start_timer(&self, request: &str) -> Result<String, String> {
+        if request.contains("minutes") {
+            Ok("Tea ends at 15:10".into())
+        } else {
+            Err("Name a duration or a time".into())
+        }
+    }
+}
+
+fn run(tools: &[Tool], name: &str, arguments: &Value) -> Result<String, String> {
+    let tool = tools
+        .iter()
+        .find(|tool| tool.spec.name == name)
+        .expect("a tool");
+    spellbar_ai::agent::check_arguments(&tool.spec, &arguments.to_string())?;
+    tool.runner.run(arguments, &CancelToken::default())
+}
+
+#[test]
+fn spellbar_tools_reach_the_app_through_services() {
+    let fake = Arc::new(FakeServices::default());
+    let services: Arc<dyn builtin::Services> = fake.clone();
+    let tools = builtin::SpellbarTools(services).tools();
+    let names: Vec<&str> = tools.iter().map(|tool| tool.spec.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "current_time",
+            "search_files",
+            "read_clipboard_history",
+            "calendar_today",
+            "open_quicklink",
+            "create_snippet",
+            "list_timers",
+            "start_timer"
+        ]
+    );
+    let policy = |name: &str| {
+        tools
+            .iter()
+            .find(|tool| tool.spec.name == name)
+            .map(|tool| tool.default_policy)
+    };
+    assert_eq!(policy("search_files"), Some(Policy::Allow));
+    assert_eq!(policy("read_clipboard_history"), Some(Policy::Ask));
+    assert_eq!(policy("create_snippet"), Some(Policy::AskOnce));
+
+    assert_eq!(
+        run(
+            &tools,
+            "search_files",
+            &json!({"query": "notes", "limit": 5})
+        ),
+        Ok("/home/ada/notes-1.md\n/home/ada/notes-2.md".into())
+    );
+    assert!(run(&tools, "search_files", &json!({})).is_err());
+    assert_eq!(
+        run(&tools, "read_clipboard_history", &json!({"count": 2})),
+        Ok("1. latest\n2. older".into())
+    );
+    assert!(
+        run(&tools, "calendar_today", &json!({}))
+            .expect_err("off")
+            .contains("Settings")
+    );
+    let open = tools
+        .iter()
+        .find(|tool| tool.spec.name == "open_quicklink")
+        .expect("tool");
+    assert!(open.spec.description.contains("Quicklinks: Docs."));
+    run(
+        &tools,
+        "open_quicklink",
+        &json!({"name": "Docs", "arguments": ["tauri"]}),
+    )
+    .expect("opened");
+    assert_eq!(
+        fake.opened.lock().expect("lock")[0],
+        ("Docs".into(), vec!["tauri".into()])
+    );
+    assert_eq!(
+        run(
+            &tools,
+            "create_snippet",
+            &json!({"name": "Sig", "text": "Best, Ada", "keyword": ";sig"})
+        ),
+        Ok("Saved the snippet “Sig”.".into())
+    );
+    assert_eq!(
+        run(&tools, "list_timers", &json!({})),
+        Ok("No timers.".into())
+    );
+    assert_eq!(
+        run(&tools, "start_timer", &json!({"request": "10 minutes tea"})),
+        Ok("Tea ends at 15:10".into())
+    );
+}

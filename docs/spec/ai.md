@@ -91,7 +91,7 @@ the script recomputes both from the files uploaded.
 | AI-2 | Quick AI | Tab on a root query that names no scope sends it to the model; the answer streams into a Detail view with Markdown; ↵ (or ⌘J) continues in chat, ⌘↵ copies, ⌘R regenerates, ⌘. stops. |
 | AI-3 | Chat | Separate window: sidebar history with search over titles and messages, rename, delete, regenerate, copy, stop, instructions per chat, attachments (clipboard, the selection offered when opened from the bar), Markdown with tables. Stored locally in SQLite. Keyboard: ↵ sends, ⌘N new, ⌘F search, ⌘↑/⌘↓ switch, ⌘E rename, ⌘⌫ delete, ⌘I instructions, ⌘⇧V attach clipboard. Planned: pin, branch from any message, file and note attachments, `@` mentions, code highlighting. |
 | AI-4 | AI commands | Built-ins: fix spelling and grammar, improve, shorter, longer, change tone, summarise, explain, translate. The user's prompts in `ai-commands.toml` with the shared placeholders (edited in Settings › AI); output in a view (rewrites show a word diff), copied, pasted, or replacing the selection. |
-| AI-5 | Tools | Plugin tools are typed functions. The model sees a short list (selected by embeddings for the current request), calls them with schema-valid input, and the broker checks capabilities. Tools marked `confirm` show a confirmation card first. |
+| AI-5 | Tools | Spellbar's own tools (current time, search files, read clipboard history, today's calendar, open a quicklink, create a snippet, list and start timers) and plugin tools, typed functions declared in the manifest (extensions spec §4.4). The model calls them with schema-checked input; each tool has an approval (always ask, ask once per chat, allow, off) set in Settings › AI › Tools, and calls that ask show a card in the chat. Plugin tools run in the plugin host with only `ai.tools` and the capabilities they list, approved on the card when still undecided. Planned: a short list selected by embeddings when there are many tools. |
 | AI-6 | MCP | Client for local MCP servers over stdio; optional server on `127.0.0.1` exposing selected tools to other local agents, protected by a per-client token. |
 | AI-7 | Other providers | Optional OpenAI-compatible endpoint (for example a local inference server on the network). Off by default. Requests are shown in the privacy dashboard. |
 | AI-9 | Translation | Two-pane translator and inline "… in French" in root search, using the chat model. |
@@ -115,7 +115,8 @@ smaller model when the larger one is too slow.
   external provider (AI-7).
 - Chat history can be turned off (`[ai] keep-chats`) or deleted in Settings › AI. Planned:
   deleting it automatically after a period.
-- Planned with tools (AI-5): the privacy dashboard lists every tool call.
+- Every tool call, allowed or not, is in the audit log under `ai.tools`; the privacy
+  dashboard lists the tools with when each was last called and its approval.
 
 ## 7. Evaluation
 
@@ -133,4 +134,5 @@ thresholds on the reference hardware tiers.
   plus crash, idle and cancel tests with a scripted model (`*.scripted.json`, only with
   `SPELLBAR_AI_SCRIPTED` set). `SPELLBAR_AI_TEST_MODEL=/path/model.gguf` also runs a real model.
 - `spellbar-builtins` tests Quick AI, the writing tools and the user's commands with a fake
-  assistant; the desktop UI tests use mock backends.
+  assistant, the tool hub's policies and cards, Spellbar's tools over fake services and
+  plugin tools against the broker; the desktop UI tests use mock backends.

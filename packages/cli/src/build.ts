@@ -1,7 +1,7 @@
 /**
- * `build`: checks the manifest, bundles every command into `dist/<command>.js` (and every
- * template widget into `dist/widgets/<widget>.js`) for
- * production and reports capability hints. The output depends only on the sources, so the
+ * `build`: checks the manifest, bundles every command into `dist/<command>.js` (every
+ * template widget into `dist/widgets/<widget>.js` and every AI tool into
+ * `dist/tools/<tool>.js`) for production and reports capability hints. The output depends only on the sources, so the
  * marketplace's CI rebuilds the same bytes.
  */
 
@@ -53,9 +53,11 @@ export async function buildProject(project: Project): Promise<BuildResult> {
   for (const name of readdirSync(dist).sort()) {
     if (name.endsWith(".js")) outputs[name.slice(0, -3)] = join(dist, name);
   }
-  const widgets = join(dist, "widgets");
-  for (const name of existsSync(widgets) ? readdirSync(widgets).sort() : []) {
-    if (name.endsWith(".js")) outputs[`widgets/${name.slice(0, -3)}`] = join(widgets, name);
+  for (const kind of ["widgets", "tools"]) {
+    const folder = join(dist, kind);
+    for (const name of existsSync(folder) ? readdirSync(folder).sort() : []) {
+      if (name.endsWith(".js")) outputs[`${kind}/${name.slice(0, -3)}`] = join(folder, name);
+    }
   }
   return { ok: !problems.some((problem) => problem.severity === "error"), problems, outputs };
 }
@@ -68,11 +70,13 @@ export async function buildCommand(folder: string): Promise<number> {
   if (!result.ok) return 1;
   const names = Object.keys(result.outputs);
   const widgets = names.filter((name) => name.startsWith("widgets/")).length;
-  const count = names.length - widgets;
+  const tools = names.filter((name) => name.startsWith("tools/")).length;
+  const count = names.length - widgets - tools;
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   const built = [
-    count || !widgets ? plural(count, "command") : null,
+    count || (!widgets && !tools) ? plural(count, "command") : null,
     widgets ? plural(widgets, "widget") : null,
+    tools ? plural(tools, "AI tool") : null,
   ].filter(Boolean);
   say(
     `${green("✓")} built ${bold(project.manifest?.name ?? project.root)}: ${built.join(" and ")} in dist/`,

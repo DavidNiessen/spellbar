@@ -160,3 +160,8 @@
 .problemLine + .command {
   border-top: 1px solid var(--g-separator);
 }
+
+.toolCapabilities {
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-sm);
+}

@@ -29,6 +29,7 @@ mod privacy;
 pub mod scheduler;
 pub mod storage;
 mod system;
+pub mod tools;
 pub mod tray;
 pub mod view;
 pub mod widget;
@@ -919,7 +920,7 @@ impl Plugins {
                 open.rebind(view, state);
                 Ok(())
             }
-            (Ok(RunOutcome::Done | RunOutcome::View { .. }), _) => {
+            (Ok(RunOutcome::Done | RunOutcome::Value { .. } | RunOutcome::View { .. }), _) => {
                 Err(Some(format!("{name}: {} rendered no view", command.title)))
             }
             (Ok(RunOutcome::Failed { error }), _) => {
@@ -1154,7 +1155,7 @@ impl Plugins {
         let opened = open_bar_view(api, plugin, &package.root, &result);
         let effects = api.end(plugin);
         match result {
-            Ok(RunOutcome::Done) => {
+            Ok(RunOutcome::Done | RunOutcome::Value { .. }) => {
                 let otherwise = if command.mode == CommandMode::Background {
                     // Its subtitle may have changed.
                     self.rebuild_items();
@@ -1391,7 +1392,7 @@ impl Plugins {
         api.end(plugin);
         let name = &package.manifest.name;
         let error = match result {
-            Ok(RunOutcome::Done) => {
+            Ok(RunOutcome::Done | RunOutcome::Value { .. }) => {
                 log::debug!("{plugin}/{} ran in the background", command.name);
                 None
             }
@@ -1437,7 +1438,7 @@ impl Plugins {
                 lock(&api.views).insert((plugin.clone(), view), Arc::new(state));
                 (Some(view), None)
             }
-            Ok(RunOutcome::Done) => (None, None),
+            Ok(RunOutcome::Done | RunOutcome::Value { .. }) => (None, None),
             Ok(RunOutcome::Failed { error }) => {
                 (None, Some(self.failure_message(plugin, name, &error)))
             }
