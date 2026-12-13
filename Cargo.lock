@@ -7156,6 +7156,7 @@ dependencies = [
  "spellbar-content",
  "spellbar-core",
  "spellbar-emoji",
+ "spellbar-flows",
  "spellbar-index",
  "spellbar-mcp",
  "spellbar-placeholders",

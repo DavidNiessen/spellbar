@@ -133,7 +133,13 @@ pub struct ClipboardService {
     image_jobs: Mutex<Option<Sender<i64>>>,
     /// Open history views, told when an image was read.
     views: Mutex<Vec<ViewNotifier>>,
+    /// Told the text of each copy made elsewhere, such as workflows with a clipboard
+    /// trigger.
+    copy_listeners: Mutex<Vec<CopyListener>>,
 }
+
+/// Hears the text of a copy.
+type CopyListener = Arc<dyn Fn(&str) + Send + Sync>;
 
 impl fmt::Debug for ClipboardService {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -159,6 +165,7 @@ impl ClipboardService {
             recognizer: RwLock::new(None),
             image_jobs: Mutex::new(None),
             views: Mutex::new(Vec::new()),
+            copy_listeners: Mutex::new(Vec::new()),
         });
         service.set_excluded_apps(DEFAULT_EXCLUDED_APPS.iter().copied());
         service.reload();
@@ -308,6 +315,40 @@ impl ClipboardService {
         Ok(watcher)
     }
 
+    /// Calls `listener` with the text of every copy made in another application that the
+    /// privacy settings let through, while a watcher runs ([`Self::watch`] or
+    /// [`Self::watch_copies`]).
+    pub fn on_copy(&self, listener: impl Fn(&str) + Send + Sync + 'static) {
+        lock(&self.copy_listeners).push(Arc::new(listener));
+    }
+
+    /// Watches the clipboard only for [`Self::on_copy`] listeners, recording nothing: for
+    /// when clipboard history is off but something still follows copies. The same privacy
+    /// settings apply.
+    pub fn watch_copies(self: &Arc<Self>) -> spellbar_platform::Result<Watcher> {
+        let filter = Arc::clone(self);
+        let listener = Arc::clone(self);
+        let read_marked = Arc::clone(&self.read_marked);
+        Watcher::start_with(
+            move || read_marked.load(Ordering::Relaxed),
+            move |app| !filter.is_excluded(app),
+            move |change| {
+                if let Change::Copied { contents, .. } = &change
+                    && let Some(text) = &contents.text
+                {
+                    listener.tell_copy(text);
+                }
+            },
+        )
+    }
+
+    fn tell_copy(&self, text: &str) {
+        let listeners: Vec<CopyListener> = lock(&self.copy_listeners).clone();
+        for listener in listeners {
+            listener(text);
+        }
+    }
+
     /// Applies the user's privacy settings (CLIP-2): the applications whose copies are not
     /// read, and whether to skip passwords, which covers copies marked as concealed or
     /// transient and the known password managers ([`DEFAULT_EXCLUDED_APPS`]).
@@ -431,6 +472,9 @@ impl ClipboardService {
             .take();
         if own == Some(identity_hash(&encoded.identity)) {
             return;
+        }
+        if let Some(text) = &contents.text {
+            self.tell_copy(text);
         }
         self.copied_elsewhere();
         let mut formats: Vec<(&str, &[u8])> = encoded

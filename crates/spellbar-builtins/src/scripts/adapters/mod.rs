@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use spellbar_core::{ActionError, ActionOutcome, Outcome, ToastStyle};
 
-pub use items::{ActionKind, ScriptAction, ScriptItem, ScriptList};
+pub use items::{ActionKind, ScriptAction, ScriptItem, ScriptList, ViewOptions};
 pub use list::{AdapterListView, Format};
 pub use rpc::{RpcClient, RpcView};
 
