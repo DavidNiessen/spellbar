@@ -11,6 +11,7 @@
 //! | `frecency` | 0–60 | Learned for this query prefix: `60 · s / (s + 1)`, `s` = decayed selections |
 //! | `usage` | 0–12 | Global usage: `12 · s / (s + 2)`, `s` = decayed selections with any query |
 //! | `favorite` | 5 | The item is a favorite |
+//! | `context` | 0–24 | Picked before in this context (BAR-15): `24 · s / (s + 2)`, `s` = decayed picks under the context key where the item was picked most |
 //!
 //! Only the best of `title`, `keywords` and `subtitle` counts (the others are reported as 0),
 //! so an item does not win by matching the same text twice.
@@ -39,7 +40,10 @@
 //! title match beats a keyword match of the same quality, as the spec orders them. Frecency is
 //! deliberately strong enough (up to 60) to reorder good matches after a few selections, and
 //! even to lift a decent fuzzy match above a better one the user never picks: that is what
-//! "learned per query" means. Global usage only breaks near-ties.
+//! "learned per query" means. Global usage only breaks near-ties. Context (the application,
+//! web site or repository in front, or a selection) is worth less than frecency but more
+//! than usage: it reorders close matches toward what the user picks in that situation,
+//! without hiding what they typed for.
 
 use serde::{Deserialize, Serialize};
 
@@ -90,6 +94,10 @@ pub struct Weights {
     pub usage_half: f64,
     /// Boost for favorites.
     pub favorite: f64,
+    /// Most points from picks in the current context (BAR-15).
+    pub context: f64,
+    /// Decayed picks in the context at which it gives half its points.
+    pub context_half: f64,
 }
 
 impl Default for Weights {
@@ -115,6 +123,8 @@ impl Default for Weights {
             usage: 12.0,
             usage_half: 2.0,
             favorite: 5.0,
+            context: 24.0,
+            context_half: 2.0,
         }
     }
 }
@@ -126,6 +136,10 @@ impl Weights {
 
     pub(crate) fn usage_points(&self, selections: f64) -> f64 {
         saturate(self.usage, selections, self.usage_half)
+    }
+
+    pub(crate) fn context_points(&self, selections: f64) -> f64 {
+        saturate(self.context, selections, self.context_half)
     }
 
     /// The share of the keyword or subtitle points for a word-prefix match with this
@@ -209,6 +223,10 @@ pub struct ScoreBreakdown {
     pub usage: f64,
     /// Points for being a favorite.
     pub favorite: f64,
+    /// Points for being picked before in the current context (BAR-15).
+    pub context: f64,
+    /// The context those points come from, such as "in Firefox".
+    pub context_reason: Option<String>,
     /// Which text matched.
     pub matched_field: MatchedField,
     /// The query equals the alias.
@@ -237,6 +255,7 @@ impl ScoreBreakdown {
             + self.frecency
             + self.usage
             + self.favorite
+            + self.context
     }
 }
 
@@ -251,6 +270,7 @@ mod tests {
         assert!((w.frecency_points(1.0) - 30.0).abs() < 1e-9);
         assert!(w.frecency_points(100.0) < w.frecency);
         assert!((w.usage_points(2.0) - 6.0).abs() < 1e-9);
+        assert!((w.context_points(2.0) - 12.0).abs() < 1e-9);
     }
 
     #[test]
@@ -278,7 +298,8 @@ mod tests {
         let w = Weights::default();
         let best_text = w.title + w.title_exact + w.title_prefix + w.acronym;
         assert!(w.alias_exact > w.alias_prefix + w.alias_prefix_coverage + best_text);
-        assert!(w.alias_prefix > best_text + w.frecency + w.usage + w.favorite);
+        assert!(w.alias_prefix > best_text + w.frecency + w.usage + w.favorite + w.context);
+        assert!(w.frecency > w.context && w.context > w.usage);
         assert!(w.title > w.keyword + w.keyword_exact);
         assert!(w.keyword > w.subtitle);
     }

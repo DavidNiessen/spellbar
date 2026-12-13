@@ -22,6 +22,8 @@ pub enum SectionKind {
     TopResult,
     /// Pinned items (empty state).
     Favorites,
+    /// Items the user picks in the current context (empty state, BAR-15).
+    Suggested,
     /// Recently used items (empty state).
     Recent,
     /// Applications.
@@ -55,6 +57,7 @@ impl SectionKind {
             Self::Answer => "Answer",
             Self::TopResult => "Top Result",
             Self::Favorites => "Favorites",
+            Self::Suggested => "Suggested",
             Self::Recent => "Recent",
             Self::Applications => "Applications",
             Self::Commands => "Commands",
