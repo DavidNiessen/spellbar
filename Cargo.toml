@@ -124,7 +124,7 @@ jsonschema = { version = "0.65", default-features = false }
 gix = { version = "0.91", default-features = false, features = ["sha1", "revision", "blocking-http-transport-reqwest"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "blocking"] }
 minisign-verify = "0.3"
-ed25519-dalek = { version = "2", features = ["rand_core"] }
+ed25519-dalek = { version = "3", features = ["rand_core"] }
 blake2 = "0.10"
 llama-cpp-2 = { version = "0.1.161", default-features = false, features = ["common"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
