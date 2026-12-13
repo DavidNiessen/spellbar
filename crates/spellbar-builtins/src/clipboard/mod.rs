@@ -7,12 +7,17 @@
 //! since the store cannot search encrypted content. The "Clipboard History" command opens a
 //! [`ClipboardView`] over the service.
 //!
+//! Copied images are read in the background (CLIP-3, [`image_text`]): the text in them,
+//! through the system's text recognition, and their QR codes are stored with the clip,
+//! encrypted, so image clips are found by their words, copied as text and their codes opened.
+//!
 //! Privacy: copies that password managers mark as concealed or transient are never read
 //! (the watcher checks the marks first), and copies made while an
 //! [excluded application](ClipboardService::set_excluded_apps) is in front are not read
 //! either. The default exclusions are common password managers.
 
 mod content;
+pub mod image_text;
 mod sequence;
 mod view;
 
@@ -21,17 +26,20 @@ use std::fmt;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard};
+use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, Weak};
 
 use spellbar_core::protocol::{ActionSpec as Action, Icon};
 use spellbar_core::providers::{Command, CommandsProvider};
 use spellbar_core::{
     ActionContext, ActionError, ActionOutcome, Confirmation, Outcome, SectionKind, ToastStyle,
+    ViewNotifier,
 };
 use spellbar_platform::clipboard::{Change, Contents, SourceApp, Watcher};
 use spellbar_store::{ClipKind, ClipMeta, ClipboardHistory, NewClip};
 
 pub use content::parse_color;
+pub use image_text::{SystemTextRecognizer, TextRecognizer};
 pub use sequence::{SETTLE as SEQUENCE_SETTLE, SequenceStatus};
 pub use view::ClipboardView;
 
@@ -41,6 +49,8 @@ const SEARCH_CHARS: usize = 16 * 1024;
 /// Size format: the image's dimensions as `"<width>x<height>"`, so listing images does not
 /// need to decrypt them.
 const IMAGE_SIZE: &str = "image/size";
+/// Images read when recognition is turned on, of those copied before: the most recent.
+const BACKLOG_IMAGES: usize = 50;
 
 /// Applications whose copies are not read by default: password managers, which do not all
 /// mark their copies as concealed. Matched against the source application's identifier or
@@ -94,6 +104,10 @@ pub(crate) struct Clip {
     pub image_size: Option<(u32, u32)>,
     /// `#rrggbb[aa]` for colors.
     pub color: Option<String>,
+    /// The text recognised in an image; `None` until it was read.
+    pub recognized: Option<Arc<str>>,
+    /// The contents of the QR codes in an image; `None` until it was looked at.
+    pub codes: Option<Vec<String>>,
 }
 
 /// The clipboard history service. Share it with an `Arc`.
@@ -113,6 +127,12 @@ pub struct ClipboardService {
     own_write: Mutex<Option<u64>>,
     /// The running paste sequence, see [`sequence`].
     sequence: Mutex<Option<sequence::Sequence>>,
+    /// Reads the text in copied images; `None` when the user turned it off.
+    recognizer: RwLock<Option<Arc<dyn TextRecognizer>>>,
+    /// Image clips to read, for the worker thread.
+    image_jobs: Mutex<Option<Sender<i64>>>,
+    /// Open history views, told when an image was read.
+    views: Mutex<Vec<ViewNotifier>>,
 }
 
 impl fmt::Debug for ClipboardService {
@@ -136,10 +156,141 @@ impl ClipboardService {
             read_marked: Arc::new(AtomicBool::new(false)),
             own_write: Mutex::new(None),
             sequence: Mutex::new(None),
+            recognizer: RwLock::new(None),
+            image_jobs: Mutex::new(None),
+            views: Mutex::new(Vec::new()),
         });
         service.set_excluded_apps(DEFAULT_EXCLUDED_APPS.iter().copied());
         service.reload();
+        service.start_image_worker();
         service
+    }
+
+    /// Starts the thread that reads copied images one after another.
+    fn start_image_worker(self: &Arc<Self>) {
+        let (sender, receiver) = mpsc::channel::<i64>();
+        let service: Weak<Self> = Arc::downgrade(self);
+        let spawned = std::thread::Builder::new()
+            .name("clipboard-images".into())
+            .spawn(move || {
+                spellbar_platform::thread::lower_current_thread_priority();
+                while let Ok(id) = receiver.recv() {
+                    let Some(service) = service.upgrade() else {
+                        break;
+                    };
+                    service.read_image(id);
+                }
+            });
+        match spawned {
+            Ok(_) => *lock(&self.image_jobs) = Some(sender),
+            Err(error) => log::warn!("copied images are not read: {error}"),
+        }
+    }
+
+    /// Reads the text and QR codes in copied images with `recognizer`, or not at all with
+    /// `None`. Turning it on reads the most recent images copied before.
+    pub fn set_recognizer(&self, recognizer: Option<Arc<dyn TextRecognizer>>) {
+        let on = recognizer.is_some();
+        *self
+            .recognizer
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = recognizer;
+        if !on {
+            return;
+        }
+        let backlog: Vec<i64> = read(&self.clips)
+            .iter()
+            .filter(|clip| {
+                clip.meta.kind == ClipKind::Image
+                    && (clip.codes.is_none() || clip.recognized.is_none())
+            })
+            .take(BACKLOG_IMAGES)
+            .map(|clip| clip.meta.id)
+            .collect();
+        for id in backlog {
+            self.queue_image(id);
+        }
+    }
+
+    fn queue_image(&self, id: i64) {
+        if let Some(jobs) = lock(&self.image_jobs).as_ref() {
+            let _ = jobs.send(id);
+        }
+    }
+
+    /// Reads what image clip `id` says, unless it was read already, and stores it.
+    fn read_image(&self, id: i64) {
+        let Some(recognizer) = self
+            .recognizer
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+        else {
+            return;
+        };
+        let has = |format: &str| {
+            self.history
+                .get(id)
+                .ok()
+                .flatten()
+                .is_some_and(|meta| meta.formats.iter().any(|name| name == format))
+        };
+        let wants_codes = !has(image_text::QR_CODES);
+        let wants_text = !has(image_text::RECOGNIZED) && recognizer.available();
+        if !wants_codes && !wants_text {
+            return;
+        }
+        let png = match self.history.format(id, content::PNG) {
+            Ok(Some(png)) => png,
+            Ok(None) => return,
+            Err(err) => {
+                log::warn!("could not read clip {id}: {err}");
+                return;
+            }
+        };
+        let mut changed = false;
+        if wants_codes {
+            let codes = image_text::qr_codes(&png).join("\n");
+            changed |= self
+                .history
+                .set_format(id, image_text::QR_CODES, codes.as_bytes())
+                .inspect_err(|err| log::warn!("could not store the codes of clip {id}: {err}"))
+                .unwrap_or(false);
+        }
+        if wants_text {
+            match recognizer.recognize_png(&png) {
+                Ok(text) => {
+                    changed |= self
+                        .history
+                        .set_format(id, image_text::RECOGNIZED, text.trim().as_bytes())
+                        .inspect_err(|err| {
+                            log::warn!("could not store the text of clip {id}: {err}");
+                        })
+                        .unwrap_or(false);
+                }
+                Err(error) => log::info!("no text recognized in clip {id}: {error}"),
+            }
+        }
+        if changed {
+            // Decrypted again with what was read.
+            self.clips
+                .write()
+                .unwrap_or_else(PoisonError::into_inner)
+                .retain(|clip| clip.meta.id != id);
+            self.reload();
+            for view in lock(&self.views).iter() {
+                view.notify();
+            }
+        }
+    }
+
+    /// Tells `notifier`'s view when images were read, until [`detach_view`](Self::detach_view).
+    pub(crate) fn attach_view(&self, notifier: ViewNotifier) {
+        lock(&self.views).push(notifier);
+    }
+
+    pub(crate) fn detach_view(&self, id: spellbar_core::ViewId) {
+        lock(&self.views).retain(|view| view.id() != id);
     }
 
     /// Starts watching the clipboard. Copies are recorded until the returned watcher is
@@ -300,7 +451,12 @@ impl ClipboardService {
             source_app_name: source.as_ref().map(|app| app.name.as_str()),
         };
         match self.history.add(&clip) {
-            Ok(_) => self.reload(),
+            Ok(id) => {
+                self.reload();
+                if encoded.kind == ClipKind::Image {
+                    self.queue_image(id);
+                }
+            }
             Err(err) => log::warn!("could not record a copy: {err}"),
         }
     }
@@ -345,6 +501,8 @@ impl ClipboardService {
         };
         let mut files = Vec::new();
         let mut image_size = None;
+        let mut recognized = None;
+        let mut codes = None;
         let full_text = match meta.kind {
             ClipKind::Files => {
                 files =
@@ -363,6 +521,23 @@ impl ClipboardService {
                     let (width, height) = size.split_once('x')?;
                     Some((width.parse().ok()?, height.parse().ok()?))
                 });
+                if meta
+                    .formats
+                    .iter()
+                    .any(|name| name == image_text::RECOGNIZED)
+                {
+                    recognized = format(image_text::RECOGNIZED)
+                        .map(|bytes| Arc::<str>::from(String::from_utf8_lossy(&bytes).as_ref()));
+                }
+                if meta.formats.iter().any(|name| name == image_text::QR_CODES) {
+                    codes = format(image_text::QR_CODES).map(|bytes| {
+                        String::from_utf8_lossy(&bytes)
+                            .lines()
+                            .filter(|line| !line.is_empty())
+                            .map(str::to_owned)
+                            .collect()
+                    });
+                }
                 None
             }
             _ => format(content::TEXT).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
@@ -377,9 +552,15 @@ impl ClipboardService {
         };
         let title = content::title(meta.kind, text.as_deref(), &files, image_size);
         let mut haystack = title.to_lowercase();
-        for part in [text.as_deref(), meta.source_app_name.as_deref()]
-            .into_iter()
-            .flatten()
+        let joined_codes = codes.as_ref().map(|codes: &Vec<String>| codes.join("\n"));
+        for part in [
+            text.as_deref(),
+            meta.source_app_name.as_deref(),
+            recognized.as_deref(),
+            joined_codes.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
         {
             haystack.push('\n');
             haystack.push_str(&part.to_lowercase());
@@ -396,6 +577,8 @@ impl ClipboardService {
             files,
             image_size,
             color,
+            recognized,
+            codes,
         })
     }
 
@@ -453,6 +636,13 @@ impl ClipboardService {
         Ok(())
     }
 
+    /// Puts `text` on the clipboard as a new copy, such as the text of an image.
+    pub(crate) fn copy_text(&self, text: &str) -> Result<(), ActionError> {
+        self.output
+            .copy(&Contents::text(text))
+            .map_err(ActionError::Failed)
+    }
+
     pub(crate) fn set_pinned(&self, id: i64, pinned: bool) -> Result<(), ActionError> {
         self.history.set_pinned(id, pinned).map_err(failed)?;
         self.reload();
@@ -501,6 +691,10 @@ fn failed(err: spellbar_store::Error) -> ActionError {
 
 fn read<T>(lock: &RwLock<T>) -> RwLockReadGuard<'_, T> {
     lock.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The clipboard history commands.
@@ -1082,5 +1276,125 @@ mod tests {
             view.perform(&id, "fly", &ctx()),
             Err(ActionError::Unsupported { .. })
         ));
+    }
+
+    struct FakeRecognizer;
+
+    impl TextRecognizer for FakeRecognizer {
+        fn available(&self) -> bool {
+            true
+        }
+
+        fn recognize_png(&self, _png: &[u8]) -> Result<String, String> {
+            Ok("  Table for two at Marmalade Bistro \n".into())
+        }
+    }
+
+    fn image_of(png: &[u8]) -> Contents {
+        let image = image::load_from_memory(png).expect("decode").to_rgba8();
+        Contents {
+            image: Some(Image {
+                width: image.width() as usize,
+                height: image.height() as usize,
+                rgba: image.into_raw(),
+            }),
+            ..Contents::default()
+        }
+    }
+
+    fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        while !done() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timed out waiting for {what}"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn copied_images_are_read_for_text_and_qr_codes() {
+        let (service, recorder) = service();
+        let png = image_text::tests::qr_png("https://example.org/menu");
+        // Off: images are not read.
+        copy(&service, image_of(&png), "Camera");
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(service.clips()[0].codes.is_none());
+
+        // On: the image copied before is read too.
+        service.set_recognizer(Some(Arc::new(FakeRecognizer)));
+        wait_for("the image to be read", || {
+            let clips = service.clips();
+            clips[0].recognized.is_some() && clips[0].codes.is_some()
+        });
+        let clip = service.clips()[0].clone();
+        assert_eq!(
+            clip.recognized.as_deref(),
+            Some("Table for two at Marmalade Bistro")
+        );
+        assert_eq!(
+            clip.codes.as_deref(),
+            Some(&["https://example.org/menu".to_owned()][..])
+        );
+        let meta = service
+            .history
+            .get(clip.meta.id)
+            .expect("get")
+            .expect("clip");
+        assert!(
+            meta.formats
+                .iter()
+                .any(|name| name == image_text::RECOGNIZED)
+        );
+
+        let mut view = ClipboardView::new(Arc::clone(&service));
+        let found = list(&mut view, "bistro");
+        assert_eq!(found.sections[0].items.len(), 1, "found by its text");
+        assert_eq!(
+            list(&mut view, "example.org").sections[0].items.len(),
+            1,
+            "and its code"
+        );
+        let row = &found.sections[0].items[0];
+        let ids: Vec<&str> = row
+            .actions
+            .iter()
+            .map(|action| action.id.as_str())
+            .collect();
+        assert!(ids.contains(&"copy-text") && ids.contains(&"open-code"));
+        assert!(ids.contains(&"copy-code"));
+        let markdown = row
+            .detail
+            .as_ref()
+            .and_then(|detail| detail.markdown.clone());
+        let markdown = markdown.expect("preview");
+        assert!(markdown.contains("Text in this image"), "{markdown}");
+        assert!(
+            markdown.contains("**QR code:** ` https://example.org/menu `"),
+            "{markdown}"
+        );
+
+        view.perform(&row.id, "copy-text", &ctx())
+            .expect("copy text");
+        view.perform(&row.id, "copy-code", &ctx())
+            .expect("copy code");
+        assert_eq!(
+            copied_texts(&recorder),
+            [
+                "Table for two at Marmalade Bistro",
+                "https://example.org/menu"
+            ]
+        );
+
+        // Turned off again: new images are not read.
+        service.set_recognizer(None);
+        copy(
+            &service,
+            image_of(&image_text::tests::qr_png("second")),
+            "Camera",
+        );
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(service.clips()[0].codes.is_none());
     }
 }

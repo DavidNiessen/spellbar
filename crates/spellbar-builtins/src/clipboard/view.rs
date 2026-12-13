@@ -10,7 +10,7 @@ use spellbar_core::protocol::{
 };
 use spellbar_core::{
     ActionContext, ActionError, ActionOutcome, Confirmation, DropdownOption, Outcome, ToastStyle,
-    ViewController,
+    ViewController, ViewId, ViewNotifier,
 };
 use spellbar_platform::clipboard::Contents;
 use spellbar_store::ClipKind;
@@ -40,6 +40,9 @@ const DELETE: &str = "delete";
 const DELETE_ALL: &str = "delete-all";
 const SEQUENCE: &str = "paste-sequentially";
 const STOP_SEQUENCE: &str = "stop-sequence";
+const COPY_TEXT: &str = "copy-text";
+const OPEN_CODE: &str = "open-code";
+const COPY_CODE: &str = "copy-code";
 /// Row id of the row that shows a running paste sequence.
 const SEQUENCE_ROW: &str = "sequence";
 
@@ -109,6 +112,8 @@ pub struct ClipboardView {
     pages: usize,
     /// The search the pages belong to; another one starts at the first page.
     query: String,
+    /// This view, while it is attached: told when copied images were read.
+    attached: Option<ViewId>,
 }
 
 impl ClipboardView {
@@ -119,6 +124,7 @@ impl ClipboardView {
             filter: None,
             pages: 1,
             query: String::new(),
+            attached: None,
         }
     }
 
@@ -293,6 +299,7 @@ impl ViewController for ClipboardView {
                 open(&self.service.contents(id)?)?;
                 ActionOutcome::Close
             }
+            COPY_TEXT | COPY_CODE | OPEN_CODE => self.image_action(id, item_id, action_id)?,
             PIN | UNPIN => {
                 self.service.set_pinned(id, action_id == PIN)?;
                 return Ok(Outcome::Refresh);
@@ -343,6 +350,69 @@ impl ViewController for ClipboardView {
 
     fn load_more(&mut self) {
         self.pages += 1;
+    }
+
+    fn attach(&mut self, notifier: ViewNotifier) {
+        if let Some(old) = self.attached.replace(notifier.id()) {
+            self.service.detach_view(old);
+        }
+        self.service.attach_view(notifier);
+    }
+}
+
+impl Drop for ClipboardView {
+    fn drop(&mut self) {
+        if let Some(id) = self.attached.take() {
+            self.service.detach_view(id);
+        }
+    }
+}
+
+impl ClipboardView {
+    /// The actions on what an image says: its text and its QR code.
+    fn image_action(
+        &self,
+        id: i64,
+        item_id: &str,
+        action_id: &str,
+    ) -> Result<ActionOutcome, ActionError> {
+        let clip = self
+            .service
+            .clips()
+            .iter()
+            .find(|clip| clip.meta.id == id)
+            .cloned()
+            .ok_or_else(|| ActionError::ItemNotFound(item_id.to_owned()))?;
+        let code = clip.codes.as_ref().and_then(|codes| codes.first()).cloned();
+        Ok(match action_id {
+            COPY_TEXT => {
+                let text = clip
+                    .recognized
+                    .filter(|text| !text.trim().is_empty())
+                    .ok_or_else(|| ActionError::Failed("No text was found in this image".into()))?;
+                self.service.copy_text(&text)?;
+                ActionOutcome::Hud {
+                    message: "Copied Text".into(),
+                }
+            }
+            COPY_CODE => {
+                let code = code.ok_or_else(|| {
+                    ActionError::Failed("No QR code was found in this image".into())
+                })?;
+                self.service.copy_text(&code)?;
+                ActionOutcome::Hud {
+                    message: "Copied QR Code Content".into(),
+                }
+            }
+            _ => {
+                let link = code.filter(|code| content::is_link(code)).ok_or_else(|| {
+                    ActionError::Failed("The QR code in this image is not a link".into())
+                })?;
+                spellbar_platform::shell::open_url(&link)
+                    .map_err(|err| ActionError::Failed(err.to_string()))?;
+                ActionOutcome::Close
+            }
+        })
     }
 }
 
@@ -440,6 +510,24 @@ fn actions(clip: &Clip) -> Vec<Action> {
             )
             .with_shortcut("mod+o"),
         ),
+        ClipKind::Image => {
+            if clip
+                .recognized
+                .as_deref()
+                .is_some_and(|text| !text.trim().is_empty())
+            {
+                actions.push(Action::new(COPY_TEXT, "Copy Text").with_shortcut("mod+shift+c"));
+            }
+            if let Some(code) = clip.codes.as_ref().and_then(|codes| codes.first()) {
+                if content::is_link(code) {
+                    actions
+                        .push(Action::new(OPEN_CODE, "Open QR Code Link").with_shortcut("mod+o"));
+                }
+                actions.push(
+                    Action::new(COPY_CODE, "Copy QR Code Content").with_shortcut("mod+shift+q"),
+                );
+            }
+        }
         _ => {}
     }
     actions.push(if clip.meta.is_pinned() {
@@ -471,7 +559,21 @@ fn detail(clip: &Clip) -> ItemDetail {
 fn preview(clip: &Clip) -> String {
     let text = clip.text.as_deref().unwrap_or("");
     match clip.meta.kind {
-        ClipKind::Image => format!("![{}](media:clipboard/{})", clip.title, clip.meta.id),
+        ClipKind::Image => {
+            let mut preview = format!("![{}](media:clipboard/{})", clip.title, clip.meta.id);
+            for code in clip.codes.iter().flatten() {
+                let _ = write!(preview, "\n\n**QR code:** {}", inline_code(code));
+            }
+            if let Some(text) = clip
+                .recognized
+                .as_deref()
+                .filter(|text| !text.trim().is_empty())
+            {
+                preview.push_str("\n\n**Text in this image**\n\n");
+                preview.push_str(&code_block(text, false));
+            }
+            preview
+        }
         ClipKind::Color => match &clip.color {
             Some(color) => format!(
                 "![{color}](media:color/{})\n\n`{}`",
@@ -512,6 +614,14 @@ fn code_block(text: &str, truncated: bool) -> String {
     block
 }
 
+/// `text` on one line as inline code, with a fence no run of backticks in it can close.
+fn inline_code(text: &str) -> String {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let longest = line.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat(longest + 1);
+    format!("{fence} {line} {fence}")
+}
+
 /// Escapes characters Markdown would read as formatting in link text.
 fn escape_markdown(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
@@ -543,6 +653,12 @@ fn metadata(clip: &Clip) -> Vec<Metadata> {
         ClipKind::Image => {
             if let Some((width, height)) = clip.image_size {
                 entries.push(label("Dimensions", format!("{width}×{height}")));
+            }
+            if let Some(text) = clip.recognized.as_deref() {
+                entries.push(label(
+                    "Recognized Words",
+                    text.split_whitespace().count().to_string(),
+                ));
             }
         }
         ClipKind::Files => entries.push(label("Files", clip.files.len().to_string())),

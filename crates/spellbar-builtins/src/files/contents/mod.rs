@@ -1,5 +1,10 @@
-//! File contents (FILE-6): the words inside files, found through the index the operating
-//! system keeps ([`spellbar_platform::content_search`]).
+//! File contents (FILE-3, FILE-6): the words inside files, found through Spellbar's own
+//! content index (`spellbar-content`) and the index the operating system keeps
+//! ([`spellbar_platform::content_search`]).
+//!
+//! Both are [`ContentIndex`]es; the settings choose which are asked ([`ContentSearch::set_indexes`]).
+//! Their matches are merged in order (Spellbar's index first, as it ranks by the text and
+//! gives snippets), each file once.
 //!
 //! Three ways in:
 //!
@@ -34,7 +39,7 @@ use spellbar_core::{
 };
 use spellbar_index::{Query, operators};
 use spellbar_platform::content_search::{
-    Availability, Cancel, ContentIndex, ContentMatch, ContentQuery,
+    Availability, Cancel, ContentIndex, ContentMatch, ContentQuery, Snippet,
 };
 
 use super::actions::{FileHost as _, Place, Target, actions};
@@ -296,13 +301,13 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The index and its availability, shared by every searcher.
-struct Shared {
+/// One index and whether it can answer.
+struct Engine {
     index: Arc<dyn ContentIndex>,
     availability: Mutex<AvailabilityCache>,
 }
 
-impl Shared {
+impl Engine {
     fn availability(&self) -> Availability {
         let mut cache = lock(&self.availability);
         if let Some((checked, availability)) = &cache.checked
@@ -314,21 +319,79 @@ impl Shared {
         cache.checked = Some((Instant::now(), availability.clone()));
         availability
     }
+}
 
-    /// Runs a lookup: asks the index, filters, adds snippets.
-    fn run(&self, request: &Request, cancel: &Cancel) -> Found {
-        if let Availability::Unavailable(reason) = self.availability() {
-            return Found::Unavailable(reason);
-        }
-        let found = match self.index.search(&request.query, cancel) {
-            Ok(found) => found,
-            Err(error) => {
-                // Asked again next time: the index may have stopped.
-                lock(&self.availability).checked = None;
-                log::warn!("content search failed: {error}");
-                return Found::Failed(error.to_string());
+/// The indexes and their availability, shared by every searcher.
+struct Shared {
+    engines: std::sync::RwLock<Vec<Arc<Engine>>>,
+}
+
+/// Why content search cannot answer when no index is asked.
+const NO_INDEX: &str = "Content search is off. Turn on Spellbar's content index or the \
+                        system's index in Settings › Files.";
+
+impl Shared {
+    fn engines(&self) -> Vec<Arc<Engine>> {
+        self.engines
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Available when one of the indexes is.
+    fn availability(&self) -> Availability {
+        let mut reasons = Vec::new();
+        for engine in self.engines() {
+            match engine.availability() {
+                Availability::Available => return Availability::Available,
+                Availability::Unavailable(reason) => reasons.push(reason),
             }
-        };
+        }
+        if reasons.is_empty() {
+            Availability::Unavailable(NO_INDEX.to_owned())
+        } else {
+            Availability::Unavailable(reasons.join(" "))
+        }
+    }
+
+    /// Runs a lookup: asks every index that can answer, merges, filters, adds snippets.
+    fn run(&self, request: &Request, cancel: &Cancel) -> Found {
+        let engines = self.engines();
+        let mut found = Vec::new();
+        let mut answered = false;
+        let mut reasons = Vec::new();
+        let mut failure = None;
+        for engine in &engines {
+            if cancel.is_cancelled() {
+                break;
+            }
+            if let Availability::Unavailable(reason) = engine.availability() {
+                reasons.push(reason);
+                continue;
+            }
+            match engine.index.search(&request.query, cancel) {
+                Ok(matches) => {
+                    answered = true;
+                    found.extend(matches);
+                }
+                Err(error) => {
+                    // Asked again next time: the index may have stopped.
+                    lock(&engine.availability).checked = None;
+                    log::warn!(
+                        "content search with {} failed: {error}",
+                        engine.index.name()
+                    );
+                    failure = Some(error.to_string());
+                }
+            }
+        }
+        if !answered {
+            return match failure {
+                Some(message) => Found::Failed(message),
+                None if reasons.is_empty() => Found::Unavailable(NO_INDEX.to_owned()),
+                None => Found::Unavailable(reasons.join(" ")),
+            };
+        }
         let mut seen = std::collections::HashSet::new();
         let mut matches: Vec<ContentMatch> = found
             .into_iter()
@@ -361,30 +424,50 @@ pub struct ContentSearch {
 impl std::fmt::Debug for ContentSearch {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ContentSearch")
-            .field("index", &self.shared.index.name())
+            .field("indexes", &self.index_name())
             .field("in_root", &self.in_root)
             .finish_non_exhaustive()
     }
 }
 
 impl ContentSearch {
-    /// Content search over `index`, with the file actions of `files`.
+    /// Content search over `indexes`, asked in this order, with the file actions of `files`.
     pub fn new(
-        index: Arc<dyn ContentIndex>,
+        indexes: Vec<Arc<dyn ContentIndex>>,
         files: Arc<FileSearch>,
         host: Arc<dyn ContentHost>,
     ) -> Arc<Self> {
         let shared = Arc::new(Shared {
-            index,
-            availability: Mutex::new(AvailabilityCache::default()),
+            engines: std::sync::RwLock::new(Vec::new()),
         });
-        Arc::new(Self {
+        let search = Arc::new(Self {
             root: Searcher::new(Arc::clone(&shared), ROOT_DELAY),
             shared,
             files,
             host,
             in_root: AtomicBool::new(false),
-        })
+        });
+        search.set_indexes(indexes);
+        search
+    }
+
+    /// Asks `indexes` from now on, in this order.
+    pub fn set_indexes(&self, indexes: Vec<Arc<dyn ContentIndex>>) {
+        let engines = indexes
+            .into_iter()
+            .map(|index| {
+                Arc::new(Engine {
+                    index,
+                    availability: Mutex::new(AvailabilityCache::default()),
+                })
+            })
+            .collect();
+        *self
+            .shared
+            .engines
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = engines;
+        self.root.clear();
     }
 
     /// Looks in contents for every root query of three or more characters, or only for
@@ -400,9 +483,20 @@ impl ContentSearch {
         self.in_root.load(Ordering::Relaxed)
     }
 
-    /// The index's name for the user.
-    pub fn index_name(&self) -> &'static str {
-        self.shared.index.name()
+    /// The names of the indexes asked, for the user: "Spellbar's content index and
+    /// LocalSearch".
+    pub fn index_name(&self) -> String {
+        let names: Vec<&str> = self
+            .shared
+            .engines()
+            .iter()
+            .map(|engine| engine.index.name())
+            .collect();
+        match names.as_slice() {
+            [] => "no index".to_owned(),
+            [one] => (*one).to_owned(),
+            [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        }
     }
 
     /// Whether the index can answer. May block briefly the first time; call it off the UI
@@ -437,6 +531,11 @@ impl ContentSearch {
             .snippet
             .as_ref()
             .map_or(folder, |snippet| snippet.text.clone());
+        let subtitle_ranges = found
+            .snippet
+            .as_ref()
+            .map(|snippet| char_ranges(snippet).collect())
+            .unwrap_or_default();
         let mut item = Item::new(ItemId::new(PROVIDER, &key), name)
             .with_kind(ItemKind::File)
             .with_icon(Icon::File {
@@ -445,6 +544,7 @@ impl ContentSearch {
             .with_subtitle(subtitle)
             .with_keywords([query]);
         item.actions = actions(false, true, self.files.services());
+        item.subtitle_ranges = subtitle_ranges;
         item
     }
 
@@ -574,6 +674,24 @@ pub fn commands(service: &Arc<ContentSearch>) -> CommandsProvider {
             name: "file-text".into(),
         }),
     )
+}
+
+/// A snippet's highlights as ranges of characters, as the bar marks them.
+pub(crate) fn char_ranges(snippet: &Snippet) -> impl Iterator<Item = std::ops::Range<u32>> + '_ {
+    let at = |byte: usize| {
+        u32::try_from(
+            snippet
+                .text
+                .get(..byte)
+                .map_or(0, |text| text.chars().count()),
+        )
+        .unwrap_or(u32::MAX)
+    };
+    snippet
+        .highlights
+        .iter()
+        .filter(|range| snippet.text.get((*range).clone()).is_some())
+        .map(move |range| at(range.start)..at(range.end))
 }
 
 /// The folder of `path` for a subtitle.

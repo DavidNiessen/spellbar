@@ -1,12 +1,13 @@
-//! The "Search File Contents" screen: files whose text holds the words typed, found by the
-//! system's index as the user types, with the matched text and the file's details.
+//! The "Search File Contents" screen: files whose text holds the words typed, found by
+//! Spellbar's content index and the system's index as the user types, with the matched text
+//! ("why this result") and the file's details.
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use spellbar_core::protocol::{
-    EmptyView, Icon, ItemDetail, ListItem, ListSection, ListView, SearchBar, View,
+    EmptyView, Icon, ItemDetail, ListItem, ListSection, ListView, SearchBar, TextRange, View,
 };
 use spellbar_core::{ActionContext, ActionError, Outcome, ViewController, ViewNotifier};
 use spellbar_platform::content_search::{Availability, ContentMatch, Snippet};
@@ -63,9 +64,17 @@ impl SearchContentsView {
             )
             .with_icon(Icon::File { path: key.clone() })
             .with_detail(ItemDetail {
-                markdown: detail_markdown(&found.path, found.snippet.as_ref()),
+                markdown: detail_markdown(&found.path, found),
                 metadata: metadata(&found.path, &folder, false),
             });
+        if let Some(snippet) = &found.snippet {
+            row.subtitle_ranges = super::char_ranges(snippet)
+                .map(|range| TextRange {
+                    start: range.start,
+                    end: range.end,
+                })
+                .collect();
+        }
         row.actions = actions::actions(false, true, self.service.files().services());
         self.rows.insert(
             key,
@@ -87,11 +96,20 @@ impl SearchContentsView {
     }
 }
 
-/// The matched text with its words in bold, and an image's picture.
-fn detail_markdown(path: &Path, snippet: Option<&Snippet>) -> Option<String> {
+/// Why the file matched: the matched text with its words in bold and where it was found;
+/// and an image's picture.
+fn detail_markdown(path: &Path, found: &ContentMatch) -> Option<String> {
     let mut parts = Vec::new();
-    if let Some(snippet) = snippet {
+    if let Some(snippet) = &found.snippet {
         parts.push(format!("> {}", marked(snippet)));
+        parts.push(
+            if found.recognized {
+                "*Found in the text recognized in this image.*"
+            } else {
+                "*Found in the text of this file.*"
+            }
+            .to_owned(),
+        );
     }
     if let Some(image) = image_markdown(path) {
         parts.push(image);
