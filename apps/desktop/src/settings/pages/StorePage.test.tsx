@@ -131,4 +131,58 @@ describe("store page", () => {
     expect(fetchedText(null)).toBe("Never fetched");
     expect(fetchedText(0, 3 * 3_600_000)).toBe("Fetched 3 h ago");
   });
+
+  it("installs, uses, updates and uninstalls themes", async () => {
+    const { user, backend } = setup();
+    await user.click(await screen.findByRole("radio", { name: /^Themes/ }));
+    const list = await screen.findByRole("list", { name: "Themes" });
+    const themeNames = within(list)
+      .getAllByRole("button", { name: / by / })
+      .map((button) => button.getAttribute("aria-label"));
+    expect(themeNames).toEqual([
+      "Ember by Spellbar",
+      "Grove by Spellbar",
+      "Lagoon by Acme",
+      "Midnight by Spellbar",
+      "Paper by Spellbar",
+      "Rosewood by Acme",
+      "Signal by Platform Team",
+    ]);
+    await user.type(screen.getByRole("searchbox", { name: "Search themes" }), "contrast");
+    expect(
+      within(screen.getByRole("list", { name: "Themes" }))
+        .getAllByRole("button", { name: / by / })
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Signal by Platform Team"]);
+    await user.clear(screen.getByRole("searchbox", { name: "Search themes" }));
+
+    // A theme the store lists: a live preview from its file, then install and use it.
+    await user.click(screen.getByRole("button", { name: "Rosewood by Acme" }));
+    const page = await screen.findByRole("article", { name: "Rosewood" });
+    expect(within(page).getByRole("figure", { name: "Preview of Rosewood" })).toBeTruthy();
+    await user.click(within(page).getByRole("button", { name: "Install" }));
+    await user.click(await within(page).findByRole("button", { name: "Use Theme" }));
+    await waitFor(() => expect(backend.current().appearance.themeId).toBe("acme.rosewood"));
+    expect(await backend.themeSource("acme.rosewood")).toContain("Rosewood");
+
+    // Uninstalling the theme in use goes back to the default theme.
+    await user.click(within(page).getByRole("button", { name: "Uninstall" }));
+    await waitFor(() => expect(backend.current().appearance.themeId).toBe("spellbar.default"));
+    expect((await backend.installedThemes()).map((theme) => theme.id)).toEqual(["acme.lagoon"]);
+
+    // An installed theme with a newer version listed offers the update.
+    await user.click(screen.getByRole("button", { name: "All Themes" }));
+    await user.click(await screen.findByRole("button", { name: "Lagoon by Acme" }));
+    const lagoon = await screen.findByRole("article", { name: "Lagoon" });
+    await user.click(await within(lagoon).findByRole("button", { name: "Update" }));
+    await waitFor(async () => expect((await backend.installedThemes())[0]?.version).toBe("1.1.0"));
+
+    // Themes that ship with Spellbar need no install.
+    await user.click(screen.getByRole("button", { name: "All Themes" }));
+    await user.click(await screen.findByRole("button", { name: "Ember by Spellbar" }));
+    const ember = await screen.findByRole("article", { name: "Ember" });
+    expect(within(ember).queryByRole("button", { name: "Install" })).toBeNull();
+    await user.click(within(ember).getByRole("button", { name: "Use Theme" }));
+    await waitFor(() => expect(backend.current().appearance.themeId).toBe("spellbar.ember"));
+  });
 });

@@ -41,6 +41,7 @@ const MIN_HEIGHT: f64 = 480.0;
 /// The pages of the window, as links and the command line name them.
 pub const PAGES: &[&str] = &[
     "general",
+    "appearance",
     "commands",
     "fallbacks",
     "clipboard",

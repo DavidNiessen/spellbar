@@ -1,14 +1,7 @@
 import { HotkeyRecorder } from "@spellbar/ui";
 import { useSettings } from "../context";
-import { Button, describedBy, Section, Segmented, Select, SettingRow, Switch } from "../controls";
-import type { Theme } from "../types";
+import { Button, describedBy, Section, Select, SettingRow, Switch } from "../controls";
 import { useField } from "../useField";
-
-const THEMES: readonly { value: Theme; label: string; glyph: string }[] = [
-  { value: "system", label: "System", glyph: "sun-moon" },
-  { value: "light", label: "Light", glyph: "palette" },
-  { value: "dark", label: "Dark", glyph: "moon" },
-];
 
 const POP_TO_ROOT: readonly { seconds: number; label: string }[] = [
   { seconds: 0, label: "Immediately" },
@@ -33,8 +26,6 @@ export function GeneralPage() {
   const login = useField("general.launch-at-login");
   const tray = useField("general.show-in-tray");
   const popToRoot = useField("bar.pop-to-root-after");
-  const theme = useField("appearance.theme");
-  const motion = useField("appearance.reduce-motion");
   const model = useField("ai.download-model");
 
   const seconds = settings.bar.popToRootAfter ?? 90;
@@ -131,35 +122,6 @@ export function GeneralPage() {
             onChange={(value) =>
               void popToRoot.save({ setting: "popToRootAfter", value: Number(value) })
             }
-          />
-        </SettingRow>
-      </Section>
-      <Section title="Appearance">
-        <SettingRow
-          id="theme"
-          label="Appearance"
-          description="System follows the light or dark mode of your computer."
-          problem={theme.problem}
-        >
-          <Segmented
-            label="Appearance"
-            value={settings.appearance.theme}
-            options={THEMES}
-            onChange={(value) => void theme.save({ setting: "theme", value })}
-          />
-        </SettingRow>
-        <SettingRow
-          id="reduce-motion"
-          label="Reduce Motion"
-          description="Turns off animations in Spellbar. Spellbar also does this when your system asks for less motion."
-          controlId="general-motion"
-          problem={motion.problem}
-        >
-          <Switch
-            id="general-motion"
-            checked={settings.appearance.reduceMotion}
-            describedBy="general-motion-description"
-            onChange={(value) => void motion.save({ setting: "reduceMotion", value })}
           />
         </SettingRow>
       </Section>

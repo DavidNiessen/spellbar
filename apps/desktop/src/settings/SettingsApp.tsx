@@ -21,6 +21,7 @@ import {
 } from "./catalog";
 import { SettingsProvider } from "./context";
 import { Banner, Button, rowAnchor } from "./controls";
+import { AppearancePage } from "./pages/AppearancePage";
 import { BrowsersPage } from "./pages/BrowsersPage";
 import { ClipboardPage } from "./pages/ClipboardPage";
 import { CommandsPage } from "./pages/CommandsPage";
@@ -45,6 +46,7 @@ import type { SettingsState } from "./types";
 
 const PAGE_COMPONENTS: Record<PageId, () => ReactNode> = {
   general: GeneralPage,
+  appearance: AppearancePage,
   commands: CommandsPage,
   fallbacks: FallbacksPage,
   clipboard: ClipboardPage,
@@ -106,6 +108,15 @@ export function SettingsApp({ backend, platform, initialPage = null }: SettingsA
       // Private mode or no storage: the window just opens at General next time.
     }
   }, []);
+
+  const openPage = useCallback(
+    (next: string) => {
+      if (!isPageId(next)) return;
+      setQuery("");
+      setPage(next);
+    },
+    [setPage],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -287,6 +298,7 @@ export function SettingsApp({ backend, platform, initialPage = null }: SettingsA
                   platform={platform}
                   state={state}
                   onState={setState}
+                  openPage={openPage}
                 >
                   <div key={page} className={styles.page}>
                     <Page />
