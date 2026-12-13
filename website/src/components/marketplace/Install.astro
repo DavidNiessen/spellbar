@@ -1,0 +1,97 @@
+---
+// The install button: a link that opens the entry's page in the app's store, where the user
+// sees what it may do and decides. Below it, what to do when nothing opens.
+import { storeLink } from "../../lib/catalogue";
+import { brand, url } from "../../lib/site";
+
+interface Props {
+  id: string;
+  name: string;
+  kind: "plugin" | "theme";
+  /** The package or theme file, for installing by hand. */
+  download?: string;
+}
+
+const { id, name, kind, download } = Astro.props;
+---
+
+<div class="install">
+  <a class="button" href={storeLink(id)} data-install>
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+      ><path d="M12 15V3M7 10l5 5 5-5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg
+    >
+    Install in {brand.name}
+  </a>
+  <details class="help" data-install-help>
+    <summary>Nothing happened?</summary>
+    <ol>
+      <li>
+        The button opens {brand.name}'s store at this {kind}. If {brand.name} is not installed yet,
+        <a href={url("#download")}>download it</a> first.
+      </li>
+      <li>Or open the bar, run <strong>Store</strong>, and search for “{name}”.</li>
+      {
+        download && (
+          <li>
+            Or download the <a href={download}>{kind === "plugin" ? "package" : "theme file"}</a> and install it
+            in Settings › Store › Manage › Install from Source{kind === "theme" ? ", or import it in Settings › Appearance" : ""}.
+          </li>
+        )
+      }
+    </ol>
+    <p>Nothing is installed until you agree in {brand.name}.</p>
+  </details>
+</div>
+
+<script>
+  // When the link did not open the app, the page stays in front: show the help after a moment.
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-install]")) {
+    link.addEventListener("click", () => {
+      const help = link.parentElement?.querySelector<HTMLDetailsElement>("[data-install-help]");
+      window.setTimeout(() => {
+        if (help && document.visibilityState === "visible" && document.hasFocus()) help.open = true;
+      }, 1500);
+    });
+  }
+</script>
+
+<style>
+  .install {
+    display: grid;
+    gap: 0.6rem;
+    justify-items: start;
+  }
+  .button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2.75rem;
+    padding: 0 1.2rem;
+    border-radius: 12px;
+    background: var(--sl-color-accent);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  :global([data-theme="dark"]) .button {
+    color: #fff;
+  }
+  .button:hover {
+    filter: brightness(1.08);
+  }
+  .help {
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-2);
+  }
+  .help summary {
+    cursor: pointer;
+    color: var(--sl-color-gray-3);
+  }
+  .help ol {
+    margin: 0.5rem 0 0;
+    padding-left: 1.2rem;
+  }
+  .help p {
+    margin: 0.4rem 0 0;
+  }
+</style>

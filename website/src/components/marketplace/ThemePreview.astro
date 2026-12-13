@@ -1,0 +1,124 @@
+---
+// A small drawing of the bar in a theme's colors, from the catalogue's swatches (panel,
+// text, accent, selection), one per appearance.
+interface Props {
+  swatches: [string, string, string, string][];
+  appearances: string[];
+  large?: boolean;
+}
+
+const { swatches, appearances, large = false } = Astro.props;
+---
+
+<div class:list={["previews", { large }]} aria-hidden="true">
+  {
+    swatches.map(([panel, text, accent, selection], index) => (
+      <div
+        class:list={["preview", appearances[index] === "dark" ? "dark" : "light"]}
+        style={`--panel:${panel};--text:${text};--accent:${accent};--selection:${selection}`}
+      >
+        <div class="search">
+          <span class="dot" />
+          <span class="line w40" />
+        </div>
+        <div class="row selected">
+          <span class="icon" />
+          <span class="line w50" />
+        </div>
+        <div class="row">
+          <span class="icon" />
+          <span class="line w35" />
+        </div>
+        <div class="row">
+          <span class="icon" />
+          <span class="line w60" />
+        </div>
+      </div>
+    ))
+  }
+</div>
+
+<style>
+  .previews {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 8px;
+  }
+  .preview {
+    border-radius: 10px;
+    padding: 8px;
+    display: grid;
+    gap: 5px;
+    background:
+      linear-gradient(var(--panel), var(--panel)),
+      repeating-conic-gradient(#8884 0 25%, transparent 0 50%) 0 0 / 10px 10px;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent);
+  }
+  .large .preview {
+    padding: 14px;
+    gap: 8px;
+    border-radius: 14px;
+  }
+  .search,
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 14px;
+    padding: 0 4px;
+    border-radius: 4px;
+  }
+  .large .search,
+  .large .row {
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 7px;
+  }
+  .search {
+    margin-bottom: 2px;
+  }
+  .selected {
+    background: var(--selection);
+  }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1.5px var(--text);
+    opacity: 0.6;
+  }
+  .icon {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  .large .icon {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+  }
+  .line {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--text);
+    opacity: 0.75;
+  }
+  .large .line {
+    height: 7px;
+  }
+  .w35 {
+    width: 35%;
+  }
+  .w40 {
+    width: 40%;
+    opacity: 0.4;
+  }
+  .w50 {
+    width: 50%;
+  }
+  .w60 {
+    width: 60%;
+  }
+</style>
