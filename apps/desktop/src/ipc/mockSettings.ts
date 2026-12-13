@@ -23,6 +23,7 @@ import { createMockAi, type MockAiOptions } from "./mockAi";
 import { createMockPrivacy } from "./mockPrivacy";
 import { createMockStore } from "./mockStore";
 import { createMockThemes } from "./mockThemes";
+import { createMockUpdates, type MockUpdatesOptions } from "./mockUpdates";
 
 /** Rejects like a command does: `{ kind, message }`. */
 function invalid(message: string): never {
@@ -114,7 +115,7 @@ function initialGroups(): CommandGroup[] {
 }
 
 const DEFAULT_SETTINGS: Settings = {
-  general: { launchAtLogin: false, showInTray: true },
+  general: { launchAtLogin: false, showInTray: true, checkForUpdates: true },
   appearance: { theme: "system", themeId: "spellbar.default", reduceMotion: false },
   bar: {
     hotkey: "Alt+Space",
@@ -158,6 +159,7 @@ const DEFAULT_SETTINGS: Settings = {
 const KEYS: Record<SettingChange["setting"], string> = {
   launchAtLogin: "general.launch-at-login",
   showInTray: "general.show-in-tray",
+  checkForUpdates: "general.check-for-updates",
   theme: "appearance.theme",
   reduceMotion: "appearance.reduce-motion",
   themeId: "appearance.theme-id",
@@ -268,6 +270,9 @@ function apply(settings: Settings, change: SettingChange): Settings {
       break;
     case "showInTray":
       next.general.showInTray = change.value;
+      break;
+    case "checkForUpdates":
+      next.general.checkForUpdates = change.value;
       break;
     case "theme":
       next.appearance.theme = change.value;
@@ -493,6 +498,8 @@ export interface MockSettingsOptions {
   settings?: Partial<Settings>;
   /** Installed models, AI commands and how fast downloads go. */
   ai?: MockAiOptions;
+  /** Where app updates stand and what a check finds. */
+  updates?: MockUpdatesOptions;
   /** Why the hyper key does not work while it is on, if it does not (BAR-14). */
   hyperProblem?: Pick<HyperKeyStatus, "problem" | "permission">;
 }
@@ -592,8 +599,11 @@ export function createMockSettingsBackend({
   latencyMs = 0,
   settings: overrides = {},
   ai: aiOptions = {},
+  updates: updateOptions = {},
   hyperProblem,
 }: MockSettingsOptions = {}): SettingsBackend & {
+  /** How many times the window asked to restart into an update. */
+  updateRestarts(): number;
   /** Simulates a hand edit of settings.toml: new values, problems or a syntax error. */
   handEdit(edit: { settings?: Settings; problems?: Problem[]; error?: string | null }): void;
   /** Simulates a hand edit of commands.toml. */
@@ -643,6 +653,7 @@ export function createMockSettingsBackend({
   const pageListeners = new Set<(page: string) => void>();
   const wait = () =>
     latencyMs ? new Promise((resolve) => setTimeout(resolve, latencyMs)) : Promise.resolve();
+  const updates = createMockUpdates(() => wait().then(() => undefined), updateOptions);
   const listen = <T>(set: Set<T>, listener: T) => {
     set.add(listener);
     return () => {
@@ -981,6 +992,12 @@ export function createMockSettingsBackend({
         dataDir: "/home/ada/.local/share/spellbar",
       };
     },
+    updateState: updates.updateState,
+    checkForUpdates: updates.checkForUpdates,
+    installUpdate: updates.installUpdate,
+    restartToUpdate: updates.restartToUpdate,
+    onUpdateChanged: updates.onUpdateChanged,
+    updateRestarts: updates.restarts,
     ...store,
     ...ai,
     async setToolPolicy(key, policy) {

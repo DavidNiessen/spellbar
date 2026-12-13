@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://davidniessen.github.io/spellbar/docs/
+    about: Install, permissions, settings files, every built-in feature and the plugin guide.
+  - name: Questions and ideas
+    url: https://github.com/DavidNiessen/spellbar/discussions
+    about: Ask how to do something, get setup help or talk through an idea.
+  - name: Submit a plugin or theme
+    url: https://github.com/DavidNiessen/spellbar/blob/master/extensions/CONTRIBUTING.md
+    about: Plugins and themes for the official store are pull requests, not issues.
+  - name: Report a security problem
+    url: https://github.com/DavidNiessen/spellbar/security/advisories/new
+    about: Please report vulnerabilities privately, not as an issue.

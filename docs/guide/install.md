@@ -12,12 +12,30 @@ Builds are published on the project's
 | System | Files |
 | --- | --- |
 | macOS | a disk image (`.dmg`): open it and drag Spellbar to Applications |
-| Windows | an installer (`.msi` or `.exe`) |
-| Linux | an AppImage, a `.deb` for Debian and Ubuntu, an `.rpm` for Fedora and openSUSE |
+| Windows | an installer: the `-setup.exe`, or the `.msi` for x64 |
+| Linux | an AppImage, a `.deb` for Debian and Ubuntu, an `.rpm` for Fedora and openSUSE, for x64 (`amd64`, `x86_64`) and ARM64 (`aarch64`, `arm64`) |
 
-The first public release is still being prepared. Until it is out, build Spellbar from source
-as described in the repository's [desktop app](../../apps/desktop) folder: you need Rust, Node.js
-and pnpm.
+Apple silicon and Intel Macs have their own disk image (`aarch64` and `x64` in the name), and
+Windows on ARM uses the `arm64` installer. Each release also lists a `SHA256SUMS` file and a
+build provenance attestation for every file.
+
+With a package manager:
+
+| System | Command |
+| --- | --- |
+| macOS | `brew install --cask spellbar` |
+| Windows | `winget install DavidNiessen.Spellbar` |
+| Arch Linux | `spellbar-bin` from the AUR, for example `yay -S spellbar-bin` |
+
+The listings are submitted after each release, so they can lag a few days behind it. To
+build Spellbar yourself, follow "Build from source" in the repository's
+[README](../../README.md#build-from-source): you need Rust, Node.js and pnpm.
+
+The `spellbar` command ([the command line](deep-links.md#the-command-line)) is the app's own
+program. The `.deb` and `.rpm` packages, the AUR package and the Homebrew cask put it on your
+`PATH`. Otherwise it is `Spellbar.app/Contents/MacOS/spellbar` on macOS, `spellbar.exe` in
+`%LOCALAPPDATA%\Spellbar` on Windows, or the AppImage itself: link or add it to your `PATH`
+if you want it there.
 
 ## The first start
 
@@ -69,9 +87,19 @@ Spellbar, Settings… and Quit.
 
 ## Updates
 
-Signed builds that update themselves from GitHub releases, checking each update's signature,
-come with the first public release; you will be able to turn the check off. Package managers
-that distribute Spellbar update it their own way.
+Settings › About shows your version and checks for a new one. **Check for Updates** asks
+right away; when a version is available it shows what's new and **Download and Install**
+downloads it, checks its signature against the key built into Spellbar and installs it. On
+macOS and Linux, **Restart Spellbar** then starts the new version; on Windows the installer
+restarts it.
+
+With **Check Automatically** on (the default), Spellbar looks once a day and tells you with a
+notification when there is a new version. It never installs anything without asking. Turn it
+off there or with `check-for-updates = false` under `[general]` in `settings.toml`.
+
+Copies installed with Scoop or from the AUR are kept up to date by the package manager, so
+Settings › About says so instead of offering updates. The Homebrew cask and winget install the
+regular app, which updates itself. Development builds don't update themselves.
 
 ## Uninstall
 

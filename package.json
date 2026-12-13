@@ -3,6 +3,21 @@
   "private": true,
   "description": "Spellbar: a fast, local-first keyboard launcher for macOS, Windows and Linux.",
   "license": "MIT",
+  "author": "David Nießen and Spellbar contributors",
+  "homepage": "https://davidniessen.github.io/spellbar/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DavidNiessen/spellbar.git"
+  },
+  "bugs": "https://github.com/DavidNiessen/spellbar/issues",
+  "keywords": [
+    "launcher",
+    "command-bar",
+    "productivity",
+    "tauri",
+    "local-first",
+    "plugins"
+  ],
   "packageManager": "pnpm@10.28.0",
   "engines": {
     "node": ">=22.12"

@@ -15,6 +15,7 @@ import {
 import type { AppInfo, ConfigFile, LibrarySummary, LogLevel } from "../types";
 import { useField } from "../useField";
 import styles from "./pages.module.css";
+import { ReleaseNotes, UpdateRows, useUpdateState } from "./Updates";
 
 /** Where the source code and its licenses are. */
 export const PROJECT_URL = "https://github.com/DavidNiessen/spellbar";
@@ -359,6 +360,7 @@ export function AdvancedPage() {
 export function AboutPage() {
   const { backend } = useSettings();
   const [info, setInfo] = useState<AppInfo | null>(null);
+  const [updates, setUpdates] = useUpdateState();
   useEffect(() => {
     backend
       .appInfo()
@@ -380,14 +382,15 @@ export function AboutPage() {
           Version {info?.version ?? "…"}
         </p>
       </div>
+      {updates && (
+        <>
+          <Section title="Updates">
+            <UpdateRows state={updates} setState={setUpdates} version={info?.version ?? null} />
+          </Section>
+          <ReleaseNotes state={updates} />
+        </>
+      )}
       <Section>
-        <SettingRow
-          id="updates"
-          label="Updates"
-          description="Spellbar can't check for updates yet. New versions are published on the project page."
-        >
-          <Button disabled>Check for Updates</Button>
-        </SettingRow>
         <SettingRow
           id="licenses"
           label="Source Code and Licenses"

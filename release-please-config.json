@@ -1,0 +1,73 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bump-minor-pre-major": true,
+  "bump-patch-for-minor-pre-major": false,
+  "separate-pull-requests": true,
+  "pull-request-title-pattern": "chore${scope}: release${component} ${version}",
+  "changelog-sections": [
+    { "type": "feat", "section": "Features" },
+    { "type": "fix", "section": "Bug Fixes" },
+    { "type": "perf", "section": "Performance" },
+    { "type": "revert", "section": "Reverts" },
+    { "type": "docs", "section": "Documentation", "hidden": true },
+    { "type": "refactor", "section": "Refactoring", "hidden": true },
+    { "type": "test", "section": "Tests", "hidden": true },
+    { "type": "build", "section": "Build", "hidden": true },
+    { "type": "ci", "section": "CI", "hidden": true },
+    { "type": "chore", "section": "Chores", "hidden": true }
+  ],
+  "packages": {
+    ".": {
+      "component": "spellbar",
+      "package-name": "Spellbar",
+      "release-type": "simple",
+      "include-component-in-tag": false,
+      "changelog-path": "CHANGELOG.md",
+      "draft": true,
+      "force-tag-creation": true,
+      "exclude-paths": [
+        "packages/api",
+        "packages/cli",
+        "website",
+        "extensions",
+        "themes",
+        "examples",
+        "models",
+        "packaging"
+      ],
+      "extra-files": [
+        { "type": "json", "path": "apps/desktop/package.json", "jsonpath": "$.version" },
+        {
+          "type": "json",
+          "path": "apps/desktop/src-tauri/tauri.conf.json",
+          "jsonpath": "$.version"
+        },
+        { "type": "toml", "path": "Cargo.toml", "jsonpath": "$.workspace.package.version" },
+        {
+          "type": "toml",
+          "path": "Cargo.lock",
+          "jsonpath": "$.package[?(@.source == null)].version"
+        }
+      ]
+    },
+    "packages/api": {
+      "component": "api",
+      "package-name": "@spellbar/api",
+      "release-type": "node",
+      "make-latest": false
+    },
+    "packages/cli": {
+      "component": "cli",
+      "package-name": "@spellbar/cli",
+      "release-type": "node",
+      "make-latest": false
+    }
+  },
+  "plugins": [
+    {
+      "type": "linked-versions",
+      "groupName": "sdk",
+      "components": ["api", "cli"]
+    }
+  ]
+}

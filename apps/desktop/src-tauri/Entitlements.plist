@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Entitlements of the signed app. Release builds use the hardened runtime, which notarisation
+  requires and which blocks these resources unless the app declares them; the system still
+  asks the user for each one (Info.plist has the reasons).
+-->
+<plist version="1.0">
+<dict>
+	<!-- Search Contacts (spellbar-platform/src/pim). -->
+	<key>com.apple.security.personal-information.addressbook</key>
+	<true/>
+	<!-- My Schedule and Join Next Meeting. -->
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
+	<!-- System commands that ask Finder and System Events, such as Empty Trash. -->
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+</dict>
+</plist>

@@ -4,6 +4,21 @@
   "private": true,
   "description": "The Spellbar plugin SDK: components, hooks and host APIs for plugins.",
   "license": "MIT",
+  "author": "David Nießen and Spellbar contributors",
+  "homepage": "https://davidniessen.github.io/spellbar/docs/api/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DavidNiessen/spellbar.git",
+    "directory": "packages/api"
+  },
+  "bugs": "https://github.com/DavidNiessen/spellbar/issues",
+  "keywords": [
+    "spellbar",
+    "plugin",
+    "sdk",
+    "react",
+    "launcher"
+  ],
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

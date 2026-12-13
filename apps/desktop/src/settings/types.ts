@@ -95,4 +95,5 @@ export type {
   ThemeOrigin,
   ToolInfo,
   ToolSource,
+  UpdateState_Serialize as UpdateState,
 } from "../ipc/bindings.gen";

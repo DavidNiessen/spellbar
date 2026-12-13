@@ -16,8 +16,10 @@ Status: AI-1 to AI-7, AI-9 and AI-11 implemented · Last updated: 2026-12-13
   Architecture section 3.2 has the details and why llama.cpp is linked rather than bundled as
   `llama-server`.
 - Backends: Metal on macOS; the CPU everywhere. Vulkan (and CUDA for NVIDIA users) build in with
-  `scripts/build-sidecars.mjs --ai-gpu vulkan|cuda`; release builds for Windows and Linux do
-  not turn it on yet, since the build machines need the Vulkan SDK.
+  `scripts/build-sidecars.mjs --ai-gpu vulkan|cuda`. Release builds for Windows x64 and Linux
+  x64 use Vulkan (the release workflow installs the Vulkan SDK; the sidecar then needs the
+  Vulkan loader, which GPU drivers install on Windows and the Linux packages depend on); ARM64
+  builds run on the CPU.
 - Started on the first AI request, exits after 5 idle minutes (`[ai] idle-minutes`). The main
   process streams tokens to the requesting view or window.
 - Structured output with llama.cpp grammars generated from JSON Schemas: a tool call is held to

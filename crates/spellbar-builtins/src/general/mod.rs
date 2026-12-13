@@ -5,6 +5,7 @@
 //! [general]
 //! launch-at-login = true
 //! show-in-tray = true
+//! check-for-updates = true    # look for a new version once a day
 //!
 //! [appearance]
 //! theme = "system"            # "light" or "dark"
@@ -127,6 +128,7 @@ const HEADER: &str = "\
 mod keys {
     pub const LAUNCH_AT_LOGIN: (&str, &str) = ("general", "launch-at-login");
     pub const SHOW_IN_TRAY: (&str, &str) = ("general", "show-in-tray");
+    pub const CHECK_FOR_UPDATES: (&str, &str) = ("general", "check-for-updates");
     pub const THEME: (&str, &str) = ("appearance", "theme");
     pub const THEME_ID: (&str, &str) = ("appearance", "theme-id");
     pub const REDUCE_MOTION: (&str, &str) = ("appearance", "reduce-motion");
@@ -178,6 +180,7 @@ mod keys {
     pub const ALL: &[(&str, &str)] = &[
         LAUNCH_AT_LOGIN,
         SHOW_IN_TRAY,
+        CHECK_FOR_UPDATES,
         THEME,
         THEME_ID,
         REDUCE_MOTION,
@@ -445,6 +448,8 @@ pub struct General {
     pub launch_at_login: bool,
     /// Show the tray (menu bar) icon.
     pub show_in_tray: bool,
+    /// Look for a new version of the app in the background, once a day.
+    pub check_for_updates: bool,
 }
 
 /// How Spellbar's windows look and move (SET-9).
@@ -766,6 +771,7 @@ impl Default for Settings {
             general: General {
                 launch_at_login: false,
                 show_in_tray: true,
+                check_for_updates: true,
             },
             appearance: Appearance {
                 theme: Theme::System,
@@ -823,6 +829,8 @@ pub enum SettingChange {
     LaunchAtLogin(bool),
     /// Show the tray icon.
     ShowInTray(bool),
+    /// Look for updates in the background.
+    CheckForUpdates(bool),
     /// Light, dark or the system's.
     Theme(Theme),
     /// The theme by ID; the default one for `spellbar.default`.
@@ -926,6 +934,7 @@ impl SettingChange {
         match self {
             Self::LaunchAtLogin(_) => keys::LAUNCH_AT_LOGIN,
             Self::ShowInTray(_) => keys::SHOW_IN_TRAY,
+            Self::CheckForUpdates(_) => keys::CHECK_FOR_UPDATES,
             Self::Theme(_) => keys::THEME,
             Self::ThemeId(_) => keys::THEME_ID,
             Self::ReduceMotion(_) => keys::REDUCE_MOTION,
@@ -979,6 +988,7 @@ impl SettingChange {
         Some(match self {
             Self::LaunchAtLogin(on)
             | Self::ShowInTray(on)
+            | Self::CheckForUpdates(on)
             | Self::ReduceMotion(on)
             | Self::ClipboardHistory(on)
             | Self::IgnorePasswords(on)
@@ -1252,6 +1262,9 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
             show_in_tray: reader
                 .boolean(keys::SHOW_IN_TRAY)
                 .unwrap_or(defaults.general.show_in_tray),
+            check_for_updates: reader
+                .boolean(keys::CHECK_FOR_UPDATES)
+                .unwrap_or(defaults.general.check_for_updates),
         },
         appearance: read_appearance(&mut reader),
         bar: read_bar(&mut reader),

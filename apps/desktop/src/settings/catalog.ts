@@ -320,6 +320,12 @@ export const SETTINGS: readonly SettingEntry[] = [
     "wizard",
   ]),
   entry("about", "version", "Version", ["about", "update", "licenses"]),
+  entry("about", "updates", "Software Update", ["update", "upgrade", "new version", "release"]),
+  entry("about", "check-for-updates", "Check for Updates Automatically", [
+    "update",
+    "automatic",
+    "background",
+  ]),
 ];
 
 /** Lower case without accents, for matching. */

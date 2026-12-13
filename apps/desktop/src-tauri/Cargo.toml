@@ -6,6 +6,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 authors.workspace = true
 publish = false
 
@@ -52,6 +53,7 @@ tauri-plugin-global-shortcut.workspace = true
 tauri-plugin-log.workspace = true
 tauri-plugin-notification.workspace = true
 tauri-plugin-single-instance.workspace = true
+tauri-plugin-updater.workspace = true
 tauri-specta.workspace = true
 thiserror.workspace = true
 ureq.workspace = true

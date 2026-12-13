@@ -16,7 +16,7 @@ parse is never overwritten, and the last good version stays in use until you fix
 
 | File | Holds |
 | --- | --- |
-| `settings.toml` | general settings: hotkey, appearance, clipboard, files, AI, plugins, logging |
+| `settings.toml` | general settings: hotkey, appearance, updates, clipboard, files, AI, plugins, logging |
 | `commands.toml` | favorites, aliases, hotkeys, turned-off commands, scope keywords |
 | `snippets.toml` | [snippets](snippets.md) and text expansion |
 | `quicklinks.toml` | [quicklinks](quicklinks.md) |
@@ -32,6 +32,11 @@ A setting with a wrong value is reported by name with what is wrong, and its def
 Some `settings.toml` keys:
 
 ```toml
+[general]
+launch-at-login = false
+show-in-tray = true
+check-for-updates = true    # look for a new version once a day
+
 [bar]
 hotkey = "Alt+Space"        # "" for none
 pop-to-root-after = 90      # seconds

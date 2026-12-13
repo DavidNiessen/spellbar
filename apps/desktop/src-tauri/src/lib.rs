@@ -50,6 +50,7 @@ mod text;
 mod themes;
 mod timers;
 mod tray;
+mod updates;
 mod widgets;
 mod window_management;
 
@@ -102,6 +103,7 @@ fn run(initial: Option<cli::Invocation>) {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(bar::hotkey_plugin())
         .register_asynchronous_uri_scheme_protocol(icons::SCHEME, icons::handle)
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, media::handle)
@@ -124,6 +126,8 @@ fn run(initial: Option<cli::Invocation>) {
             app.manage(state);
             // Before the bar, whose first paint uses the theme file.
             app.manage(themes::ThemesRuntime::start(app.handle())?);
+            // After the app state, whose settings say whether to check in the background.
+            updates::init(app.handle());
 
             bar::create(app.handle())?;
             hud::create(app.handle())?;
