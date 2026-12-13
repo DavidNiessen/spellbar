@@ -134,6 +134,31 @@ describe("links and the command line", () => {
   });
 });
 
+describe("the confirmation dialog", () => {
+  it("keeps Tab between its buttons and gives focus back to the search field", async () => {
+    const { user, backend } = setup();
+    act(() =>
+      backend.presentSearch("", {
+        id: "scripts:/home/me/scripts/build.sh",
+        confirmation: runScript,
+      }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    const confirm = within(dialog).getByRole("button", { name: /^Run/ });
+    const cancel = within(dialog).getByRole("button", { name: /^Cancel/ });
+    await waitFor(() => expect(document.activeElement).toBe(confirm));
+    await user.tab();
+    expect(document.activeElement).toBe(cancel);
+    await user.tab();
+    expect(document.activeElement).toBe(confirm);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(cancel);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox")));
+  });
+});
+
 describe("Copy Deep Link", () => {
   it("copies the link of the selection with the values typed so far", async () => {
     const { user, backend } = setup();

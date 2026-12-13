@@ -486,7 +486,7 @@ export function ConfirmDialog({
     }
     if (event.key !== "Tab") return;
     const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
-      "button, input, select, textarea, [tabindex]:not([tabindex='-1'])",
+      "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])",
     );
     if (!focusable?.length) return;
     const first = focusable[0];

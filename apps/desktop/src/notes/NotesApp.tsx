@@ -690,7 +690,7 @@ interface MenuItem {
   run(): void;
 }
 
-/** The More menu: arrow keys move, ↵ runs, Esc closes. */
+/** The More menu: arrow keys, Home and End move, ↵ runs, Esc and Tab close. */
 function NoteMenu({
   items,
   onClose,
@@ -716,7 +716,12 @@ function NoteMenu({
       event.preventDefault();
       const step = event.key === "ArrowDown" ? 1 : -1;
       buttons[(at + step + buttons.length) % buttons.length]?.focus();
-    } else if (event.key === "Escape") {
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      buttons[event.key === "Home" ? 0 : buttons.length - 1]?.focus();
+    } else if (event.key === "Escape" || event.key === "Tab") {
+      // A menu is not a stop of its own: Tab, like Escape, closes it and goes back to its
+      // button.
       event.preventDefault();
       onClose();
     }
@@ -728,6 +733,7 @@ function NoteMenu({
           key={item.label}
           type="button"
           role="menuitem"
+          tabIndex={-1}
           className={styles.menuItem}
           data-destructive={item.destructive ? "true" : undefined}
           onClick={item.run}

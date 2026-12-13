@@ -254,7 +254,9 @@ export function RegionPicker({
         {display
           ? `Display ${display.number} · ${display.workWidth} × ${display.workHeight}. `
           : ""}
-        {drawable ? "Drag to draw where the window goes; hold Shift for finer steps." : ""}
+        {drawable
+          ? "Drag to draw where the window goes, holding Shift for finer steps, or type it in the fields."
+          : ""}
       </p>
     </div>
   );
