@@ -55,7 +55,14 @@
 //! gap = 0                     # pixels between windows and around the screen
 //!
 //! [ai]
-//! download-model = false      # fetch the on-device model once Spellbar offers one
+//! download-model = false      # download the recommended on-device model (asked in onboarding)
+//! model = "chat-small"        # the model answers come from; the best installed one by default
+//! context-length = 8192       # tokens the model reads and writes per answer (1024-131072)
+//! threads = 0                 # CPU threads for inference; 0 chooses
+//! gpu = true                  # use the GPU where the AI runtime has a backend for it
+//! idle-minutes = 5            # stop the AI runtime and free its memory after this long unused
+//! memory-limit-gb = 0         # refuse models needing more memory; 0: 80% of the computer's
+//! keep-chats = true           # keep chat history; false deletes conversations when closed
 //!
 //! [plugins]
 //! dev-folders = ["~/code/my-plugin"]  # plugins in development: a plugin folder, or a folder of them
@@ -134,6 +141,13 @@ mod keys {
     pub const HIDDEN_CALENDARS: (&str, &str) = ("calendar", "hidden");
     pub const GAP: (&str, &str) = ("window-management", "gap");
     pub const DOWNLOAD_MODEL: (&str, &str) = ("ai", "download-model");
+    pub const AI_MODEL: (&str, &str) = ("ai", "model");
+    pub const CONTEXT_LENGTH: (&str, &str) = ("ai", "context-length");
+    pub const THREADS: (&str, &str) = ("ai", "threads");
+    pub const GPU: (&str, &str) = ("ai", "gpu");
+    pub const IDLE_MINUTES: (&str, &str) = ("ai", "idle-minutes");
+    pub const MEMORY_LIMIT: (&str, &str) = ("ai", "memory-limit-gb");
+    pub const KEEP_CHATS: (&str, &str) = ("ai", "keep-chats");
     pub const DEV_FOLDERS: (&str, &str) = ("plugins", "dev-folders");
     pub const DISABLED_PLUGINS: (&str, &str) = ("plugins", "disabled");
     pub const LOG_LEVEL: (&str, &str) = ("advanced", "log-level");
@@ -169,6 +183,13 @@ mod keys {
         HIDDEN_CALENDARS,
         GAP,
         DOWNLOAD_MODEL,
+        AI_MODEL,
+        CONTEXT_LENGTH,
+        THREADS,
+        GPU,
+        IDLE_MINUTES,
+        MEMORY_LIMIT,
+        KEEP_CHATS,
         DEV_FOLDERS,
         DISABLED_PLUGINS,
         LOG_LEVEL,
@@ -461,13 +482,51 @@ pub struct WindowManagement {
 }
 
 /// On-device AI (AI-1).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Ai {
-    /// Download the recommended on-device model once the app offers one (asked during
-    /// onboarding); the model manager acts on it when it arrives.
+    /// Download the recommended on-device model (asked during onboarding): the model
+    /// manager starts the download when no chat model is installed.
     pub download_model: bool,
+    /// The model answers come from, by manifest ID; empty for the best one installed.
+    pub model: String,
+    /// Tokens the model reads and writes per answer.
+    pub context_length: u32,
+    /// CPU threads for inference; 0 lets the AI runtime choose.
+    pub threads: u32,
+    /// Offload to the GPU where the AI runtime has a backend for it.
+    pub gpu: bool,
+    /// Minutes the AI runtime may sit unused before it stops and frees its memory.
+    pub idle_minutes: u32,
+    /// Largest memory a model may need, in GB; 0 for 80% of the computer's.
+    pub memory_limit_gb: u32,
+    /// Keep chat history.
+    pub keep_chats: bool,
+}
+
+/// Default context window of answers, in tokens.
+pub const DEFAULT_CONTEXT_LENGTH: u32 = 8192;
+/// Smallest and largest context windows.
+pub const CONTEXT_LENGTH_RANGE: (u32, u32) = (1024, 131_072);
+/// Most inference threads.
+pub const MAX_THREADS: u32 = 64;
+/// Longest idle time of the AI runtime, in minutes.
+pub const MAX_IDLE_MINUTES: u32 = 1440;
+
+impl Default for Ai {
+    fn default() -> Self {
+        Self {
+            download_model: false,
+            model: String::new(),
+            context_length: DEFAULT_CONTEXT_LENGTH,
+            threads: 0,
+            gpu: true,
+            idle_minutes: 5,
+            memory_limit_gb: 0,
+            keep_chats: true,
+        }
+    }
 }
 
 /// Settings for finding problems.
@@ -637,8 +696,22 @@ pub enum SettingChange {
     HiddenCalendars(Vec<String>),
     /// The gap around windows.
     WindowGap(u32),
-    /// Download the on-device model when it is available.
+    /// Download the recommended on-device model.
     DownloadModel(bool),
+    /// The model answers come from; empty for the best installed one.
+    AiModel(String),
+    /// Context window of answers, in tokens.
+    ContextLength(u32),
+    /// Inference threads; 0 chooses.
+    AiThreads(u32),
+    /// Use the GPU.
+    AiGpu(bool),
+    /// Minutes before the AI runtime stops when unused.
+    AiIdleMinutes(u32),
+    /// Largest memory a model may need, in GB; 0 for automatic.
+    AiMemoryLimit(u32),
+    /// Keep chat history.
+    KeepChats(bool),
     /// How much the app logs.
     LogLevel(LogLevel),
     /// IDs of plugins turned off.
@@ -683,6 +756,13 @@ impl SettingChange {
             Self::HiddenCalendars(_) => keys::HIDDEN_CALENDARS,
             Self::WindowGap(_) => keys::GAP,
             Self::DownloadModel(_) => keys::DOWNLOAD_MODEL,
+            Self::AiModel(_) => keys::AI_MODEL,
+            Self::ContextLength(_) => keys::CONTEXT_LENGTH,
+            Self::AiThreads(_) => keys::THREADS,
+            Self::AiGpu(_) => keys::GPU,
+            Self::AiIdleMinutes(_) => keys::IDLE_MINUTES,
+            Self::AiMemoryLimit(_) => keys::MEMORY_LIMIT,
+            Self::KeepChats(_) => keys::KEEP_CHATS,
             Self::LogLevel(_) => keys::LOG_LEVEL,
             Self::DisabledPlugins(_) => keys::DISABLED_PLUGINS,
         }
@@ -703,7 +783,9 @@ impl SettingChange {
             | Self::ShortcutsInRoot(on)
             | Self::ContactsEnabled(on)
             | Self::CalendarEnabled(on)
-            | Self::DownloadModel(on) => Value::from(*on),
+            | Self::DownloadModel(on)
+            | Self::AiGpu(on)
+            | Self::KeepChats(on) => Value::from(*on),
             Self::Theme(theme) => Value::from(theme.as_str()),
             Self::LogLevel(level) => Value::from(level.as_str()),
             Self::Hotkey(hotkey) => Value::from(match hotkey.trim() {
@@ -724,9 +806,13 @@ impl SettingChange {
                     Value::from(*seconds)
                 }
             }
-            Self::KeepDays(number) | Self::MaxItems(number) | Self::WindowGap(number) => {
-                Value::from(i64::from(*number))
-            }
+            Self::KeepDays(number)
+            | Self::MaxItems(number)
+            | Self::WindowGap(number)
+            | Self::ContextLength(number)
+            | Self::AiThreads(number)
+            | Self::AiIdleMinutes(number)
+            | Self::AiMemoryLimit(number) => Value::from(i64::from(*number)),
             Self::FallbackOrder(list)
             | Self::DisabledFallbacks(list)
             | Self::ExcludeApps(list)
@@ -737,7 +823,7 @@ impl SettingChange {
                 }
                 Value::Array(string_array(list))
             }
-            Self::Editor(name) | Self::Terminal(name) => {
+            Self::Editor(name) | Self::Terminal(name) | Self::AiModel(name) => {
                 if name.trim().is_empty() {
                     return None;
                 }
@@ -982,6 +1068,23 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
             download_model: reader
                 .boolean(keys::DOWNLOAD_MODEL)
                 .unwrap_or(defaults.ai.download_model),
+            model: reader.text(keys::AI_MODEL).unwrap_or_default(),
+            context_length: reader
+                .whole(
+                    keys::CONTEXT_LENGTH,
+                    CONTEXT_LENGTH_RANGE.0,
+                    CONTEXT_LENGTH_RANGE.1,
+                )
+                .unwrap_or(defaults.ai.context_length),
+            threads: reader.whole(keys::THREADS, 0, MAX_THREADS).unwrap_or(0),
+            gpu: reader.boolean(keys::GPU).unwrap_or(defaults.ai.gpu),
+            idle_minutes: reader
+                .whole(keys::IDLE_MINUTES, 0, MAX_IDLE_MINUTES)
+                .unwrap_or(defaults.ai.idle_minutes),
+            memory_limit_gb: reader.whole(keys::MEMORY_LIMIT, 0, 1024).unwrap_or(0),
+            keep_chats: reader
+                .boolean(keys::KEEP_CHATS)
+                .unwrap_or(defaults.ai.keep_chats),
         },
         plugins: PluginSettings {
             dev_folders: reader.roots(keys::DEV_FOLDERS).unwrap_or_default(),

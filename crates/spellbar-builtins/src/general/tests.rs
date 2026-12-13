@@ -73,6 +73,13 @@ gap = 8
 
 [ai]
 download-model = true
+model = "chat-mini"
+context-length = 4096
+threads = 4
+gpu = false
+idle-minutes = 0
+memory-limit-gb = 6
+keep-chats = false
 
 [advanced]
 log-level = "debug"
@@ -98,6 +105,12 @@ log-level = "debug"
     assert!(!s.automations.shortcuts_in_root);
     assert_eq!(s.window_management.gap, 8);
     assert!(s.ai.download_model);
+    assert_eq!(s.ai.model, "chat-mini");
+    assert_eq!(
+        (s.ai.context_length, s.ai.threads, s.ai.idle_minutes, s.ai.memory_limit_gb),
+        (4096, 4, 0, 6)
+    );
+    assert!(!s.ai.gpu && !s.ai.keep_chats);
     assert_eq!(s.advanced.log_level, LogLevel::Debug);
 }
 
@@ -335,6 +348,26 @@ fn changes_are_serialised_with_their_setting_name() {
         SettingChange::DownloadModel(true).key(),
         "ai.download-model"
     );
+    assert_eq!(SettingChange::ContextLength(2048).key(), "ai.context-length");
+}
+
+#[test]
+fn ai_settings_are_checked_and_written() {
+    let mut file = SettingsFile::parse("[ai]\ncontext-length = 100\nthreads = 999\n").expect("parses");
+    assert_eq!(file.settings().ai.context_length, DEFAULT_CONTEXT_LENGTH);
+    assert_eq!(file.settings().ai.threads, 0);
+    assert_eq!(file.problems().len(), 2, "{:?}", file.problems());
+    file.apply(&SettingChange::AiModel("chat-mini".into()))
+        .expect("valid");
+    file.apply(&SettingChange::ContextLength(16384)).expect("valid");
+    file.apply(&SettingChange::AiGpu(false)).expect("valid");
+    let text = file.to_text();
+    assert!(text.contains("model = \"chat-mini\""), "{text}");
+    assert!(text.contains("context-length = 16384"), "{text}");
+    assert!(file.apply(&SettingChange::ContextLength(10)).is_err());
+    file.apply(&SettingChange::AiModel(String::new()))
+        .expect("valid");
+    assert!(!file.to_text().contains("model ="));
 }
 
 #[test]
