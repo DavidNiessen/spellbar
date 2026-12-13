@@ -105,6 +105,10 @@ export const commands = {
 	 * would be lost.
 	 */
 	barState: (options?: InvokeOptions) => __TAURI_INVOKE<BarShown_Serialize | null>("bar_state", undefined, options),
+	/** Whether the page should report what it painted. */
+	perfEnabled: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("perf_enabled", undefined, options),
+	/** Reports that the bar's page painted `mark`. */
+	perfMark: (mark: PerfMark, options?: InvokeOptions) => __TAURI_INVOKE<void>("perf_mark", { mark }, options),
 	/** The HUD finished its fade-out and can be hidden. */
 	hudDone: (options?: InvokeOptions) => __TAURI_INVOKE<void>("hud_done", undefined, options),
 	/**
@@ -4497,6 +4501,13 @@ export type PendingConfirmation_Serialize = {
 	 */
 	fromAction: boolean,
 };
+
+/**  What the bar's page has just painted. */
+export type PerfMark = 
+/**  Its first state after loading. */
+"ready" | 
+/**  The bar after it was shown. */
+"barShown";
 
 /**  A privacy permission the user grants in the system settings. */
 export type PermissionKind = 

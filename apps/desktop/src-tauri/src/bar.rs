@@ -310,6 +310,7 @@ fn show_with(app: &AppHandle, mut shown: BarShown) {
     let Some(window) = app.get_webview_window(LABEL) else {
         return;
     };
+    crate::perf::showing();
     crate::hud::hide(app);
     // Window commands act on the window in front before the bar takes the focus.
     if !window.is_visible().unwrap_or(false)

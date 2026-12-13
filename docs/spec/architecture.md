@@ -1922,12 +1922,41 @@ before anything opens its folders:
 | TypeScript unit and component | Vitest + Testing Library | every PR |
 | UI end to end | Playwright against the UI with a mocked IPC layer | every PR |
 | App end to end | WebDriver (`tauri-driver`) on Linux and Windows | every PR touching the app |
-| Performance | criterion benchmarks for search and calculator; startup and memory harness | every PR, compared with `master` |
+| Performance | `spellbar-perf` (`pnpm perf`): search latency, engine and app start, bar show time, memory; criterion benchmarks for finer work | every PR, compared with `master` |
 | Plugin SDK contract | the same headless test runner plugin authors use | every PR |
 | AI quality | `pnpm ai:eval`: task suites with pass rates (AI spec §7) | by hand, and the optional AI evaluation workflow |
 
 CI fails on lint warnings, type errors, coverage drops in core crates, and benchmark
 regressions beyond 10 %.
+
+### Performance harness
+
+`crates/spellbar-perf` measures what the budgets of the product spec (§7) are about and
+checks the results against `crates/spellbar-perf/budgets.toml`. `pnpm perf` runs it in
+release; the `perf` workflow runs it on every pull request and on `master` under Xvfb.
+
+| Metric | What is measured | Budget |
+| --- | --- | --- |
+| `search-keystroke-10k-p95-ms` | Every prefix of eight typed queries (words, an abbreviation, accents, a miss, arithmetic) against a root search engine over 10,000 synthetic apps, commands, quicklinks and snippets with the calculator and history, 20 rounds | 16 ms (product: keystroke to results) |
+| `search-keystroke-100k-p95-ms` | The same over 100,000 items, 5 rounds | 80 ms (a guard against work that grows with the corpus) |
+| `engine-ready-10k-ms` | Indexing 10,000 items and answering the first search, best of three | 100 ms |
+| `engine-memory-100k-mb` | Resident memory the engine over 100,000 items adds | 150 MB |
+| `app-cold-start-ms` | Starting the release app (empty home, no onboarding) until the bar's page has rendered its first state | 1.5 s (product: cold start) |
+| `app-bar-show-p95-ms` | `spellbar show`, 30 times: from the moment the app starts showing the bar (the hotkey's path) until the page has painted it, after two animation frames | 80 ms (product: hotkey to first paint on Linux) |
+| `app-idle-memory-mb` | The proportional set size (shared pages divided among the processes sharing them) of the app and its webview processes, idle after the shows | 400 MB, a regression guard: the product target of 150 MB is not met yet (about 330 MB without plugins, December 2026) |
+
+The app reports what it painted only when `SPELLBAR_PERF_REPORT` names a file
+(`apps/desktop/src-tauri/src/perf.rs`): one JSON object per line, `ready` with the wall-clock
+time and `barShown` with the milliseconds since the show started. The harness starts the app
+with its own `HOME` and XDG folders, so nothing of the person running it is read.
+
+A run fails when a metric is over its budget, or when a metric in `[regression] compare` grew
+by more than 10 % plus a little slack (1 ms, 5 MB) over the last run on `master`, which the
+workflow keeps in the Actions cache. Only metrics stable on shared CI machines are compared
+(search latency, the engine's and the app's memory); the app's times are held to their budgets
+alone. The app measurement is Linux-only, so the
+macOS and Windows hotkey budget (50 ms) is not measured in CI; the hotkey-to-paint time there
+covers the same path from `bar::show` and can be measured the same way by hand.
 
 ## 12. Distribution and updates
 

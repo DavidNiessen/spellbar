@@ -35,6 +35,7 @@ mod notes;
 mod notifications;
 mod onboarding;
 mod output;
+mod perf;
 mod pim;
 mod plugins;
 mod portal_hotkeys;

@@ -9,6 +9,7 @@ import type {
   DockState,
   EmojiProbe,
   Icon,
+  PerfMark,
   PickerFrame,
   PickerPoint,
   PluginQuestion,
@@ -84,6 +85,11 @@ export interface Backend {
   /** Opens the settings window at a page (its last page when `null`); the bar hides. */
   openSettings(page: string | null): Promise<void>;
   hideBar(): Promise<void>;
+  /**
+   * Tells the performance harness (`pnpm perf`) that the bar's page painted `mark`: its
+   * first frame, or the bar after a show. Does nothing unless the harness asked for a report.
+   */
+  perfMark(mark: PerfMark): void;
   /**
    * In compact mode (BAR-11), shows the whole bar or only its search field; `animate` lets the
    * main process move the window's edge with a spring, where the page cannot animate the

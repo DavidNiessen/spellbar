@@ -13,7 +13,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Conventional commit checks on pull request titles
 - ✅ Design tokens and base components in `@spellbar/ui`
 
-## M1 · The bar 🚧
+## M1 · The bar ✅
 
 - ✅ Window: pre-warmed translucent panel, show/hide animation, multi-display placement (BAR-13)
 - ✅ Global hotkey on every platform: macOS, Windows, X11, Wayland through the XDG GlobalShortcuts portal (bar and item hotkeys in one session; desktops without the portal fall back to `spellbar toggle`, which Settings and onboarding explain) and `spellbar toggle` (BAR-1, SET-7). The portal path is tested against a portal on a private bus, not yet on a real KDE or GNOME desktop
@@ -24,7 +24,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Favorites, aliases, command hotkeys with a recorder and conflict detection, kept in `commands.toml` (BAR-5, BAR-8; on Wayland item hotkeys go through the desktop portal like the bar's)
 - ✅ Settings window, first version (SET-1), TOML configuration with hot reload (SET-3): the settings window with search, General, Commands, Fallback Commands, Clipboard, Files, Window Management, Snippets, Quicklinks, Scripts, Advanced and About pages, `settings.toml` for every general setting with per-OS overrides (`[os.macos]`, `[os.windows]`, `[os.linux]`, marked in the window with Use Shared Value), snippets, quicklinks, scripts, `commands.toml` with the hotkey mode (open or toggle) chosen in the Commands table, the extensions tree with each plugin command's search settings (shown, alias, hotkey) next to its preferences, the update check in Settings › About (since M8). Per-OS sections cover `settings.toml`; the other files have none yet
 - ✅ Onboarding: hotkey with a live check, permissions with live status and deep links, file search folders, clipboard history, the on-device model choice (starts the download since M6), tips; shown once per computer and from Run Setup Again or `spellbar://onboarding` (SET-2)
-- Performance harness and budgets in CI
+- ✅ Performance harness and budgets in CI: `pnpm perf` (`crates/spellbar-perf`) measures root search latency over 10k and 100k synthetic items, the engine's start and memory, and the release app's cold start, bar show time and idle memory, against `budgets.toml` and the last run on `master` (10 % plus slack); the `perf` workflow runs it under Xvfb on every pull request. Measured on Linux only. Idle memory is about 330 MB without plugins, over the 150 MB target: its budget guards against growth until the M9 memory audit
 
 ## M2 · Built-in commands 🚧
 

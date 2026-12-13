@@ -183,6 +183,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::search_history,
             crate::hyper::hyper_key_status,
             commands::bar_state,
+            crate::perf::perf_enabled,
+            crate::perf::perf_mark,
             commands::hud_done,
             commands::picker_state,
             commands::picker_done,

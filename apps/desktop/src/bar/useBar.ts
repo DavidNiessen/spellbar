@@ -213,6 +213,11 @@ const VIEW_SELECTION_ID = "";
 export const QUICK_AI_ITEM = "ai:ask";
 const QUICK_AI_ICON: Icon = { type: "glyph", name: "sparkles" };
 
+/** Calls `then` once the frame after the next one starts: the next one has been painted. */
+function afterPaint(then: () => void) {
+  requestAnimationFrame(() => requestAnimationFrame(then));
+}
+
 /** All state and behaviour of the bar, independent of rendering. */
 export function useBar(backend: Backend, { startShown }: { startShown: boolean }): BarModel {
   const [phase, setPhase] = useState<Phase>(startShown ? "shown" : "hidden");
@@ -582,7 +587,13 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
 
   // Subscribe once per backend: re-subscribing while typing could miss an event.
   useEffect(() => {
-    const unlistenShown = backend.onBarShown((shown) => onShown(shown));
+    const unlistenShown = backend.onBarShown((shown) => {
+      onShown(shown);
+      afterPaint(() => backend.perfMark("barShown"));
+    });
+    // The bar starts hidden, where no frames are painted: ready is when the page has
+    // rendered its first state.
+    setTimeout(() => backend.perfMark("ready"), 0);
     const unlistenHidden = backend.onBarHidden(() => {
       setPhase("hidden");
       setPanelOpen(false);

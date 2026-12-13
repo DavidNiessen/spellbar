@@ -842,6 +842,7 @@ export function createMockBackend({
     async hideBar() {
       hideWindow();
     },
+    perfMark() {},
     async setBarExpanded(expanded, animate) {
       expansions.push({ expanded, animate });
     },

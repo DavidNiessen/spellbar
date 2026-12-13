@@ -226,6 +226,9 @@ Detailed in [ai.md](ai.md).
 | Accessibility | WCAG 2.2 AA for all app surfaces |
 | Test coverage of core crates | ≥ 80 % lines |
 
+The performance targets are measured by `pnpm perf` and enforced in CI by the `perf` workflow
+(architecture §11, "Performance harness").
+
 ## 8. Platforms
 
 | OS | Minimum | Notes |

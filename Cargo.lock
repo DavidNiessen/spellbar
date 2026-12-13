@@ -7365,6 +7365,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "spellbar-perf"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "spellbar-core",
+ "spellbar-store",
+ "sysinfo",
+ "tempfile",
+ "toml_edit",
+]
+
+[[package]]
 name = "spellbar-placeholders"
 version = "0.0.0"
 dependencies = [
