@@ -178,8 +178,9 @@ export interface BarModel {
   leaveScope(keepKeyword: boolean): void;
   /**
    * Tab at root search: enters the scope the text names (`fil` → Files), or with nothing
-   * typed goes to the next scope (`backwards`: the previous one). Resolves to whether a scope
-   * was entered.
+   * typed goes to the next scope (`backwards`: the previous one). Any other text is asked of
+   * the on-device model (Quick AI), whose answer opens as a view. Resolves to whether a scope
+   * or the answer opened.
    */
   tabScope(backwards: boolean): Promise<boolean>;
   requestHide(): void;
@@ -196,6 +197,10 @@ export interface BarModel {
 
 /** The item ID of a detail or form view's actions, which belong to no row. */
 const VIEW_SELECTION_ID = "";
+
+/** The command Tab runs on a query no scope matches: Quick AI (AI-2). */
+export const QUICK_AI_ITEM = "ai:ask";
+const QUICK_AI_ICON: Icon = { type: "glyph", name: "sparkles" };
 
 /** All state and behaviour of the bar, independent of rendering. */
 export function useBar(backend: Backend, { startShown }: { startShown: boolean }): BarModel {
@@ -1111,10 +1116,27 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       if (top) return false;
       const text = rootQuery.trim();
       if (text) {
-        if (scopeRef.current) return false;
-        const found = await backend.completeScope(text).catch(() => null);
-        if (!found) return false;
-        enterScope(found, "");
+        const found = scopeRef.current ? null : await backend.completeScope(text).catch(() => null);
+        if (found) {
+          enterScope(found, "");
+          return true;
+        }
+        if (backwards) return false;
+        // Quick AI (AI-2): Tab on any other query asks the on-device model.
+        const outcome = await backend
+          .runAction({
+            query: text,
+            itemId: QUICK_AI_ITEM,
+            actionId: "open",
+            arguments: [text],
+            confirmed: false,
+          })
+          .catch((error: unknown) => {
+            setToast({ style: "failure", message: errorMessage(error) });
+            return null;
+          });
+        if (!outcome) return false;
+        apply(outcome, null, QUICK_AI_ICON);
         return true;
       }
       // Nothing typed: go through the scopes that narrow root search.
@@ -1132,7 +1154,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       enterScope(next, "");
       return true;
     },
-    [backend, enterScope, rootQuery, scopes, top],
+    [apply, backend, enterScope, rootQuery, scopes, top],
   );
 
   const applyOutcome = useCallback(
