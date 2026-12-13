@@ -1,6 +1,6 @@
 # On-device AI
 
-Status: draft · Last updated: 2026-12-11
+Status: AI-1 to AI-4 implemented (first M6 branch) · Last updated: 2026-12-13
 
 ## 1. Goals
 
@@ -11,15 +11,19 @@ Status: draft · Last updated: 2026-12-11
 
 ## 2. Runtime
 
-- `spellbar-ai` is a sidecar process wrapping llama.cpp (`llama-cpp-2`).
-- Backends: Metal on macOS; Vulkan with CPU fallback on Windows and Linux. CUDA is an optional
-  separate download for NVIDIA users.
-- Started on the first AI request, exits after 5 idle minutes (configurable). The main process
-  streams tokens to the requesting window over IPC.
-- Structured output uses llama.cpp grammars generated from JSON schemas, so tool calls are
-  always valid JSON for the declared input type.
-- Embeddings (semantic file search, tool routing) use a small embedding model in the same
-  sidecar.
+- `spellbar-ai-host` is a sidecar process that links llama.cpp (`llama-cpp-2`); `spellbar-ai`
+  holds its protocol and supervisor, the model manifest and downloads, and the chat history.
+  Architecture section 3.2 has the details and why llama.cpp is linked rather than bundled as
+  `llama-server`.
+- Backends: Metal on macOS; the CPU everywhere. Vulkan (and CUDA for NVIDIA users) build in with
+  `scripts/build-sidecars.mjs --ai-gpu vulkan|cuda`; release builds for Windows and Linux do
+  not turn it on yet, since the build machines need the Vulkan SDK.
+- Started on the first AI request, exits after 5 idle minutes (`[ai] idle-minutes`). The main
+  process streams tokens to the requesting view or window.
+- Planned: structured output with llama.cpp grammars generated from JSON schemas, so tool calls
+  are always valid JSON for the declared input type (AI-5).
+- Planned: embeddings (semantic file search, tool routing) with a small embedding model in the
+  same sidecar.
 
 ## 3. Models
 
@@ -28,14 +32,18 @@ Models are published as assets on dedicated GitHub releases of this repository
 
 ```jsonc
 {
+  "format": 1,
+  "release": "models-2026.12",
   "models": [
     {
       "id": "chat-small",
       "title": "Compact (recommended for 8 GB RAM)",
-      "family": "Qwen3.5 2B Instruct",
+      "family": "Qwen3.5 2B",
+      "description": "Writing help, summaries and quick answers on most laptops.",
       "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/DavidNiessen/spellbar/releases/download/models-2026.12/LICENSE-Qwen3.5.txt",
       "quantization": "Q4_K_M",
-      "contextLength": 32768,
+      "contextLength": 262144,
       "minRamGb": 8,
       "files": [
         { "name": "chat-small.Q4_K_M.gguf", "size": 0, "sha256": "…", "url": "…" }
@@ -48,9 +56,9 @@ Models are published as assets on dedicated GitHub releases of this repository
 
 | Role | Default candidate | Approx. size | Notes |
 | --- | --- | --- | --- |
-| Chat, compact | Qwen3.5 2B Instruct, Q4 | ~1.5 GB | Default for 8 GB machines. |
-| Chat, standard | Qwen3.5 4B Instruct, Q4 | ~2.7 GB | Default for 16 GB+; sharded because release assets are limited to 2 GiB each. |
-| Router | Qwen3.5 0.8B, Q4 | ~0.6 GB | Optional: routes queries to tools quickly. |
+| Chat, compact (`chat-small`) | Qwen3.5 2B, Q4_K_M | 1.3 GB | In the manifest; recommended for 8 GB machines. |
+| Chat, mini (`chat-mini`) | Qwen3.5 0.8B, Q4_K_M | 0.5 GB | In the manifest; for 4 GB machines, and as a router later. |
+| Chat, standard | Qwen3.5 4B, Q4 | ~2.7 GB | Not yet: needs splitting, since release assets are limited to 2 GiB each. |
 | Embeddings | A small permissively licensed embedding model | 30–150 MB | Used for semantic search and tool selection. |
 | Speech | A small Whisper-family model | ~150 MB | Dictation (AI-8). |
 
@@ -61,14 +69,20 @@ Rules for any model we publish:
 - The final choice is made by the evaluation suite (section 7), not by leaderboard numbers.
 - Every file has a SHA-256 in the manifest; downloads are resumable and verified before use.
 - Large files are split with llama.cpp's GGUF split format, which loads natively.
+- `scripts/publish-models.mjs` computes sizes and checksums from the files, writes the
+  manifest and, with `--upload`, publishes the release with `gh`.
+
+The sizes and checksums in the manifest are those of the upstream GGUF files as their
+publisher lists them; the `models-2026.12` release is not published yet. Publishing it with
+the script recomputes both from the files uploaded.
 
 ## 4. Features
 
 | ID | Feature | Behaviour |
 | --- | --- | --- |
-| AI-2 | Quick AI | Tab on a root query sends it to the model; the answer streams into a Detail view; ⌘↵ copies, ⌘J continues in chat. |
-| AI-3 | Chat | Separate window: sidebar history with full-text search, pin, rename, branch from any message, attachments (files, clipboard items, selected text, notes, screenshots), `@` to mention plugins whose tools to use, Markdown with code highlighting and tables. Stored locally in SQLite. |
-| AI-4 | AI commands | Prompt templates with the shared placeholders; output in a view, copied, pasted, or replacing the selection with a reviewable diff. |
+| AI-2 | Quick AI | Tab on a root query that names no scope sends it to the model; the answer streams into a Detail view with Markdown; ↵ (or ⌘J) continues in chat, ⌘↵ copies, ⌘R regenerates, ⌘. stops. |
+| AI-3 | Chat | Separate window: sidebar history with search over titles and messages, rename, delete, regenerate, copy, stop, instructions per chat, attachments (clipboard, the selection offered when opened from the bar), Markdown with tables. Stored locally in SQLite. Keyboard: ↵ sends, ⌘N new, ⌘F search, ⌘↑/⌘↓ switch, ⌘E rename, ⌘⌫ delete, ⌘I instructions, ⌘⇧V attach clipboard. Planned: pin, branch from any message, file and note attachments, `@` mentions, code highlighting. |
+| AI-4 | AI commands | Built-ins: fix spelling and grammar, improve, shorter, longer, change tone, summarise, explain, translate. The user's prompts in `ai-commands.toml` with the shared placeholders (edited in Settings › AI); output in a view (rewrites show a word diff), copied, pasted, or replacing the selection. |
 | AI-5 | Tools | Plugin tools are typed functions. The model sees a short list (selected by embeddings for the current request), calls them with schema-valid input, and the broker checks capabilities. Tools marked `confirm` show a confirmation card first. |
 | AI-6 | MCP | Client for local MCP servers over stdio; optional server on `127.0.0.1` exposing selected tools to other local agents, protected by a per-client token. |
 | AI-7 | Other providers | Optional OpenAI-compatible endpoint (for example a local inference server on the network). Off by default. Requests are shown in the privacy dashboard. |
@@ -76,23 +90,39 @@ Rules for any model we publish:
 
 ## 5. Hardware handling
 
-On first use, the model manager:
+The model manager (Settings › AI):
 
-1. Detects RAM, GPU and VRAM, and supported backends.
-2. Recommends a model and shows download size, disk use and expected speed.
-3. Runs a 10-second benchmark after download and stores tokens per second; if it's too slow,
-   suggests the smaller model.
+1. Detects RAM and free disk space, and lists the backends the sidecar reports once it ran.
+2. Recommends the largest model whose memory need fits, and shows download size, licence,
+   progress (resumable, checked with SHA-256) and disk use.
+3. Refuses to load a model that would need more than `[ai] memory-limit-gb` (80% of RAM by
+   default), and shows each answer's speed in tokens per second.
+
+Planned: GPU and VRAM detection, and a short benchmark after download that suggests the
+smaller model when the larger one is too slow.
 
 ## 6. Privacy
 
 - Prompts, attachments and answers never leave the machine unless the user configured an
   external provider (AI-7).
-- Chat history can be disabled or auto-deleted after a period.
-- The privacy dashboard lists every AI request and every tool call.
+- Chat history can be turned off (`[ai] keep-chats`) or deleted in Settings › AI. Planned:
+  deleting it automatically after a period.
+- Planned with tools (AI-5): the privacy dashboard lists every tool call.
 
 ## 7. Evaluation
 
-`crates/spellbar-ai/evals` holds task suites (writing fixes, summaries, tool calling with
+Planned: `crates/spellbar-ai/evals` holds task suites (writing fixes, summaries, tool calling with
 realistic plugin tool sets, translation). They run against every model candidate and every
 prompt template change and report quality and latency. A model ships only if it passes the
 thresholds on the reference hardware tiers.
+
+## 8. Testing
+
+- `spellbar-ai` tests the protocol, context fitting, downloads (resume, checksum, disk space),
+  the manifest rules and the chat store without a model.
+- `spellbar-ai-host` generates a tiny llama GGUF with random weights (`cargo run -p
+  spellbar-ai-host --example tiny-model -- tiny.gguf`) and runs real llama.cpp inference on it,
+  plus crash, idle and cancel tests with a scripted model (`*.scripted.json`, only with
+  `SPELLBAR_AI_SCRIPTED` set). `SPELLBAR_AI_TEST_MODEL=/path/model.gguf` also runs a real model.
+- `spellbar-builtins` tests Quick AI, the writing tools and the user's commands with a fake
+  assistant; the desktop UI tests use mock backends.
