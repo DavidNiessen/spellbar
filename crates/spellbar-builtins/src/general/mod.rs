@@ -35,11 +35,18 @@
 //! max-items = 1000
 //! exclude-apps = ["org.keepassxc.KeePassXC"]
 //! ignore-passwords = true     # skip concealed copies and password managers
+//! recognize-text = true       # read the text and QR codes in copied images (CLIP-3)
 //!
 //! [files]
 //! roots = ["~"]               # folders file search indexes; the home folder by default
 //! include-hidden = false
-//! contents-in-root = false    # also look inside files in root search (the system's index)
+//! contents-in-root = false    # also look inside files in root search
+//! content-index = true        # Spellbar's own index of what is inside files (FILE-3)
+//! system-content-search = true  # also ask the system's index (FILE-6)
+//! content-kinds = ["text", "code", "pdf", "office", "images"]  # images: text recognition
+//! content-max-mb = 25         # larger files are not read
+//! content-excluded = ["~/Private"]  # folders whose contents are not read
+//! pause-on-battery = true     # the content index waits for a charger
 //!
 //! [browsers]
 //! bookmarks-in-root = true    # browser bookmarks in root search
@@ -159,9 +166,16 @@ mod keys {
     pub const MAX_ITEMS: (&str, &str) = ("clipboard", "max-items");
     pub const EXCLUDE_APPS: (&str, &str) = ("clipboard", "exclude-apps");
     pub const IGNORE_PASSWORDS: (&str, &str) = ("clipboard", "ignore-passwords");
+    pub const RECOGNIZE_TEXT: (&str, &str) = ("clipboard", "recognize-text");
     pub const ROOTS: (&str, &str) = ("files", "roots");
     pub const INCLUDE_HIDDEN: (&str, &str) = ("files", "include-hidden");
     pub const CONTENTS_IN_ROOT: (&str, &str) = ("files", "contents-in-root");
+    pub const CONTENT_INDEX: (&str, &str) = ("files", "content-index");
+    pub const SYSTEM_CONTENT_SEARCH: (&str, &str) = ("files", "system-content-search");
+    pub const CONTENT_KINDS: (&str, &str) = ("files", "content-kinds");
+    pub const CONTENT_MAX_MB: (&str, &str) = ("files", "content-max-mb");
+    pub const CONTENT_EXCLUDED: (&str, &str) = ("files", "content-excluded");
+    pub const PAUSE_ON_BATTERY: (&str, &str) = ("files", "pause-on-battery");
     pub const BOOKMARKS_IN_ROOT: (&str, &str) = ("browsers", "bookmarks-in-root");
     pub const HISTORY_IN_ROOT: (&str, &str) = ("browsers", "history-in-root");
     pub const SHORTCUTS_IN_ROOT: (&str, &str) = ("automations", "shortcuts-in-root");
@@ -218,9 +232,16 @@ mod keys {
         MAX_ITEMS,
         EXCLUDE_APPS,
         IGNORE_PASSWORDS,
+        RECOGNIZE_TEXT,
         ROOTS,
         INCLUDE_HIDDEN,
         CONTENTS_IN_ROOT,
+        CONTENT_INDEX,
+        SYSTEM_CONTENT_SEARCH,
+        CONTENT_KINDS,
+        CONTENT_MAX_MB,
+        CONTENT_EXCLUDED,
+        PAUSE_ON_BATTERY,
         BOOKMARKS_IN_ROOT,
         HISTORY_IN_ROOT,
         SHORTCUTS_IN_ROOT,
@@ -555,6 +576,8 @@ pub struct Clipboard {
     /// Skip copies marked as concealed or transient, and copies from known password
     /// managers.
     pub ignore_passwords: bool,
+    /// Read the text (text recognition) and QR codes in copied images (CLIP-3).
+    pub recognize_text: bool,
 }
 
 impl Clipboard {
@@ -564,17 +587,59 @@ impl Clipboard {
     }
 }
 
-/// File search (FILE-1).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// Kinds of files the content index reads (FILE-3), as the settings file names them.
+pub const CONTENT_KINDS: [&str; 5] = ["text", "code", "pdf", "office", "images"];
+/// Largest file the content index reads by default, in MB.
+pub const DEFAULT_CONTENT_MAX_MB: u32 = 25;
+/// Largest value of `content-max-mb`.
+pub const MAX_CONTENT_MAX_MB: u32 = 1024;
+
+/// File search (FILE-1) and content search (FILE-3, FILE-6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each switch is a setting of its own in the file"
+)]
 pub struct Files {
     /// Folders to index, as written (`~` for the home folder); empty for the default roots.
     pub roots: Vec<String>,
     /// Index hidden files and folders.
     pub include_hidden: bool,
-    /// Root search also looks inside files, through the system's index (FILE-6).
+    /// Root search also looks inside files (FILE-6).
     pub contents_in_root: bool,
+    /// Keep Spellbar's own index of what is inside files (FILE-3).
+    pub content_index: bool,
+    /// Also ask the system's index of file contents (FILE-6).
+    pub system_content_search: bool,
+    /// Kinds of files the content index reads: entries of [`CONTENT_KINDS`].
+    pub content_kinds: Vec<String>,
+    /// Larger files are not read, in MB.
+    pub content_max_mb: u32,
+    /// Folders whose files the content index does not read, as written.
+    pub content_excluded: Vec<String>,
+    /// The content index waits while the computer runs on battery.
+    pub pause_on_battery: bool,
+}
+
+impl Default for Files {
+    fn default() -> Self {
+        Self {
+            roots: Vec::new(),
+            include_hidden: false,
+            contents_in_root: false,
+            content_index: true,
+            system_content_search: true,
+            content_kinds: CONTENT_KINDS
+                .iter()
+                .map(|kind| (*kind).to_owned())
+                .collect(),
+            content_max_mb: DEFAULT_CONTENT_MAX_MB,
+            content_excluded: Vec::new(),
+            pause_on_battery: true,
+        }
+    }
 }
 
 /// Browser bookmarks and history (BROWSE-1).
@@ -876,6 +941,7 @@ impl Default for Settings {
                 max_items: DEFAULT_MAX_ITEMS,
                 exclude_apps: Vec::new(),
                 ignore_passwords: true,
+                recognize_text: true,
             },
             files: Files::default(),
             browsers: Browsers::default(),
@@ -953,12 +1019,26 @@ pub enum SettingChange {
     ExcludeApps(Vec<String>),
     /// Skip passwords and concealed copies.
     IgnorePasswords(bool),
+    /// Read text and QR codes in copied images.
+    RecognizeClipText(bool),
     /// Folders file search indexes; empty for the default.
     FileRoots(Vec<String>),
     /// Index hidden files.
     IncludeHiddenFiles(bool),
     /// File contents in root search.
     ContentsInRoot(bool),
+    /// Spellbar's own content index.
+    ContentIndex(bool),
+    /// Also ask the system's content index.
+    SystemContentSearch(bool),
+    /// Kinds of files the content index reads.
+    ContentKinds(Vec<String>),
+    /// Largest file the content index reads, in MB.
+    ContentMaxMb(u32),
+    /// Folders the content index leaves out.
+    ContentExcluded(Vec<String>),
+    /// The content index waits on battery.
+    PauseOnBattery(bool),
     /// Bookmarks in root search.
     BookmarksInRoot(bool),
     /// Shortcuts in root search.
@@ -1052,9 +1132,16 @@ impl SettingChange {
             Self::MaxItems(_) => keys::MAX_ITEMS,
             Self::ExcludeApps(_) => keys::EXCLUDE_APPS,
             Self::IgnorePasswords(_) => keys::IGNORE_PASSWORDS,
+            Self::RecognizeClipText(_) => keys::RECOGNIZE_TEXT,
             Self::FileRoots(_) => keys::ROOTS,
             Self::IncludeHiddenFiles(_) => keys::INCLUDE_HIDDEN,
             Self::ContentsInRoot(_) => keys::CONTENTS_IN_ROOT,
+            Self::ContentIndex(_) => keys::CONTENT_INDEX,
+            Self::SystemContentSearch(_) => keys::SYSTEM_CONTENT_SEARCH,
+            Self::ContentKinds(_) => keys::CONTENT_KINDS,
+            Self::ContentMaxMb(_) => keys::CONTENT_MAX_MB,
+            Self::ContentExcluded(_) => keys::CONTENT_EXCLUDED,
+            Self::PauseOnBattery(_) => keys::PAUSE_ON_BATTERY,
             Self::BookmarksInRoot(_) => keys::BOOKMARKS_IN_ROOT,
             Self::HistoryInRoot(_) => keys::HISTORY_IN_ROOT,
             Self::ShortcutsInRoot(_) => keys::SHORTCUTS_IN_ROOT,
@@ -1097,6 +1184,10 @@ impl SettingChange {
             | Self::ReduceMotion(on)
             | Self::ClipboardHistory(on)
             | Self::IgnorePasswords(on)
+            | Self::RecognizeClipText(on)
+            | Self::ContentIndex(on)
+            | Self::SystemContentSearch(on)
+            | Self::PauseOnBattery(on)
             | Self::IncludeHiddenFiles(on)
             | Self::ContentsInRoot(on)
             | Self::BookmarksInRoot(on)
@@ -1145,8 +1236,10 @@ impl SettingChange {
             | Self::AiThreads(number)
             | Self::AiIdleMinutes(number)
             | Self::AiMemoryLimit(number)
-            | Self::FocusMinutes(number) => Value::from(i64::from(*number)),
-            Self::FallbackOrder(list)
+            | Self::FocusMinutes(number)
+            | Self::ContentMaxMb(number) => Value::from(i64::from(*number)),
+            Self::ContentKinds(list)
+            | Self::FallbackOrder(list)
             | Self::DisabledFallbacks(list)
             | Self::ExcludeApps(list)
             | Self::HiddenCalendars(list) => Value::Array(string_array(list)),
@@ -1176,7 +1269,8 @@ impl SettingChange {
             Self::FileRoots(roots)
             | Self::ProjectRoots(roots)
             | Self::ContactFolders(roots)
-            | Self::CalendarFolders(roots) => {
+            | Self::CalendarFolders(roots)
+            | Self::ContentExcluded(roots) => {
                 if roots.is_empty() {
                     return None;
                 }
@@ -1576,6 +1670,9 @@ fn read_clipboard(reader: &mut Reader<'_>) -> Clipboard {
         ignore_passwords: reader
             .boolean(keys::IGNORE_PASSWORDS)
             .unwrap_or(defaults.ignore_passwords),
+        recognize_text: reader
+            .boolean(keys::RECOGNIZE_TEXT)
+            .unwrap_or(defaults.recognize_text),
     }
 }
 
@@ -1589,6 +1686,20 @@ fn read_files(reader: &mut Reader<'_>) -> Files {
         contents_in_root: reader
             .boolean(keys::CONTENTS_IN_ROOT)
             .unwrap_or(defaults.contents_in_root),
+        content_index: reader
+            .boolean(keys::CONTENT_INDEX)
+            .unwrap_or(defaults.content_index),
+        system_content_search: reader
+            .boolean(keys::SYSTEM_CONTENT_SEARCH)
+            .unwrap_or(defaults.system_content_search),
+        content_kinds: reader.content_kinds().unwrap_or(defaults.content_kinds),
+        content_max_mb: reader
+            .whole(keys::CONTENT_MAX_MB, 1, MAX_CONTENT_MAX_MB)
+            .unwrap_or(defaults.content_max_mb),
+        content_excluded: reader.roots(keys::CONTENT_EXCLUDED).unwrap_or_default(),
+        pause_on_battery: reader
+            .boolean(keys::PAUSE_ON_BATTERY)
+            .unwrap_or(defaults.pause_on_battery),
     }
 }
 
@@ -1758,6 +1869,26 @@ impl Reader<'_> {
         let shown = Self::shown(value);
         self.report(at, format!("must be a text, not {shown}"));
         None
+    }
+
+    fn content_kinds(&mut self) -> Option<Vec<String>> {
+        let kinds = self.strings(keys::CONTENT_KINDS)?;
+        if let Some(bad) = kinds
+            .iter()
+            .find(|kind| !CONTENT_KINDS.contains(&kind.as_str()))
+        {
+            self.report(
+                keys::CONTENT_KINDS,
+                format!(
+                    "“{bad}” is not a kind of file; use {}",
+                    CONTENT_KINDS.join(", ")
+                ),
+            );
+            return None;
+        }
+        let mut kinds = kinds;
+        kinds.dedup();
+        Some(kinds)
     }
 
     fn roots(&mut self, at: (&str, &str)) -> Option<Vec<String>> {

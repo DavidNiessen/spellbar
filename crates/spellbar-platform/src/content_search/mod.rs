@@ -97,7 +97,7 @@ impl ContentQuery {
     }
 
     /// The extensions, cleaned to letters and digits.
-    pub(crate) fn clean_extensions(&self) -> Vec<String> {
+    pub fn clean_extensions(&self) -> Vec<String> {
         let mut extensions: Vec<String> = self
             .extensions
             .iter()
@@ -146,6 +146,8 @@ pub struct ContentMatch {
     pub modified: Option<SystemTime>,
     /// Text around the match, when the index gives it.
     pub snippet: Option<Snippet>,
+    /// The text was recognised in an image (FILE-5).
+    pub recognized: bool,
 }
 
 /// Text from a file around the words that matched.

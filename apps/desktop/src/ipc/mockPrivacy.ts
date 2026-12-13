@@ -151,6 +151,7 @@ function mockStores(): DataStore[] {
   return [
     { kind: "clipboard", available: true, entries: 42, bytes: 1_310_720 },
     { kind: "fileIndex", available: true, entries: 184_220, bytes: 9_437_184 },
+    { kind: "contentIndex", available: true, entries: 12_874, bytes: 48_234_496 },
     { kind: "ranking", available: true, entries: 318, bytes: 21_504 },
     { kind: "searchHistory", available: true, entries: 57, bytes: 1_380 },
     { kind: "arguments", available: true, entries: 9, bytes: 412 },

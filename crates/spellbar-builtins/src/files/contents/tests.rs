@@ -66,6 +66,7 @@ fn setup(available: bool, found: &[(&str, Option<&str>)]) -> Setup {
                 text: text.to_owned(),
                 highlights: Vec::new(),
             }),
+            recognized: false,
         })
         .collect();
     let index = Arc::new(FakeIndex {
@@ -74,7 +75,11 @@ fn setup(available: bool, found: &[(&str, Option<&str>)]) -> Setup {
         asked: Mutex::new(Vec::new()),
     });
     let host = Arc::new(Host::default());
-    let service = ContentSearch::new(index.clone(), Arc::clone(&files.service), host.clone());
+    let service = ContentSearch::new(
+        vec![index.clone() as Arc<dyn ContentIndex>],
+        Arc::clone(&files.service),
+        host.clone(),
+    );
     Setup {
         files,
         index,
@@ -253,7 +258,11 @@ fn the_view_lists_matches_once_they_arrive() {
     assert_eq!(rows[0].title, "old.txt");
     assert_eq!(rows[0].subtitle.as_deref(), Some("old marmalade"));
     let detail = rows[0].detail.as_ref().expect("detail");
-    assert_eq!(detail.markdown.as_deref(), Some("> old marmalade"));
+    assert_eq!(
+        detail.markdown.as_deref(),
+        Some("> old marmalade\n\n*Found in the text of this file.*"),
+        "why this result"
+    );
     let outcome = view
         .perform(&rows[0].id, "copy-name", &ActionContext::default())
         .expect("copy");
@@ -329,4 +338,84 @@ fn markdown_bolds_matches_and_escapes_the_rest() {
         highlights: vec![2..5, 6..7],
     };
     assert_eq!(view::marked(&snippet), "a **\\*b\\*** **c**\\_d");
+}
+
+#[test]
+#[expect(clippy::single_range_in_vec_init, reason = "one highlight each")]
+fn several_indexes_are_merged_each_file_once() {
+    let first = setup(
+        true,
+        &[("old.txt", Some("marmalade jar")), ("notes.md", None)],
+    );
+    for name in ["old.txt", "notes.md"] {
+        std::fs::write(first.files.path(name), "the marmalade").expect("write");
+    }
+    let found = |name: &str| ContentMatch {
+        path: first.files.path(name),
+        modified: None,
+        snippet: Some(Snippet {
+            text: "the marmalade".into(),
+            highlights: vec![4..13],
+        }),
+        recognized: true,
+    };
+    let second = Arc::new(FakeIndex {
+        available: true,
+        found: vec![found("notes.md"), found("old.txt")],
+        asked: Mutex::new(Vec::new()),
+    });
+    let off = Arc::new(FakeIndex {
+        available: false,
+        found: Vec::new(),
+        asked: Mutex::new(Vec::new()),
+    });
+    first.service.set_indexes(vec![
+        off.clone() as Arc<dyn ContentIndex>,
+        first.index.clone(),
+        second.clone(),
+    ]);
+    assert_eq!(
+        first.service.index_name(),
+        "The test index, The test index and The test index"
+    );
+    assert_eq!(first.service.availability(), Availability::Available);
+    let request = Request::new("marmalade", 10).expect("request");
+    let Found::Matches(matches) = first.service.shared.run(&request, &Cancel::new()) else {
+        panic!("expected matches");
+    };
+    let names: Vec<_> = matches
+        .iter()
+        .map(|found| found.path.file_name().expect("name").to_owned())
+        .collect();
+    assert_eq!(
+        names,
+        ["old.txt", "notes.md"],
+        "the first index's order, each once"
+    );
+    assert!(
+        matches.iter().all(|found| !found.recognized),
+        "the first index's match of a file wins"
+    );
+    assert!(
+        lock(&off.asked).is_empty(),
+        "an unavailable index is not asked"
+    );
+    assert_eq!(lock(&second.asked).len(), 1);
+
+    let char_ranges: Vec<_> = char_ranges(&Snippet {
+        text: "café marmalade".into(),
+        highlights: vec![6..15],
+    })
+    .collect();
+    assert_eq!(
+        char_ranges,
+        [5..14],
+        "highlights count characters for the bar"
+    );
+
+    first.service.set_indexes(Vec::new());
+    assert!(matches!(
+        first.service.availability(),
+        Availability::Unavailable(reason) if reason.contains("Settings › Files")
+    ));
 }

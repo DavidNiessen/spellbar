@@ -61,11 +61,18 @@ keep-days = 0
 max-items = 50
 exclude-apps = [" org.example.Vault ", ""]
 ignore-passwords = false
+recognize-text = false
 
 [files]
 roots = ["~", "/srv/projects"]
 include-hidden = true
 contents-in-root = true
+content-index = false
+system-content-search = false
+content-kinds = ["pdf", "images"]
+content-max-mb = 5
+content-excluded = ["~/Private"]
+pause-on-battery = false
 
 [automations]
 shortcuts-in-root = false
@@ -105,6 +112,12 @@ log-level = "debug"
     assert_eq!(s.files.roots, ["~", "/srv/projects"]);
     assert!(s.files.include_hidden);
     assert!(s.files.contents_in_root);
+    assert!(!s.files.content_index && !s.files.system_content_search);
+    assert_eq!(s.files.content_kinds, ["pdf", "images"]);
+    assert_eq!(s.files.content_max_mb, 5);
+    assert_eq!(s.files.content_excluded, ["~/Private"]);
+    assert!(!s.files.pause_on_battery);
+    assert!(!s.clipboard.recognize_text);
     assert!(!s.automations.shortcuts_in_root);
     assert_eq!(s.window_management.gap, 8);
     assert!(s.ai.download_model);
@@ -640,5 +653,26 @@ fn the_hyper_key_is_off_until_turned_on() {
     assert!(
         text.contains("[hyper-key]\nenabled = true\nkey = \"right-meta\"\nquick-press = \"none\""),
         "{text}"
+    );
+}
+
+#[test]
+fn content_kinds_must_be_known() {
+    let file = parse("[files]\ncontent-kinds = [\"pdf\", \"videos\"]\ncontent-max-mb = 0\n");
+    assert_eq!(
+        keys_of(&file),
+        ["files.content-kinds", "files.content-max-mb"]
+    );
+    assert_eq!(file.settings().files, Files::default());
+    let mut file = parse("");
+    file.apply(&SettingChange::ContentKinds(vec![
+        "text".into(),
+        "code".into(),
+    ]))
+    .expect("apply");
+    assert_eq!(file.settings().files.content_kinds, ["text", "code"]);
+    assert!(
+        file.apply(&SettingChange::ContentKinds(vec!["movies".into()]))
+            .is_err()
     );
 }

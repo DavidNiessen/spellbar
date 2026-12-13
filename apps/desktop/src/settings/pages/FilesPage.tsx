@@ -1,10 +1,10 @@
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
-import { Button, Path, Section, SettingRow, Switch } from "../controls";
+import { Button, describedBy, NumberField, Path, Section, SettingRow, Switch } from "../controls";
 import { IndexedFolders, useIndexedFolders } from "../IndexedFolders";
-import type { FileIndexStatus, IndexPhase } from "../types";
+import type { ContentPhase, FileIndexStatus, IndexPhase, OwnContentIndexStatus } from "../types";
 import { useField } from "../useField";
 import styles from "./pages.module.css";
 
@@ -16,6 +16,23 @@ const PHASES: Record<IndexPhase, string> = {
   ready: "Up to date",
 };
 
+const CONTENT_PHASES: Record<ContentPhase, string> = {
+  off: "Turned off",
+  waiting: "Waiting for the file index…",
+  indexing: "Reading files…",
+  pausedOnBattery: "Paused while on battery",
+  ready: "Up to date",
+};
+
+/** The kinds of files the content index can read, as the settings name them. */
+const CONTENT_KINDS = [
+  { kind: "text", label: "Text and Markdown" },
+  { kind: "code", label: "Source code" },
+  { kind: "pdf", label: "PDF" },
+  { kind: "office", label: "Office documents" },
+  { kind: "images", label: "Text in images" },
+] as const;
+
 /** How often the index status is asked for while the page is open. */
 const STATUS_INTERVAL_MS = 1500;
 
@@ -24,6 +41,13 @@ export function FilesPage() {
   const { backend, settings } = useSettings();
   const hidden = useField("files.include-hidden");
   const contents = useField("files.contents-in-root");
+  const systemContents = useField("files.system-content-search");
+  const contentIndex = useField("files.content-index");
+  const kinds = useField("files.content-kinds");
+  const maxMb = useField("files.content-max-mb");
+  const battery = useField("files.pause-on-battery");
+  const excluded = useField("files.content-excluded");
+  const [rebuildingContents, setRebuildingContents] = useState(false);
   const [status, setStatus] = useState<FileIndexStatus | null>(null);
   const [rules, setRules] = useState<string | null>(null);
   const [savedRules, setSavedRules] = useState<string | null>(null);
@@ -72,6 +96,39 @@ export function FilesPage() {
       loadStatus();
     }
   };
+
+  const rebuildContents = async () => {
+    setRebuildingContents(true);
+    try {
+      await backend.rebuildContentIndex();
+    } finally {
+      setRebuildingContents(false);
+      loadStatus();
+    }
+  };
+
+  const files = settings.files;
+  const toggleKind = (kind: string, on: boolean) =>
+    void kinds.save({
+      setting: "contentKinds",
+      value: CONTENT_KINDS.map((entry) => entry.kind).filter((other) =>
+        other === kind ? on : files.contentKinds.includes(other),
+      ),
+    });
+  const addExcluded = async () => {
+    const path = await backend.pickFolder("Leave a Folder Out of the Content Index");
+    if (!path || files.contentExcluded.includes(path)) return;
+    await excluded.save({ setting: "contentExcluded", value: [...files.contentExcluded, path] });
+  };
+  const removeExcluded = (folder: string) =>
+    void excluded.save({
+      setting: "contentExcluded",
+      value: files.contentExcluded.filter((other) => other !== folder),
+    });
+
+  const own = status?.ownContentIndex ?? null;
+  const ownBusy = own?.phase === "indexing" || own?.phase === "waiting";
+  const ocr = status?.ocr ?? null;
 
   const busy = status?.phase === "crawling" || status?.phase === "loading";
 
@@ -195,28 +252,200 @@ export function FilesPage() {
         <SettingRow
           id="contents-in-root"
           label="File Contents in Root Search"
-          description={contentsDescription(status)}
+          description="Also show files whose text contains what you type. Search File Contents (or content: in a search) always looks inside files."
           controlId="files-contents"
           problem={contents.problem}
         >
           <Switch
             id="files-contents"
-            checked={settings.files.contentsInRoot}
+            checked={files.contentsInRoot}
             describedBy="files-contents-description"
             onChange={(value) => void contents.save({ setting: "contentsInRoot", value })}
           />
+        </SettingRow>
+        <SettingRow
+          id="system-content-search"
+          label="System Content Index"
+          description={systemDescription(status)}
+          controlId="files-system-contents"
+          problem={systemContents.problem}
+        >
+          <Switch
+            id="files-system-contents"
+            checked={files.systemContentSearch}
+            describedBy="files-system-contents-description"
+            onChange={(value) =>
+              void systemContents.save({ setting: "systemContentSearch", value })
+            }
+          />
+        </SettingRow>
+      </Section>
+      <Section title="Content Index">
+        <SettingRow
+          id="content-index"
+          label="Spellbar's Content Index"
+          description="Reads the text of documents, PDFs, code and images in the indexed folders into an index on this computer, so content search finds words inside them. Results show where the words were found."
+          controlId="files-content-index"
+          problem={contentIndex.problem}
+        >
+          <Switch
+            id="files-content-index"
+            checked={files.contentIndex}
+            describedBy="files-content-index-description"
+            onChange={(value) => void contentIndex.save({ setting: "contentIndex", value })}
+          />
+        </SettingRow>
+        {files.contentIndex && own && (
+          <SettingRow
+            id="content-index-status"
+            label={CONTENT_PHASES[own.phase]}
+            description={ownDescription(own)}
+          >
+            <span role="status" className={styles.visuallyHidden}>
+              {CONTENT_PHASES[own.phase]}
+            </span>
+            <Button
+              onClick={() => void rebuildContents()}
+              disabled={rebuildingContents || own.phase === "off"}
+            >
+              <RefreshCw
+                size={14}
+                aria-hidden="true"
+                data-spinning={ownBusy || undefined}
+                className={styles.spin}
+              />
+              Rebuild Content Index
+            </Button>
+          </SettingRow>
+        )}
+        <SettingRow
+          id="content-kinds"
+          label="Files It Reads"
+          description={kindsDescription(ocr)}
+          problem={kinds.problem}
+          stacked
+        >
+          <fieldset
+            className={styles.checkboxGroup}
+            disabled={!files.contentIndex}
+            aria-label="Files the content index reads"
+          >
+            {CONTENT_KINDS.map(({ kind, label }) => (
+              <label key={kind} className={styles.checkbox}>
+                <input
+                  type="checkbox"
+                  checked={files.contentKinds.includes(kind)}
+                  onChange={(event) => toggleKind(kind, event.target.checked)}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+        </SettingRow>
+        <SettingRow
+          id="content-max-mb"
+          label="Largest File Read"
+          description="Larger files are found by name only. Only the first megabyte of text of any file is kept."
+          controlId="files-content-max-mb"
+          problem={maxMb.problem}
+        >
+          <NumberField
+            id="files-content-max-mb"
+            value={files.contentMaxMb}
+            min={1}
+            max={1024}
+            unit="MB"
+            invalid={Boolean(maxMb.problem)}
+            describedBy={
+              describedBy("files-content-max-mb", { description: true, problem: maxMb.problem })[
+                "aria-describedby"
+              ]
+            }
+            onProblem={maxMb.setRefused}
+            onCommit={(value) => maxMb.save({ setting: "contentMaxMb", value })}
+          />
+        </SettingRow>
+        <SettingRow
+          id="pause-on-battery"
+          label="Pause on Battery"
+          description="Waits for a charger before reading many files. Search keeps working with what is already indexed."
+          controlId="files-pause-on-battery"
+          problem={battery.problem}
+        >
+          <Switch
+            id="files-pause-on-battery"
+            checked={files.pauseOnBattery}
+            describedBy="files-pause-on-battery-description"
+            onChange={(value) => void battery.save({ setting: "pauseOnBattery", value })}
+          />
+        </SettingRow>
+        <SettingRow
+          id="content-excluded"
+          label="Folders Not Read"
+          description="Files in these folders are still found by name, but their text is not read."
+          problem={excluded.problem}
+          stacked
+        >
+          {files.contentExcluded.length > 0 && (
+            <ul className={styles.pathList} aria-label="Folders not read">
+              {files.contentExcluded.map((folder) => (
+                <li key={folder}>
+                  <Path>{folder}</Path>
+                  <Button
+                    variant="quiet"
+                    aria-label={`Read ${folder} again`}
+                    onClick={() => removeExcluded(folder)}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className={styles.buttonRow}>
+            <Button onClick={() => void addExcluded()}>Add Folder…</Button>
+          </div>
         </SettingRow>
       </Section>
     </>
   );
 }
 
-/** What the contents switch does, and whether the system's index can answer. */
-function contentsDescription(status: FileIndexStatus | null): string {
-  const what =
-    "Also show files whose text contains what you type. Search File Contents (or content: in a search) always looks inside files.";
+/** Whether the system's index of file contents can answer, and what it is. */
+function systemDescription(status: FileIndexStatus | null): string {
+  const what = "Also ask the operating system's index of file contents, besides Spellbar's own.";
   const index = status?.contentIndex;
   if (!index) return what;
   if (index.available) return `${what} Uses ${index.name}.`;
   return `${what} ${index.problem ?? `${index.name} is not available.`}`;
+}
+
+/** Counts for the content index's status row. */
+function ownDescription(own: OwnContentIndexStatus): string {
+  const indexed = own.indexed ?? 0;
+  const pending = own.pending ?? 0;
+  const failed = own.failed ?? 0;
+  return [
+    `${indexed.toLocaleString()} ${indexed === 1 ? "file" : "files"} read`,
+    pending ? `${pending.toLocaleString()} waiting` : null,
+    failed ? `${failed.toLocaleString()} without readable text` : null,
+    `${formatBytes(own.diskBytes ?? 0)} on disk`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** The file kinds row's description, with why images may not be read. */
+function kindsDescription(ocr: FileIndexStatus["ocr"] | null): string {
+  const what =
+    "Text, Markdown and code files, PDFs, Word, Excel, PowerPoint and OpenDocument files, and the text in images and screenshots.";
+  if (!ocr || ocr.available)
+    return `${what} Images are read with ${ocr?.engine ?? "the system's text recognition"}.`;
+  return `${what} ${ocr.problem ?? `${ocr.engine} is not available.`}`;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024)).toLocaleString()} KB`;
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }

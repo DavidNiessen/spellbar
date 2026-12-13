@@ -151,6 +151,15 @@ objc2-user-notifications = { workspace = true, features = [
     "UNNotificationSettings",
     "UNUserNotificationCenter",
 ] }
+objc2-vision = { workspace = true, features = [
+    "std",
+    "objc2-core-foundation",
+    "VNObservation",
+    "VNRecognizeTextRequest",
+    "VNRequest",
+    "VNRequestHandler",
+    "VNTypes",
+] }
 plist.workspace = true
 
 [target.'cfg(windows)'.dependencies]
@@ -159,6 +168,10 @@ windows = { workspace = true, features = [
     "ApplicationModel_Appointments",
     "ApplicationModel_Contacts",
     "Foundation_Collections",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage",
+    "Storage_Streams",
     "UI",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",

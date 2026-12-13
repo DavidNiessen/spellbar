@@ -7,11 +7,12 @@
 //! When the system's limit on watches (`fs.inotify.max_user_watches`) is reached, the rest is
 //! not watched and the index relies on periodic checks.
 //!
-//! Events only name folders to read again: the parent of whatever was created, removed or
-//! renamed. File contents do not matter to a name index, so writes are ignored, except to
-//! ignore files, which change what is indexed below their folder.
+//! Events name folders to read again: the parent of whatever was created, removed or
+//! renamed. File contents do not matter to the names, so writes only change what is indexed
+//! when they are to ignore files; the files written are noted for followers of the index that
+//! read contents ([`crate::IndexChange`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use notify::event::{EventKind, ModifyKind};
@@ -107,9 +108,15 @@ impl FolderWatch {
 pub(crate) struct Changes {
     /// Folders to read again, and how far.
     pub(crate) folders: HashMap<PathBuf, Mode>,
+    /// Files whose contents were written, at most [`MAX_WRITTEN`].
+    pub(crate) written: HashSet<PathBuf>,
     /// Events were lost: check everything.
     pub(crate) everything: bool,
 }
+
+/// Most written files remembered between two reads of the changes; more mean that
+/// everything is checked.
+pub(crate) const MAX_WRITTEN: usize = 10_000;
 
 impl Changes {
     /// Adds what `event` asks for.
@@ -127,6 +134,11 @@ impl Changes {
             let name = path.file_name().unwrap_or_default();
             let rule_file = name == rules::GITIGNORE || name == rules::IGNORE;
             if content && !rule_file {
+                if self.written.len() < MAX_WRITTEN {
+                    self.written.insert(path.clone());
+                } else {
+                    self.everything = true;
+                }
                 continue;
             }
             let Some(parent) = path.parent() else {
@@ -171,10 +183,14 @@ mod tests {
             EventKind::Modify(ModifyKind::Data(DataChange::Content)),
             &["/r/a/x"],
         ));
-        assert_eq!(
-            changes,
-            Changes::default(),
+        assert!(
+            changes.folders.is_empty(),
             "reads and writes do not change names"
+        );
+        assert_eq!(
+            changes.written.iter().collect::<Vec<_>>(),
+            [&PathBuf::from("/r/a/x")],
+            "writes are noted for contents"
         );
 
         changes.add(&event(EventKind::Create(CreateKind::File), &["/r/a/new"]));

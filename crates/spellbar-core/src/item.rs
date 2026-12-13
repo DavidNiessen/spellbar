@@ -112,6 +112,10 @@ pub struct Item {
     pub title: String,
     /// Secondary text, matched with a low weight.
     pub subtitle: Option<String>,
+    /// Parts of the subtitle to highlight, as half-open ranges of Unicode scalar values
+    /// (chars), sorted: the words a content search found, for example.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subtitle_ranges: Vec<std::ops::Range<u32>>,
     /// Icon.
     pub icon: Icon,
     /// What the item is.
@@ -144,6 +148,7 @@ impl Item {
             id: id.into(),
             title: title.into(),
             subtitle: None,
+            subtitle_ranges: Vec::new(),
             icon: Icon::None,
             kind: ItemKind::Other,
             keywords: Vec::new(),

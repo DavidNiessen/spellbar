@@ -164,8 +164,7 @@ impl AppState {
         engine.register(Arc::new(spellbar_builtins::recent::commands(&recent)));
         let files = crate::files::start(
             app,
-            crate::files::index_preferences(&initial.files),
-            initial.files.contents_in_root,
+            &initial.files,
             &engine,
             &recent,
             Arc::clone(&output) as _,
@@ -271,6 +270,10 @@ impl AppState {
             return;
         };
         service.set_privacy(&settings.exclude_apps, settings.ignore_passwords);
+        service.set_recognizer(settings.recognize_text.then(|| {
+            Arc::new(spellbar_builtins::clipboard::SystemTextRecognizer)
+                as Arc<dyn spellbar_builtins::clipboard::TextRecognizer>
+        }));
         service.set_limits(
             usize::try_from(settings.max_items).unwrap_or(usize::MAX),
             settings.retention(),
@@ -300,6 +303,7 @@ impl AppState {
         if let Some(files) = &self.files {
             files.set_preferences(crate::files::index_preferences(settings));
             files.contents.set_in_root(settings.contents_in_root);
+            files.apply_content(settings);
         }
     }
 

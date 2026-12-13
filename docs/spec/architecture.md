@@ -16,7 +16,7 @@ This document describes how Spellbar is built and why. Feature IDs refer to
 | IPC types | `tauri-specta` | Rust types are the source of truth; TypeScript bindings are generated and checked in CI. |
 | Search | `nucleo` fuzzy matcher, own ranking | Fast, Unicode-aware, used in production editors. |
 | Storage | SQLite (`rusqlite`, bundled) with migrations | Frecency, history, clipboard and index metadata in one robust local file. |
-| File index | `ignore` + `notify`, own in-memory name index; `tantivy` for content search later | Gitignore-aware crawl, live updates; names searched by substring in milliseconds at about 50 bytes per file (see 5.1). |
+| File index | `ignore` + `notify`, own in-memory name index; `tantivy` for the content index | Gitignore-aware crawl, live updates; names searched by substring in milliseconds at about 50 bytes per file; file contents searched by words in Spellbar's own full-text index (see 5.1). |
 | Plugin runtime | **QuickJS** (`rquickjs`) in a sidecar process | About 1 MB, millisecond startup, hard memory and CPU limits, no ambient I/O. |
 | AI | `llama.cpp` (`llama-cpp-2`) in a sidecar process | Broadest hardware support (Metal, Vulkan, CUDA, CPU), GGUF models, grammar-constrained output for reliable tool calls. |
 | Secrets | OS keychain (`keyring`) | Never written to config files. |
@@ -565,6 +565,8 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Move to trash | `NSFileManager trashItemAtURL` | `IFileOperation` with undo (Recycle Bin), no dialogs | freedesktop trash: the home trash, or `.Trash/$uid` / `.Trash-$uid` on other volumes | same |
 | System commands | Apple Events to loginwindow, Finder and System Events; `NSWorkspace` | Win32 power, session and shell APIs; registry for dark mode | logind and the desktop session manager over D-Bus, freedesktop trash, UDisks2; dark mode on GNOME and KDE Plasma only | same |
 | OS toggles | Volume and mute through `set volume`, hiding apps and the brightness keys through System Events; Wi-Fi with `networksetup`; Bluetooth with `blueutil` when installed; hidden files through Finder's `AppleShowAllFiles`. No Focus or show desktop (no public API) | Volume and mute through the default output's `IAudioEndpointVolume`; Win+D and Win+M; Explorer's `Hidden` setting. No Focus assist, brightness or radios (no desktop API without administrator rights or Windows Runtime capabilities) | `wpctl`, else `pactl`; GNOME `show-banners` for Do Not Disturb and the GTK file chooser's `show-hidden`; `_NET_SHOWING_DESKTOP`; `brightnessctl`, else GNOME's `Power.Screen`; `bluetoothctl`; `nmcli` | same, without show desktop |
+| Text recognition (FILE-5, CLIP-3) | Vision (`VNRecognizeTextRequest`, accurate level, language correction) through `VNImageRequestHandler` on the file or the PNG bytes | `Windows.Media.Ocr` with the user's profile languages, on a `SoftwareBitmap` decoded by `BitmapDecoder` | The `tesseract` command when installed, PNG on standard input, the languages chosen from the locale among those installed, one thread, a 60 s limit; Settings explains how to install it when it is missing | same |
+| On battery | IOKit power sources (`IOPSGetProvidingPowerSourceType`) | `GetSystemPowerStatus` | `/sys/class/power_supply`: a battery discharging and no mains supply online | same |
 | File contents (FILE-6) | Metadata index: `MDQuery` on `kMDItemTextContent` and the display name, run on the calling thread's run loop and stopped on cancel | Windows Search: the `SystemIndex` catalog through OLE DB (`Search.CollatorDSO`), `CONTAINS` with `SCOPE` folders | LocalSearch (Tracker 3) over D-Bus: a SPARQL query with `fts:match`, `fts:snippet` for the matched text, rows read from the endpoint's pipe | same |
 | OS automations (SYS-3) | The Shortcuts app's `shortcuts` tool: `list --folders`, `list --show-identifiers`, `run` with input and output files, `view` | Script commands | Script commands | same |
 | Script commands (SCRIPT-1) | The file runs itself (shebang) with the executable bit, own process group, login shell `PATH` | By extension (`powershell`, `cmd`, `py`, `node`, Git Bash), `CREATE_NO_WINDOW`, job object | as macOS | same |
@@ -613,6 +615,15 @@ terminals without a copy chord are sent nothing. The clipboard watcher treats bo
 Spellbar's own and does not record them. On X11 the primary selection holds the selection
 without any copying; since it outlives focus changes, it is only trusted when its owner is the
 client of the active window.
+
+Copied images (CLIP-3) are read after they are recorded, on a worker thread of the clipboard
+service: QR codes with `rqrr` (pure Rust, on a greyscale copy), and text with the system's
+text recognition when `[clipboard] recognize-text` is on (the default). The results are
+stored as extra formats of the clip (`text/plain;recognized`, `text/plain;qr`), encrypted with
+the clip's key like its other contents, and kept in memory for searching, so image clips are
+found by their text. When the setting is turned on, the 50 newest image clips are read too.
+The clip's actions gain Copy Text, Open QR Code Link (for a link) and Copy QR Code Content;
+the preview shows the decoded content and the recognized text.
 
 Snippets are inserted by pasting: the clipboard is saved exactly, the text is put on it
 with each platform's marker for content that histories should skip, the paste shortcut is
@@ -871,9 +882,8 @@ several times larger than the names, and every change goes through segment commi
 merges. The names themselves are small enough to scan: Spellbar keeps them folded (lower case,
 accents removed) in one buffer and searches it with SIMD substring search (`memchr`), which
 takes a few milliseconds for 200,000 names and needs no index beside the names. `tantivy`
-stays the plan for Spellbar's own content search (FILE-3), fed by the same crawler and watcher,
-where documents are large and queries are made of words; until then the system's index
-answers (FILE-6, below).
+serves Spellbar's own content index (FILE-3, below), fed by the same crawler and watcher,
+where documents are large and queries are made of words.
 
 **Tree.** Each entry is a 20-byte node (parent, first child, next sibling, name offset,
 name length, flags, kind) plus its folded name, and the original name when folding changed
@@ -979,25 +989,63 @@ build, warm cache; `cargo bench -p spellbar-index`): crawl 0.73 s, 10.7 MB in me
 0.46 s. Query latency (p50): one letter 13 ms (153,000 matches), two letters 6 ms, three or
 more letters about 1.5 ms, two or three words 1.9–3.8 ms, no match 0.2 ms.
 
-**File contents** (FILE-6). Spellbar does not index what is inside files itself: every desktop
-system already keeps a full-text index, and reading it costs nothing. `spellbar_platform::
-content_search` has one `ContentIndex` per system (the table above), each reporting at run
-time whether it can answer (the metadata index is off for a volume, the Windows Search
-service is stopped, no LocalSearch or Tracker 3 miner is on the session bus). A
-`ContentQuery` holds plain words, phrases, extensions, folders (the home folder when none)
-and a limit; each backend turns it into its own query language as a pure function (a query
-string, SQL, or SPARQL with parameters, never with the user's text spliced in), so query
-building and result parsing are tested on every system. Searches run on a worker thread and
-are cancelled when the next keystroke arrives. Matches carry the path, the modification
-time and a snippet with highlighted ranges; where the index gives none (macOS, Windows),
-`spellbar-builtins` reads the first matching line of small text files.
+**Content index** (FILE-3, FILE-5). `spellbar-content` keeps Spellbar's own full-text index
+of what is inside the files the file index lists, in `content-index/` of the data folder
+(`tantivy`, with a version file; another version is deleted and read again). It reads text,
+Markdown and source code (UTF-8, UTF-16 with a byte order mark, else Windows-1252), RTF,
+PDF (`pdf-extract`, guarded against panics), Office Open XML (`docx`, `xlsx` with its shared
+strings, `pptx`) and OpenDocument files (ZIP and XML, read with `quick-xml`, every part
+bounded), and the text in images through the system's text recognition (table above).
+Kinds, the largest file (25 MB by default) and folders whose text is not read come from the
+settings; at most 1 MiB of text is kept per file, images under 1 KB are skipped, and a file
+whose text cannot be read is remembered as failed so it is not read again until it changes.
+
+The index follows the file index: `FileIndex::subscribe` tells it which folders were read
+and which files were written after a crawl, a check or a batch of watcher events (or
+"everything" after a large change), and the worker compares those files' modification time
+and size with what the index holds (fast fields), queues new and changed files newest first
+and deletes what is gone. The worker runs on its own thread at lowered priority, commits
+every 100 files or 15 s so search sees progress, and with `[files] pause-on-battery` waits
+while the computer runs on battery. Its status (phase, files read, waiting, failed, bytes on
+disk) is shown in Settings › Files and on the privacy dashboard, where clearing it reads
+everything again; turning it off deletes the folder.
+
+Documents hold the path (also as folder ancestors for scoping), the name, the kind, the text
+and the modification time and size. The analyzer splits words on non-alphanumeric
+characters, drops words over 40 bytes, lower-cases and folds accents. A query matches when
+every word starts a word of the text or the name, and phrases occur in order; exact words
+rank first (BM25), then prefixes, and matches in the name count double. Snippets ("why this result") are made from
+the stored text: the 160-character window with the most distinct query words, cut at word
+boundaries with "…", and every match marked as a range, which the bar draws as
+`subtitle_ranges` and the detail shows in bold.
+
+**File contents** (FILE-6). Every desktop system also keeps a full-text index of its own, and
+reading it costs nothing. `spellbar_platform::content_search` has one `ContentIndex` per
+system (the table above), each reporting at run time whether it can answer (the metadata
+index is off for a volume, the Windows Search service is stopped, no LocalSearch or Tracker 3
+miner is on the session bus). A `ContentQuery` holds plain words, phrases, extensions,
+folders (the home folder when none) and a limit; each backend turns it into its own query
+language as a pure function (a query string, SQL, or SPARQL with parameters, never with the
+user's text spliced in), so query building and result parsing are tested on every system.
+Matches carry the path, the modification time and a snippet with highlighted ranges; where
+the index gives none (macOS, Windows), `spellbar-builtins` reads the first matching line of
+small text files.
+
+Spellbar's content index implements the same trait, and the two work side by side:
+`[files] content-index` and `[files] system-content-search` (both on by default) choose which
+are asked. `ContentSearch` asks every enabled one on a worker thread, cancelled when the next
+keystroke arrives, and merges the matches with Spellbar's own first and each file once, so a
+file the system's index also knows keeps the better snippet; the system's index still finds
+files outside the indexed folders and kinds Spellbar does not read.
 
 In the bar, `content:` (or `contents:`) is an operator: `budget content:marmalade ext:txt`
 looks for files containing "marmalade" whose names contain "budget", and the Files provider
 leaves such queries to the contents provider, which claims them. **Search File Contents**
-(scope `fc`) lists matches with the snippet as detail. With `[files] contents-in-root`
-(off by default) root search also asks the index after a short pause and adds up to six
-content matches below the file name matches, through `ResultsChanged`.
+(scope `fc`) lists matches with the snippet as subtitle and detail, the found words
+emphasised, and says whether the words were found in the file's text or in the text
+recognized in an image. With `[files] contents-in-root` (off by default) root search also
+asks after a short pause and adds up to six content matches below the file name matches,
+through `ResultsChanged`.
 
 ### 5.2 Run dialog
 
@@ -1385,6 +1433,7 @@ search history and remembered arguments).
 | Frecency, history, clipboard | data folder | SQLite |
 | Timers, picked colors | data folder, `timers.json`, `colors.json` | JSON |
 | File index | data folder, `file-index.bin` | own binary snapshot, checked with BLAKE3 |
+| Content index | data folder, `content-index/` | `tantivy` index, not encrypted (it holds the text of files that are themselves on disk unencrypted); deleted when turned off |
 | Clipboard content | data folder | encrypted (XChaCha20-Poly1305) with a key in the OS credential store; where there is none, in a key file only the user can read |
 | Plugin storage and cache | data folder `plugin-storage/`, cache folder `plugin-cache/`, per plugin | JSON |
 | Plugin preferences | data folder, `plugin-preferences.json` | JSON; passwords in the OS credential store |
@@ -1532,7 +1581,11 @@ unknown keys survive, and the file is created with a commented header. Keys, all
 | `[clipboard] exclude-apps` | apps whose copies are never recorded: bundle IDs on macOS, app names elsewhere |
 | `[clipboard] ignore-passwords` | `true`: skip concealed and transient copies and the built-in list of password managers |
 | `[files] roots`, `include-hidden` | folders file search indexes (absolute or `~`; empty: the home folder); `false` |
-| `[files] contents-in-root` | `false`; root search also lists files whose contents match, through the system's index (FILE-6) |
+| `[clipboard] recognize-text` | `true`; read the text (text recognition) and QR codes in copied images (CLIP-3) |
+| `[files] contents-in-root` | `false`; root search also lists files whose contents match (FILE-3, FILE-6) |
+| `[files] content-index`, `system-content-search` | `true`, `true`; keep Spellbar's own content index; also ask the system's index (FILE-3, FILE-6) |
+| `[files] content-kinds` | kinds the content index reads: `"text"`, `"code"`, `"pdf"`, `"office"`, `"images"` (all by default) |
+| `[files] content-max-mb`, `content-excluded`, `pause-on-battery` | 25 (1–1024), larger files are not read; folders whose files are not read (absolute or `~`); `true`, wait for a charger |
 | `[automations] shortcuts-in-root` | `true`; on macOS every shortcut is a command in root search (SYS-3) |
 | `[window-management] gap` | pixels around windows Spellbar moves (0–64) |
 | `[notes] folder`, `in-root` | `""`: `notes/` in the data folder, else a folder (absolute or `~`); `true`: note titles in root search (NOTE-1) |

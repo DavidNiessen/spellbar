@@ -462,6 +462,19 @@
   accent-color: var(--g-accent);
 }
 
+.checkboxGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-2) var(--g-space-4);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.checkboxGroup:disabled {
+  opacity: 0.5;
+}
+
 .spin[data-spinning] {
   animation: spin 1s linear infinite;
 }

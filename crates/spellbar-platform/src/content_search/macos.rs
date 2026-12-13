@@ -112,6 +112,7 @@ fn results(md: &MDQuery) -> Vec<ContentMatch> {
                 path: PathBuf::from(path.to_string()),
                 modified,
                 snippet: None,
+                recognized: false,
             })
         })
         .collect()
