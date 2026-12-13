@@ -12,7 +12,7 @@ use spellbar_core::{
     ActionContext, ActionError, ActionOutcome, Outcome, ViewController, ViewNotifier,
 };
 
-use super::{AiCommandHost, Assistant, Request, diff};
+use super::{AiCommandHost, Assistant, Request, diff, translate};
 use crate::text::Source;
 
 /// How often a streaming answer is shown again, at most.
@@ -42,6 +42,14 @@ pub enum AnswerKind {
     About {
         /// Where the text came from.
         source: Source,
+    },
+    /// A translation of `source`'s text into `target`: the model answers JSON with the
+    /// language it read, and the view shows the translation alone.
+    Translation {
+        /// Where the text came from.
+        source: Source,
+        /// The language asked for, by English name.
+        target: String,
     },
 }
 
@@ -114,9 +122,17 @@ impl AnswerView {
         }
     }
 
-    /// The answer so far.
+    /// The answer so far: for a translation, the translated text.
     pub fn text(&self) -> String {
-        lock(&self.shared).text.clone()
+        let text = lock(&self.shared).text.clone();
+        self.answer_of(&text)
+    }
+
+    fn answer_of(&self, text: &str) -> String {
+        match self.kind {
+            AnswerKind::Translation { .. } => translate::partial(text).translation,
+            _ => text.to_owned(),
+        }
     }
 
     /// Whether the answer is still coming.
@@ -163,12 +179,19 @@ impl AnswerView {
                 }
             }
         });
-        let feature = match self.kind {
-            AnswerKind::Question => "quick-ai",
-            _ => "commands",
+        let (feature, constraint) = match self.kind {
+            AnswerKind::Question => ("quick-ai", None),
+            AnswerKind::Translation { .. } => (
+                "translate",
+                Some(spellbar_ai::ipc::Constraint::Json {
+                    schema: translate::schema(),
+                }),
+            ),
+            _ => ("commands", None),
         };
         let request = Request {
             feature: Some(feature.into()),
+            constraint,
             ..Request::new(self.messages.clone(), self.seed)
         };
         match self.assistant.generate(request, sink) {
@@ -199,7 +222,9 @@ impl AnswerView {
     fn source(&self) -> Option<Source> {
         match &self.kind {
             AnswerKind::Question => None,
-            AnswerKind::Rewrite { source, .. } | AnswerKind::About { source } => Some(*source),
+            AnswerKind::Rewrite { source, .. }
+            | AnswerKind::About { source }
+            | AnswerKind::Translation { source, .. } => Some(*source),
         }
     }
 
@@ -234,6 +259,17 @@ impl AnswerView {
                 }
                 actions.push(chat);
             }
+            AnswerKind::Translation { .. } => {
+                if selection {
+                    actions.push(Action::new(REPLACE, "Replace Selection"));
+                    actions.push(Action::new(COPY, "Copy Translation").with_shortcut("mod+Enter"));
+                } else {
+                    actions.push(Action::new(COPY, "Copy Translation"));
+                    actions
+                        .push(Action::new(PASTE, "Paste Translation").with_shortcut("mod+Enter"));
+                }
+                actions.push(chat);
+            }
             AnswerKind::About { .. } => {
                 actions.push(Action::new(COPY, "Copy Answer"));
                 actions.push(Action::new(PASTE, "Paste Answer").with_shortcut("mod+Enter"));
@@ -252,10 +288,15 @@ impl AnswerView {
         actions
     }
 
-    fn markdown(&self, text: &str, status: &Status) -> String {
+    fn markdown(&self, raw: &str, status: &Status) -> String {
+        let answer = self.answer_of(raw);
+        let text = answer.as_str();
         let mut markdown = String::new();
         if text.is_empty() {
             match status {
+                Status::Streaming if matches!(self.kind, AnswerKind::Translation { .. }) => {
+                    markdown.push_str("_Translating…_");
+                }
                 Status::Streaming => markdown.push_str("_Thinking…_"),
                 Status::Failed(error) => {
                     let _ = write!(markdown, "**The model could not answer.** {error}");
@@ -280,6 +321,13 @@ impl AnswerView {
         let mut metadata = Vec::new();
         if let Some(model) = self.assistant.model_name() {
             metadata.push(label("Model", model));
+        }
+        if let AnswerKind::Translation { target, .. } = &self.kind {
+            let text = lock(&self.shared).text.clone();
+            if let Some(detected) = translate::partial(&text).detected {
+                metadata.push(label("From", detected));
+            }
+            metadata.push(label("To", target.clone()));
         }
         if let Some(source) = self.source() {
             let from = match source {
@@ -336,10 +384,11 @@ impl ViewController for AnswerView {
             let shared = lock(&self.shared);
             (shared.text.clone(), shared.status.clone())
         };
+        let has_text = !self.answer_of(&text).is_empty();
         View::Detail(Box::new(DetailView {
             markdown: self.markdown(&text, &status),
             metadata: self.metadata(&status),
-            actions: self.actions(&status, !text.is_empty()),
+            actions: self.actions(&status, has_text),
             loading: status == Status::Streaming,
         }))
     }

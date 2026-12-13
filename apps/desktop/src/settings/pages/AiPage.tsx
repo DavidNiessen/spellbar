@@ -135,6 +135,7 @@ export function AiPage() {
   const idle = useField("ai.idle-minutes");
   const memory = useField("ai.memory-limit-gb");
   const keep = useField("ai.keep-chats");
+  const translateTo = useField("ai.translate-to");
   const [localProblems, setLocalProblems] = useState<Record<string, string | null>>({});
 
   const run = useCallback(async (work: () => Promise<unknown>) => {
@@ -231,6 +232,28 @@ export function AiPage() {
                 : []),
             ]}
             onChange={(value) => void model.save({ setting: "aiModel", value })}
+          />
+        </SettingRow>
+        <SettingRow
+          id="translate-to"
+          label="Translate To"
+          description="The language Translate writes unless you name one. Text already in it is translated into English (or your other language)."
+          controlId="ai-translate-to"
+          problem={translateTo.problem}
+        >
+          <Select
+            id="ai-translate-to"
+            value={settings.ai.translateTo}
+            options={[
+              {
+                value: "",
+                label: state?.systemLanguage
+                  ? `System Language (${state.systemLanguage})`
+                  : "System Language",
+              },
+              ...(state?.languages ?? []).map((name) => ({ value: name, label: name })),
+            ]}
+            onChange={(value) => void translateTo.save({ setting: "translateTo", value })}
           />
         </SettingRow>
         <SettingRow

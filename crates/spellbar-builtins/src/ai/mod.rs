@@ -19,6 +19,7 @@ pub mod diff;
 pub mod file;
 pub mod mcp;
 pub mod tools;
+pub mod translate;
 mod view;
 
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -105,6 +106,8 @@ pub struct Ai {
     store: Arc<AiCommandStore>,
     sources: PlaceholderSources,
     items: RwLock<(usize, Arc<[Item]>)>,
+    /// The language Translate writes; empty for the system's.
+    translate_to: RwLock<String>,
 }
 
 impl std::fmt::Debug for Ai {
@@ -129,6 +132,7 @@ impl Ai {
             store,
             sources,
             items: RwLock::new((0, Arc::from([]))),
+            translate_to: RwLock::new(String::new()),
         })
     }
 
@@ -147,6 +151,55 @@ impl Ai {
             }],
             None => self.store.read(|file| file.problems().to_vec()),
         }
+    }
+
+    /// Sets the language Translate writes (`[ai] translate-to`); empty for the system's.
+    pub fn set_translate_to(&self, language: &str) {
+        language.clone_into(
+            &mut self
+                .translate_to
+                .write()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+    }
+
+    /// The language Translate writes unless the user names one.
+    pub fn translate_target(&self) -> &'static translate::Language {
+        translate::preferred(
+            &self
+                .translate_to
+                .read()
+                .unwrap_or_else(PoisonError::into_inner),
+        )
+    }
+
+    /// The view that translates `text` into `target` (else the preferred language).
+    ///
+    /// # Errors
+    ///
+    /// When `target` names no language the translator knows.
+    pub fn translate(
+        &self,
+        text: &str,
+        target: Option<&str>,
+        source: Source,
+    ) -> Result<AnswerView, ActionError> {
+        let target = match target.map(str::trim).filter(|name| !name.is_empty()) {
+            Some(name) => translate::find(name).ok_or_else(|| {
+                ActionError::Failed(format!("Spellbar does not know the language “{name}”"))
+            })?,
+            None => self.translate_target(),
+        };
+        Ok(AnswerView::new(
+            format!("Translate to {}", target.name),
+            AnswerKind::Translation {
+                source,
+                target: target.name.to_owned(),
+            },
+            translate::messages(text, target, translate::alternate(target)),
+            Arc::clone(&self.assistant),
+            Arc::clone(&self.host),
+        ))
     }
 
     /// Quick AI: the view that answers `question`.
@@ -194,6 +247,17 @@ impl Ai {
         context: &ActionContext,
     ) -> Result<Outcome, ActionError> {
         let argument = context.arguments.first().cloned();
+        if builtin.id == "translate" {
+            return self.after_hiding("ai-translate", move |ai| match ai.read_input() {
+                Some((text, source)) => match ai.translate(&text, argument.as_deref(), source) {
+                    Ok(view) => ai.host.present(Box::new(view)),
+                    Err(error) => ai.host.show_failure(&error.to_string()),
+                },
+                None => ai
+                    .host
+                    .show_failure("Select some text first (or copy it), then translate it"),
+            });
+        }
         let view = move |ai: &Self, text: String, source: Source| {
             let kind = match builtin.kind {
                 Kind::Rewrite => AnswerKind::Rewrite {
@@ -467,11 +531,68 @@ impl Provider for AiCommandsProvider {
     }
 }
 
+/// Provider ID of inline translations.
+pub const TRANSLATE_PROVIDER: &str = "ai-translate";
+
+/// `translate <text> to <language>` in root search: an answer that translates on ↵.
+#[derive(Debug)]
+pub struct TranslateProvider(Arc<Ai>);
+
+impl TranslateProvider {
+    /// Inline translations with `ai`'s model.
+    pub fn new(ai: &Arc<Ai>) -> Self {
+        Self(Arc::clone(ai))
+    }
+}
+
+impl Provider for TranslateProvider {
+    fn id(&self) -> &str {
+        TRANSLATE_PROVIDER
+    }
+
+    fn section(&self) -> SectionKind {
+        SectionKind::Commands
+    }
+
+    fn items(&self) -> Arc<[Item]> {
+        Arc::from([])
+    }
+
+    fn answer(&self, query: &str) -> Option<Item> {
+        let (text, language) = translate::parse_inline(query)?;
+        let mut item = Item::new(
+            format!("{TRANSLATE_PROVIDER}:answer"),
+            format!("Translate to {}", language.name),
+        );
+        item.kind = ItemKind::Answer;
+        item.subtitle = Some(question_title(&text));
+        item.icon = glyph("languages");
+        item.actions = vec![Action::new("translate", "Translate").with_shortcut("Enter")];
+        item.payload = Some(Arc::from(format!("{}\n{text}", language.name).as_str()));
+        Some(item)
+    }
+
+    fn perform(
+        &self,
+        item: &Item,
+        _action_id: &str,
+        _context: &ActionContext,
+    ) -> Result<Outcome, ActionError> {
+        let payload = item.payload.as_deref().unwrap_or_default();
+        let (language, text) = payload
+            .split_once('\n')
+            .ok_or_else(|| ActionError::ItemNotFound(item.id.to_string()))?;
+        let view = self.0.translate(text, Some(language), Source::Typed)?;
+        Ok(Outcome::Push(Box::new(view)))
+    }
+}
+
 /// The built-in AI commands: Ask AI, AI Chat, the writing tools and Manage AI Commands.
 pub fn commands(ai: &Arc<Ai>) -> CommandsProvider {
     let ask = Arc::clone(ai);
     let chat = Arc::clone(ai);
     let manage = Arc::clone(ai);
+    let translator = Arc::clone(ai);
     let mut commands = vec![
         Command::new("ask", "Ask AI", move |_: &str, context: &ActionContext| {
             let question = context
@@ -495,6 +616,30 @@ pub fn commands(ai: &Arc<Ai>) -> CommandsProvider {
         .with_icon(glyph("chat"))
         .with_keywords(&["ai", "chat", "assistant", "conversation", "llm"])
         .with_action(Action::new("open", "Open Chat").with_shortcut("Enter")),
+        Command::new(
+            "translator",
+            "Translate",
+            move |_: &str, context: &ActionContext| {
+                let text = context
+                    .arguments
+                    .first()
+                    .map(|text| text.trim().to_owned())
+                    .filter(|text| !text.is_empty())
+                    .ok_or_else(|| ActionError::Failed("Type the text to translate".into()))?;
+                let view = translator.translate(
+                    &text,
+                    context.arguments.get(1).map(String::as_str),
+                    Source::Typed,
+                )?;
+                Ok(Outcome::Push(Box::new(view)))
+            },
+        )
+        .with_subtitle("On-device model · or type “translate … to German”")
+        .with_icon(glyph("languages"))
+        .with_keywords(&["translate", "translation", "language", "translator"])
+        .with_argument(ArgumentSpec::text("text", "Text"))
+        .with_argument(ArgumentSpec::text("language", "Language").optional())
+        .with_action(Action::new("open", "Translate").with_shortcut("Enter")),
         Command::new(
             "manage",
             "Manage AI Commands",

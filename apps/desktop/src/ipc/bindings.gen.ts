@@ -695,6 +695,8 @@ export type Ai = {
 	memoryLimitGb: number,
 	/**  Keep chat history. */
 	keepChats: boolean,
+	/**  The language Translate writes, by English name; empty for the system's language. */
+	translateTo: string,
 };
 
 /**
@@ -841,6 +843,10 @@ export type AiState_Deserialize = {
 	chats: number | null,
 	/**  The tools the model may call, with the user's policies. */
 	tools: ToolInfo[],
+	/**  The languages Translate offers, by English name. */
+	languages: string[],
+	/**  The system's language, which Translate writes unless the user picks one. */
+	systemLanguage?: string | null,
 };
 
 /**  Everything Settings › AI shows. */
@@ -873,6 +879,10 @@ export type AiState_Serialize = {
 	chats: number | null,
 	/**  The tools the model may call, with the user's policies. */
 	tools: ToolInfo[],
+	/**  The languages Translate offers, by English name. */
+	languages: string[],
+	/**  The system's language, which Translate writes unless the user picks one. */
+	systemLanguage: string | null,
 };
 
 /**  A tool the on-device model may call. */
@@ -4427,6 +4437,8 @@ export type SettingChange =
 { setting: "aiMemoryLimit"; value: number } | 
 /**  Keep chat history. */
 { setting: "keepChats"; value: boolean } | 
+/**  The language Translate writes; empty for the system's language. */
+{ setting: "translateTo"; value: string } | 
 /**  How much the app logs. */
 { setting: "logLevel"; value: LogLevel } | 
 /**  IDs of plugins turned off. */

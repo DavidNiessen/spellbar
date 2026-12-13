@@ -64,6 +64,7 @@
 //! idle-minutes = 5            # stop the AI runtime and free its memory after this long unused
 //! memory-limit-gb = 0         # refuse models needing more memory; 0: 80% of the computer's
 //! keep-chats = true           # keep chat history; false deletes conversations when closed
+//! translate-to = "German"     # the language Translate writes; the system's language by default
 //!
 //! [plugins]
 //! dev-folders = ["~/code/my-plugin"]  # plugins in development: a plugin folder, or a folder of them
@@ -152,6 +153,7 @@ mod keys {
     pub const IDLE_MINUTES: (&str, &str) = ("ai", "idle-minutes");
     pub const MEMORY_LIMIT: (&str, &str) = ("ai", "memory-limit-gb");
     pub const KEEP_CHATS: (&str, &str) = ("ai", "keep-chats");
+    pub const TRANSLATE_TO: (&str, &str) = ("ai", "translate-to");
     pub const DEV_FOLDERS: (&str, &str) = ("plugins", "dev-folders");
     pub const DISABLED_PLUGINS: (&str, &str) = ("plugins", "disabled");
     pub const LOG_LEVEL: (&str, &str) = ("advanced", "log-level");
@@ -195,6 +197,7 @@ mod keys {
         IDLE_MINUTES,
         MEMORY_LIMIT,
         KEEP_CHATS,
+        TRANSLATE_TO,
         DEV_FOLDERS,
         DISABLED_PLUGINS,
         LOG_LEVEL,
@@ -511,6 +514,8 @@ pub struct Ai {
     pub memory_limit_gb: u32,
     /// Keep chat history.
     pub keep_chats: bool,
+    /// The language Translate writes, by English name; empty for the system's language.
+    pub translate_to: String,
 }
 
 /// Default context window of answers, in tokens.
@@ -533,6 +538,7 @@ impl Default for Ai {
             idle_minutes: 5,
             memory_limit_gb: 0,
             keep_chats: true,
+            translate_to: String::new(),
         }
     }
 }
@@ -723,6 +729,8 @@ pub enum SettingChange {
     AiMemoryLimit(u32),
     /// Keep chat history.
     KeepChats(bool),
+    /// The language Translate writes; empty for the system's language.
+    TranslateTo(String),
     /// How much the app logs.
     LogLevel(LogLevel),
     /// IDs of plugins turned off.
@@ -775,6 +783,7 @@ impl SettingChange {
             Self::AiIdleMinutes(_) => keys::IDLE_MINUTES,
             Self::AiMemoryLimit(_) => keys::MEMORY_LIMIT,
             Self::KeepChats(_) => keys::KEEP_CHATS,
+            Self::TranslateTo(_) => keys::TRANSLATE_TO,
             Self::LogLevel(_) => keys::LOG_LEVEL,
             Self::DisabledPlugins(_) => keys::DISABLED_PLUGINS,
         }
@@ -835,7 +844,10 @@ impl SettingChange {
                 }
                 Value::Array(string_array(list))
             }
-            Self::Editor(name) | Self::Terminal(name) | Self::AiModel(name) => {
+            Self::Editor(name)
+            | Self::Terminal(name)
+            | Self::AiModel(name)
+            | Self::TranslateTo(name) => {
                 if name.trim().is_empty() {
                     return None;
                 }
@@ -1150,6 +1162,7 @@ fn read_ai(reader: &mut Reader<'_>) -> Ai {
         keep_chats: reader
             .boolean(keys::KEEP_CHATS)
             .unwrap_or(defaults.keep_chats),
+        translate_to: reader.text(keys::TRANSLATE_TO).unwrap_or_default(),
     }
 }
 

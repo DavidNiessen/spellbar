@@ -229,6 +229,8 @@ export function createMockAi(options: MockAiOptions = {}) {
     commandsPath: "/home/ada/.config/spellbar/ai-commands.toml",
     chats,
     tools: structuredClone(tools),
+    languages: ["English", "French", "German", "Japanese", "Spanish"],
+    systemLanguage: "English",
   });
 
   return {

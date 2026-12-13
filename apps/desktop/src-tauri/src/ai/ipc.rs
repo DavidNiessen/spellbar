@@ -195,6 +195,10 @@ pub struct AiState {
     pub chats: u64,
     /// The tools the model may call, with the user's policies.
     pub tools: Vec<ToolInfo>,
+    /// The languages Translate offers, by English name.
+    pub languages: Vec<String>,
+    /// The system's language, which Translate writes unless the user picks one.
+    pub system_language: Option<String>,
 }
 
 pub(super) fn failed(error: impl std::fmt::Display) -> CommandError {
@@ -284,6 +288,12 @@ impl AiRuntime {
             commands_path: store.path().display().to_string(),
             chats: self.chats().count().unwrap_or(0),
             tools: self.tools.infos(),
+            languages: spellbar_builtins::ai::translate::LANGUAGES
+                .iter()
+                .map(|language| language.name.to_owned())
+                .collect(),
+            system_language: spellbar_builtins::ai::translate::system_language()
+                .map(|language| language.name.to_owned()),
         }
     }
 }

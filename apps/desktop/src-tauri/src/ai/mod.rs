@@ -182,6 +182,10 @@ pub fn start(
     engine.register(Arc::new(spellbar_builtins::ai::AiCommandsProvider::new(
         &runtime.ai,
     )));
+    engine.register(Arc::new(spellbar_builtins::ai::TranslateProvider::new(
+        &runtime.ai,
+    )));
+    runtime.ai.set_translate_to(&settings.translate_to);
     runtime.download_if_wanted();
     Ok(runtime)
 }
@@ -261,6 +265,7 @@ impl AiRuntime {
             settings.clone(),
         );
         self.host.set_idle_after(idle_after(settings));
+        self.ai.set_translate_to(&settings.translate_to);
         if before.keep_chats != settings.keep_chats {
             *self.chats.write().unwrap_or_else(PoisonError::into_inner) =
                 open_chats(&self.chats_path, settings.keep_chats);

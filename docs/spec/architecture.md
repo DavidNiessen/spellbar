@@ -267,6 +267,16 @@ a rewrite's changes word by word, with Replace Selection, Paste and Copy. The us
 live in `ai-commands.toml` (section 8.1); their prompts use the shared placeholders. Closing a
 view stops its answer.
 
+**Translation** (AI-9, `spellbar_builtins::ai::translate`) has three entries: the Translate
+command (text and an optional language), `translate <text> to <language>` in root search (an
+inline answer; `into` and `in` work too, with English, native names or codes), and Translate
+Selection among the writing tools. Each opens an answer view whose request carries a JSON
+Schema constraint (`detected`, then `translation`), so the model's output is valid JSON
+token by token; the view reads the translation out of the partial JSON while it streams and
+shows the detected language as "From". The target is `[ai] translate-to`, else the system's
+language; text already in it goes into English (or, for English, the system's other
+language).
+
 **The chat window** (label `chat`, `chat.html`) lists conversations from `ai-chats.sqlite` in
 the data folder (or a database in memory when `[ai] keep-chats` is off), searched by title and
 message text. A message is saved before the model starts and the answer when it ends, also
@@ -1421,6 +1431,7 @@ unknown keys survive, and the file is created with a commented header. Keys, all
 | `[ai] idle-minutes` | 5 (0–1440); minutes before the AI runtime stops and frees the model's memory |
 | `[ai] memory-limit-gb` | 0: 80% of the computer's memory; a model that needs more is not loaded |
 | `[ai] keep-chats` | `true`; `false` keeps chats in memory until Spellbar quits |
+| `[ai] translate-to` | `""`: the system's language (`LC_ALL`, `LC_MESSAGES`, `LANG`), else English; else a language's English name |
 | `[plugins] dev-folders` | plugins in development: a folder with `spellbar.json`, or a folder whose subfolders hold plugins (absolute or `~`); loaded again when the list changes or with Reload Plugins |
 | `[plugins] disabled` | IDs of plugins the user turned off (Settings › Privacy): their commands leave root search, background and tray commands stop and they refuse to start |
 | `[advanced] log-level` | `"error"`, `"warn"`, `"info"` (default), `"debug"`, `"trace"` |

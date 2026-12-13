@@ -125,8 +125,8 @@ pub const BUILTINS: &[Builtin] = &[
     },
     Builtin {
         id: "translate",
-        title: "Translate",
-        subtitle: "AI · Into another language",
+        title: "Translate Selection",
+        subtitle: "AI · Into your language, or the one you pick",
         icon: "languages",
         keywords: &[
             "translate",
@@ -139,7 +139,7 @@ pub const BUILTINS: &[Builtin] = &[
         ],
         kind: Kind::Rewrite,
         instruction: "Translate this text into {1}. Keep its formatting.",
-        argument: Some(("Language", &[], "English")),
+        argument: Some(("Language", &[], "Your language")),
     },
 ];
 
