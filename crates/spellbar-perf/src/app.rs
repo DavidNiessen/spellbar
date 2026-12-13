@@ -1,10 +1,10 @@
 //! Measurements of the real app: cold start to ready, bar show time and idle memory.
 //!
-//! Starts the app binary given with `--app` in a home of its own (so it reads no settings,
-//! plugins or history of the person running it), with `SPELLBAR_PERF_REPORT` naming a file
-//! it reports its paints to (see `apps/desktop/src-tauri/src/perf.rs`). Then shows and hides
-//! the bar through its command line and sums the resident memory of the app and its webview
-//! processes once it is idle. Needs a display; CI runs it under Xvfb. Linux only: elsewhere
+//! Starts the app binary given with `--app` in a home of its own, with `SPELLBAR_CONFIG_DIR`
+//! and `SPELLBAR_DATA_DIR` inside it (so it reads no settings, plugins or history of the person
+//! running it), and with `SPELLBAR_PERF_REPORT` naming a file it reports its paints to (see
+//! `apps/desktop/src-tauri/src/perf.rs`). Then shows and hides the bar through its command
+//! line and sums the resident memory of the app and its webview processes once it is idle. Needs a display; CI runs it under Xvfb. Linux only: elsewhere
 //! the app keeps its files where a different home does not move them.
 
 use std::path::{Path, PathBuf};
@@ -56,6 +56,10 @@ impl App {
             .env("XDG_CACHE_HOME", home.join("cache"))
             .env("XDG_STATE_HOME", home.join("state"))
             .env("XDG_RUNTIME_DIR", runtime)
+            // The app resolves its folders through these first (`paths`), so one set in the
+            // caller's environment must not leak into the measured run.
+            .env("SPELLBAR_CONFIG_DIR", home.join("config").join("spellbar"))
+            .env("SPELLBAR_DATA_DIR", home.join("data").join("spellbar"))
             .env("SPELLBAR_PERF_REPORT", home.join("perf.jsonl"))
             .env("SPELLBAR_SKIP_ONBOARDING", "1")
             .env("SPELLBAR_KEEP_OPEN", "1")
