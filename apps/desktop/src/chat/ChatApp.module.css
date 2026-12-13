@@ -353,6 +353,105 @@
   color: #fff;
 }
 
+.toolCard {
+  max-width: 720px;
+  border-radius: var(--g-radius-md);
+  background: var(--g-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--g-panel-border);
+  font-size: var(--g-text-sm);
+}
+
+.toolCard > summary {
+  display: flex;
+  gap: var(--g-space-2);
+  align-items: center;
+  padding: var(--g-space-2) var(--g-space-3);
+  color: var(--g-text-secondary);
+  cursor: pointer;
+  list-style: none;
+}
+
+.toolCard > summary::-webkit-details-marker {
+  display: none;
+}
+
+.toolCard[data-status="failed"] > summary,
+.toolCard[data-status="denied"] > summary {
+  color: var(--g-text-tertiary);
+}
+
+.toolTitle {
+  color: var(--g-text-primary);
+  font-weight: 600;
+}
+
+.toolSource {
+  color: var(--g-text-tertiary);
+}
+
+.toolStatus {
+  margin-left: auto;
+  color: var(--g-text-tertiary);
+}
+
+.toolBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-1);
+  padding: 0 var(--g-space-3) var(--g-space-3);
+}
+
+.toolLabel {
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-xs, 11px);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.toolBody pre,
+.toolArguments {
+  max-height: 200px;
+  margin: 0;
+  padding: var(--g-space-2);
+  overflow: auto;
+  border-radius: var(--g-radius-sm);
+  background: var(--g-surface);
+  font-family: var(--g-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.toolApproval {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-2);
+  max-width: 720px;
+  padding: var(--g-space-3);
+  border-radius: var(--g-radius-md);
+  background: var(--g-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--g-accent);
+}
+
+.toolApprovalHeader {
+  display: flex;
+  gap: var(--g-space-2);
+  align-items: center;
+}
+
+.toolCapabilities {
+  margin: 0;
+  padding-left: var(--g-space-5);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+}
+
+.toolButtons {
+  display: flex;
+  gap: var(--g-space-2);
+  justify-content: flex-end;
+}
+
 .problem {
   display: flex;
   gap: var(--g-space-2);

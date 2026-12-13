@@ -10,8 +10,9 @@ use llama_cpp_2::model::params::LlamaModelParams;
 use llama_cpp_2::model::{LlamaChatMessage, LlamaChatTemplate, LlamaModel};
 use llama_cpp_2::sampling::LlamaSampler;
 use llama_cpp_2::token::LlamaToken;
-use spellbar_ai::engine::Model;
+use spellbar_ai::engine::{Model, Shape};
 use spellbar_ai::ipc::{Message, ModelSpec, Sampling};
+use spellbar_ai::tools::{CALL_CLOSE, CALL_OPEN};
 
 /// Tokens read in one step while reading the prompt.
 const BATCH: u32 = 512;
@@ -163,6 +164,64 @@ impl Session<'_> {
     }
 }
 
+impl Session<'_> {
+    /// The grammar sampler that holds the answer to `shape`.
+    fn grammar(&self, shape: Shape<'_>) -> Result<Option<LlamaSampler>, String> {
+        let model = &self.loaded.model;
+        match shape {
+            Shape::Free => Ok(None),
+            Shape::Json(schema) => {
+                let grammar = schema_grammar(schema)?;
+                LlamaSampler::grammar(model, &grammar, "root")
+                    .map(Some)
+                    .map_err(|error| format!("The answer's schema cannot be used: {error}"))
+            }
+            Shape::ToolCalls(schema) => {
+                let grammar = tool_call_grammar(&schema_grammar(schema)?);
+                // The opening tag is one token in models trained on it: trigger on that too.
+                let opening = model.vocab().tokenize(CALL_OPEN.as_bytes(), false, true);
+                let tokens = if opening.len() == 1 {
+                    opening
+                } else {
+                    Vec::new()
+                };
+                LlamaSampler::grammar_lazy(model, &grammar, "root", [CALL_OPEN], &tokens)
+                    .map(Some)
+                    .map_err(|error| format!("The tools' schemas cannot be used: {error}"))
+            }
+        }
+    }
+}
+
+/// The GBNF grammar of a JSON Schema.
+fn schema_grammar(schema: &serde_json::Value) -> Result<String, String> {
+    llama_cpp_2::json_schema_to_grammar(&schema.to_string())
+        .map_err(|error| format!("The schema cannot be turned into a grammar: {error}"))
+}
+
+/// A grammar for one tool call, `<tool_call>` JSON `</tool_call>`, from the grammar of the
+/// call's JSON (whose `root` is renamed).
+fn tool_call_grammar(call: &str) -> String {
+    let mut out = String::new();
+    for line in call.lines() {
+        match line.strip_prefix("root ::=") {
+            Some(rest) => {
+                out.push_str("tool-call-json ::=");
+                out.push_str(rest);
+            }
+            None => out.push_str(line),
+        }
+        out.push('\n');
+    }
+    out.push_str("tool-call-ws ::= [ \\t\\n]*\n");
+    out.push_str("root ::= \"");
+    out.push_str(CALL_OPEN);
+    out.push_str("\" tool-call-ws tool-call-json tool-call-ws \"");
+    out.push_str(CALL_CLOSE);
+    out.push_str("\"\n");
+    out
+}
+
 impl Model for Session<'_> {
     fn context_length(&self) -> u32 {
         self.n_ctx
@@ -173,7 +232,12 @@ impl Model for Session<'_> {
         Ok(u32::try_from(tokens.len()).unwrap_or(u32::MAX))
     }
 
-    fn start(&mut self, messages: &[Message], sampling: Sampling) -> Result<(), String> {
+    fn start(
+        &mut self,
+        messages: &[Message],
+        sampling: Sampling,
+        shape: Shape<'_>,
+    ) -> Result<(), String> {
         let tokens = self.loaded.tokenize(messages)?;
         self.context.clear_kv_cache();
         self.position = 0;
@@ -181,18 +245,23 @@ impl Model for Session<'_> {
             self.decode(chunk)?;
         }
         let n_vocab = self.loaded.model.n_vocab();
-        self.sampler = Some(if sampling.temperature <= 0.0 {
-            LlamaSampler::greedy()
+        let mut chain = Vec::new();
+        if let Some(grammar) = self.grammar(shape)? {
+            chain.push(grammar);
+        }
+        if sampling.temperature <= 0.0 {
+            chain.push(LlamaSampler::greedy());
         } else {
-            LlamaSampler::chain_simple([
+            chain.extend([
                 LlamaSampler::penalties(n_vocab, 64, 1.1, 0.0, 0.0),
                 LlamaSampler::top_k(40),
                 LlamaSampler::top_p(sampling.top_p, 1),
                 LlamaSampler::min_p(0.05, 1),
                 LlamaSampler::temp(sampling.temperature),
                 LlamaSampler::dist(sampling.seed),
-            ])
-        });
+            ]);
+        }
+        self.sampler = Some(LlamaSampler::chain_simple(chain));
         Ok(())
     }
 

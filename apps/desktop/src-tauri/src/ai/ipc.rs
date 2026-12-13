@@ -8,6 +8,7 @@ use spellbar_ai::chats::{Attachment, Chat, ChatSummary};
 use spellbar_ai::hardware;
 use spellbar_ai::manifest::{Capability, ModelEntry};
 use spellbar_ai::models::{ModelStatus, Progress};
+use spellbar_builtins::ai::tools::{Choice, ToolCard};
 use spellbar_builtins::ai::{AiCommandFields, EditError, StoreError};
 use spellbar_platform::clipboard::Clipboard;
 use tauri::{AppHandle, State};
@@ -39,12 +40,51 @@ pub struct ChatStream {
     /// The conversation.
     #[specta(type = u32)]
     pub conversation: i64,
-    /// The answer so far.
+    /// The text of the answer's current step so far.
     pub text: String,
     /// The answer ended; once ended it is in the conversation (unless it was empty).
     pub done: bool,
     /// Why it failed.
     pub error: Option<String>,
+    /// A message was saved: the window shows the conversation again.
+    pub saved: bool,
+    /// A tool call waiting for the user's answer (`chat_tool_decide`).
+    pub card: Option<ToolCard>,
+    /// The title of a tool that runs now.
+    pub running: Option<String>,
+}
+
+impl ChatStream {
+    /// The text of the current step.
+    pub fn text(conversation: i64, text: String) -> Self {
+        Self {
+            conversation,
+            text,
+            done: false,
+            error: None,
+            saved: false,
+            card: None,
+            running: None,
+        }
+    }
+
+    /// A tool runs.
+    pub fn running(conversation: i64, title: Option<String>) -> Self {
+        Self {
+            running: Some(title.unwrap_or_else(|| "a tool".into())),
+            ..Self::text(conversation, String::new())
+        }
+    }
+
+    /// The answer ended.
+    pub fn ended(conversation: i64, error: Option<String>) -> Self {
+        Self {
+            done: true,
+            error,
+            saved: true,
+            ..Self::text(conversation, String::new())
+        }
+    }
 }
 
 /// Conversations were added, renamed, answered or deleted: the sidebar lists them again.
@@ -377,6 +417,8 @@ pub struct ChatView {
     pub chat: Chat,
     /// Whether an answer is streaming; [`ChatStream`] events follow.
     pub answering: bool,
+    /// A tool call of the answer waiting for the user.
+    pub card: Option<ToolCard>,
 }
 
 /// One conversation.
@@ -391,6 +433,7 @@ pub async fn chat_get(state: State<'_, AppState>, id: u32) -> Result<ChatView, C
             .map_err(|error| CommandError::NotFound(error.to_string()))?;
         Ok(ChatView {
             answering: runtime.is_answering(id),
+            card: runtime.waiting_card(id),
             chat,
         })
     })
@@ -438,6 +481,19 @@ pub async fn chat_stop(state: State<'_, AppState>, id: u32) -> Result<(), Comman
         Ok(())
     })
     .await
+}
+
+/// Answers a tool card: run the call once, always for this tool, or not at all.
+#[tauri::command]
+pub async fn chat_tool_decide(
+    state: State<'_, AppState>,
+    id: u32,
+    call: String,
+    choice: Choice,
+) -> Result<(), CommandError> {
+    runtime(&state)?
+        .decide_tool(i64::from(id), &call, choice)
+        .map_err(CommandError::NotFound)
 }
 
 /// Renames a conversation.

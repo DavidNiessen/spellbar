@@ -284,6 +284,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             ai::chat_send,
             ai::chat_regenerate,
             ai::chat_stop,
+            ai::chat_tool_decide,
             ai::chat_rename,
             ai::chat_set_system_prompt,
             ai::chat_delete,

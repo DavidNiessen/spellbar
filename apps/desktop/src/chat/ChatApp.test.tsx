@@ -50,6 +50,39 @@ describe("chat window", () => {
     );
   });
 
+  it("asks on a card before a tool runs and shows the call it made", async () => {
+    const { user, backend } = setup({ chats: [], answer: () => "Found two files." });
+    const decide = vi.spyOn(backend, "decideTool");
+    await user.type(composer(), "Find my budget files{Enter}");
+    const card = await screen.findByRole("region", { name: "Allow Search Files?" });
+    expect(within(card).getByText("Search the file index")).toBeTruthy();
+    expect(within(card).getByText(/"query": "budget"/)).toBeTruthy();
+    // Allow Once has the focus: Enter allows the call.
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(decide).toHaveBeenCalledWith(
+        expect.any(Number),
+        expect.stringMatching(/^call_/),
+        "allow",
+      ),
+    );
+    expect(await within(screen.getByRole("main")).findByText("Found two files.")).toBeTruthy();
+    const run = screen.getByText("Search Files").closest("details") as HTMLElement;
+    expect(within(run).getByText("Ran")).toBeTruthy();
+    expect(within(run).getByText(/Budget 2027.xlsx/)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Allow Search Files?" })).toBeNull();
+  });
+
+  it("tells the model when the user denies a tool", async () => {
+    const { user } = setup({ chats: [], answer: () => "I could not look." });
+    await user.type(composer(), "Find my files{Enter}");
+    const card = await screen.findByRole("region", { name: "Allow Search Files?" });
+    await user.click(within(card).getByRole("button", { name: "Don’t Allow" }));
+    const main = screen.getByRole("main");
+    expect(await within(main).findByText("I could not look.")).toBeTruthy();
+    expect(within(main).getByText("Not allowed")).toBeTruthy();
+  });
+
   it("attaches the clipboard and the text the app offered", async () => {
     const { user, backend } = setup({
       chats: [],

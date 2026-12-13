@@ -373,13 +373,15 @@ export const commands = {
 	/** The conversations, newest first; with a query, those whose title or messages contain it. */
 	chatList: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatSummary[]>("chat_list", { query }, options),
 	/** One conversation. */
-	chatGet: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<ChatView>("chat_get", { id }, options),
+	chatGet: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<ChatView_Serialize>("chat_get", { id }, options),
 	/** Sends a message, in a new conversation when `id` is `null`, and starts the answer. */
-	chatSend: (id: number | null, text: string, attachments: Attachment[], options?: InvokeOptions) => __TAURI_INVOKE<Chat>("chat_send", { id, text, attachments }, options),
+	chatSend: (id: number | null, text: string, attachments: Attachment[], options?: InvokeOptions) => __TAURI_INVOKE<Chat_Serialize>("chat_send", { id, text, attachments }, options),
 	/** Answers the last question again. */
-	chatRegenerate: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<Chat>("chat_regenerate", { id }, options),
+	chatRegenerate: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<Chat_Serialize>("chat_regenerate", { id }, options),
 	/** Stops the answer; what was written so far is kept. */
 	chatStop: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_stop", { id }, options),
+	/** Answers a tool card: run the call once, always for this tool, or not at all. */
+	chatToolDecide: (id: number, call: string, choice: Choice, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_tool_decide", { id, call, choice }, options),
 	/** Renames a conversation. */
 	chatRename: (id: number, title: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_rename", { id, title }, options),
 	/** Sets a conversation's instructions for the model; blank for the default ones. */
@@ -1309,19 +1311,13 @@ export type ChartKind =
 "bar";
 
 /**  A whole conversation. */
-export type Chat = {
-	/**  Its ID. Below 2^32: the window gets it as a number. */
-	id: number,
-	/**  Its title. */
-	title: string,
-	/**  Instructions for the model in this chat; empty for the default ones. */
-	systemPrompt: string,
-	/**  Its messages, oldest first. */
-	messages: ChatMessage[],
-};
+export type Chat = Chat_Serialize | Chat_Deserialize;
 
 /**  A message as stored. */
-export type ChatMessage = {
+export type ChatMessage = ChatMessage_Serialize | ChatMessage_Deserialize;
+
+/**  A message as stored. */
+export type ChatMessage_Deserialize = {
 	/**  Its ID. Below 2^32: the window gets it as a number. */
 	id: number,
 	/**  Who wrote it. */
@@ -1330,6 +1326,28 @@ export type ChatMessage = {
 	content: string,
 	/**  What was attached to it. */
 	attachments: Attachment[],
+	/**  The tools an answer called. */
+	toolCalls: ToolCall[],
+	/**  For a tool's result (`content`): which call it answers and how it went. */
+	tool?: ToolRun | null,
+	/**  When, in milliseconds since 1970. */
+	created: number | null,
+};
+
+/**  A message as stored. */
+export type ChatMessage_Serialize = {
+	/**  Its ID. Below 2^32: the window gets it as a number. */
+	id: number,
+	/**  Who wrote it. */
+	role: Role,
+	/**  Its text (Markdown for answers). */
+	content: string,
+	/**  What was attached to it. */
+	attachments: Attachment[],
+	/**  The tools an answer called. */
+	toolCalls: ToolCall[],
+	/**  For a tool's result (`content`): which call it answers and how it went. */
+	tool: ToolRun | null,
 	/**  When, in milliseconds since 1970. */
 	created: number | null,
 };
@@ -1341,24 +1359,36 @@ export type ChatStream = ChatStream_Serialize | ChatStream_Deserialize;
 export type ChatStream_Deserialize = {
 	/**  The conversation. */
 	conversation: number,
-	/**  The answer so far. */
+	/**  The text of the answer's current step so far. */
 	text: string,
 	/**  The answer ended; once ended it is in the conversation (unless it was empty). */
 	done: boolean,
 	/**  Why it failed. */
 	error?: string | null,
+	/**  A message was saved: the window shows the conversation again. */
+	saved: boolean,
+	/**  A tool call waiting for the user's answer (`chat_tool_decide`). */
+	card?: ToolCard | null,
+	/**  The title of a tool that runs now. */
+	running?: string | null,
 };
 
 /**  More of an answer in the chat window, or its end. */
 export type ChatStream_Serialize = {
 	/**  The conversation. */
 	conversation: number,
-	/**  The answer so far. */
+	/**  The text of the answer's current step so far. */
 	text: string,
 	/**  The answer ended; once ended it is in the conversation (unless it was empty). */
 	done: boolean,
 	/**  Why it failed. */
 	error: string | null,
+	/**  A message was saved: the window shows the conversation again. */
+	saved: boolean,
+	/**  A tool call waiting for the user's answer (`chat_tool_decide`). */
+	card: ToolCard | null,
+	/**  The title of a tool that runs now. */
+	running: string | null,
 };
 
 /**  A conversation in the sidebar. */
@@ -1393,11 +1423,50 @@ export type ChatTarget_Serialize = {
 };
 
 /**  A conversation and whether it is being answered. */
-export type ChatView = {
+export type ChatView = ChatView_Serialize | ChatView_Deserialize;
+
+/**  A conversation and whether it is being answered. */
+export type ChatView_Deserialize = {
 	/**  The conversation. */
-	chat: Chat,
+	chat: Chat_Deserialize,
 	/**  Whether an answer is streaming; [`ChatStream`] events follow. */
 	answering: boolean,
+	/**  A tool call of the answer waiting for the user. */
+	card?: ToolCard | null,
+};
+
+/**  A conversation and whether it is being answered. */
+export type ChatView_Serialize = {
+	/**  The conversation. */
+	chat: Chat_Serialize,
+	/**  Whether an answer is streaming; [`ChatStream`] events follow. */
+	answering: boolean,
+	/**  A tool call of the answer waiting for the user. */
+	card: ToolCard | null,
+};
+
+/**  A whole conversation. */
+export type Chat_Deserialize = {
+	/**  Its ID. Below 2^32: the window gets it as a number. */
+	id: number,
+	/**  Its title. */
+	title: string,
+	/**  Instructions for the model in this chat; empty for the default ones. */
+	systemPrompt: string,
+	/**  Its messages, oldest first. */
+	messages: ChatMessage_Deserialize[],
+};
+
+/**  A whole conversation. */
+export type Chat_Serialize = {
+	/**  Its ID. Below 2^32: the window gets it as a number. */
+	id: number,
+	/**  Its title. */
+	title: string,
+	/**  Instructions for the model in this chat; empty for the default ones. */
+	systemPrompt: string,
+	/**  Its messages, oldest first. */
+	messages: ChatMessage_Serialize[],
 };
 
 /**  Conversations were added, renamed, answered or deleted: the sidebar lists them again. */
@@ -1433,6 +1502,15 @@ export type Checkbox_Serialize = {
 	/**  Whether the box starts checked. */
 	defaultValue: boolean,
 };
+
+/**  What the user answered on a tool card. */
+export type Choice = 
+/**  Run this call. */
+"allow" | 
+/**  Run this call and never ask again for this tool. */
+"alwaysAllow" | 
+/**  Do not run it. */
+"deny";
 
 /**  Clipboard history (CLIP-2). */
 export type Clipboard = {
@@ -3650,7 +3728,9 @@ export type Role =
 /**  The person. */
 "user" | 
 /**  The model. */
-"assistant";
+"assistant" | 
+/**  The result of a tool the model called. */
+"tool";
 
 /**  An action to run on a root search result. */
 export type RunAction = {
@@ -5028,6 +5108,59 @@ export type Tone =
 "warning" | 
 /**  Something is wrong. */
 "danger";
+
+/**  A call of a tool the model asked for. */
+export type ToolCall = {
+	/**  Its ID within the conversation, such as `call_1`. */
+	id: string,
+	/**  The tool's name, as the model saw it. */
+	name: string,
+	/**  The arguments: JSON text, an object when the model followed the schema. */
+	arguments: string,
+};
+
+/**  A call waiting for the user, as the chat window's card shows it. */
+export type ToolCard = {
+	/**  The call's ID. */
+	callId: string,
+	/**  The tool's key. */
+	key: string,
+	/**  The name the model used. */
+	name: string,
+	/**  The tool's title. */
+	title: string,
+	/**  Where it comes from. */
+	source: string,
+	/**  The arguments, as pretty JSON. */
+	arguments: string,
+	/**  What it may reach. */
+	capabilities: string[],
+};
+
+/**  A tool call that ran or was refused, kept with its result. */
+export type ToolRun = {
+	/**  The call's ID in the answer. */
+	callId: string,
+	/**  The tool's name, as the model saw it. */
+	name: string,
+	/**  Its title for people. */
+	title: string,
+	/**  Where it comes from: Spellbar, a plugin's name or an MCP server's. */
+	source: string,
+	/**  The arguments, as JSON text. */
+	arguments: string,
+	/**  How it went. */
+	status: ToolStatus,
+};
+
+/**  How a tool call went. */
+export type ToolStatus = 
+/**  It ran. */
+"done" | 
+/**  It ran and failed. */
+"failed" | 
+/**  The user, or the tool's policy, refused it. */
+"denied";
 
 /**  A change shown under a value, such as "+12 % this week". */
 export type Trend = {

@@ -17,8 +17,17 @@ import {
 } from "react";
 import { Markdown } from "../bar/views/Markdown";
 import { errorMessage } from "../ipc/backend";
-import type { Attachment, Chat, ChatBackend, ChatMessage, ChatSummary } from "./backend";
+import type {
+  Attachment,
+  Chat,
+  ChatBackend,
+  ChatMessage,
+  ChatSummary,
+  ToolCard,
+  ToolChoice,
+} from "./backend";
 import styles from "./ChatApp.module.css";
+import { ToolApprovalCard, ToolRunCard } from "./ToolCards";
 
 /** The window's keyboard shortcuts, as the footer and the buttons show them. */
 export const SHORTCUTS = {
@@ -67,6 +76,10 @@ type Pending = Attachment & { key: number };
 interface Streaming {
   conversation: number;
   text: string;
+  /** A tool call waiting for the user. */
+  card?: ToolCard | null;
+  /** The title of a tool that runs now. */
+  running?: string | null;
 }
 
 export interface ChatAppProps {
@@ -128,7 +141,7 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
         try {
           const view = await backend.get(id);
           setChat(view.chat);
-          setStreaming(view.answering ? { conversation: id, text: "" } : null);
+          setStreaming(view.answering ? { conversation: id, text: "", card: view.card ?? null } : null);
         } catch (error) {
           setProblem(errorMessage(error));
         }
@@ -158,7 +171,18 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
       backend.onStream((stream) => {
         if (stream.conversation !== chatIdRef.current) return;
         if (!stream.done) {
-          setStreaming({ conversation: stream.conversation, text: stream.text });
+          setStreaming({
+            conversation: stream.conversation,
+            text: stream.text,
+            card: stream.card,
+            running: stream.running,
+          });
+          if (stream.saved) {
+            backend
+              .get(stream.conversation)
+              .then((view) => setChat(view.chat))
+              .catch(() => {});
+          }
           return;
         }
         setStreaming(null);
@@ -202,12 +226,36 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
       );
       setDraft("");
       setAttachments([]);
+      // Take this conversation's events from now on, before the next render.
+      chatIdRef.current = sent.id;
       setChat(sent);
-      setStreaming({ conversation: sent.id, text: "" });
+      setStreaming((current) =>
+        current?.conversation === sent.id ? current : { conversation: sent.id, text: "" },
+      );
+      // A tool card may have come before the window knew the conversation.
+      const view = await backend.get(sent.id);
+      if (view.card) {
+        const card = view.card;
+        setStreaming((current) =>
+          current?.conversation === sent.id && !current.card ? { ...current, card } : current,
+        );
+      }
     } catch (error) {
       setProblem(errorMessage(error));
     }
   }, [attachments, backend, chatId, draft, streaming]);
+
+  const decideTool = useCallback(
+    (choice: ToolChoice) => {
+      const card = streaming?.card;
+      if (chatId === null || !card) return;
+      setStreaming((current) => (current ? { ...current, card: null } : current));
+      backend
+        .decideTool(chatId, card.callId, choice)
+        .catch((error: unknown) => setProblem(errorMessage(error)));
+    },
+    [backend, chatId, streaming],
+  );
 
   const stop = useCallback(() => {
     if (chatId !== null && streaming) void backend.stop(chatId).catch(() => {});
@@ -561,25 +609,32 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
               <p>Ask anything. The model runs on this computer, and nothing you write leaves it.</p>
             </div>
           )}
-          {chat?.messages.map((message) => (
-            <MessageRow key={message.id} message={message} onOpenUrl={openUrl} noMedia={noMedia}>
-              {message.role === "assistant" && (
-                <button
-                  type="button"
-                  className={styles.linkButton}
-                  onClick={() => copy(message.content)}
-                >
-                  Copy
-                </button>
-              )}
-            </MessageRow>
-          ))}
-          {streaming && (
+          {chat?.messages.map((message) =>
+            message.role === "tool" && message.tool ? (
+              <ToolRunCard key={message.id} run={message.tool} result={message.content} />
+            ) : message.role === "assistant" && !message.content.trim() ? null : (
+              <MessageRow key={message.id} message={message} onOpenUrl={openUrl} noMedia={noMedia}>
+                {message.role === "assistant" && (
+                  <button
+                    type="button"
+                    className={styles.linkButton}
+                    onClick={() => copy(message.content)}
+                  >
+                    Copy
+                  </button>
+                )}
+              </MessageRow>
+            ),
+          )}
+          {streaming?.card && <ToolApprovalCard card={streaming.card} onDecide={decideTool} />}
+          {streaming && !streaming.card && (
             <div className={styles.message} data-role="assistant">
               {streaming.text ? (
                 <Markdown markdown={streaming.text} onOpenUrl={openUrl} mediaUrl={noMedia} />
               ) : (
-                <span className={styles.thinking}>Thinking…</span>
+                <span className={styles.thinking}>
+                  {streaming.running ? `Running ${streaming.running}…` : "Thinking…"}
+                </span>
               )}
             </div>
           )}

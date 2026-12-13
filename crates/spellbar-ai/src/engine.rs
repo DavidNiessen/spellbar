@@ -4,7 +4,24 @@
 
 use std::time::Instant;
 
-use crate::ipc::{FinishReason, GenerateRequest, Message, Outcome, Role, Usage};
+use serde_json::Value;
+
+use crate::ipc::{
+    Constraint, FinishReason, GenerateRequest, Message, Outcome, Role, ToolCall, Usage,
+};
+use crate::tools::{self, CallParser};
+
+/// What shape the model's answer must have while it is sampled.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Shape<'a> {
+    /// Any text.
+    Free,
+    /// Any text, but a tool call (from [`tools::CALL_OPEN`] on) must follow this JSON
+    /// Schema ([`tools::call_schema`]).
+    ToolCalls(&'a Value),
+    /// The whole answer is JSON that follows this schema.
+    Json(&'a Value),
+}
 
 /// A loaded model as the loop uses it.
 pub trait Model {
@@ -25,8 +42,12 @@ pub trait Model {
     /// # Errors
     ///
     /// A message for the user.
-    fn start(&mut self, messages: &[Message], sampling: crate::ipc::Sampling)
-    -> Result<(), String>;
+    fn start(
+        &mut self,
+        messages: &[Message],
+        sampling: crate::ipc::Sampling,
+        shape: Shape<'_>,
+    ) -> Result<(), String>;
 
     /// Picks the next token and returns its bytes, or `None` when the model ended its turn.
     /// The bytes may end inside a UTF-8 character that the next token completes.
@@ -50,8 +71,9 @@ impl<M: Model + ?Sized> Model for &mut M {
         &mut self,
         messages: &[Message],
         sampling: crate::ipc::Sampling,
+        shape: Shape<'_>,
     ) -> Result<(), String> {
-        (**self).start(messages, sampling)
+        (**self).start(messages, sampling, shape)
     }
 
     fn next(&mut self) -> Result<Option<Vec<u8>>, String> {
@@ -155,7 +177,11 @@ pub fn generate(
     emit: &mut dyn FnMut(&str),
 ) -> Outcome {
     match run(model, request, load_ms, cancelled, emit) {
-        Ok((reason, usage)) => Outcome::Finished { reason, usage },
+        Ok((reason, usage, tool_calls)) => Outcome::Finished {
+            reason,
+            usage,
+            tool_calls,
+        },
         Err(error) => Outcome::Failed { error },
     }
 }
@@ -166,13 +192,14 @@ fn run(
     load_ms: u64,
     cancelled: &dyn Fn() -> bool,
     emit: &mut dyn FnMut(&str),
-) -> Result<(FinishReason, Usage), String> {
+) -> Result<(FinishReason, Usage, Vec<ToolCall>), String> {
     let context = model.context_length();
     let max_tokens = request.max_tokens.max(1);
     // Room for the answer while fitting: what was asked, but never more than half the window,
     // so a long answer limit does not push out the whole history.
     let reserve = max_tokens.min(context / 2);
-    let (messages, dropped) = fit_messages(&request.messages, context, reserve, |messages| {
+    let prepared = tools::prepare(&request.messages, &request.tools);
+    let (messages, dropped) = fit_messages(&prepared, context, reserve, |messages| {
         model.count_tokens(messages)
     })?;
     let prompt_tokens = model.count_tokens(&messages)?;
@@ -185,9 +212,17 @@ fn run(
                 load_ms,
                 ..Usage::default()
             },
+            Vec::new(),
         ));
     }
-    model.start(&messages, request.sampling)?;
+    let call_schema = (!request.tools.is_empty()).then(|| tools::call_schema(&request.tools));
+    let shape = match (&request.constraint, &call_schema) {
+        (Some(Constraint::Json { schema }), _) => Shape::Json(schema),
+        (None, Some(schema)) => Shape::ToolCalls(schema),
+        (None, None) => Shape::Free,
+    };
+    model.start(&messages, request.sampling, shape)?;
+    let mut parser = call_schema.is_some().then(CallParser::default);
     let started = Instant::now();
     let room = context.saturating_sub(prompt_tokens);
     let limit = max_tokens.min(room);
@@ -204,15 +239,30 @@ fn run(
             break FinishReason::Stop;
         };
         produced += 1;
-        let text = stream.push(&bytes);
+        let mut text = stream.push(&bytes);
+        if let Some(parser) = &mut parser {
+            text = parser.push(&text);
+        }
         if !text.is_empty() {
             emit(&text);
         }
     };
-    let rest = stream.finish();
+    let mut rest = stream.finish();
+    let mut calls = Vec::new();
+    if let Some(mut parser) = parser {
+        let shown = parser.push(&rest);
+        let (tail, found) = parser.finish();
+        rest = shown + &tail;
+        calls = found;
+    }
     if !rest.is_empty() {
         emit(&rest);
     }
+    let reason = if !calls.is_empty() && reason != FinishReason::Cancelled {
+        FinishReason::ToolCalls
+    } else {
+        reason
+    };
     let seconds = started.elapsed().as_secs_f32();
     #[expect(clippy::cast_precision_loss, reason = "token counts are small")]
     let tokens_per_second = if seconds > 0.0 {
@@ -229,6 +279,7 @@ fn run(
             load_ms,
             tokens_per_second,
         },
+        calls,
     ))
 }
 
@@ -273,7 +324,7 @@ impl Scripted {
     ///
     /// A message when it is not one.
     pub fn parse(json: &str) -> Result<Self, String> {
-        let value: serde_json::Value =
+        let value: Value =
             serde_json::from_str(json).map_err(|error| format!("not a scripted model: {error}"))?;
         let context_length = value["contextLength"]
             .as_u64()
@@ -313,6 +364,7 @@ impl Model for Scripted {
         &mut self,
         messages: &[Message],
         _sampling: crate::ipc::Sampling,
+        _shape: Shape<'_>,
     ) -> Result<(), String> {
         let question = messages
             .iter()
@@ -365,6 +417,8 @@ mod tests {
             messages,
             max_tokens,
             sampling: Sampling::default(),
+            tools: Vec::new(),
+            constraint: None,
         }
     }
 
@@ -432,7 +486,7 @@ mod tests {
             &mut |text| out.push_str(text),
         );
         assert_eq!(out, "Sunny ☀️ all day.");
-        let Outcome::Finished { reason, usage } = outcome else {
+        let Outcome::Finished { reason, usage, .. } = outcome else {
             panic!("failed: {outcome:?}");
         };
         assert_eq!(reason, FinishReason::Stop);
@@ -480,6 +534,43 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn tool_calls_end_the_answer() {
+        let mut model = Scripted::new(
+            4096,
+            &[(
+                "*",
+                "One moment.<tool_call>{\"name\": \"now\", \"arguments\": {}}</tool_call>",
+            )],
+        );
+        let mut request = request(vec![Message::new(Role::User, "What time is it?")], 100);
+        request.tools = vec![crate::ipc::ToolSpec {
+            name: "now".into(),
+            description: "The time".into(),
+            input_schema: serde_json::json!({"type": "object"}),
+        }];
+        let mut out = String::new();
+        let outcome = generate(&mut model, &request, 0, &|| false, &mut |text| {
+            out.push_str(text);
+        });
+        assert_eq!(out, "One moment.");
+        let Outcome::Finished {
+            reason, tool_calls, ..
+        } = outcome
+        else {
+            panic!("failed: {outcome:?}");
+        };
+        assert_eq!(reason, FinishReason::ToolCalls);
+        assert_eq!(tool_calls[0].name, "now");
+        // Without tools the same text is only text.
+        request.tools.clear();
+        let mut out = String::new();
+        generate(&mut model, &request, 0, &|| false, &mut |text| {
+            out.push_str(text);
+        });
+        assert!(out.contains("<tool_call>"));
     }
 
     #[test]

@@ -12,7 +12,8 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use spellbar_ai::ipc::{
-    FinishReason, GenerateRequest, Message, ModelSpec, Outcome, Role, Sampling,
+    Constraint, FinishReason, GenerateRequest, Message, ModelSpec, Outcome, Role, Sampling,
+    ToolSpec,
 };
 use spellbar_ai::{AiHost, HostConfig, StreamEvent};
 
@@ -37,6 +38,8 @@ fn request(path: &Path, question: &str, max_tokens: u32) -> GenerateRequest {
         ],
         max_tokens,
         sampling: Sampling::default(),
+        tools: Vec::new(),
+        constraint: None,
     }
 }
 
@@ -81,7 +84,7 @@ fn llama_cpp_streams_an_answer_from_a_gguf_model() {
     let host = host();
     let (_, events) = start(&host, request(&model, "Write a line.", 24));
     let (text, outcome) = collect(&events);
-    let Outcome::Finished { reason, usage } = outcome else {
+    let Outcome::Finished { reason, usage, .. } = outcome else {
         panic!("failed: {outcome:?}");
     };
     assert!(!text.is_empty());
@@ -99,6 +102,49 @@ fn llama_cpp_streams_an_answer_from_a_gguf_model() {
     };
     assert_eq!(usage.load_ms, 0);
     assert_eq!(host.starts(), 1);
+}
+
+#[test]
+fn grammars_hold_a_random_model_to_a_json_schema() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let model = tiny_model(dir.path());
+    let host = host();
+    let mut json = request(&model, "Answer in JSON.", 200);
+    json.sampling.temperature = 0.0;
+    json.constraint = Some(Constraint::Json {
+        schema: serde_json::json!({
+            "type": "object",
+            "properties": { "language": { "enum": ["de", "fr"] } },
+            "required": ["language"],
+            "additionalProperties": false,
+        }),
+    });
+    let (_, events) = start(&host, json);
+    let (text, outcome) = collect(&events);
+    assert!(
+        matches!(
+            outcome,
+            Outcome::Finished {
+                reason: FinishReason::Stop,
+                ..
+            }
+        ),
+        "{outcome:?}: {text}"
+    );
+    let value: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert!(["de", "fr"].contains(&value["language"].as_str().expect("a language")));
+
+    // With tools, a call that starts follows the tool's schema; the random model may not
+    // call one, but whatever it writes ends.
+    let mut tools = request(&model, "Call a tool.", 64);
+    tools.tools = vec![ToolSpec {
+        name: "now".into(),
+        description: "The time".into(),
+        input_schema: serde_json::json!({"type": "object", "properties": {}}),
+    }];
+    let (_, events) = start(&host, tools);
+    let (_, outcome) = collect(&events);
+    assert!(matches!(outcome, Outcome::Finished { .. }), "{outcome:?}");
 }
 
 #[test]

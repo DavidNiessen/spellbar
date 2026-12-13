@@ -37,7 +37,7 @@ impl FakeAssistant {
     }
 }
 
-impl Assistant for FakeAssistant {
+impl Backend for FakeAssistant {
     fn generate(&self, request: Request, mut sink: Sink) -> Result<u64, String> {
         if let Some(error) = &self.unavailable {
             return Err(error.clone());
@@ -55,6 +55,7 @@ impl Assistant for FakeAssistant {
                     tokens_per_second: 12.5,
                     ..Usage::default()
                 },
+                tool_calls: Vec::new(),
             }));
         }
         Ok(call)
@@ -63,7 +64,9 @@ impl Assistant for FakeAssistant {
     fn cancel(&self, call: u64) {
         self.cancelled.lock().expect("lock").push(call);
     }
+}
 
+impl Assistant for FakeAssistant {
     fn model_name(&self) -> Option<String> {
         Some("Test Model".into())
     }

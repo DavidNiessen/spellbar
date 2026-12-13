@@ -144,7 +144,7 @@ impl AnswerView {
                     shared.text.push_str(&text);
                     false
                 }
-                StreamEvent::Done(AiOutcome::Finished { reason, usage }) => {
+                StreamEvent::Done(AiOutcome::Finished { reason, usage, .. }) => {
                     shared.status = Status::Done(reason, usage);
                     shared.call = None;
                     true
@@ -163,9 +163,13 @@ impl AnswerView {
                 }
             }
         });
+        let feature = match self.kind {
+            AnswerKind::Question => "quick-ai",
+            _ => "commands",
+        };
         let request = Request {
-            messages: self.messages.clone(),
-            seed: self.seed,
+            feature: Some(feature.into()),
+            ..Request::new(self.messages.clone(), self.seed)
         };
         match self.assistant.generate(request, sink) {
             Ok(call) => {
@@ -297,7 +301,7 @@ impl AnswerView {
                     metadata.push(label("Note", "Cut short at the length limit"));
                 }
                 FinishReason::Cancelled => metadata.push(label("Note", "Stopped")),
-                FinishReason::Stop => {}
+                FinishReason::Stop | FinishReason::ToolCalls => {}
             }
         }
         metadata

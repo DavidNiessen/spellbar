@@ -17,6 +17,7 @@
 pub mod builtin;
 pub mod diff;
 pub mod file;
+pub mod tools;
 mod view;
 
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -55,28 +56,10 @@ pub type StoreError = SaveError<EditError>;
 /// How long to wait after hiding the bar before reading the selection.
 const FOCUS_RETURN_DELAY: Duration = Duration::from_millis(120);
 
-/// One request to the model.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Request {
-    /// The conversation to continue.
-    pub messages: Vec<Message>,
-    /// Seed of the random choice; Regenerate changes it.
-    pub seed: u32,
-}
+pub use spellbar_ai::agent::{Backend, Request};
 
-/// The model, as the bar's AI features use it.
-pub trait Assistant: Send + Sync {
-    /// Starts an answer; its text and end go to `sink`. Answers a number for
-    /// [`cancel`](Self::cancel).
-    ///
-    /// # Errors
-    ///
-    /// A message for the user when no answer can start, such as when no model is installed.
-    fn generate(&self, request: Request, sink: Sink) -> Result<u64, String>;
-
-    /// Stops an answer early.
-    fn cancel(&self, call: u64);
-
+/// The model, as the bar's AI features use it: a [`Backend`] that knows its name.
+pub trait Assistant: Backend {
     /// The name of the model answers come from, for the user.
     fn model_name(&self) -> Option<String>;
 }
@@ -381,8 +364,8 @@ impl Ai {
             }
         });
         let request = Request {
-            messages: Self::user_messages(command, prompt),
-            seed: 0x5eed,
+            feature: Some("commands".into()),
+            ..Request::new(Self::user_messages(command, prompt), 0x5eed)
         };
         if let Err(error) = self.assistant.generate(request, sink) {
             self.host.show_failure(&error);

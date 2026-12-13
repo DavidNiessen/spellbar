@@ -3,15 +3,18 @@
 //! - [`manifest`]: the models Spellbar offers, published on this repository's releases.
 //! - [`models`]: downloading, checking and deleting models on disk; [`hardware`]: memory and
 //!   disk space, for recommending a model.
+//! - [`agent`]: the tool loop: model calls, tool calls with the user's approval, results.
 //! - [`chats`]: the chat window's conversations, in SQLite.
 //! - [`ipc`]: the framed protocol between the app and the `spellbar-ai-host` sidecar.
 //! - [`engine`]: the sidecar's generation loop, written against a [`engine::Model`] so it is
 //!   tested without one.
+//! - [`tools`]: tool calling with models that have no native tool format.
 //! - [`supervisor`]: the app's side: starts the sidecar, streams answers, stops it when idle
 //!   and restarts it after a crash.
 
 #![warn(missing_docs)]
 
+pub mod agent;
 pub mod chats;
 pub mod engine;
 pub mod hardware;
@@ -19,5 +22,6 @@ pub mod ipc;
 pub mod manifest;
 pub mod models;
 pub mod supervisor;
+pub mod tools;
 
 pub use supervisor::{AiError, AiHost, HostConfig, Sink, StreamEvent};

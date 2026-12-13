@@ -5,14 +5,17 @@
 //! the [`ChatStore`](spellbar_ai::chats::ChatStore): the question before the model starts,
 //! the answer when it ends (also when it was stopped part way).
 
+use std::collections::HashMap;
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use spellbar_ai::StreamEvent;
-use spellbar_ai::chats::{Attachment, Chat, title_from};
-use spellbar_ai::ipc::{FinishReason, Message, Outcome, Role};
+use spellbar_ai::agent::{Agent, AgentEvent, Backend, CancelToken};
+use spellbar_ai::chats::{Attachment, Chat, ToolRun, ToolStatus, title_from};
+use spellbar_ai::ipc::{FinishReason, Message, Role, ToolCall};
 use spellbar_builtins::ai::Request;
 use spellbar_builtins::ai::builtin::ASSISTANT_SYSTEM;
+use spellbar_builtins::ai::tools::{Approver, Choice, ToolCard};
 use spellbar_platform::selection::{Fallback, selected_text};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
@@ -222,18 +225,21 @@ impl AiRuntime {
         Ok(chat)
     }
 
-    /// Answers the last question of conversation `id` again, replacing the last answer.
+    /// Answers the last question of conversation `id` again, replacing the last answer and
+    /// the tool calls it made.
     pub fn regenerate(self: &Arc<Self>, id: i64) -> Result<Chat, String> {
         if self.is_answering(id) {
             return Err("Wait for the answer, or stop it, first".into());
         }
         let store = self.chats();
         let chat = store.get(id).map_err(|error| error.to_string())?;
-        if let Some(last) = chat.messages.last()
-            && last.role == Role::Assistant
-        {
+        let question = chat
+            .messages
+            .iter()
+            .rposition(|message| message.role == Role::User);
+        if let Some(first) = question.and_then(|at| chat.messages.get(at + 1)) {
             store
-                .truncate(id, last.id)
+                .truncate(id, first.id)
                 .map_err(|error| error.to_string())?;
         }
         let chat = store.get(id).map_err(|error| error.to_string())?;
@@ -250,87 +256,215 @@ impl AiRuntime {
 
     /// Stops the answer in conversation `id`; what was written so far is kept.
     pub fn stop_answer(&self, id: i64) {
-        // Never cancel with the lock held: the answer's end takes it on the sidecar's thread.
-        let call = super::lock(&self.chat_calls).get(&id).copied().flatten();
-        if let Some(call) = call {
-            self.cancel(call);
+        let cancel = super::lock(&self.chat_calls).get(&id).cloned();
+        if let Some(cancel) = cancel {
+            cancel.cancel();
         }
     }
 
-    /// Starts answering `chat`, whose last message is the question. The answer streams to
-    /// the window and is saved when it ends.
+    /// Starts answering `chat`, whose last message is the question, on a thread of its own:
+    /// the model may call tools (each asking on a card in the window when its policy says
+    /// so) before it answers. The text streams to the window; every finished message is
+    /// saved as it comes.
     fn answer(self: &Arc<Self>, chat: &Chat) {
         let id = chat.id;
-        super::lock(&self.chat_calls).insert(id, None);
+        let cancel = CancelToken::default();
+        super::lock(&self.chat_calls).insert(id, cancel.clone());
         let request = Request {
-            messages: chat.transcript(ASSISTANT_SYSTEM),
-            seed: fresh_seed(),
+            feature: Some("chat".into()),
+            ..Request::new(chat.transcript(ASSISTANT_SYSTEM), fresh_seed())
         };
-        let weak = Arc::downgrade(self);
-        let mut text = String::new();
-        let mut last_sent = Instant::now();
-        let sink = Box::new(move |event: StreamEvent| match event {
-            StreamEvent::Token(token) => {
-                text.push_str(&token);
-                if last_sent.elapsed() >= STREAM_EVERY
-                    && let Some(runtime) = weak.upgrade()
-                {
-                    last_sent = Instant::now();
-                    runtime.stream(id, &text, false, None);
-                }
-            }
-            StreamEvent::Done(outcome) => {
-                if let Some(runtime) = weak.upgrade() {
-                    runtime.finish(id, &text, outcome);
-                }
-            }
-        });
-        match self.generate(request, sink) {
-            Ok(call) => {
-                if let Some(slot) = super::lock(&self.chat_calls).get_mut(&id) {
-                    *slot = Some(call);
-                }
-                self.stream(id, "", false, None);
-            }
-            Err(error) => {
-                super::lock(&self.chat_calls).remove(&id);
-                self.stream(id, "", true, Some(error));
-            }
+        let runtime = Arc::clone(self);
+        let spawned = std::thread::Builder::new()
+            .name("chat-answer".into())
+            .spawn(move || runtime.run_answer(id, request, &cancel));
+        if let Err(error) = spawned {
+            super::lock(&self.chat_calls).remove(&id);
+            self.stream(&ChatStream::ended(id, Some(error.to_string())));
+            return;
         }
+        self.stream(&ChatStream::text(id, String::new()));
     }
 
-    /// The end of an answer: saves it and tells the window. Runs on the sidecar's thread
-    /// with its lock held, so it must not call into the sidecar.
-    fn finish(&self, id: i64, text: &str, outcome: Outcome) {
+    /// The answer's thread: the tool loop, saving each message as it ends.
+    fn run_answer(self: &Arc<Self>, id: i64, mut request: Request, cancel: &CancelToken) {
+        let approver = WindowApprover {
+            runtime: Arc::clone(self),
+            conversation: id,
+        };
+        let tools = self.tools.offered(None);
+        let toolbox = self.tools.toolbox(id, tools, &approver);
+        request.tools = toolbox.specs();
+        let backend = RuntimeBackend(Arc::downgrade(self));
+        let mut last_sent = Instant::now();
+        let mut answered = false;
+        let mut calls: HashMap<String, (ToolCall, ToolStatus)> = HashMap::new();
+        let outcome =
+            Agent::default().run(
+                &backend,
+                request,
+                &toolbox,
+                cancel,
+                &mut |event| match event {
+                    AgentEvent::Step(_) => self.stream(&ChatStream::text(id, String::new())),
+                    AgentEvent::Text(text) => {
+                        if last_sent.elapsed() >= STREAM_EVERY {
+                            last_sent = Instant::now();
+                            self.stream(&ChatStream::text(id, text));
+                        }
+                    }
+                    AgentEvent::Call(call) => {
+                        calls.insert(call.id.clone(), (call, ToolStatus::Denied));
+                    }
+                    AgentEvent::Decided { id: call, allowed } => {
+                        if let Some((call, status)) = calls.get_mut(&call) {
+                            *status = if allowed {
+                                ToolStatus::Done
+                            } else {
+                                ToolStatus::Denied
+                            };
+                            if allowed {
+                                let running =
+                                    toolbox.tool(&call.name).map(|tool| tool.title.clone());
+                                self.stream(&ChatStream::running(id, running));
+                            }
+                        }
+                    }
+                    AgentEvent::Result { id: call, result } => {
+                        if let Some((_, status)) = calls.get_mut(&call)
+                            && *status != ToolStatus::Denied
+                        {
+                            *status = if result.is_ok() {
+                                ToolStatus::Done
+                            } else {
+                                ToolStatus::Failed
+                            };
+                        }
+                    }
+                    AgentEvent::Message(message) => {
+                        answered |= message.role == Role::Assistant && !message.content.is_empty();
+                        self.save(id, &message, &calls, &toolbox);
+                    }
+                },
+            );
         super::lock(&self.chat_calls).remove(&id);
-        let error = match outcome {
-            Outcome::Finished { reason, .. }
-                if text.trim().is_empty() && reason != FinishReason::Cancelled =>
-            {
+        let error = match outcome.error {
+            Some(error) => Some(error),
+            None if !answered && outcome.reason != Some(FinishReason::Cancelled) => {
                 Some("The model gave no answer. Try Regenerate.".to_owned())
             }
-            Outcome::Finished { .. } => None,
-            Outcome::Failed { error } => Some(error),
+            None => None,
         };
-        if !text.trim().is_empty()
-            && let Err(save) = self.chats().append(id, Role::Assistant, text.trim(), &[])
-        {
-            log::error!("could not save the answer: {save}");
-        }
-        self.stream(id, text, true, error);
+        self.stream(&ChatStream::ended(id, error));
         super::emit_all(&self.app, &ChatsChanged);
     }
 
-    fn stream(&self, id: i64, text: &str, done: bool, error: Option<String>) {
-        super::emit_to(
-            &self.app,
-            LABEL,
-            &ChatStream {
-                conversation: id,
-                text: text.to_owned(),
-                done,
-                error,
-            },
-        );
+    /// Saves a finished message of an answer and tells the window to show it.
+    fn save(
+        &self,
+        id: i64,
+        message: &Message,
+        calls: &HashMap<String, (ToolCall, ToolStatus)>,
+        toolbox: &spellbar_builtins::ai::tools::HubToolbox<'_>,
+    ) {
+        let store = self.chats();
+        let saved = match message.role {
+            Role::Tool => {
+                let call_id = message.tool_call_id.clone().unwrap_or_default();
+                let Some((call, status)) = calls.get(&call_id) else {
+                    return;
+                };
+                let tool = toolbox.tool(&call.name);
+                let run = ToolRun {
+                    call_id,
+                    name: call.name.clone(),
+                    title: tool.map_or_else(|| call.name.clone(), |tool| tool.title.clone()),
+                    source: tool.map_or_else(String::new, |tool| tool.source.label()),
+                    arguments: call.arguments.clone(),
+                    status: *status,
+                };
+                store.append_result(id, &run, &message.content)
+            }
+            _ if !message.tool_calls.is_empty() => {
+                store.append_calls(id, &message.content, &message.tool_calls)
+            }
+            role => store.append(id, role, &message.content, &[]),
+        };
+        if let Err(error) = saved {
+            log::error!("could not save the answer: {error}");
+        }
+        self.stream(&ChatStream {
+            saved: true,
+            ..ChatStream::text(id, String::new())
+        });
+    }
+
+    /// The tool card conversation `id` waits on.
+    pub fn waiting_card(&self, id: i64) -> Option<ToolCard> {
+        super::lock(&self.cards).get(&id).cloned()
+    }
+
+    /// Answers the tool card of `call` in conversation `id`.
+    pub fn decide_tool(&self, id: i64, call: &str, choice: Choice) -> Result<(), String> {
+        let sender = super::lock(&self.approvals)
+            .remove(&(id, call.to_owned()))
+            .ok_or("This call is no longer waiting")?;
+        sender
+            .send(choice)
+            .map_err(|_| "This call is no longer waiting".to_owned())
+    }
+
+    fn stream(&self, stream: &ChatStream) {
+        super::emit_to(&self.app, LABEL, stream);
+    }
+}
+
+/// Asks about tool calls on a card in the chat window.
+struct WindowApprover {
+    runtime: Arc<AiRuntime>,
+    conversation: i64,
+}
+
+impl Approver for WindowApprover {
+    fn ask(&self, card: &ToolCard, cancel: &CancelToken) -> Choice {
+        let (send, receive) = mpsc::channel();
+        let key = (self.conversation, card.call_id.clone());
+        super::lock(&self.runtime.approvals).insert(key.clone(), send);
+        super::lock(&self.runtime.cards).insert(self.conversation, card.clone());
+        self.runtime.stream(&ChatStream {
+            card: Some(card.clone()),
+            ..ChatStream::text(self.conversation, String::new())
+        });
+        let choice = loop {
+            if cancel.is_cancelled() {
+                break Choice::Deny;
+            }
+            match receive.recv_timeout(Duration::from_millis(100)) {
+                Ok(choice) => break choice,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => break Choice::Deny,
+            }
+        };
+        super::lock(&self.runtime.approvals).remove(&key);
+        super::lock(&self.runtime.cards).remove(&self.conversation);
+        choice
+    }
+}
+
+/// The runtime as the tool loop's model.
+pub(super) struct RuntimeBackend(pub(super) std::sync::Weak<AiRuntime>);
+
+impl Backend for RuntimeBackend {
+    fn generate(&self, request: Request, sink: spellbar_ai::Sink) -> Result<u64, String> {
+        self.0
+            .upgrade()
+            .ok_or_else(|| "Spellbar is quitting".to_owned())?
+            .generate(request, sink)
+    }
+
+    fn cancel(&self, call: u64) {
+        if let Some(runtime) = self.0.upgrade() {
+            runtime.cancel(call);
+        }
     }
 }

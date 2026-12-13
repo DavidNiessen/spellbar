@@ -14,11 +14,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
+use spellbar_ai::agent::{Backend, CancelToken};
 use spellbar_ai::chats::ChatStore;
 use spellbar_ai::ipc::{GenerateRequest, ModelSpec, Sampling};
 use spellbar_ai::manifest::{self, Manifest, ModelEntry};
 use spellbar_ai::models::{HttpSource, ModelStatus, ModelStore, Progress, Source};
 use spellbar_ai::{AiHost, HostConfig, Sink, hardware};
+use spellbar_builtins::ai::tools::builtin::{self as builtin_tools, BuiltinTools};
+use spellbar_builtins::ai::tools::{Choice, ToolCard, ToolHub};
 use spellbar_builtins::ai::{Ai, AiCommandHost, AiCommandStore, Assistant, Request};
 use spellbar_builtins::general::Ai as AiSettings;
 use spellbar_builtins::placeholders::PlaceholderSources;
@@ -40,6 +43,8 @@ const HOST_ENV: &str = "SPELLBAR_AI_HOST";
 const MANIFEST_ENV: &str = "SPELLBAR_AI_MANIFEST";
 /// The user's AI commands, in the config folder.
 const COMMANDS_FILE: &str = "ai-commands.toml";
+/// The user's tool policies, in the config folder.
+const TOOLS_FILE: &str = "ai-tools.json";
 /// Chat history, in the data folder.
 const CHATS_FILE: &str = "ai-chats.sqlite";
 /// The refreshed manifest, kept in the models folder.
@@ -86,8 +91,14 @@ pub struct AiRuntime {
     downloads: Mutex<HashMap<String, DownloadState>>,
     chats: RwLock<Arc<ChatStore>>,
     chats_path: PathBuf,
-    /// Conversations being answered, with the sidecar's call once it started.
-    chat_calls: Mutex<HashMap<i64, Option<u64>>>,
+    /// Conversations being answered, with what stops the answer.
+    chat_calls: Mutex<HashMap<i64, CancelToken>>,
+    /// Tool cards waiting for the user, by conversation and call.
+    approvals: Mutex<HashMap<(i64, String), std::sync::mpsc::Sender<Choice>>>,
+    /// The card each conversation waits on, to show again when the window comes back to it.
+    cards: Mutex<HashMap<i64, ToolCard>>,
+    /// The tools the model may call.
+    pub tools: Arc<ToolHub>,
     /// The bar's AI features, for the user's commands in Settings.
     pub ai: Arc<Ai>,
     _commands_watch: Option<FileWatch>,
@@ -131,6 +142,10 @@ pub fn start(
         config.env.push(("SPELLBAR_AI_SCRIPTED".into(), "1".into()));
     }
     let chats_path = data_dir.join(CHATS_FILE);
+    let tools = Arc::new(ToolHub::new(Some(UserFile::new(
+        config_dir.join(TOOLS_FILE),
+    ))));
+    tools.add_provider(Arc::new(BuiltinTools(vec![builtin_tools::current_time()])));
     let chats = open_chats(&chats_path, settings.keep_chats);
 
     let runtime = Arc::new_cyclic(|weak: &std::sync::Weak<AiRuntime>| {
@@ -151,6 +166,9 @@ pub fn start(
             chats: RwLock::new(chats),
             chats_path,
             chat_calls: Mutex::new(HashMap::new()),
+            approvals: Mutex::new(HashMap::new()),
+            cards: Mutex::new(HashMap::new()),
+            tools,
             ai,
             _commands_watch: commands_watch,
         }
@@ -336,6 +354,7 @@ impl AiRuntime {
     pub fn generate(&self, request: Request, sink: Sink) -> Result<u64, String> {
         let model = self.choose()?;
         let max_tokens = MAX_ANSWER_TOKENS.min(model.context_length / 2);
+        let defaults = Sampling::default();
         self.host
             .generate(
                 GenerateRequest {
@@ -344,8 +363,11 @@ impl AiRuntime {
                     max_tokens,
                     sampling: Sampling {
                         seed: request.seed,
-                        ..Sampling::default()
+                        temperature: request.temperature.unwrap_or(defaults.temperature),
+                        ..defaults
                     },
+                    tools: request.tools,
+                    constraint: request.constraint,
                 },
                 sink,
             )
@@ -548,7 +570,7 @@ impl AiRuntime {
 /// The runtime as the bar's [`Assistant`]; weak, so the bar's commands do not keep it alive.
 struct RuntimeAssistant(std::sync::Weak<AiRuntime>);
 
-impl Assistant for RuntimeAssistant {
+impl Backend for RuntimeAssistant {
     fn generate(&self, request: Request, sink: Sink) -> Result<u64, String> {
         self.0
             .upgrade()
@@ -561,7 +583,9 @@ impl Assistant for RuntimeAssistant {
             runtime.cancel(call);
         }
     }
+}
 
+impl Assistant for RuntimeAssistant {
     fn model_name(&self) -> Option<String> {
         let model = self.0.upgrade()?.current_model()?;
         Some(format!("{} ({})", model.family, model.quantization))

@@ -20,8 +20,16 @@ Status: AI-1 to AI-4 implemented (first M6 branch) · Last updated: 2026-12-13
   not turn it on yet, since the build machines need the Vulkan SDK.
 - Started on the first AI request, exits after 5 idle minutes (`[ai] idle-minutes`). The main
   process streams tokens to the requesting view or window.
-- Planned: structured output with llama.cpp grammars generated from JSON schemas, so tool calls
-  are always valid JSON for the declared input type (AI-5).
+- Structured output with llama.cpp grammars generated from JSON Schemas: a tool call is held to
+  the called tool's input schema from its opening tag on (a lazy grammar), and features that
+  need JSON (language detection, translation) hold the whole answer to theirs.
+- Tool calling uses the format the chat models were trained on: the tools as JSON lines in
+  the system message, calls as `<tool_call>{"name", "arguments"}</tool_call>`, results as
+  `<tool_response>` user turns (`spellbar_ai::tools`). The sidecar takes the calls out of the
+  streamed text and ends the answer with them; the app's tool loop (`spellbar_ai::agent`)
+  checks the arguments against the schema, asks the user when the tool's policy says so,
+  runs it and asks the model again, at most 6 model calls per answer (the last one is
+  offered no tools, so it must answer in text).
 - Planned: embeddings (semantic file search, tool routing) with a small embedding model in the
   same sidecar.
 

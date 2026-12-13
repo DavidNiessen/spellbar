@@ -111,6 +111,7 @@ impl Runtime {
             Outcome::Finished {
                 reason: FinishReason::Cancelled,
                 usage: Usage::default(),
+                tool_calls: Vec::new(),
             }
         } else {
             match self.load(&request.model) {

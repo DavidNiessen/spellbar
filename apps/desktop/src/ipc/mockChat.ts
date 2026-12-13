@@ -5,6 +5,8 @@ import type {
   ChatMessage,
   ChatStream,
   ChatTarget,
+  ToolCard,
+  ToolChoice,
 } from "../chat/backend";
 
 export interface MockChatOptions {
@@ -20,6 +22,36 @@ export interface MockChatOptions {
   clipboard?: string | null;
   /** Answers every question with this; by default a short Markdown answer. */
   answer?: (question: string) => string;
+  /**
+   * A tool the model calls before answering `question`, or `null`. By default questions
+   * about files call Search Files, which asks first.
+   */
+  tool?: (question: string) => MockToolCall | null;
+}
+
+/** A tool call the mock model makes. */
+export interface MockToolCall {
+  name: string;
+  title: string;
+  source: string;
+  arguments: Record<string, unknown>;
+  capabilities: string[];
+  result: string;
+  /** Show a card and wait for the answer; otherwise it runs at once. */
+  ask: boolean;
+}
+
+function defaultTool(question: string): MockToolCall | null {
+  if (!/\bfiles?\b/i.test(question)) return null;
+  return {
+    name: "search_files",
+    title: "Search Files",
+    source: "Spellbar",
+    arguments: { query: "budget", kind: "document" },
+    capabilities: ["Search the file index"],
+    result: "~/Documents/Budget 2027.xlsx\n~/Documents/budget-notes.md",
+    ask: true,
+  };
 }
 
 function defaultAnswer(question: string): string {
@@ -38,6 +70,8 @@ export const SAMPLE_CHATS: Chat[] = [
         role: "user",
         content: "Write a regex that matches ISO dates like 2026-12-13",
         attachments: [],
+        toolCalls: [],
+        tool: null,
         created: Date.UTC(2026, 11, 13, 9, 30),
       },
       {
@@ -46,6 +80,8 @@ export const SAMPLE_CHATS: Chat[] = [
         content:
           "Use this pattern:\n\n```regex\n^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$\n```\n\nIt checks the month and day ranges, but not whether February has a 30th.",
         attachments: [],
+        toolCalls: [],
+        tool: null,
         created: Date.UTC(2026, 11, 13, 9, 30, 4),
       },
     ],
@@ -60,6 +96,8 @@ export const SAMPLE_CHATS: Chat[] = [
         role: "user",
         content: "Make this read better",
         attachments: [{ title: "Selected text", text: "we fixed alot of bugs and its faster now" }],
+        toolCalls: [],
+        tool: null,
         created: Date.UTC(2026, 11, 12, 16, 2),
       },
       {
@@ -67,6 +105,8 @@ export const SAMPLE_CHATS: Chat[] = [
         role: "assistant",
         content: "We fixed a lot of bugs, and it's faster now.",
         attachments: [],
+        toolCalls: [],
+        tool: null,
         created: Date.UTC(2026, 11, 12, 16, 2, 3),
       },
     ],
@@ -103,11 +143,76 @@ export function createMockChatBackend(options: MockChatOptions = {}): ChatBacken
     role,
     content,
     attachments,
+    toolCalls: [],
+    tool: null,
     created: Date.now(),
+  });
+  const pendingCards = new Map<string, (choice: ToolChoice) => void>();
+  const waitingCards = new Map<number, ToolCard>();
+  const toolFor = options.tool ?? defaultTool;
+
+  const stream = (conversation: number, more: Partial<ChatStream> = {}): ChatStream => ({
+    conversation,
+    text: "",
+    done: false,
+    error: null,
+    saved: false,
+    card: null,
+    running: null,
+    ...more,
   });
 
   const startAnswer = (chat: Chat) => {
     const question = chat.messages[chat.messages.length - 1]?.content ?? "";
+    const tool = toolFor(question);
+    if (!tool) {
+      streamAnswer(chat, question);
+      return;
+    }
+    const callId = `call_${nextId}`;
+    const args = JSON.stringify(tool.arguments);
+    const conclude = (choice: ToolChoice) => {
+      pendingCards.delete(callId);
+      waitingCards.delete(chat.id);
+      const allowed = choice !== "deny";
+      chat.messages.push({
+        ...message("assistant", ""),
+        toolCalls: [{ id: callId, name: tool.name, arguments: args }],
+      });
+      chat.messages.push({
+        ...message("tool", allowed ? tool.result : "Error: The user denied this call."),
+        tool: {
+          callId,
+          name: tool.name,
+          title: tool.title,
+          source: tool.source,
+          arguments: args,
+          status: allowed ? "done" : "denied",
+        },
+      });
+      emit(stream(chat.id, { saved: true }));
+      streamAnswer(chat, question);
+    };
+    answering.set(chat.id, () => conclude("deny"));
+    if (!tool.ask) {
+      setTimeout(() => conclude("allow"), wordMs);
+      return;
+    }
+    pendingCards.set(callId, conclude);
+    const card: ToolCard = {
+      callId,
+      key: `spellbar:${tool.name}`,
+      name: tool.name,
+      title: tool.title,
+      source: tool.source,
+      arguments: JSON.stringify(tool.arguments, null, 2),
+      capabilities: tool.capabilities,
+    };
+    waitingCards.set(chat.id, card);
+    emit(stream(chat.id, { card }));
+  };
+
+  const streamAnswer = (chat: Chat, question: string) => {
     const words = answer(question).split(/(?<= )/);
     let text = "";
     let index = 0;
@@ -115,7 +220,7 @@ export function createMockChatBackend(options: MockChatOptions = {}): ChatBacken
     const finish = () => {
       answering.delete(chat.id);
       if (text.trim()) chat.messages.push(message("assistant", text.trim()));
-      emit({ conversation: chat.id, text, done: true, error: null });
+      emit(stream(chat.id, { text, done: true, saved: true }));
       changed();
     };
     const step = () => {
@@ -127,7 +232,7 @@ export function createMockChatBackend(options: MockChatOptions = {}): ChatBacken
       text += words[index++] ?? "";
       if (index >= words.length) finish();
       else {
-        emit({ conversation: chat.id, text, done: false, error: null });
+        emit(stream(chat.id, { text }));
         timer = setTimeout(step, wordMs);
       }
     };
@@ -135,7 +240,7 @@ export function createMockChatBackend(options: MockChatOptions = {}): ChatBacken
       clearTimeout(timer);
       finish();
     });
-    emit({ conversation: chat.id, text: "", done: false, error: null });
+    emit(stream(chat.id));
     timer = setTimeout(step, wordMs);
   };
 
@@ -158,7 +263,12 @@ export function createMockChatBackend(options: MockChatOptions = {}): ChatBacken
         .sort((a, b) => b.updated - a.updated);
       return wait(found);
     },
-    get: async (id) => wait({ chat: structuredClone(find(id)), answering: answering.has(id) }),
+    get: async (id) =>
+      wait({
+        chat: structuredClone(find(id)),
+        answering: answering.has(id),
+        card: waitingCards.get(id) ?? null,
+      }),
     send: async (id, text, attachments) => {
       let chat: Chat;
       if (id === null) {
@@ -181,10 +291,18 @@ export function createMockChatBackend(options: MockChatOptions = {}): ChatBacken
     },
     regenerate: async (id) => {
       const chat = find(id);
-      if (chat.messages[chat.messages.length - 1]?.role === "assistant") chat.messages.pop();
+      while (chat.messages.length && chat.messages[chat.messages.length - 1]?.role !== "user") {
+        chat.messages.pop();
+      }
       const copy = structuredClone(chat);
       setTimeout(() => startAnswer(chat), latency);
       return wait(copy);
+    },
+    decideTool: async (_id, call, choice) => {
+      const pending = pendingCards.get(call);
+      if (!pending) throw { kind: "notFound", message: "This call is no longer waiting" };
+      pending(choice);
+      return wait(undefined);
     },
     stop: async (id) => {
       answering.get(id)?.();

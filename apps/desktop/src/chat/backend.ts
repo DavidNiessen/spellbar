@@ -6,14 +6,17 @@ import {
   type ChatSummary,
   type ChatTarget_Serialize,
   type ChatView,
+  type Choice,
   commands,
   events,
+  type ToolCard,
 } from "../ipc/bindings.gen";
 
-export type { Attachment, Chat, ChatSummary, ChatView };
+export type { Attachment, Chat, ChatSummary, ChatView, ToolCard };
+export type ToolChoice = Choice;
 export type ChatStream = ChatStream_Serialize;
 export type ChatTarget = ChatTarget_Serialize;
-export type { ChatMessage, Role } from "../ipc/bindings.gen";
+export type { ChatMessage, Role, ToolRun, ToolStatus } from "../ipc/bindings.gen";
 
 /**
  * Everything the chat window asks of the main process (AI-3). Answers stream as `onStream`
@@ -27,6 +30,8 @@ export interface ChatBackend {
   send(id: number | null, text: string, attachments: Attachment[]): Promise<Chat>;
   /** Answers the last question again, replacing the last answer. */
   regenerate(id: number): Promise<Chat>;
+  /** Answers a tool card: run the call once, always for this tool, or not at all. */
+  decideTool(id: number, call: string, choice: ToolChoice): Promise<void>;
   /** Stops the answer; what was written so far is kept. */
   stop(id: number): Promise<void>;
   rename(id: number, title: string): Promise<void>;
@@ -54,6 +59,9 @@ export function createTauriChatBackend(): ChatBackend {
     get: (id) => commands.chatGet(id),
     send: (id, text, attachments) => commands.chatSend(id, text, attachments),
     regenerate: (id) => commands.chatRegenerate(id),
+    decideTool: async (id, call, choice) => {
+      await commands.chatToolDecide(id, call, choice);
+    },
     stop: async (id) => {
       await commands.chatStop(id);
     },

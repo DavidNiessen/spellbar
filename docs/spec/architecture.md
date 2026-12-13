@@ -198,15 +198,34 @@ for development) and holds no state: it loads the model a request names.
 
 **Protocol.** Frames are a 4-byte big-endian length and a JSON message (at most 16 MiB), like
 the plugin host's (section 6.2). The app sends `hello` and the host answers with its protocol
-version (1) and its inference backends (`CPU`, `Metal`, `Vulkan0`…). A `generate` call names
+version (2) and its inference backends (`CPU`, `Metal`, `Vulkan0`…). A `generate` call names
 the model file, context length, threads and whether to use the GPU, the messages and the
 sampling (temperature, top-p, seed); the host loads the model if it is not the one it holds,
 fits the conversation into the context (it keeps the system message and the newest message
 and drops the oldest turns; a message too long for the context fails with how many tokens it
 has), applies the model's chat template (ChatML when it has none), and streams `token`
 messages, whole UTF-8 characters only, until `done` with the reason (stop, length,
-cancelled), the token counts, how many messages were dropped and the speed. `cancel` stops a
-call between two tokens; `unload` frees the model; `shutdown` exits. One call runs at a time.
+cancelled, toolCalls), the token counts, how many messages were dropped and the speed.
+`cancel` stops a call between two tokens; `unload` frees the model; `shutdown` exits. One
+call runs at a time.
+
+A `generate` call may name `tools` (name, description, JSON Schema of the input) and a
+`constraint` (`{"kind": "json", "schema": …}`). Messages may have the role `tool` (a result,
+with the `toolCallId` it answers) and answers may carry `toolCalls` (`id`, `name`,
+`arguments` as JSON text). The host writes tools, calls and results into the prompt in the
+format of `spellbar_ai::tools` (tools listed in the system message, `<tool_call>` and
+`<tool_response>` tags), samples with a grammar made by llama.cpp's JSON-Schema converter
+(lazy, triggered by `<tool_call>`, for tools; for the whole answer with a constraint), strips
+each call out of the streamed text and lists them in `done` with the reason `toolCalls`.
+
+**The tool loop** (`spellbar_ai::agent`) runs one answer on a thread of its own over any
+`Backend` (the sidecar, another provider, a scripted one in tests): it asks the model, checks
+each call's arguments against the tool's schema (`jsonschema`), lets the `Toolbox` decide
+(asking the user when the tool's policy says so) and run it, sends the results back and asks
+again; at most 6 model calls, the last without tools. Results are cut at 12 000 characters.
+Every finished message (an answer, an answer that calls tools, a tool's result) is reported
+as it ends, so the chat saves it at once; a `CancelToken` stops the loop between tokens,
+while a card waits, or before the next step.
 
 **Supervision** (`spellbar_ai::AiHost`) follows the plugin host's (section 6.3): the sidecar
 starts on the first request; when it exits, the call in flight fails and the next one starts
@@ -254,6 +273,16 @@ when stopped part way; regenerating replaces the last answer. Each chat has opti
 instructions (its system prompt); attachments (the clipboard, or the selection offered when
 the chat opens from the bar) are sent in front of the message in fenced blocks. Answers stream
 to the window as `chat-stream` events.
+
+Chat answers run through the tool loop with the tools of the `ToolHub`
+(`spellbar_builtins::ai::tools`, section 3.3). Calls and results are stored with the
+conversation (schema 2: an `extra` JSON column with an answer's `calls` or a result's `run`:
+call ID, tool name and title, source, arguments, status `done`, `failed` or `denied`), and the
+window shows each as a folded card with its arguments and result. A call that needs approval
+sends a `chat-stream` event with the card (`chat_get` answers it too, so the window shows it
+again after switching chats); `chat_tool_decide` answers it with `allow`, `alwaysAllow` or
+`deny`, and stopping the answer denies it. Regenerate removes everything after the last
+question, tool calls included.
 
 ## 4. Search pipeline
 

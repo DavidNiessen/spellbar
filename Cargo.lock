@@ -6580,6 +6580,7 @@ dependencies = [
 name = "spellbar-ai"
 version = "0.0.0"
 dependencies = [
+ "jsonschema",
  "log",
  "rusqlite",
  "rustls",
