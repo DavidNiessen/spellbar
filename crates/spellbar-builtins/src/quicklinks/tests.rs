@@ -354,7 +354,7 @@ fn quicklinks_open_by_name_without_the_bar() {
 #[test]
 fn an_empty_list_offers_to_create_a_quicklink_or_browse_presets() {
     let setup = setup("empty-view", "");
-    let mut view = super::view::QuicklinksView::new(Arc::clone(&setup.quicklinks));
+    let mut view = QuicklinksView::new(Arc::clone(&setup.quicklinks));
     for query in ["", "nothing like this"] {
         let View::List(list) = view.render(query) else {
             panic!("a list")
