@@ -40,8 +40,9 @@ Spellbar.
   JSON. Web requests show the method, host, status and size, never their content;
 - what each plugin stores, and its schedule of background runs;
 - actions to revoke a permission, clear a plugin's data, or turn a plugin off;
-- Spellbar's own data: clipboard history, the file index, what ranking learned, search
-  history and remembered arguments, each with its size and a way to clear it.
+- Spellbar's own data: clipboard history, the file index, what ranking learned (including
+  what it learned per app, web site and repository for [context](the-bar.md#context)),
+  search history and remembered arguments, each with its size and a way to clear it.
 
 Nothing on the dashboard leaves your computer.
 

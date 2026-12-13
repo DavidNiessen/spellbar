@@ -15,13 +15,60 @@ Matching is forgiving but not random: letters must start words or stay together,
 finds Chrome and `vsc` finds Visual Studio Code, while letters scattered across a sentence do
 not match.
 
-With nothing typed, the bar shows your **favorites**, **recent** items and the
-[widget row](widgets.md).
+With nothing typed, the bar shows your **favorites**, what you usually pick in the app in
+front (**Suggested**, see below), **recent** items and the [widget row](widgets.md).
 
 ### Ranking that learns
 
 Spellbar remembers what you pick for what you typed. Typing `te` and choosing Terminal makes
 Terminal first for `te`, without changing what `tex` finds. Exact aliases always win.
+
+### Context
+
+Spellbar also learns *where* you pick things: in which app, on which web site, in which git
+repository, and whether text was selected. In your editor, the commands you use there come
+first; on a web site, the ones you use with it. Once you have picked something twice in the
+same place, the empty bar suggests it there, under a heading that says why, such as
+**Suggested in Visual Studio Code** or **Suggested in the spellbar repository**.
+
+- **The app** is the one in front when you open the bar.
+- **The web site** is told from the title of the browser window, matched against the browser
+  history Spellbar reads for [bookmarks and history](web-and-people.md). Nothing is asked of
+  the browser, so a page that is not in the history yet (or a private window) is not
+  recognised.
+- **The repository** is told from the window title, which editors and terminals usually fill
+  with the folder you work in, matched against the projects found in your
+  [project folders](developer-tools.md).
+- **Selected text** counts only as "something is selected"; the text itself is not kept.
+
+All of it stays on your computer, in the same database as the rest of ranking, and fades like
+the rest when unused. Turn it off in Settings › General › **Context Awareness**; that also
+forgets what was learned. **Reset Ranking** (Settings › Advanced) and the privacy dashboard's
+"what ranking learned" clear it too. Reading the selection needs the Accessibility permission
+on macOS; on Wayland the app, window title and selection cannot be read, so context stays
+empty there.
+
+### Search history
+
+With the search field empty, **↑** brings back what you searched before, newest first; keep
+pressing ↑ to go further back and ↓ to come forward again (past the newest, the field empties).
+Editing the text, or Esc, leaves the history. While a search from the history is shown, the
+footer says which one it is ("Search History · 2 of 14"). When the widget row is shown, ↑ from
+the first result enters the widget row first and the next ↑ starts the history.
+
+Spellbar keeps the last 500 searches that you ran something from, on this computer, and ↑
+reaches the newest 100 of them. Turn the history
+off in Settings › General › **Search History**, which also forgets it; clear it any time from
+the privacy dashboard.
+
+### Quick Keys
+
+When you keep typing several letters to find the same command (say `visual` for Visual
+Studio Code, five times or more), Settings › Commands suggests a **quick key** for it: a short
+alias such as `vsc`, made from the title's initials or first letters and chosen so it does not
+clash with another alias or a scope keyword. Press **Use** to keep it (edit it first if you
+like) or **Dismiss** to stop the suggestion. Accepted keys are ordinary aliases in
+`commands.toml`; a dismissed suggestion comes back only after **Reset Ranking**.
 
 ## Answers
 
@@ -88,6 +135,21 @@ Start a query with a scope keyword and a space to search only one source:
 The keyword becomes a chip in the search field. With nothing typed, Tab goes through the
 scopes; Backspace on an empty field removes the chip. Change the keywords, or turn a scope off,
 in the `[scopes]` table of `commands.toml`.
+
+## Size and compact mode
+
+Settings › Appearance › **Bar** has three **interface sizes**, Default, Large and Larger,
+which scale the whole bar, text and icons included. **Compact mode** shows only the search
+field until there is something to show: the bar opens as a single line and grows to its
+full height as soon as you type (or press ↓), and shrinks back when the field is empty again.
+The change is animated unless you turned on Reduce Motion (or your system asks for less
+motion). Both are kept in `settings.toml`:
+
+```toml
+[bar]
+size = "default"   # "large", "larger"
+compact = false
+```
 
 ## Views and going back
 

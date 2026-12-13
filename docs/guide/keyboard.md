@@ -22,6 +22,8 @@ chose another in Settings › General.
 | ⌘C | Copy the selected result's main value |
 | ⌘⇧. | Copy the selected command's deep link |
 | ↑ from the first result | Enter the widget row |
+| ↑ / ↓ on an empty search | Older / newer searches from the [search history](the-bar.md#search-history) |
+| ↓ in compact mode | Expand the bar without typing |
 
 ## Actions
 
@@ -56,6 +58,35 @@ These shortcuts mean the same in every command and plugin.
 | S | Cycle its size (customize mode) |
 | ⌫ | Remove it (customize mode) |
 | D / K | Pin it to the desktop / the dock (customize mode) |
+
+## Hyper key
+
+The hyper key turns one key into Control, Option (Alt), Shift and Command (Super) held
+together, a combination no application uses, so every hotkey you give it is free: hyper+T for
+Terminal, hyper+B for your browser, and so on. Pressed and released alone, quickly, it does
+something else: Esc by default.
+
+Turn it on in Settings › General › Hyper Key › **Use a Hyper Key** and choose the key (Caps Lock, Right
+Control, Right Option/Alt or Right Command/Super) and what a quick press does (Esc or
+nothing). In `settings.toml`:
+
+```toml
+[hyper-key]
+enabled = true
+key = "caps-lock"      # "right-control", "right-alt", "right-meta"
+quick-press = "escape" # "none"
+```
+
+A press counts as quick when nothing else was pressed meanwhile and the key was released within
+0.4 seconds. While the hyper key is on, the key no longer does its usual job (Caps Lock no
+longer locks capitals); turning it off or quitting Spellbar gives it back.
+
+| Platform | How | Needs |
+| --- | --- | --- |
+| macOS | The key is mapped to F18 with `hidutil` while Spellbar runs, and an event tap turns F18 into the four modifiers | Input Monitoring and Accessibility; Settings shows a button to grant them |
+| Windows | A low-level keyboard hook | nothing |
+| Linux (X11) | The key's own meaning is cleared from the keymap and its presses are watched with the XRecord extension; the modifiers are sent with XTEST | the XRecord and XTEST extensions, which X.Org has |
+| Linux (Wayland) | Not available: Wayland gives applications no way to watch or remap keys. Use a system-level remapper and map the key to the four modifiers there | |
 
 ## In the AI chat window
 
