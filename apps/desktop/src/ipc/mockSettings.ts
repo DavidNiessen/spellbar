@@ -26,6 +26,7 @@ import { createMockPrivacy } from "./mockPrivacy";
 import { createMockStore } from "./mockStore";
 import { createMockThemes } from "./mockThemes";
 import { createMockUpdates, type MockUpdatesOptions } from "./mockUpdates";
+import { createMockWorkflows } from "./mockWorkflows";
 
 /** Rejects like a command does: `{ kind, message }`. */
 function invalid(message: string): never {
@@ -700,6 +701,8 @@ export function createMockSettingsBackend({
   showPage(page: string): void;
   /** Simulates a `spellbar://store/…` link. */
   openStoreTarget(target: StoreTarget): void;
+  /** Simulates Edit Workflow in the bar. */
+  showWorkflow(id: string | null): void;
 } {
   let state: SettingsState = {
     settings: { ...structuredClone(DEFAULT_SETTINGS), ...overrides },
@@ -741,6 +744,7 @@ export function createMockSettingsBackend({
   const wait = () =>
     latencyMs ? new Promise((resolve) => setTimeout(resolve, latencyMs)) : Promise.resolve();
   const updates = createMockUpdates(() => wait().then(() => undefined), updateOptions);
+  const workflows = createMockWorkflows(() => wait().then(() => undefined));
   const listen = <T>(set: Set<T>, listener: T) => {
     set.add(listener);
     return () => {
@@ -1143,6 +1147,7 @@ export function createMockSettingsBackend({
       return tools;
     },
     ...themes,
+    ...workflows,
     async storeCatalogue() {
       return { ...(await store.storeCatalogue()), themes: themes.catalogueThemes() };
     },
