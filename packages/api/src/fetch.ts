@@ -7,7 +7,7 @@
 import { callAsync } from "./bridge";
 import { fromBase64, toBase64, Utf8Decoder, Utf8Encoder } from "./polyfills";
 
-type HeadersInit = Headers | Record<string, string> | Iterable<[string, string]>;
+export type HeadersInit = Headers | Record<string, string> | Iterable<[string, string]>;
 
 /** HTTP headers; names are compared without case. */
 export class Headers {
