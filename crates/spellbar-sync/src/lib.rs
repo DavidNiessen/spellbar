@@ -18,5 +18,6 @@ pub mod backup;
 pub mod diff;
 pub mod git;
 pub mod merge;
+pub mod pack;
 pub mod scope;
 pub mod tree;

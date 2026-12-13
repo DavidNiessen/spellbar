@@ -162,61 +162,7 @@ impl GitSync {
     ///
     /// Fails when the repository cannot be created or configured.
     pub fn connect(&self, url: &str, branch: &str) -> Result<(), GitError> {
-        let url = url.trim();
-        if url.is_empty() {
-            return Err(GitError("Enter the repository's URL".into()));
-        }
-        gix::url::parse(gix::bstr::BStr::new(url))
-            .map_err(|cause| fail(format!("\"{url}\" is not a git URL"), cause))?;
-        let branch = branch.trim();
-        gix::validate::reference::name_partial(branch.into())
-            .map_err(|cause| fail(format!("\"{branch}\" is not a branch name"), cause))?;
-        std::fs::create_dir_all(&self.dir).map_err(|cause| fail(self.dir.display(), cause))?;
-        if gix::open(&self.dir).is_err() {
-            gix::init(&self.dir).map_err(|cause| fail("Could not create the repository", cause))?;
-        }
-        let git_dir = self.dir.join(".git");
-        // A repository without commits names its branch in HEAD.
-        let repo = self.open()?;
-        if repo.head_id().is_err() {
-            std::fs::write(git_dir.join("HEAD"), format!("ref: refs/heads/{branch}\n"))
-                .map_err(|cause| fail("Could not set the branch", cause))?;
-        }
-        let config_path = git_dir.join("config");
-        let mut config = gix::config::File::from_path_no_includes(
-            config_path.clone(),
-            gix::config::Source::Local,
-        )
-        .map_err(|cause| fail(config_path.display(), cause))?;
-        let set = |config: &mut gix::config::File, key: &str, value: &str| {
-            config
-                .set_raw_value_by("remote", Some(REMOTE.into()), key, value)
-                .map(|_| ())
-                .map_err(|cause| fail(key, cause))
-        };
-        set(&mut config, "url", url)?;
-        set(
-            &mut config,
-            "fetch",
-            &format!("+refs/heads/*:refs/remotes/{REMOTE}/*"),
-        )?;
-        config
-            .set_raw_value_by("branch", Some(branch.into()), "remote", REMOTE)
-            .map_err(|cause| fail("branch", cause))?;
-        config
-            .set_raw_value_by(
-                "branch",
-                Some(branch.into()),
-                "merge",
-                format!("refs/heads/{branch}").as_str(),
-            )
-            .map_err(|cause| fail("branch", cause))?;
-        let mut text = Vec::new();
-        config
-            .write_to(&mut text)
-            .map_err(|cause| fail(config_path.display(), cause))?;
-        tree::write_atomic(&config_path, &text, false)
-            .map_err(|cause| fail(config_path.display(), cause))?;
+        set_remote(&self.dir, url, branch)?;
         let ignore = self.dir.join(GITIGNORE);
         if !ignore.exists() {
             tree::write_atomic(&ignore, scope::gitignore().as_bytes(), false)
@@ -296,7 +242,7 @@ impl GitSync {
         }
 
         // 2. Fetch.
-        let remote = self.fetch(&repo, &url, &branch, credentials)?;
+        let remote = fetch(&repo, &url, &branch, credentials, &self.interrupt)?;
 
         // 3. Compare and merge.
         let Some(remote) = remote else {
@@ -505,62 +451,123 @@ impl GitSync {
             )
             .map_err(|cause| fail("Could not write the index", cause))
     }
+}
 
-    /// Fetches `branch`; its commit, or `None` when the remote does not have it yet.
-    fn fetch(
-        &self,
-        repo: &Repository,
-        url: &str,
-        branch: &str,
-        credentials: &Credentials,
-    ) -> Result<Option<ObjectId>, GitError> {
-        let tracking = format!("refs/remotes/{REMOTE}/{branch}");
-        let remote = repo
-            .remote_at(url)
-            .map_err(|cause| fail(url, cause))?
-            .with_refspecs(
-                [format!("+refs/heads/{branch}:{tracking}").as_str()],
-                gix::remote::Direction::Fetch,
-            )
-            .map_err(|cause| fail(url, cause))?
-            .with_fetch_tags(gix::remote::fetch::Tags::None);
-        let mut connection = remote
-            .connect(gix::remote::Direction::Fetch)
-            .map_err(|cause| fail(format!("Cannot reach {url}"), cause))?;
-        if let Some(token) = credentials.token.clone() {
-            let username = credentials.username.clone();
-            connection.set_credentials(move |action| {
-                Ok(token_outcome(action, username.as_deref(), &token))
-            });
-        }
-        let prepared = connection.prepare_fetch(
-            gix::progress::Discard,
-            gix::remote::ref_map::Options::default(),
-        );
-        match prepared {
-            Ok(prepared) => {
-                if let Err(cause) = prepared.receive(gix::progress::Discard, &self.interrupt) {
-                    if no_branch(&cause) {
-                        return Ok(None);
-                    }
-                    return Err(fail(format!("Cannot fetch from {url}"), cause));
-                }
-            }
-            Err(cause) => {
-                // An empty repository, or one without the branch yet, has nothing to
-                // fetch; gitoxide says so only in words.
-                if !no_branch(&cause) {
-                    return Err(fail(format!("Cannot fetch from {url}"), cause));
-                }
-                return Ok(None);
-            }
-        }
-        Ok(repo
-            .find_reference(tracking.as_str())
-            .ok()
-            .and_then(|mut reference| reference.peel_to_id().ok())
-            .map(gix::Id::detach))
+/// Fetches `branch`; its commit, or `None` when the remote does not have it yet.
+fn fetch(
+    repo: &Repository,
+    url: &str,
+    branch: &str,
+    credentials: &Credentials,
+    interrupt: &AtomicBool,
+) -> Result<Option<ObjectId>, GitError> {
+    let tracking = format!("refs/remotes/{REMOTE}/{branch}");
+    let remote = repo
+        .remote_at(url)
+        .map_err(|cause| fail(url, cause))?
+        .with_refspecs(
+            [format!("+refs/heads/{branch}:{tracking}").as_str()],
+            gix::remote::Direction::Fetch,
+        )
+        .map_err(|cause| fail(url, cause))?
+        .with_fetch_tags(gix::remote::fetch::Tags::None);
+    let mut connection = remote
+        .connect(gix::remote::Direction::Fetch)
+        .map_err(|cause| fail(format!("Cannot reach {url}"), cause))?;
+    if let Some(token) = credentials.token.clone() {
+        let username = credentials.username.clone();
+        connection
+            .set_credentials(move |action| Ok(token_outcome(action, username.as_deref(), &token)));
     }
+    let prepared = connection.prepare_fetch(
+        gix::progress::Discard,
+        gix::remote::ref_map::Options::default(),
+    );
+    match prepared {
+        Ok(prepared) => {
+            if let Err(cause) = prepared.receive(gix::progress::Discard, interrupt) {
+                if no_branch(&cause) {
+                    return Ok(None);
+                }
+                return Err(fail(format!("Cannot fetch from {url}"), cause));
+            }
+        }
+        Err(cause) => {
+            // An empty repository, or one without the branch yet, has nothing to
+            // fetch; gitoxide says so only in words.
+            if !no_branch(&cause) {
+                return Err(fail(format!("Cannot fetch from {url}"), cause));
+            }
+            return Ok(None);
+        }
+    }
+    Ok(repo
+        .find_reference(tracking.as_str())
+        .ok()
+        .and_then(|mut reference| reference.peel_to_id().ok())
+        .map(gix::Id::detach))
+}
+
+/// Makes `dir` a git repository (when it is not one) whose `origin` is `url`, on `branch`.
+///
+/// # Errors
+///
+/// Fails when the URL or branch is not valid, or the repository cannot be written.
+pub fn set_remote(dir: &Path, url: &str, branch: &str) -> Result<(), GitError> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Err(GitError("Enter the repository's URL".into()));
+    }
+    gix::url::parse(gix::bstr::BStr::new(url))
+        .map_err(|cause| fail(format!("\"{url}\" is not a git URL"), cause))?;
+    let branch = branch.trim();
+    gix::validate::reference::name_partial(branch.into())
+        .map_err(|cause| fail(format!("\"{branch}\" is not a branch name"), cause))?;
+    std::fs::create_dir_all(dir).map_err(|cause| fail(dir.display(), cause))?;
+    if gix::open(dir).is_err() {
+        gix::init(dir).map_err(|cause| fail("Could not create the repository", cause))?;
+    }
+    let git_dir = dir.join(".git");
+    // A repository without commits names its branch in HEAD.
+    let repo = gix::open(dir).map_err(|cause| fail(dir.display(), cause))?;
+    if repo.head_id().is_err() {
+        std::fs::write(git_dir.join("HEAD"), format!("ref: refs/heads/{branch}\n"))
+            .map_err(|cause| fail("Could not set the branch", cause))?;
+    }
+    let config_path = git_dir.join("config");
+    let mut config =
+        gix::config::File::from_path_no_includes(config_path.clone(), gix::config::Source::Local)
+            .map_err(|cause| fail(config_path.display(), cause))?;
+    let set = |config: &mut gix::config::File, key: &str, value: &str| {
+        config
+            .set_raw_value_by("remote", Some(REMOTE.into()), key, value)
+            .map(|_| ())
+            .map_err(|cause| fail(key, cause))
+    };
+    set(&mut config, "url", url)?;
+    set(
+        &mut config,
+        "fetch",
+        &format!("+refs/heads/*:refs/remotes/{REMOTE}/*"),
+    )?;
+    config
+        .set_raw_value_by("branch", Some(branch.into()), "remote", REMOTE)
+        .map_err(|cause| fail("branch", cause))?;
+    config
+        .set_raw_value_by(
+            "branch",
+            Some(branch.into()),
+            "merge",
+            format!("refs/heads/{branch}").as_str(),
+        )
+        .map_err(|cause| fail("branch", cause))?;
+    let mut text = Vec::new();
+    config
+        .write_to(&mut text)
+        .map_err(|cause| fail(config_path.display(), cause))?;
+    tree::write_atomic(&config_path, &text, false)
+        .map_err(|cause| fail(config_path.display(), cause))?;
+    Ok(())
 }
 
 /// Where a merge happens.
@@ -730,6 +737,89 @@ fn write_tree(repo: &Repository, files: &Tree) -> Result<ObjectId, GitError> {
         .write()
         .map_err(|cause| fail("Could not write the tree", cause))?
         .detach())
+}
+
+// ----- Pack repositories --------------------------------------------------------------
+
+/// Commits every file of `dir` (a pack's folder; hidden files only as the last commit has
+/// them), making it a repository on [`DEFAULT_BRANCH`] when it is not one. Returns the new
+/// commit, or `None` when nothing changed.
+///
+/// # Errors
+///
+/// Fails when the folder cannot be read or the repository written.
+pub fn commit_folder(dir: &Path, message: &str, author: &str) -> Result<Option<String>, GitError> {
+    if gix::open(dir).is_err() {
+        gix::init(dir).map_err(|cause| fail("Could not create the repository", cause))?;
+        std::fs::write(
+            dir.join(".git").join("HEAD"),
+            format!("ref: refs/heads/{DEFAULT_BRANCH}\n"),
+        )
+        .map_err(|cause| fail("Could not set the branch", cause))?;
+    }
+    let repo = gix::open(dir).map_err(|cause| fail(dir.display(), cause))?;
+    let head = repo.head_id().ok().map(gix::Id::detach);
+    let committed = match head {
+        Some(head) => read_commit(&repo, head)?,
+        None => Tree::new(),
+    };
+    let mut files: Tree = committed
+        .into_iter()
+        .filter(|(path, _)| path.split('/').any(|part| part.starts_with('.')))
+        .collect();
+    files.extend(tree::collect(dir, |_| true).map_err(|cause| fail(dir.display(), cause))?);
+    let tree = write_tree(&repo, &files)?;
+    if let Some(head) = head
+        && repo
+            .find_commit(head)
+            .and_then(|commit| commit.tree_id().map(gix::Id::detach))
+            .is_ok_and(|current| current == tree)
+    {
+        return Ok(None);
+    }
+    let git = GitSync::new(dir, author);
+    let reference = format!("refs/heads/{}", branch_name(&repo));
+    let id = git.commit(&repo, &reference, message, tree, head.into_iter().collect())?;
+    Ok(Some(id.to_hex().to_string()))
+}
+
+/// Pushes the branch of the repository in `dir` to its `origin`, when it has one and the
+/// remote has nothing this repository lacks. Returns whether anything was pushed.
+///
+/// # Errors
+///
+/// Fails when the remote cannot be reached, has commits this repository lacks, or refuses
+/// the push.
+pub fn publish(dir: &Path, credentials: &Credentials) -> Result<bool, GitError> {
+    let repo = gix::open(dir).map_err(|cause| fail(dir.display(), cause))?;
+    let Some(url) = remote_url(&repo) else {
+        return Ok(false);
+    };
+    let Ok(head) = repo.head_id().map(gix::Id::detach) else {
+        return Ok(false);
+    };
+    let branch = branch_name(&repo);
+    let remote = fetch(&repo, &url, &branch, credentials, &AtomicBool::new(false))?;
+    let reference = format!("refs/heads/{branch}");
+    match remote {
+        Some(remote) if remote == head => Ok(false),
+        Some(remote)
+            if repo
+                .merge_base(head, remote)
+                .ok()
+                .flatten()
+                .map(gix::Id::detach)
+                != Some(remote) =>
+        {
+            Err(GitError(format!(
+                "{url} has commits this folder lacks; bring them in with git first"
+            )))
+        }
+        remote => {
+            push(&repo, &url, &reference, remote, head, credentials)?;
+            Ok(true)
+        }
+    }
 }
 
 // ----- Pushing ------------------------------------------------------------------------
@@ -1169,6 +1259,55 @@ mod tests {
         assert!(!s.desktop.join("settings.toml").exists());
         assert!(!is_repository(&s.desktop.join("missing")));
         assert!(is_repository(&s.desktop));
+    }
+
+    #[test]
+    fn pack_folders_are_committed_published_and_read_back() {
+        if !git_installed() {
+            return;
+        }
+        let s = setup();
+        let pack = &s.laptop;
+        fs::write(pack.join("README.md"), "# Team pack\n").expect("written");
+        fs::write(
+            pack.join(crate::pack::MANIFEST_FILE),
+            r#"{"name": "team", "title": "Team"}"#,
+        )
+        .expect("written");
+        fs::write(
+            pack.join("snippets.toml"),
+            "[[snippets]]\nname = \"Sig\"\ntext = \"Hi\"\n",
+        )
+        .expect("written");
+        let first = commit_folder(pack, "Make the pack", "laptop").expect("committed");
+        assert!(first.is_some());
+        assert_eq!(
+            commit_folder(pack, "Again", "laptop").expect("checked"),
+            None
+        );
+        // Without a remote there is nothing to publish.
+        assert!(!publish(pack, &Credentials::default()).expect("checked"));
+        set_remote(pack, &s.url, "main").expect("connected");
+        assert!(publish(pack, &Credentials::default()).expect("published"));
+        assert!(!publish(pack, &Credentials::default()).expect("checked"));
+
+        // A teammate reads it like a marketplace, through the market's git client.
+        let client = spellbar_market::git::GitClient::new(s.desktop.join("cache"));
+        let snapshot = client
+            .fetch(&spellbar_market::source::GitSource {
+                url: s.url.clone(),
+                reference: None,
+                commit: None,
+            })
+            .expect("fetched");
+        let mine = s.desktop.join("config");
+        let plan =
+            crate::pack::plan(&mine, &snapshot, &s.url, None, snapshot.commit()).expect("plan");
+        assert_eq!(plan.manifest.title, "Team");
+        assert_eq!(plan.items.len(), 1);
+        crate::pack::install(&mine, &plan, &std::collections::BTreeSet::new(), None, 1)
+            .expect("installed");
+        assert!(read(&mine, "snippets.toml").contains("Sig"));
     }
 
     #[test]
