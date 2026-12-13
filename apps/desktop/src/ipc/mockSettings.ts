@@ -27,6 +27,7 @@ import type {
 import { createMockAi, type MockAiOptions } from "./mockAi";
 import { createMockPrivacy } from "./mockPrivacy";
 import { createMockStore } from "./mockStore";
+import { createMockSync } from "./mockSync";
 import { createMockThemes } from "./mockThemes";
 import { createMockUpdates, type MockUpdatesOptions } from "./mockUpdates";
 import { createMockWorkflows } from "./mockWorkflows";
@@ -710,12 +711,16 @@ export function createMockSettingsBackend({
   openStoreTarget(target: StoreTarget): void;
   /** Simulates Edit Workflow in the bar. */
   showWorkflow(id: string | null): void;
+  /** Makes the next git sync find a conflict. */
+  conflictNext(): void;
 } {
   let state: SettingsState = {
     settings: { ...structuredClone(DEFAULT_SETTINGS), ...overrides },
     problems: [],
     error: null,
     path: "/home/ada/.config/spellbar/settings.toml",
+    pinned: [],
+    overrides: [],
   };
   const groups = initialGroups();
   const extensions = mockExtensions();
@@ -754,6 +759,7 @@ export function createMockSettingsBackend({
     latencyMs ? new Promise((resolve) => setTimeout(resolve, latencyMs)) : Promise.resolve();
   const updates = createMockUpdates(() => wait().then(() => undefined), updateOptions);
   const workflows = createMockWorkflows(() => wait().then(() => undefined));
+  const sync = createMockSync(() => wait().then(() => undefined));
   const listen = <T>(set: Set<T>, listener: T) => {
     set.add(listener);
     return () => {
@@ -1219,6 +1225,17 @@ export function createMockSettingsBackend({
     },
     ...themes,
     ...workflows,
+    ...sync,
+    async pinSettingsTable(table, pinned) {
+      await wait();
+      state = {
+        ...state,
+        pinned: pinned
+          ? [...state.pinned.filter((entry) => entry !== table), table]
+          : state.pinned.filter((entry) => entry !== table),
+      };
+      announce();
+    },
     async storeCatalogue() {
       return { ...(await store.storeCatalogue()), themes: themes.catalogueThemes() };
     },

@@ -60,6 +60,7 @@ pub const PAGES: &[&str] = &[
     "extensions",
     "store",
     "privacy",
+    "sync",
     "advanced",
     "about",
 ];

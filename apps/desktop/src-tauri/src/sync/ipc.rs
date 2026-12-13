@@ -106,6 +106,8 @@ pub struct SyncState {
     pub machine: String,
     /// Its name in `[machine.<name>]` tables of `settings.toml`.
     pub machine_key: Option<String>,
+    /// The tables of `settings.toml`, which can be kept for this computer.
+    pub tables: Vec<String>,
     /// This computer's choices.
     pub settings: LocalSettings,
     /// Which files sync.
@@ -162,6 +164,10 @@ pub async fn sync_state(app: AppHandle) -> Result<SyncState, CommandError> {
             backups_dir: runtime.backups.dir().display().to_string(),
             machine: runtime.machine.clone(),
             machine_key: spellbar_builtins::general::machine().map(ToOwned::to_owned),
+            tables: spellbar_builtins::general::tables()
+                .into_iter()
+                .map(ToOwned::to_owned)
+                .collect(),
             settings,
             rules: scope::RULES.to_vec(),
             git: GitState {

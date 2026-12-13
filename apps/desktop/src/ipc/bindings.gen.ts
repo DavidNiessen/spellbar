@@ -7479,6 +7479,8 @@ export type SyncState_Deserialize = {
 	machine: string,
 	/**  Its name in `[machine.<name>]` tables of `settings.toml`. */
 	machineKey?: string | null,
+	/**  The tables of `settings.toml`, which can be kept for this computer. */
+	tables: string[],
 	/**  This computer's choices. */
 	settings: LocalSettings_Deserialize,
 	/**  Which files sync. */
@@ -7509,6 +7511,8 @@ export type SyncState_Serialize = {
 	machine: string,
 	/**  Its name in `[machine.<name>]` tables of `settings.toml`. */
 	machineKey: string | null,
+	/**  The tables of `settings.toml`, which can be kept for this computer. */
+	tables: string[],
 	/**  This computer's choices. */
 	settings: LocalSettings_Serialize,
 	/**  Which files sync. */

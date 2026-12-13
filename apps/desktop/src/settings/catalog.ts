@@ -25,6 +25,7 @@ export type PageId =
   | "extensions"
   | "store"
   | "privacy"
+  | "sync"
   | "advanced"
   | "about";
 
@@ -57,6 +58,7 @@ export const PAGES: readonly Page[] = [
   { id: "extensions", title: "Extensions", glyph: "blocks" },
   { id: "store", title: "Store", glyph: "store" },
   { id: "privacy", title: "Privacy", glyph: "shield" },
+  { id: "sync", title: "Sync & Backup", glyph: "cloud" },
   { id: "advanced", title: "Advanced", glyph: "wrench" },
   { id: "about", title: "About", glyph: "info" },
 ];
@@ -379,6 +381,46 @@ export const SETTINGS: readonly SettingEntry[] = [
   entry("privacy", "privacy-store-searchHistory", "Clear Search History", [
     "privacy",
     "data",
+    "history",
+  ]),
+  entry("sync", "sync-folder", "Configuration Folder", [
+    "move",
+    "location",
+    "synced folder",
+    "cloud",
+    "dropbox",
+    "path",
+  ]),
+  entry("sync", "sync-files", "Files That Sync", ["sync", "local", "secret", "excluded"]),
+  entry("sync", "sync-git", "Git Sync", [
+    "git",
+    "repository",
+    "push",
+    "pull",
+    "remote",
+    "token",
+    "ssh",
+  ]),
+  entry("sync", "sync-conflicts", "Sync Conflicts", ["merge", "conflicted copy", "resolve"]),
+  entry("sync", "sync-machine", "This Computer", [
+    "per machine",
+    "override",
+    "pin",
+    "local settings",
+    "host",
+  ]),
+  entry("sync", "sync-archive", "Import and Export Settings", [
+    "export",
+    "import",
+    "archive",
+    "transfer",
+    "migrate",
+  ]),
+  entry("sync", "backups", "Automatic Backups", [
+    "backup",
+    "snapshot",
+    "restore",
+    "retention",
     "history",
   ]),
   entry("advanced", "config-folder", "Configuration Folder", ["toml", "sync", "files", "path"]),
