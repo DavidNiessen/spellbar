@@ -32,7 +32,7 @@ jobs:
       sdk-released: ${{ steps.release.outputs['packages/cli--release_created'] }}
       sdk-version: ${{ steps.release.outputs['packages/cli--version'] }}
     steps:
-      - uses: googleapis/release-please-action@v4
+      - uses: googleapis/release-please-action@v5
         id: release
         with:
           # A token of a GitHub App or a fine-grained token lets CI run on the release pull

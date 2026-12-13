@@ -33,7 +33,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Configure Pages
         id: pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
       - name: Build the website and its dependencies
         env:
           SITE_URL: ${{ steps.pages.outputs.origin }}
@@ -42,7 +42,7 @@ jobs:
           SPELLBAR_MARKETPLACE_KEY: ${{ secrets.SPELLBAR_MARKETPLACE_KEY }}
           MARKETPLACE_BUILDER: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: pnpm --filter "@spellbar/website..." build
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: website/dist
 
@@ -59,4 +59,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

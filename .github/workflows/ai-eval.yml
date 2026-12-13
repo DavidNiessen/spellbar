@@ -58,7 +58,7 @@ jobs:
           args=(--model model.gguf --json ai-eval-report.json --min-pass-rate "$MIN_PASS_RATE")
           for suite in $SUITES; do args+=(--suite "$suite"); done
           node scripts/ai-eval.mjs "${args[@]}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ai-eval-report
