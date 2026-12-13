@@ -286,7 +286,7 @@ Providers adds a provider of one of four kinds: OpenAI-compatible (`POST
 Studio on this computer through their OpenAI-compatible APIs. Each has a name, a base URL and
 a model; its API key lives in the system's credential store (`ai-provider-key:<id>`), never
 in a file. Answer With picks the provider per feature (`chat`, `quick-ai`, `commands`,
-`translate`, the request's `feature`); a feature without one uses the on-device model, which
+`translate`, `extensions` for plugins' `AI.ask`, the request's `feature`); a feature without one uses the on-device model, which
 stays the default. `AiRuntime::generate` sends a request whose feature has a provider to it
 instead of the sidecar: on its own thread, streaming server-sent events into the same `Sink`,
 with tools in the API's own format and a JSON Schema constraint as `response_format` or
@@ -1659,7 +1659,7 @@ it; hand edits apply at once, also to a running session.
 
 **AI providers** (`ai-providers.json`, AI-7) holds `providers` (each with `id`, `name`,
 `kind`: `openai`, `anthropic`, `ollama` or `lmStudio`, `baseUrl` and `model`) and `features`,
-which maps a feature (`chat`, `quick-ai`, `commands`, `translate`) to a provider's `id`.
+which maps a feature (`chat`, `quick-ai`, `commands`, `translate`, `extensions`) to a provider's `id`.
 Settings › AI writes it; API keys are in the credential store, not here.
 
 **AI tool policies** (`ai-tools.json`, AI-5) map tool keys (`spellbar:search-files`,

@@ -34,6 +34,21 @@ const { data } = useFetch<Repo[]>("https://api.github.com/users/octocat/repos", 
 
 `parseResponse` parses differently, `mapResult` keeps only what you need.
 
+## useAI
+
+Asks the model (the `ai` capability) when the view opens and whenever the prompt changes, and
+renders the answer as it arrives.
+
+```tsx
+const { data, isLoading, error, revalidate } = useAI(`Summarise:\n${text}`, {
+  system: "Answer in two sentences.",
+});
+return <Detail markdown={data} isLoading={isLoading} />;
+```
+
+Options: `system`, `creativity` (0 to 2) and `execute: false` to wait. Leaving the view
+stops the answer.
+
 ## useLocalStorage
 
 A value in the plugin's [`LocalStorage`](apis.md#storage), loaded when the view opens:

@@ -46,6 +46,9 @@ sha2.workspace = true
 unicode-segmentation.workspace = true
 toml_edit = { workspace = true, features = ["serde"] }
 shlex.workspace = true
+rustls.workspace = true
+rustls-platform-verifier.workspace = true
+tungstenite.workspace = true
 zip.workspace = true
 specta = { workspace = true, optional = true }
 spellbar-flows.workspace = true

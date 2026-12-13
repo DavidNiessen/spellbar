@@ -22,12 +22,16 @@
 //! reloads that plugin alone, its open views render again in place, and what it logs goes
 //! to the developer's terminal.
 
+pub mod ai;
 mod api;
+mod connect;
 mod controller;
+mod oauth;
 pub mod preferences;
 mod privacy;
 pub mod scheduler;
 pub mod storage;
+mod streams;
 mod system;
 pub mod tools;
 pub mod tray;
@@ -171,6 +175,17 @@ pub trait PluginUi: Send + Sync {
     fn fetch(&self, _request: &HttpRequest) -> Result<HttpResponse, String> {
         Err("web requests are not available".into())
     }
+    /// Starts an AI answer with the model the user chose for extensions, sending what
+    /// arrives to `sink`; returns the call, for [`ai_cancel`](Self::ai_cancel).
+    fn ai_generate(
+        &self,
+        _request: spellbar_ai::agent::Request,
+        _sink: spellbar_ai::Sink,
+    ) -> Result<u64, String> {
+        Err("AI is not available".into())
+    }
+    /// Stops an AI answer.
+    fn ai_cancel(&self, _call: u64) {}
     /// The plugin commands changed: root search should search again.
     fn plugins_changed(&self);
     /// The menus of tray commands changed: [`Plugins::trays`] has the new ones.
@@ -235,7 +250,7 @@ pub struct Stores {
     pub data: PathBuf,
     /// The app's cache folder: `Cache`.
     pub cache: PathBuf,
-    /// Where `password` preferences go.
+    /// Where `password` preferences and plugins' sign-ins go.
     pub secrets: Arc<dyn SecretStore>,
 }
 
@@ -423,13 +438,18 @@ impl Plugins {
             cache: KeyValues::cache(stores.cache.join("plugin-cache")),
             preferences: Arc::new(PreferenceStore::open(
                 stores.data.join(preferences::PREFERENCES_FILE),
-                stores.secrets,
+                Arc::clone(&stores.secrets),
             )),
             subtitles: RwLock::default(),
             asking: Mutex::default(),
             listeners: Mutex::default(),
             widget_rendered: RwLock::default(),
             system: system::SystemStats::default(),
+            sockets: streams::Sockets::default(),
+            answers: ai::Answers::default(),
+            oauth: oauth::OAuth {
+                secrets: stores.secrets,
+            },
         });
         let host = PluginHost::new(config, Arc::clone(&api) as Arc<dyn ApiHandler>);
         let timetable = Arc::new(Timetable::default());
@@ -613,6 +633,7 @@ impl Plugins {
         self.reset_widgets(&|plugin| restarted.contains(plugin));
         for id in &restarted {
             self.inner.host.unload(id);
+            self.inner.api.runtime_gone(id);
             if only.is_some() {
                 // New code deserves a new chance.
                 self.inner.host.enable(id);

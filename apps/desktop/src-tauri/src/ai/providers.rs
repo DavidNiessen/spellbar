@@ -499,7 +499,7 @@ mod tests {
         assert_eq!(chat.model, "llama3.2");
         let state = reopened.state();
         assert!(!state.providers[0].leaves_device);
-        assert_eq!(state.features.len(), 4);
+        assert_eq!(state.features.len(), 5);
 
         let error = reopened
             .save(&fields(Some("ollama"), "http://example.com/v1"), None)

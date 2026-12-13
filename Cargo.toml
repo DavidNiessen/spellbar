@@ -127,6 +127,8 @@ ed25519-dalek = { version = "2", features = ["rand_core"] }
 blake2 = "0.10"
 llama-cpp-2 = { version = "0.1.161", default-features = false, features = ["common"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier = "0.7"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

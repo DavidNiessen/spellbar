@@ -40,7 +40,7 @@ describe("AI page", () => {
     await user.selectOptions(within(providers).getByLabelText("Quick AI answers with"), "ollama");
     expect(
       await screen.findByText(
-        "Chat and Quick AI answer with Ollama. Download a model below to use AI Commands and Translate on this computer.",
+        "Chat and Quick AI answer with Ollama. Download a model below to use AI Commands, Translate and Extensions on this computer.",
       ),
     ).toBeTruthy();
     await user.selectOptions(
@@ -48,6 +48,10 @@ describe("AI page", () => {
       "ollama",
     );
     await user.selectOptions(within(providers).getByLabelText("Translate answers with"), "ollama");
+    await user.selectOptions(
+      within(providers).getByLabelText("Extensions answers with"),
+      "ollama",
+    );
     await waitFor(() => expect(screen.queryByText(/Download a model below/)).toBeNull());
   });
 

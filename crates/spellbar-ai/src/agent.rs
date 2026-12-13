@@ -40,7 +40,7 @@ pub struct Request {
     /// The preset whose model and provider answer; the default ones when `None`.
     pub preset: Option<String>,
     /// The feature asking, for the per-feature provider choice: `chat`, `quick-ai`,
-    /// `commands`, `translate`.
+    /// `commands`, `translate`, `extensions`.
     pub feature: Option<String>,
 }
 

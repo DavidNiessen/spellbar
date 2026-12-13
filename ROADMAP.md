@@ -63,12 +63,12 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Scoped search with keyword chips (BAR-17) and file search operators (FILE-7)
 - ✅ File contents through the OS index: metadata index, Windows Search, LocalSearch (FILE-6)
 
-## M3 · Plugin platform 🚧
+## M3 · Plugin platform ✅
 
 - ✅ Manifest schema and validation (`schemas/plugin-manifest.v1.json`)
 - ✅ Plugin host sidecar with QuickJS, limits and crash recovery (EXT-2)
 - ✅ Capability broker and audit log with first-use permission prompts in the bar (allow once, always, don't allow) and per-capability choices in Settings › Extensions (EXT-3)
-- 🚧 `@spellbar/api`: React reconciler, components, host APIs, hooks (done: List, Grid, Detail, Form with `DatePicker`/`TagPicker`/`FilePicker`, ActionPanel and action presets, navigation, toasts that update the bar after an action returned, clipboard, `fetch` through the broker, storage, cache, preferences, environment, `onSelectionChange`, pagination with infinite scroll, `usePromise`, `useFetch`, `useLocalStorage`; to do: WebSocket, OAuth, AI) (EXT-1)
+- ✅ `@spellbar/api`: React reconciler, components, host APIs, hooks: List, Grid, Detail, Form with `DatePicker`/`TagPicker`/`FilePicker`, ActionPanel and action presets, navigation, toasts that update the bar after an action returned, clipboard, `fetch` and `WebSocket` through the broker, `OAuthClient` (PKCE with a loopback redirect, tokens in the keychain), `AI.ask`/`AI.stream`/`useAI` with the user's model for extensions, storage, cache, preferences, environment, `onSelectionChange`, pagination with infinite scroll, `usePromise`, `useFetch`, `useLocalStorage` (EXT-1). The sign-in has been tested against a provider played by the tests, not yet against a real one
 - ✅ Command modes: view, no-view, background on an interval with jitter (subtitle in root search), tray menus with an icon per command (EXT-4)
 - ✅ Preferences with stored values, passwords in the OS keychain, an onboarding form before the first run, and the plugin tree in Settings › Extensions (SET-1)
 - ✅ Development plugins: `[plugins] dev-folders` with Reload Plugins, and `@spellbar/cli` (`spellbar-plugin` create from nine templates, dev with hot reload over the control socket and source-mapped logs, build, lint, test with `@spellbar/api/testing`, pack to `.spellbar`; the `ai-tool` template since M6) (EXT-6)

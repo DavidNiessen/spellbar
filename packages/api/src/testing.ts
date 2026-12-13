@@ -23,6 +23,11 @@ import { type ApiError, type Bridge, installBridge } from "./bridge";
 import { fetch as sdkFetch } from "./fetch";
 import { fromBase64, toBase64, Utf8Decoder, Utf8Encoder } from "./polyfills";
 import { openViews, renderer, viewJson } from "./runtime";
+import {
+  type ConnectionOptions,
+  MockConnections,
+  type MockSocketServer,
+} from "./testing-connections";
 import type { WidgetProps, WidgetSize } from "./widgets";
 
 /** A node of a rendered view. */
@@ -31,6 +36,8 @@ export interface ViewNode {
   props: Record<string, unknown>;
   children: ViewNode[];
 }
+
+export type { ConnectionOptions, MockSocketServer };
 
 /** A request a plugin sent with `fetch`. */
 export interface MockRequest {
@@ -58,7 +65,7 @@ export interface MockToast {
 }
 
 /** How the mock app behaves. */
-export interface HostOptions {
+export interface HostOptions extends ConnectionOptions {
   /** The values `getPreferenceValues()` returns. */
   preferences?: Record<string, unknown>;
   /** Overrides of `environment`. */
@@ -289,11 +296,14 @@ export class MockHost {
   views: TestView[] = [];
   /** The view a callback runs in; pushes and form errors go to it. */
   private current: TestView | null = null;
+  /** WebSockets, sign-ins and AI answers: what the plugin sent and asked. */
+  readonly connections: MockConnections;
 
   constructor(readonly options: HostOptions = {}) {
     this.clipboard = options.clipboard;
     this.storage = new Map(Object.entries(options.storage ?? {}));
     this.cache = new Map(Object.entries(options.cache ?? {}));
+    this.connections = new MockConnections(options);
   }
 
   /** The view on top of the stack. */
@@ -333,6 +343,7 @@ export class MockHost {
     if (this.options.deny?.includes(method)) {
       throw apiError("PermissionDenied", `the test refuses ${method}`);
     }
+    if (MockConnections.handles(method)) return this.connections.answer(method, params);
     if (method !== "fetch") return this.answerSync(method, params);
     const handler = this.options.fetch;
     const headers: Record<string, string> = {};

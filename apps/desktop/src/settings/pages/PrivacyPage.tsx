@@ -391,6 +391,7 @@ const FEATURE_NAMES: Record<string, string> = {
   "quick-ai": "Quick AI",
   commands: "AI Commands",
   translate: "Translate",
+  extensions: "Extensions",
 };
 
 function AiProviderPrivacyRow({ provider, now }: { provider: AiProviderRow; now: number }) {

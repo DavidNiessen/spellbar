@@ -27,7 +27,7 @@ use crate::ipc::{FinishReason, Outcome, ToolCall, Usage};
 use crate::{Sink, StreamEvent};
 
 /// The features a provider can be chosen for, as [`Request::feature`] names them.
-pub const FEATURES: [&str; 4] = ["chat", "quick-ai", "commands", "translate"];
+pub const FEATURES: [&str; 5] = ["chat", "quick-ai", "commands", "translate", "extensions"];
 
 /// The longest error body read, in bytes.
 const MAX_ERROR_BODY: u64 = 64 * 1024;

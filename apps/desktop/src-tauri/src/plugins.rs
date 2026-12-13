@@ -182,6 +182,32 @@ impl PluginUi for DesktopUi {
         spellbar_platform::shell::open_url(url).map_err(|error| error.to_string())
     }
 
+    fn ai_generate(
+        &self,
+        request: spellbar_ai::agent::Request,
+        sink: spellbar_ai::Sink,
+    ) -> Result<u64, String> {
+        let state = self
+            .app
+            .try_state::<AppState>()
+            .ok_or("Spellbar is still starting")?;
+        let ai = state
+            .ai
+            .clone()
+            .ok_or("AI is turned off in Settings › AI")?;
+        ai.generate(request, sink)
+    }
+
+    fn ai_cancel(&self, call: u64) {
+        if let Some(ai) = self
+            .app
+            .try_state::<AppState>()
+            .and_then(|state| state.ai.clone())
+        {
+            ai.cancel(call);
+        }
+    }
+
     fn open_path(&self, path: &Path) -> Result<(), String> {
         spellbar_platform::shell::open_path(path).map_err(|error| error.to_string())
     }
