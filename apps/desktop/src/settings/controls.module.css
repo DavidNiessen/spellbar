@@ -449,3 +449,16 @@
     transform: scale(0.97);
   }
 }
+
+/* A narrow window, or text zoomed to 200 %: controls go under their labels instead of
+   squeezing them, and wrap rather than overflow (WCAG 1.4.4, 1.4.10). */
+@media (max-width: 760px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .control {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}

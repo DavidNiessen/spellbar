@@ -209,8 +209,8 @@ export function FallbacksPage() {
         </ol>
       </Section>
       <p id="fallbacks-help" className={styles.visuallyHidden}>
-        Alt+Up and Alt+Down move the command. Space turns it on or off. Delete removes a command
-        you added.
+        Alt+Up and Alt+Down move the command. Space turns it on or off. Delete removes a command you
+        added.
       </p>
       {list && list.candidates.length > 0 && (
         <div className={styles.addRow}>
