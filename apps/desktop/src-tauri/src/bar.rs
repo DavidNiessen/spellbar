@@ -125,7 +125,9 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
         .title("Spellbar")
         .inner_size(width, height)
-        .resizable(false)
+        // GTK keeps a window that is not resizable at its first size; on Linux the size
+        // constraints pin the bar instead (see `set_size`).
+        .resizable(cfg!(target_os = "linux"))
         .maximizable(false)
         .minimizable(false)
         .decorations(false)
@@ -138,6 +140,8 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .initialization_script(initialization_script(app, "bar"))
         .build()?;
 
+    allow_small(&window);
+    set_size(&window, width, height);
     apply_material(&window);
     let scale = layout().size.scale();
     if (scale - 1.0).abs() > f64::EPSILON
@@ -156,6 +160,34 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         }
     });
     Ok(())
+}
+
+/// Sets the bar's size. On Linux the window is resizable, so that GTK lets it change size at
+/// all, and pinned to the size by its constraints, so that nobody else changes it.
+fn set_size(window: &WebviewWindow, width: f64, height: f64) {
+    let size = LogicalSize::new(width, height);
+    #[cfg(target_os = "linux")]
+    {
+        let _ = window.set_min_size(Some(size));
+        let _ = window.set_max_size(Some(size));
+    }
+    if let Err(error) = window.set_size(size) {
+        log::warn!("could not resize the bar: {error}");
+    }
+}
+
+/// Lets the bar be smaller than a web view's default minimum, 200 px square on Linux, which
+/// compact mode needs.
+fn allow_small(window: &WebviewWindow) {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = window.with_webview(|webview| {
+            use gtk::prelude::WidgetExt as _;
+            webview.inner().set_size_request(1, 1);
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = window;
 }
 
 /// Applies the platform's translucent window material behind the web content.
@@ -336,9 +368,7 @@ pub fn set_layout(app: &AppHandle, size: BarSize, compact: bool) {
     }
     RESIZES.fetch_add(1, Ordering::SeqCst);
     let (width, height) = layout().window_size();
-    if let Err(error) = window.set_size(LogicalSize::new(width, height)) {
-        log::warn!("could not resize the bar: {error}");
-    }
+    set_size(&window, width, height);
     if window.is_visible().unwrap_or(false) {
         position(app, &window);
     }
@@ -371,9 +401,7 @@ fn resize(window: &WebviewWindow, expanded: bool, animate: bool) {
         .zip(window.scale_factor().ok())
         .map_or(from.1, |(size, scale)| f64::from(size.height) / scale);
     if !animate || !window.is_visible().unwrap_or(false) {
-        if let Err(error) = window.set_size(LogicalSize::new(width, target)) {
-            log::warn!("could not resize the bar: {error}");
-        }
+        set_size(window, width, target);
         return;
     }
     let frames = spring_heights(start, target, FRAME.as_secs_f64());
@@ -385,9 +413,7 @@ fn resize(window: &WebviewWindow, expanded: bool, animate: bool) {
                 if RESIZES.load(Ordering::SeqCst) != generation {
                     return;
                 }
-                if window.set_size(LogicalSize::new(width, height)).is_err() {
-                    return;
-                }
+                set_size(&window, width, height);
                 std::thread::sleep(FRAME);
             }
         });

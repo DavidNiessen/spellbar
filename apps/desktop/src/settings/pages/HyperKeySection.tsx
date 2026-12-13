@@ -79,7 +79,7 @@ export function HyperKeySection() {
     <Section title="Hyper Key">
       <SettingRow
         id="hyper-key"
-        label="Hyper Key"
+        label="Use a Hyper Key"
         description={`Turns a key into ${hyperModifiers(platform)} held together, for shortcuts no app uses. Give it to commands as their hotkey.`}
         controlId="general-hyper"
         problem={enabled.problem}
