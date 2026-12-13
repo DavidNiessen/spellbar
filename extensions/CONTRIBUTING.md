@@ -194,3 +194,22 @@ submit; add co-maintainers any time.
   public issue. Say which plugin and version, and what it does.
 - Anything else (a broken plugin, a feature request) is an issue on this repository, or on the
   plugin's own repository for external plugins.
+
+## 10. Themes
+
+Themes are submitted the same way, in this repository only: a folder `themes/<theme-id>/`
+and an entry `{ "id": "<theme-id>", "source": "themes/<theme-id>" }` under `themes` in
+`spellbar-marketplace.json`, sorted by ID. See [`themes/README.md`](../themes/README.md) for
+the folder and [the extensions spec](../docs/spec/extensions.md) (section 7.8) for the format.
+
+- **Make it in the editor.** Settings › Appearance › New Theme, then Prepare for Submission
+  writes the folder with screenshots of each appearance drawn from the live preview.
+- **Contrast is not negotiable.** `theme check` refuses text that cannot be read and warns
+  below WCAG AA; a submission has no warnings. A theme that says it is for high contrast meets
+  AAA.
+- **Name it for how it looks**, not after a brand, a product or another app's look.
+- **Licence**: one of the licences in section 5, in `license` of `theme.json` or a `LICENSE`.
+- CI checks the theme file, the README, the changelog section for the version, the
+  screenshots and the licence (`pnpm marketplace:check --plugin <theme-id>` runs the same).
+  Themes run nothing, so there is no build or capability review; a maintainer looks at the
+  screenshots and the preview in the store of a branch checkout.

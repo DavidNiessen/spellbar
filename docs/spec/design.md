@@ -47,7 +47,16 @@ Tokens live in `@spellbar/ui` and are shared by the app, the website and themes.
 - **Elevation**: translucent material + 1 px inner border + one soft shadow.
 
 All text and icon color pairs meet WCAG 2.2 AA contrast in both built-in themes; the theme
-editor warns when a custom theme does not.
+editor warns when a custom theme does not, and refuses one whose text cannot be read.
+
+**Themes** (EXT-10, [extensions.md](extensions.md) section 7.8) set the color roles per
+appearance, the two corner radii, the font family and base size (the type scale follows it:
+base −2, −1, 0, +2, +6, +14), how translucent the panel is, and the density (row and field
+heights). The values in `tokens.css` are the default theme's; `@spellbar/ui`'s `theme` module
+turns any theme into the same custom properties. Built in: Spellbar (the default), High
+Contrast (AAA, solid panels, bolder borders and selection), Paper, Grove, Ember and Midnight.
+Theme switches cross-fade (opacity, 150 ms of the view transition), instantly with reduced
+motion.
 
 ## 4. Motion
 
@@ -101,7 +110,9 @@ automatically.
   changes are announced. Toasts are live regions.
 - Focus never leaves the search field while browsing results; the active row is exposed via
   `aria-activedescendant`.
-- High-contrast themes ship with the app and follow the OS high-contrast setting.
+- High-contrast themes ship with the app and follow the OS high-contrast setting: the default
+  theme becomes High Contrast while the system asks for more contrast, and with forced colors
+  the system's colors win over any theme.
 - The full product, including settings, is usable without a mouse.
 
 ## 7. Icons
