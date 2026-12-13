@@ -557,8 +557,7 @@
 .listItem:focus-visible,
 .button:focus-visible,
 .iconButton:focus-visible,
-.linkButton:focus-visible,
-.presetSelect:focus-visible {
+.linkButton:focus-visible {
   outline: 2px solid var(--g-accent);
   outline-offset: 1px;
 }
@@ -592,4 +591,9 @@
   font-size: var(--g-text-sm);
   appearance: none;
   cursor: pointer;
+}
+
+.presetSelect:focus-visible {
+  outline: 2px solid var(--g-accent);
+  outline-offset: 1px;
 }
