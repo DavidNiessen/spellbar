@@ -8,10 +8,13 @@
 //! alias = "ff"
 //! hotkey = "Ctrl+Alt+F"
 //! hotkey-mode = "toggle"   # apps: hide the app when it is in front; "open" by default
+//! arguments = ["--new-window"]   # apps: how Open, the alias and the hotkey start it
 //!
 //! [commands."system:sleep"]
 //! enabled = false          # leave it out of search
 //! ```
+//!
+//! Applications can also have launch presets ([`super::launch`]).
 //!
 //! Reading never fails as a whole once the TOML parses: a setting with a problem is left
 //! out and the problem is reported, so one typo does not undo every other setting. Keys the
@@ -24,6 +27,8 @@ use spellbar_config::ConfigDocument;
 use spellbar_core::protocol::{Hotkey, HotkeyError};
 use spellbar_core::{Customizations, ItemId};
 use toml_edit::{Array, DocumentMut, Item, Table, Value};
+
+use super::launch::{self, LaunchSettings};
 
 /// The key of the favorites list.
 const FAVORITES: &str = "favorites";
@@ -48,6 +53,15 @@ const HEADER: &str = "\
 #   hotkey = \"Ctrl+Alt+F\"   a global hotkey that runs the item (Ctrl, Alt, Shift, Super)
 #   hotkey-mode = \"toggle\"  apps only: hide the app when it is in front (\"open\" by default)
 #   enabled = false         leave the item out of search
+# Applications can also say how they start (used by Open, the alias and the hotkey):
+#   arguments = [\"--new-window\"]           extra command-line arguments
+#   environment = { LANG = \"en_GB.UTF-8\" } extra environment variables
+#   working-directory = \"~/projects\"
+#   run-as-administrator = true             Windows and Linux (pkexec)
+# and more ways to start them, each an action in the bar:
+#   [[commands.\"<item ID>\".presets]]
+#   name = \"Work Profile\"
+#   arguments = [\"-P\", \"work\"]
 #
 # A [scopes] table changes the keywords that narrow search to one source when typed with a
 # space after them (`f invoice` searches files), by scope ID: files (f), apps (a), clipboard (c),
@@ -102,6 +116,8 @@ pub struct CommandSettings {
     pub hotkey_mode: HotkeyMode,
     /// Whether it shows in search.
     pub enabled: bool,
+    /// How an application starts (APP-2).
+    pub launch: LaunchSettings,
 }
 
 impl CommandSettings {
@@ -112,6 +128,7 @@ impl CommandSettings {
             hotkey: None,
             hotkey_mode: HotkeyMode::Open,
             enabled: true,
+            launch: LaunchSettings::default(),
         }
     }
 }
@@ -127,12 +144,16 @@ pub enum EditError {
     HotkeyTaken(ItemId),
     /// Part of the file is not shaped as expected and has to be fixed by hand first.
     Malformed(String),
+    /// Launch settings that do not pass their checks.
+    InvalidLaunch(String),
 }
 
 impl fmt::Display for EditError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidAlias(message) | Self::Malformed(message) => f.write_str(message),
+            Self::InvalidAlias(message)
+            | Self::Malformed(message)
+            | Self::InvalidLaunch(message) => f.write_str(message),
             Self::AliasTaken(id) => write!(f, "{id} already has this alias"),
             Self::HotkeyTaken(id) => write!(f, "{id} already has this hotkey"),
         }
@@ -240,6 +261,16 @@ impl CommandsFile {
             .iter()
             .find(|command| command.hotkey.as_ref() == Some(hotkey))
             .map(|command| &command.id)
+    }
+
+    /// How applications start, by app ID (the item ID without `apps:`), for the
+    /// applications provider.
+    pub fn app_launch(&self) -> HashMap<String, spellbar_core::providers::AppLaunch> {
+        self.commands
+            .iter()
+            .filter(|command| is_app(&command.id) && !command.launch.is_empty())
+            .map(|command| (command.id.key().to_owned(), command.launch.app_launch()))
+            .collect()
     }
 
     /// What is wrong in the file.
@@ -409,6 +440,31 @@ impl CommandsFile {
                             show(value)
                         )),
                     },
+                    launch::ARGUMENTS
+                    | launch::ENVIRONMENT
+                    | launch::WORKING_DIRECTORY
+                    | launch::ADMINISTRATOR
+                        if is_app(&id) =>
+                    {
+                        launch::read_key(&mut command.launch.default, setting, value)
+                    }
+                    launch::PRESETS if is_app(&id) => {
+                        let mut found = Vec::new();
+                        command.launch.presets = launch::read_presets(value, &mut found);
+                        problems.extend(
+                            found
+                                .into_iter()
+                                .map(|problem| format!("“{key}”: {problem}")),
+                        );
+                        Ok(())
+                    }
+                    launch::ARGUMENTS
+                    | launch::ENVIRONMENT
+                    | launch::WORKING_DIRECTORY
+                    | launch::ADMINISTRATOR
+                    | launch::PRESETS => Err(format!(
+                        "`{setting}` applies to applications only, left as it is"
+                    )),
                     other => Err(format!("unknown setting `{other}`, left as it is")),
                 };
                 if let Err(problem) = problem {
@@ -529,6 +585,37 @@ impl CommandsFile {
         } else {
             self.remove_setting(id, HOTKEY)?;
             self.remove_setting(id, HOTKEY_MODE)?;
+        }
+        self.read();
+        Ok(())
+    }
+
+    /// Sets how an application starts: its default preset and its named presets. Empty
+    /// settings remove the keys.
+    ///
+    /// # Errors
+    ///
+    /// Fails for an item that is not an application, settings that do not pass
+    /// [`LaunchSettings::checked`], or a file whose `commands` is not shaped as expected.
+    pub fn set_launch(&mut self, id: &ItemId, settings: LaunchSettings) -> Result<(), EditError> {
+        if !is_app(id) {
+            return Err(EditError::Malformed(
+                "Only applications have launch settings".into(),
+            ));
+        }
+        let settings = settings.checked().map_err(EditError::InvalidLaunch)?;
+        if settings.is_empty() {
+            for key in [
+                launch::ARGUMENTS,
+                launch::ENVIRONMENT,
+                launch::WORKING_DIRECTORY,
+                launch::ADMINISTRATOR,
+                launch::PRESETS,
+            ] {
+                self.remove_setting(id, key)?;
+            }
+        } else {
+            launch::write(self.command_mut(id)?, &settings);
         }
         self.read();
         Ok(())
@@ -677,6 +764,11 @@ fn read_hotkey(
     }
     seen.insert(hotkey.clone(), id.clone());
     Ok(hotkey)
+}
+
+/// Whether the item is an application, which alone has launch settings.
+fn is_app(id: &ItemId) -> bool {
+    id.provider() == spellbar_core::providers::applications::PROVIDER_ID
 }
 
 /// A value as the file shows it, for messages.

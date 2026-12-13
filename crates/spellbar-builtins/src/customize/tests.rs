@@ -498,3 +498,142 @@ spaced = "a b"
     assert_eq!(file.problems().len(), 2, "{:?}", file.problems());
     assert_eq!(file.customizations().scopes, *scopes);
 }
+
+#[test]
+fn reads_and_writes_launch_presets() {
+    let text = r#"[commands."apps:firefox"]
+alias = "ff" # short
+arguments = ["--new-window"]
+environment = { MOZ_ENABLE_WAYLAND = "1" }
+working-directory = "~/projects"
+
+[[commands."apps:firefox".presets]]
+name = "Work"
+arguments = ["-P", "work"]
+
+[[commands."apps:firefox".presets]]
+name = "Work"
+
+[[commands."apps:firefox".presets]]
+arguments = ["x"]
+
+[commands."system:sleep"]
+arguments = ["--now"]
+"#;
+    let file = CommandsFile::parse(text).expect("parses");
+    let firefox = file.command(&id("apps:firefox")).expect("has settings");
+    assert_eq!(firefox.launch.default.arguments, ["--new-window"]);
+    assert_eq!(
+        firefox.launch.default.environment,
+        [EnvVar {
+            name: "MOZ_ENABLE_WAYLAND".into(),
+            value: "1".into()
+        }]
+    );
+    assert_eq!(
+        firefox.launch.default.working_directory.as_deref(),
+        Some("~/projects")
+    );
+    assert_eq!(firefox.launch.presets.len(), 1);
+    assert_eq!(firefox.launch.presets[0].arguments, ["-P", "work"]);
+    let problems = file.problems().join("\n");
+    assert!(
+        problems.contains("two presets are called “Work”"),
+        "{problems}"
+    );
+    assert!(problems.contains("a preset has no `name`"), "{problems}");
+    assert!(
+        problems.contains("“system:sleep”: `arguments` applies to applications only"),
+        "{problems}"
+    );
+    let launch = file.app_launch();
+    let options = &launch.get("firefox").expect("firefox").default;
+    assert_eq!(options.args, ["--new-window"]);
+    assert_eq!(
+        options.env,
+        [("MOZ_ENABLE_WAYLAND".to_owned(), "1".to_owned())]
+    );
+    assert!(
+        options
+            .working_dir
+            .as_ref()
+            .is_some_and(|dir| dir.ends_with("projects"))
+    );
+}
+
+#[test]
+fn writes_and_clears_launch_presets() {
+    let mut file = CommandsFile::parse(
+        r#"[commands."apps:firefox"]
+alias = "ff" # short
+working-directory = "~/projects"
+environment = { MOZ_ENABLE_WAYLAND = "1" }
+
+[[commands."apps:firefox".presets]]
+name = "Work"
+"#,
+    )
+    .expect("parses");
+    // Writing keeps the alias and its comment, replaces the presets and drops unset keys.
+    file.set_launch(
+        &id("apps:firefox"),
+        LaunchSettings {
+            default: LaunchPreset {
+                arguments: vec!["--private-window".into()],
+                administrator: true,
+                ..LaunchPreset::default()
+            },
+            presets: vec![LaunchPreset {
+                name: Some(" Home ".into()),
+                environment: vec![EnvVar {
+                    name: "LANG".into(),
+                    value: "de_DE.UTF-8".into(),
+                }],
+                ..LaunchPreset::default()
+            }],
+        },
+    )
+    .expect("saved");
+    let written = file.to_text();
+    assert!(written.contains("alias = \"ff\" # short"), "{written}");
+    assert!(
+        written.contains("arguments = [\"--private-window\"]"),
+        "{written}"
+    );
+    assert!(written.contains("run-as-administrator = true"), "{written}");
+    assert!(!written.contains("working-directory"), "{written}");
+    assert!(!written.contains("MOZ_ENABLE_WAYLAND"), "{written}");
+    assert!(
+        written.contains("[[commands.\"apps:firefox\".presets]]\nname = \"Home\"\nenvironment = { LANG = \"de_DE.UTF-8\" }"),
+        "{written}"
+    );
+    let reread = CommandsFile::parse(&written).expect("parses");
+    let firefox = reread.command(&id("apps:firefox")).expect("has settings");
+    assert!(firefox.launch.default.administrator);
+    assert_eq!(firefox.launch.presets[0].name.as_deref(), Some("Home"));
+
+    // Clearing removes every launch key, and the table once it is empty.
+    let mut file = reread;
+    file.set_alias(&id("apps:firefox"), None).expect("removed");
+    file.set_launch(&id("apps:firefox"), LaunchSettings::default())
+        .expect("cleared");
+    assert!(
+        !file.to_text().contains("apps:firefox"),
+        "{}",
+        file.to_text()
+    );
+
+    // Only applications have launch settings, and bad ones are refused.
+    assert!(matches!(
+        file.set_launch(&id("system:sleep"), LaunchSettings::default()),
+        Err(EditError::Malformed(_))
+    ));
+    let unnamed = LaunchSettings {
+        presets: vec![LaunchPreset::default()],
+        ..LaunchSettings::default()
+    };
+    assert_eq!(
+        file.set_launch(&id("apps:firefox"), unnamed),
+        Err(EditError::InvalidLaunch("Give the preset a name".into()))
+    );
+}

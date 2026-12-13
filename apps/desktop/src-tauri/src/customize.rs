@@ -13,6 +13,7 @@ use spellbar_builtins::customize::{
 };
 use spellbar_config::{ConfigStore, FileWatch, UserFile};
 use spellbar_core::protocol::Hotkey;
+use spellbar_core::providers::ApplicationsProvider;
 use spellbar_core::{ActionContext, ActionOutcome, Item, ItemId, ItemKind, SearchEngine};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
@@ -38,6 +39,7 @@ pub struct CustomizeRuntime {
 pub fn start(
     app: &AppHandle,
     engine: &Arc<SearchEngine>,
+    apps: &Arc<ApplicationsProvider>,
 ) -> Result<CustomizeRuntime, Box<dyn std::error::Error>> {
     let dir = app.path().app_config_dir()?;
     std::fs::create_dir_all(&dir)?;
@@ -52,6 +54,15 @@ pub fn start(
     let hotkeys = Arc::new(Hotkeys::new(app.clone()));
     let items = ItemSettings::install(&store, engine, Arc::clone(&hotkeys) as _);
     hotkeys.sync(&items.hotkeys(), false);
+    // How applications start (APP-2): Open, aliases and hotkeys all run Open.
+    apps.set_launch(store.read(CommandsFile::app_launch));
+    let weak_apps = Arc::downgrade(apps);
+    let weak_store = Arc::downgrade(&store);
+    store.on_change(move || {
+        if let (Some(apps), Some(store)) = (weak_apps.upgrade(), weak_store.upgrade()) {
+            apps.set_launch(store.read(CommandsFile::app_launch));
+        }
+    });
 
     // After the engine took the change (ItemSettings listens first): re-register hotkeys and
     // let the bar search again, so new aliases, favorites and hotkeys show right away.

@@ -310,6 +310,10 @@ fn wait_for_launch(name: &str, receiver: &mpsc::Receiver<Option<String>>) -> Res
     }
 }
 
+pub(crate) fn can_run_elevated(_app: &AppEntry) -> bool {
+    false
+}
+
 pub(crate) fn launch(app: &AppEntry, options: &LaunchOptions) -> Result<()> {
     if options.elevated {
         return Err(Error::unsupported("running apps as administrator on macOS"));

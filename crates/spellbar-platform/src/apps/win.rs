@@ -577,6 +577,10 @@ fn activate_packaged_for(app: &AppEntry, target: OpenTarget<'_>) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn can_run_elevated(app: &AppEntry) -> bool {
+    app.kind == AppKind::Shortcut
+}
+
 pub(crate) fn launch(app: &AppEntry, options: &LaunchOptions) -> Result<()> {
     let _com = ComGuard::new();
     if app.kind == AppKind::Packaged {

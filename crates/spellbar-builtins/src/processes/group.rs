@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use spellbar_platform::apps::AppEntry;
 use spellbar_platform::processes::ProcessInfo;
 
 /// An application processes are grouped under.
@@ -70,41 +69,4 @@ fn same_folder(a: &ProcessInfo, b: &ProcessInfo) -> bool {
     }
 }
 
-/// Whether `process` runs the installed application `entry`.
-///
-/// On macOS a process runs an application when its executable is inside the application's
-/// bundle, helpers in nested bundles included. Elsewhere the process or executable name is
-/// matched against the application's ID, name and keywords, which list the executable its
-/// entry starts (`firefox`, `code`).
-pub fn is_app_process(entry: &AppEntry, process: &ProcessInfo) -> bool {
-    if let Some(exe) = &process.exe
-        && entry
-            .path
-            .extension()
-            .is_some_and(|extension| extension == "app")
-    {
-        return exe.starts_with(&entry.path);
-    }
-    let exe_name = process
-        .exe
-        .as_deref()
-        .and_then(Path::file_name)
-        .and_then(|name| name.to_str());
-    let names = [Some(process.name.as_str()), exe_name]
-        .into_iter()
-        .flatten()
-        .map(|name| name.strip_suffix(".exe").unwrap_or(name))
-        .filter(|name| !name.is_empty());
-    let id = entry.id.as_str();
-    let stem = id.strip_suffix(".desktop").unwrap_or(id);
-    let last = stem.rsplit('.').next().unwrap_or(stem);
-    names.into_iter().any(|name| {
-        name.eq_ignore_ascii_case(stem)
-            || name.eq_ignore_ascii_case(last)
-            || name.eq_ignore_ascii_case(&entry.name)
-            || entry
-                .keywords
-                .iter()
-                .any(|keyword| name.eq_ignore_ascii_case(keyword))
-    })
-}
+pub use spellbar_platform::apps::is_app_process;
