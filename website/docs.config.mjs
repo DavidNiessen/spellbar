@@ -36,6 +36,7 @@ export const sections = [
       { source: "docs/guide/emoji.md", slug: "docs/guide/emoji" },
       { source: "docs/guide/system.md", slug: "docs/guide/system" },
       { source: "docs/guide/utilities.md", slug: "docs/guide/utilities" },
+      { source: "docs/guide/notes-and-focus.md", slug: "docs/guide/notes-and-focus" },
       { source: "docs/guide/web-and-people.md", slug: "docs/guide/web-and-people" },
       { source: "docs/guide/developer-tools.md", slug: "docs/guide/developer-tools" },
       { source: "docs/guide/ai.md", slug: "docs/guide/ai" },

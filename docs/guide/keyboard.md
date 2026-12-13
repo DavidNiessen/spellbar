@@ -100,3 +100,17 @@ longer locks capitals); turning it off or quitting Spellbar gives it back.
 | ⌘⌫ | Delete |
 | ⌘I | Instructions for this chat |
 | ⌘⇧V | Attach the clipboard |
+
+## In a note window
+
+| Key | Action |
+| --- | --- |
+| ⌘↵ | Tick the tasks on the selected lines, or make them tasks |
+| ⌘N / ⌘⇧N | New note / the note in a new window |
+| ⌘⇧D | Today's daily note |
+| ⌘P | Find or create a note |
+| ⌘⇧P | Pin the note on top |
+| ⌘\ | Show or hide the list of notes |
+| ⌘E | Edit or preview |
+
+More in [notes](notes-and-focus.md#the-note-window).

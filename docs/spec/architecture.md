@@ -571,6 +571,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Settings pages (SYS-2) | System Settings panes through `x-apple.systempreferences:` URLs (System Preferences panes before macOS 13) | `ms-settings:` pages; Control Panel items and `.msc` tools through the shell | The desktop's settings app: `gnome-control-center`, `systemsettings`, `cinnamon-settings`, the Xfce dialogs | same |
 | Color picker (COLOR-1) | `NSColorSampler` (the system loupe) | The display under the pointer captured with GDI (`BitBlt`); Spellbar's own fullscreen loupe window | The monitor under the pointer captured with `GetImage`; Spellbar's own fullscreen loupe window | Screenshot portal `PickColor`; not available without the portal |
 | Notifications (TIMER-1) | `UNUserNotificationCenter` authorization (asked for when a countdown starts); unbundled development builds count as allowed; sent through the notification plugin | Always available (toasts); sent through the notification plugin | An owner of `org.freedesktop.Notifications` on the session bus, or an activatable one; sent by `spellbar-platform` over a kept connection, so failures are reported | same |
+| Do Not Disturb (FOCUS-1) | Not available: Focus modes have no public API for apps | Not available: Focus Assist has no public API for apps | GNOME: `org.gnome.desktop.notifications show-banners` through `gsettings`; other desktops have no shared setting | same |
 | Contacts (CONTACT-1) | Contacts framework (`CNContactStore`), permission asked on first use; needs `NSContactsUsageDescription` in `Info.plist`, without which the store reports itself unavailable instead of asking | `Windows.ApplicationModel.Contacts` (`ContactManager`); Windows gives the People store only to packaged apps, so unpackaged builds report it unavailable and point to vCard folders | Evolution Data Server over D-Bus (`org.gnome.evolution.dataserver.Sources5` and `AddressBook10`, highest version found), which also holds GNOME online accounts | same |
 | Calendars (CAL-1) | EventKit (`EKEventStore`), full access asked on first use (`requestFullAccessToEvents` on macOS 14, the older request before); `NSCalendarsFullAccessUsageDescription` / `NSCalendarsUsageDescription` in `Info.plist` | `Windows.ApplicationModel.Appointments` (`AppointmentManager`), the same packaging limit as contacts | Evolution Data Server (`Calendar8`), occurrences asked for with an `occur-in-time-range?` query, time zones from `GetTimezone` | same |
 
@@ -713,6 +714,36 @@ host trait, so the desktop app only supplies the selection, clipboard, bar and n
   (the alert window where no notification can be shown, see below) and keeps the tray title
   and tooltip on the next timer to end. Typing `timer 10m tea` in the bar answers inline with
   the end time.
+- **Notes** (NOTE-1, `spellbar_builtins::notes`): every Markdown file (`.md`, `.markdown`)
+  in the notes folder is a note, its ID the path relative to the folder with `/`. The folder
+  is `[notes] folder`, else `notes/` in the data folder; `spellbar-config`'s folder watcher
+  follows edits from other programs (debounced, dot-files skipped) and a rescan reports
+  changed and removed IDs to open note windows. Notes deeper than six folders, larger than
+  2 MB or past the 5,000th are left out. Titles come from the first line of text, so an
+  untitled note (`Untitled.md`) is renamed after its title on its first save; pins live in
+  `notes.json` in the data folder and follow renames. Daily notes are `Daily/YYYY-MM-DD.md`.
+  Root search matches titles (`[notes] in-root`), the `n` scope and Search Notes match the
+  text too; copy as HTML and export render with `pulldown-cmark`. Note windows (`notes.html`,
+  labels `notes` and `notes-N`) use a CodeMirror 6 editor that styles Markdown as it is
+  typed (headings, emphasis, code, task boxes that tick on click or ⌘↵) and save 600 ms after
+  typing stops, on blur and on close; a pinned note's window floats above others.
+- **Focus** (FOCUS-1, `spellbar_builtins::focus`): a session has a goal, a planned length
+  (pause and extend change when it ends) and optionally a preset. The running session and
+  the last 1,000 ended ones are in `focus.json` in the data folder, so a session survives a
+  restart. A one-second ticker checks the front window (`spellbar-platform::window`) against
+  the preset: apps match by name, ID, `WM_CLASS` instance or executable (a `.desktop` suffix
+  ignored), sites by the browser window's host as context awareness finds it (the history
+  for the title, else a domain or known site name in the title). Block presets nudge on what
+  they list; allow presets on everything else except the system's own apps and allowed
+  sites. A blocked app is minimized, asked to quit or only noted (`[focus] blocked-apps`).
+  Each time a blocked app or site comes to the front counts as a distraction; while it stays
+  in front, the reminder comes again every minute. Nothing is filtered on the
+  network: site blocking is a reminder in the focus bar. The focus bar (`focus-bar`, 380 px
+  wide, always on top, sized to its content) shows the goal, the time left and pause, +5 min
+  and end, and the note about a blocked app with Quit and Allow; with the bar off, nudges
+  are HUD messages. Do Not Disturb (see the table) is turned on at the start where the system
+  allows it and put back as it was at the end; a completed session sends a notification.
+  `focus 45m write` and `focus on write` answer inline in the bar.
 - **Color picker** (COLOR-1): a pick goes through the platform's picker (see the table). On
   Windows and X11 the captured pixels reach the loupe window through the `media:` scheme
   (`media:picker/<generation>`, raw RGBA) and the window answers with the chosen point;
@@ -1349,7 +1380,8 @@ search history and remembered arguments).
 | Data | Where | Format |
 | --- | --- | --- |
 | Settings, hotkeys, aliases, quicklinks, snippets, workflows, installed plugin list | config folder | TOML, hot reloaded, per-OS sections `[os.macos]`, `[os.windows]`, `[os.linux]` |
-| Notes | notes folder | Markdown files |
+| Notes | notes folder (`[notes] folder`, else the data folder's `notes/`); pins in the data folder, `notes.json` | Markdown files; JSON |
+| Focus sessions and history | data folder, `focus.json` | JSON |
 | Frecency, history, clipboard | data folder | SQLite |
 | Timers, picked colors | data folder, `timers.json`, `colors.json` | JSON |
 | File index | data folder, `file-index.bin` | own binary snapshot, checked with BLAKE3 |
@@ -1438,6 +1470,12 @@ its problem and left out.
 `temperature` (0 to 2) and `tools` (tool keys; every tool when absent). Settings › AI writes
 it.
 
+**Focus presets** (`focus-presets.json`, FOCUS-1) holds `presets`, each with `id`, `name`,
+`mode` (`"block"` or `"allow"`), `categories` (built-in lists: `social`, `video`, `news`,
+`games`, `shopping`, `chat`), `apps` (names or IDs) and `sites` (domains; a pasted URL keeps
+its host). A new file starts with Deep Work and Deep Work, No Chat. Settings › Focus writes
+it; hand edits apply at once, also to a running session.
+
 **AI providers** (`ai-providers.json`, AI-7) holds `providers` (each with `id`, `name`,
 `kind`: `openai`, `anthropic`, `ollama` or `lmStudio`, `baseUrl` and `model`) and `features`,
 which maps a feature (`chat`, `quick-ai`, `commands`, `translate`) to a provider's `id`.
@@ -1497,6 +1535,10 @@ unknown keys survive, and the file is created with a commented header. Keys, all
 | `[files] contents-in-root` | `false`; root search also lists files whose contents match, through the system's index (FILE-6) |
 | `[automations] shortcuts-in-root` | `true`; on macOS every shortcut is a command in root search (SYS-3) |
 | `[window-management] gap` | pixels around windows Spellbar moves (0–64) |
+| `[notes] folder`, `in-root` | `""`: `notes/` in the data folder, else a folder (absolute or `~`); `true`: note titles in root search (NOTE-1) |
+| `[focus] default-minutes`, `preset` | 25 (1–720); `"deep-work"`, a preset's ID in `focus-presets.json` or `"none"` (FOCUS-1) |
+| `[focus] blocked-apps` | `"minimize"` (and offer to quit), `"quit"` or `"warn"` |
+| `[focus] do-not-disturb`, `focus-bar` | `true`: turn on Do Not Disturb during sessions where the system allows it; `true`: show the floating focus bar |
 | `[ai] download-model` | `false`; download the recommended model when no chat model is installed (asked during onboarding) |
 | `[ai] model` | `""`: the best installed model; else a manifest ID |
 | `[ai] context-length` | 8192 tokens (1024–131072), never more than the model was trained for |
