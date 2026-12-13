@@ -75,10 +75,8 @@ impl<W: Write> Writer<W> {
     }
 }
 
-/// Writes the model to `path`.
-pub fn write(path: &Path) -> io::Result<()> {
-    let vocabulary = vocabulary();
-    let n_vocab = vocabulary.len() as u64;
+/// The tensors of the model: names and dimensions.
+fn tensors(n_vocab: u64) -> Vec<(String, Vec<u64>)> {
     let mut tensors: Vec<(String, Vec<u64>)> = vec![
         ("token_embd.weight".into(), vec![EMBED, n_vocab]),
         ("output_norm.weight".into(), vec![EMBED]),
@@ -98,13 +96,43 @@ pub fn write(path: &Path) -> io::Result<()> {
             (name("ffn_down"), vec![FEED_FORWARD, EMBED]),
         ]);
     }
+    tensors
+}
 
+/// Writes the model to `path`.
+pub fn write(path: &Path) -> io::Result<()> {
+    let vocabulary = vocabulary();
+    let tensors = tensors(vocabulary.len() as u64);
     let mut bytes = Vec::new();
     let mut w = Writer { out: &mut bytes };
     w.out.write_all(b"GGUF")?;
     w.u32(3)?;
     w.u64(tensors.len() as u64)?;
     w.u64(17)?;
+    metadata(&mut w, &vocabulary)?;
+
+    let mut offset = 0u64;
+    let mut sizes = Vec::new();
+    for (name, dims) in &tensors {
+        w.string(name)?;
+        w.u32(u32::try_from(dims.len()).unwrap_or(0))?;
+        for dim in dims {
+            w.u64(*dim)?;
+        }
+        w.u32(0)?; // F32
+        w.u64(offset)?;
+        let size = dims.iter().product::<u64>() * 4;
+        sizes.push(size);
+        offset += size.div_ceil(ALIGNMENT) * ALIGNMENT;
+    }
+    pad(&mut bytes);
+    weights(&mut bytes, &tensors, &sizes);
+    std::fs::write(path, bytes)
+}
+
+/// The 17 key-value pairs: the architecture, its sizes and the tokenizer.
+fn metadata<W: Write>(w: &mut Writer<W>, vocabulary: &[(String, f32, i32)]) -> io::Result<()> {
+    let n_vocab = vocabulary.len() as u64;
     w.kv_string("general.architecture", "llama")?;
     w.kv_string("general.name", "Spellbar tiny test model")?;
     w.kv_u32("general.alignment", u32::try_from(ALIGNMENT).unwrap_or(32))?;
@@ -128,19 +156,19 @@ pub fn write(path: &Path) -> io::Result<()> {
     w.key("tokenizer.ggml.tokens", 9)?;
     w.u32(8)?;
     w.u64(n_vocab)?;
-    for (token, _, _) in &vocabulary {
+    for (token, _, _) in vocabulary {
         w.string(token)?;
     }
     w.key("tokenizer.ggml.scores", 9)?;
     w.u32(6)?;
     w.u64(n_vocab)?;
-    for (_, score, _) in &vocabulary {
+    for (_, score, _) in vocabulary {
         w.out.write_all(&score.to_le_bytes())?;
     }
     w.key("tokenizer.ggml.token_type", 9)?;
     w.u32(5)?;
     w.u64(n_vocab)?;
-    for (_, _, kind) in &vocabulary {
+    for (_, _, kind) in vocabulary {
         w.out.write_all(&kind.to_le_bytes())?;
     }
     w.kv_u32("tokenizer.ggml.bos_token_id", 1)?;
@@ -150,26 +178,13 @@ pub fn write(path: &Path) -> io::Result<()> {
         "{% for message in messages %}{{'<|im_start|>' + message['role'] + '\n' + \
          message['content'] + '<|im_end|>' + '\n'}}{% endfor %}{% if add_generation_prompt \
          %}{{ '<|im_start|>assistant\n' }}{% endif %}",
-    )?;
+    )
+}
 
-    let mut offset = 0u64;
-    let mut sizes = Vec::new();
-    for (name, dims) in &tensors {
-        w.string(name)?;
-        w.u32(u32::try_from(dims.len()).unwrap_or(0))?;
-        for dim in dims {
-            w.u64(*dim)?;
-        }
-        w.u32(0)?; // F32
-        w.u64(offset)?;
-        let size = dims.iter().product::<u64>() * 4;
-        sizes.push(size);
-        offset += size.div_ceil(ALIGNMENT) * ALIGNMENT;
-    }
-    pad(&mut bytes);
-
+/// Random weights (norms are 1), each tensor padded to the alignment.
+fn weights(bytes: &mut Vec<u8>, tensors: &[(String, Vec<u64>)], sizes: &[u64]) {
     let mut seed = 0x2545_f491_4f6c_dd1d_u64;
-    for ((name, _), size) in tensors.iter().zip(sizes) {
+    for ((name, _), size) in tensors.iter().zip(sizes.iter().copied()) {
         let norm = name.contains("norm");
         for _ in 0..size / 4 {
             let value = if norm {
@@ -184,9 +199,8 @@ pub fn write(path: &Path) -> io::Result<()> {
             };
             bytes.extend_from_slice(&value.to_le_bytes());
         }
-        pad(&mut bytes);
+        pad(bytes);
     }
-    std::fs::write(path, bytes)
 }
 
 fn pad(bytes: &mut Vec<u8>) {
