@@ -42,7 +42,7 @@ describe("desktop widgets", () => {
     await user.click(await screen.findByRole("button", { name: "Lock" }));
     await waitFor(() => expect(backend.savedLayout().desktop[0]?.locked).toBe(true));
     // Locked: no toolbar, and the pointer does not move it.
-    await waitFor(() => expect(screen.queryByRole("toolbar")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Lock" })).toBeNull());
     fireEvent.pointerDown(screen.getByText("Up Next"), { button: 0 });
     expect(backend.drags()).toEqual([]);
   });
@@ -56,6 +56,18 @@ describe("desktop widgets", () => {
     await waitFor(() =>
       expect(screen.getByText("This widget is no longer on the desktop")).toBeTruthy(),
     );
+  });
+
+  it("resize from the keyboard through the widget's sizes", async () => {
+    const { backend, user } = desktop();
+    const handle = await screen.findByRole("slider", { name: "Size of Up Next" });
+    expect(handle.getAttribute("aria-valuetext")).toBe("medium");
+    handle.focus();
+    await user.keyboard("{ArrowRight}");
+    await waitFor(() => expect(backend.savedLayout().desktop[0]?.placement.size).toBe("large"));
+    await user.keyboard("{Home}");
+    await waitFor(() => expect(backend.savedLayout().desktop[0]?.placement.size).toBe("small"));
+    expect(screen.getByRole("main", { name: "Up Next widget" })).toBeTruthy();
   });
 
   it("resize to the nearest size the widget has", () => {
@@ -91,9 +103,7 @@ describe("the dock", () => {
     await user.click(screen.getByRole("button", { name: "Move to the next edge" }));
     await waitFor(() => expect(backend.savedLayout().dock.edge).toBe("left"));
     await waitFor(() =>
-      expect(
-        screen.getByRole("toolbar", { name: "Widget dock" }).getAttribute("aria-orientation"),
-      ).toBe("vertical"),
+      expect(screen.getByRole("main", { name: "Widget dock" }).dataset.vertical).toBe("true"),
     );
   });
 
@@ -101,13 +111,13 @@ describe("the dock", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { view } = dock(true);
     await waitFor(() => expect(view.container.querySelector("[data-edge]")).not.toBeNull());
-    expect(screen.queryByRole("toolbar")).toBeNull();
+    expect(screen.queryByRole("main")).toBeNull();
     const sliver = view.container.querySelector("[data-edge]") as HTMLElement;
     fireEvent.pointerEnter(sliver);
-    const strip = await screen.findByRole("toolbar", { name: "Widget dock" });
+    const strip = await screen.findByRole("main", { name: "Widget dock" });
     fireEvent.pointerLeave(strip);
     act(() => vi.advanceTimersByTime(HIDE_AFTER_MS + 10));
-    await waitFor(() => expect(screen.queryByRole("toolbar")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("main")).toBeNull());
   });
 
   it("removes widgets and closes", async () => {

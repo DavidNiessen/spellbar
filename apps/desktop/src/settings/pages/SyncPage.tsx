@@ -854,6 +854,7 @@ function BackupsSection({
         <div className={styles.inline}>
           <NumberField
             id="backups-interval"
+            label="Back up every so many hours"
             value={settings.backups.intervalHours}
             min={1}
             max={168}
@@ -876,6 +877,7 @@ function BackupsSection({
         <div className={styles.inline}>
           <NumberField
             id="backups-keep-last"
+            label="Newest backups to keep"
             value={settings.backups.keepLast}
             min={1}
             max={1000}
@@ -884,6 +886,7 @@ function BackupsSection({
           />
           <NumberField
             id="backups-days"
+            label="Days to keep a backup of each day"
             value={settings.backups.days}
             min={0}
             max={365}
@@ -892,6 +895,7 @@ function BackupsSection({
           />
           <NumberField
             id="backups-weeks"
+            label="Weeks to keep a backup of each week"
             value={settings.backups.weeks}
             min={0}
             max={520}

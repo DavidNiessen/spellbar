@@ -482,7 +482,7 @@
 }
 
 .testStep[data-status="running"] .testMark {
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
 }
 
 .testStep[data-status="pending"] {
@@ -576,9 +576,14 @@
 
 /* Combinations, after the rules they refine. */
 
-.listRow[data-off] .listIcon,
-.listRow[data-off] .listText {
+/* A workflow that is off: its switch says so; the row only steps back, its text still
+   readable (WCAG AA), so it is not dimmed with opacity. */
+.listRow[data-off] .listIcon {
   opacity: 0.55;
+}
+
+.listRow[data-off] .listName {
+  color: var(--g-text-secondary);
 }
 
 .createRow .input {

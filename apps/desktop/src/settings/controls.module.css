@@ -90,7 +90,7 @@
   padding: 1px var(--g-space-2);
   border-radius: var(--g-radius-sm);
   background: var(--g-accent-soft);
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
   font-weight: var(--g-weight-medium);
 }
 
@@ -98,7 +98,7 @@
   padding: 0;
   border: none;
   background: none;
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
   font: inherit;
   cursor: pointer;
 }
@@ -362,7 +362,7 @@
 }
 
 .banner[data-tone="info"] > svg {
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
 }
 
 .banner p {

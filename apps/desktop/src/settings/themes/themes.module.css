@@ -216,7 +216,7 @@
 
 .check {
   flex: none;
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
 }
 
 .cardActions {

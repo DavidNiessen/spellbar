@@ -39,12 +39,15 @@
   transition: opacity var(--g-duration-fast) var(--g-ease-standard);
 }
 
-.window:hover .toolbar {
+/* Shown on hover, and while the keyboard is in the window, so focus is never invisible. */
+.window:hover .toolbar,
+.window:focus-within .toolbar {
   opacity: 1;
 }
 
 .toolbar button {
-  height: 20px;
+  min-width: 24px;
+  height: 24px;
   padding: 0 6px;
   border: 1px solid var(--g-panel-border);
   border-radius: var(--g-radius-sm);
@@ -56,15 +59,21 @@
 }
 
 .toolbar button[aria-pressed="true"] {
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
+}
+
+.toolbar button:focus-visible {
+  outline: 2px solid var(--g-accent);
+  outline-offset: 1px;
 }
 
 .resize {
   position: absolute;
   right: 2px;
   bottom: 2px;
-  width: 14px;
-  height: 14px;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
   border-right: 2px solid var(--g-text-tertiary);
   border-bottom: 2px solid var(--g-text-tertiary);
   border-bottom-right-radius: 4px;
@@ -73,7 +82,13 @@
   transition: opacity var(--g-duration-fast) var(--g-ease-standard);
 }
 
-.window:hover .resize {
+.resize:focus-visible {
+  outline: 2px solid var(--g-accent);
+  outline-offset: 1px;
+}
+
+.window:hover .resize,
+.window:focus-within .resize {
   opacity: 1;
 }
 

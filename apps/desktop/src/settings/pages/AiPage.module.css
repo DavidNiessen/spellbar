@@ -64,7 +64,7 @@
   padding: 0;
   border: none;
   background: transparent;
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
   font: inherit;
   cursor: pointer;
 }

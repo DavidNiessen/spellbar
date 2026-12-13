@@ -312,6 +312,8 @@ export interface NumberFieldProps {
   value: number;
   min: number;
   max: number;
+  /** The field's name, when its row's label does not name it (several fields in a row). */
+  label?: string;
   /** Unit shown after the field, such as "px". */
   unit?: string;
   /** Saves a value; resolves to an error message when it was refused. */
@@ -331,6 +333,7 @@ export function NumberField({
   value,
   min,
   max,
+  label,
   unit,
   onCommit,
   describedBy,
@@ -365,6 +368,7 @@ export function NumberField({
         className={styles.number}
         inputMode="numeric"
         value={text}
+        aria-label={label}
         aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
         onChange={(event) => {

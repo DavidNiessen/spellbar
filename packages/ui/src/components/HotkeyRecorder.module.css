@@ -35,7 +35,7 @@
 }
 
 .recording {
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
   font-size: var(--g-text-sm);
   font-weight: var(--g-weight-medium);
 }
@@ -43,7 +43,7 @@
 .placeholder {
   overflow: hidden;
   padding-left: var(--g-space-1);
-  color: var(--g-text-placeholder);
+  color: var(--g-text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

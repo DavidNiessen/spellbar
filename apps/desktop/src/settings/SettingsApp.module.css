@@ -104,7 +104,7 @@
   height: 22px;
   border-radius: 6px;
   background: var(--g-accent-soft);
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
 }
 
 .main {

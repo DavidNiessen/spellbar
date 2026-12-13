@@ -909,8 +909,8 @@
 }
 
 .storeBadge[data-tone="accent"] {
-  background: var(--g-accent-soft);
-  color: var(--g-accent);
+  background: var(--g-tag-purple);
+  color: var(--g-tag-purple-text);
 }
 
 .storeBadge[data-tone="warning"] {

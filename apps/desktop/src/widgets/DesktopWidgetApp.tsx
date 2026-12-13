@@ -1,4 +1,11 @@
-import { type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Backend } from "../ipc/backend";
 import type { DesktopWidgetState, WidgetSize } from "../ipc/types";
 import { CanvasFrame } from "./CanvasFrame";
@@ -60,7 +67,7 @@ export function DesktopWidgetApp({ backend, instance }: DesktopWidgetAppProps) {
   const content = contents.get(instance) ?? null;
   const size = preview ?? placement.size;
 
-  const startDrag = (event: PointerEvent<HTMLDivElement>) => {
+  const startDrag = (event: PointerEvent<HTMLElement>) => {
     if (locked || event.button !== 0) return;
     if ((event.target as HTMLElement).closest("button, iframe, [data-resize]")) return;
     void backend.dragDesktopWidget(instance);
@@ -85,14 +92,39 @@ export function DesktopWidgetApp({ backend, instance }: DesktopWidgetAppProps) {
       void backend.updateDesktopWidget(instance, { size: preview, level: null, locked: null });
     setPreview(null);
   };
+  // The keyboard's way to resize: arrows step through the widget's sizes, Home and End jump
+  // to the smallest and largest.
+  const sizes = [...(info?.sizes ?? [placement.size])].sort(
+    (a, b) => SIZE_COLUMNS[a] - SIZE_COLUMNS[b],
+  );
+  const resizeByKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const at = sizes.indexOf(placement.size);
+    const next =
+      event.key === "ArrowRight" || event.key === "ArrowUp"
+        ? sizes[at + 1]
+        : event.key === "ArrowLeft" || event.key === "ArrowDown"
+          ? sizes[at - 1]
+          : event.key === "Home"
+            ? sizes[0]
+            : event.key === "End"
+              ? sizes.at(-1)
+              : undefined;
+    if (!["ArrowRight", "ArrowUp", "ArrowLeft", "ArrowDown", "Home", "End"].includes(event.key))
+      return;
+    event.preventDefault();
+    if (next && next !== placement.size)
+      void backend.updateDesktopWidget(instance, { size: next, level: null, locked: null });
+  };
 
   return (
-    <div
+    <main
       className={styles.window}
+      aria-label={`${title} widget`}
       data-locked={locked || undefined}
       data-resizing={preview ? size : undefined}
       onPointerDown={startDrag}
     >
+      <h1 className="visually-hidden">{`${title} widget`}</h1>
       <div className={styles.card} style={{ width: sizeWidth(size) }}>
         <WidgetCard
           id={`${instance}-card`}
@@ -115,7 +147,7 @@ export function DesktopWidgetApp({ backend, instance }: DesktopWidgetAppProps) {
       </div>
       {locked ? null : (
         <>
-          <div className={styles.toolbar} role="toolbar" aria-label={`${title} widget`}>
+          <div className={styles.toolbar}>
             <button
               type="button"
               aria-pressed={level === "desktop"}
@@ -156,10 +188,13 @@ export function DesktopWidgetApp({ backend, instance }: DesktopWidgetAppProps) {
               className={styles.resize}
               data-resize
               role="slider"
-              tabIndex={-1}
+              tabIndex={0}
               aria-label={`Size of ${title}`}
               aria-valuetext={size}
               aria-valuenow={SIZE_COLUMNS[size]}
+              aria-valuemin={SIZE_COLUMNS[sizes[0] ?? size]}
+              aria-valuemax={SIZE_COLUMNS[sizes.at(-1) ?? size]}
+              onKeyDown={resizeByKey}
               onPointerDown={startResize}
               onPointerMove={moveResize}
               onPointerUp={endResize}
@@ -168,6 +203,6 @@ export function DesktopWidgetApp({ backend, instance }: DesktopWidgetAppProps) {
           ) : null}
         </>
       )}
-    </div>
+    </main>
   );
 }

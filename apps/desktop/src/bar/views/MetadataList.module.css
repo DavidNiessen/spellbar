@@ -29,7 +29,7 @@
 }
 
 .row a {
-  color: var(--g-accent);
+  color: var(--g-accent-strong);
   text-decoration: none;
   cursor: pointer;
 }
