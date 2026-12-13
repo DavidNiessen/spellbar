@@ -170,20 +170,24 @@ impl Store {
     }
 
     /// Forgets everything learned about an item (BAR-3 "reset ranking"): its frecency for all
-    /// prefixes and its global usage.
+    /// prefixes, its global usage and what was learned about it in contexts.
     pub fn reset_item(&self, item_id: &str) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM frecency WHERE item_id = ?1", [item_id])?;
         tx.execute("DELETE FROM item_usage WHERE item_id = ?1", [item_id])?;
+        tx.execute("DELETE FROM context_usage WHERE item_id = ?1", [item_id])?;
         tx.commit()?;
         Ok(())
     }
 
-    /// Forgets all frecency and usage data.
+    /// Forgets all frecency, usage and context data, and the dismissed quick key
+    /// suggestions: ranking starts over as on a new install.
     pub fn reset_all(&self) -> Result<()> {
-        self.conn()
-            .execute_batch("DELETE FROM frecency; DELETE FROM item_usage;")?;
+        self.conn().execute_batch(
+            "DELETE FROM frecency; DELETE FROM item_usage; DELETE FROM context_usage;
+             DELETE FROM dismissed_quick_keys;",
+        )?;
         Ok(())
     }
 
