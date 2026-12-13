@@ -3,6 +3,7 @@
 //! broken stream with `Last-Event-ID`, sessions that end, and the DELETE at the end.
 
 use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write as _;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -44,7 +45,7 @@ impl TestServer {
         std::thread::spawn(move || {
             for stream in listener.incoming().map_while(Result::ok) {
                 let state = Arc::clone(&shared);
-                std::thread::spawn(move || handle(stream, &state));
+                std::thread::spawn(move || handle(&stream, &state));
             }
         });
         Self { url, state }
@@ -120,12 +121,13 @@ fn read_request(stream: &TcpStream) -> Option<Request> {
 fn respond(mut stream: &TcpStream, status: &str, headers: &[(&str, &str)], body: &str) {
     let mut head = format!("HTTP/1.1 {status}\r\n");
     for (name, value) in headers {
-        head.push_str(&format!("{name}: {value}\r\n"));
+        let _ = write!(head, "{name}: {value}\r\n");
     }
-    head.push_str(&format!(
+    let _ = write!(
+        head,
         "Content-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
-    ));
+    );
     let _ = stream.write_all(head.as_bytes());
     let _ = stream.write_all(body.as_bytes());
     let _ = stream.flush();
@@ -137,7 +139,7 @@ fn open_stream(mut stream: &TcpStream, session: Option<&str>) {
         "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n",
     );
     if let Some(session) = session {
-        head.push_str(&format!("Mcp-Session-Id: {session}\r\n"));
+        let _ = write!(head, "Mcp-Session-Id: {session}\r\n");
     }
     head.push_str("Connection: close\r\n\r\n");
     let _ = stream.write_all(head.as_bytes());
@@ -147,26 +149,35 @@ fn open_stream(mut stream: &TcpStream, session: Option<&str>) {
 fn event(mut stream: &TcpStream, id: Option<&str>, data: Option<&Value>) {
     let mut text = String::new();
     if let Some(id) = id {
-        text.push_str(&format!("id: {id}\n"));
+        let _ = writeln!(text, "id: {id}");
     }
     match data {
-        Some(data) => text.push_str(&format!("data: {data}\n\n")),
+        Some(data) => {
+            let _ = write!(text, "data: {data}\n\n");
+        }
         None => text.push_str("data:\n\n"),
     }
     let _ = stream.write_all(text.as_bytes());
     let _ = stream.flush();
 }
 
-fn result(id: &Value, result: Value) -> Value {
+fn result(id: &Value, result: &Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "result": result })
 }
 
 fn text_result(id: &Value, text: &str) -> Value {
-    result(id, json!({ "content": [{ "type": "text", "text": text }] }))
+    result(
+        id,
+        &json!({ "content": [{ "type": "text", "text": text }] }),
+    )
 }
 
-fn handle(stream: TcpStream, state: &Mutex<State>) {
-    let Some(request) = read_request(&stream) else {
+#[expect(
+    clippy::too_many_lines,
+    reason = "the whole test server, one branch per case"
+)]
+fn handle(stream: &TcpStream, state: &Mutex<State>) {
+    let Some(request) = read_request(stream) else {
         return;
     };
     let lock = || state.lock().expect("unpoisoned");
@@ -187,7 +198,7 @@ fn handle(stream: TcpStream, state: &Mutex<State>) {
                 let _ = listener.shutdown(Shutdown::Both);
             }
             drop(state);
-            respond(&stream, "200 OK", &[], "");
+            respond(stream, "200 OK", &[], "");
         }
         "GET" => {
             let last = request.headers.get("last-event-id").cloned();
@@ -200,18 +211,18 @@ fn handle(stream: TcpStream, state: &Mutex<State>) {
             state.log.push(line);
             if !state.get_stream && last.is_none() {
                 drop(state);
-                return respond(&stream, "405 Method Not Allowed", &[], "");
+                return respond(stream, "405 Method Not Allowed", &[], "");
             }
             if session.is_none() || session != state.session {
                 drop(state);
-                return respond(&stream, "404 Not Found", &[], "");
+                return respond(stream, "404 Not Found", &[], "");
             }
             if let Some(last) = last {
                 let replay = state.replays.remove(&last);
                 drop(state);
-                open_stream(&stream, None);
+                open_stream(stream, None);
                 if let Some(replay) = replay {
-                    event(&stream, Some("r2"), Some(&replay));
+                    event(stream, Some("r2"), Some(&replay));
                 }
                 return;
             }
@@ -220,8 +231,8 @@ fn handle(stream: TcpStream, state: &Mutex<State>) {
                 .listeners
                 .push(stream.try_clone().expect("cloned stream"));
             drop(state);
-            open_stream(&stream, None);
-            event(&stream, Some(&id), None);
+            open_stream(stream, None);
+            event(stream, Some(&id), None);
             // The connection stays open in `listeners`.
         }
         "POST" => {
@@ -233,7 +244,7 @@ fn handle(stream: TcpStream, state: &Mutex<State>) {
                 lock()
                     .log
                     .push(format!("answered {}", id.as_str().unwrap_or_default()));
-                return respond(&stream, "202 Accepted", &[], "");
+                return respond(stream, "202 Accepted", &[], "");
             };
             if method == "initialize" {
                 let mut state = lock();
@@ -244,14 +255,14 @@ fn handle(stream: TcpStream, state: &Mutex<State>) {
                 drop(state);
                 let answer = result(
                     &id,
-                    json!({
+                    &json!({
                         "protocolVersion": message["params"]["protocolVersion"],
                         "capabilities": { "tools": { "listChanged": true } },
                         "serverInfo": { "name": "http-test", "version": "1.0.0" }
                     }),
                 );
                 return respond(
-                    &stream,
+                    stream,
                     "200 OK",
                     &[
                         ("Content-Type", "application/json"),
@@ -265,7 +276,7 @@ fn handle(stream: TcpStream, state: &Mutex<State>) {
                 if session.is_none() || session != state.session {
                     state.log.push(format!("404 {method}"));
                     drop(state);
-                    return respond(&stream, "404 Not Found", &[], "");
+                    return respond(stream, "404 Not Found", &[], "");
                 }
                 assert_eq!(
                     request
@@ -277,20 +288,20 @@ fn handle(stream: TcpStream, state: &Mutex<State>) {
                 state.log.push(format!("POST {method}"));
             }
             if id.is_null() {
-                return respond(&stream, "202 Accepted", &[], "");
+                return respond(stream, "202 Accepted", &[], "");
             }
             match method.as_str() {
                 "ping" => respond(
-                    &stream,
+                    stream,
                     "200 OK",
                     &[("Content-Type", "application/json")],
-                    &result(&id, json!({})).to_string(),
+                    &result(&id, &json!({})).to_string(),
                 ),
                 "tools/list" => {
-                    open_stream(&stream, None);
-                    event(&stream, Some("l1"), None);
+                    open_stream(stream, None);
+                    event(stream, Some("l1"), None);
                     event(
-                        &stream,
+                        stream,
                         Some("l2"),
                         Some(
                             &json!({ "jsonrpc": "2.0", "method": "notifications/message",
@@ -298,16 +309,16 @@ fn handle(stream: TcpStream, state: &Mutex<State>) {
                         ),
                     );
                     event(
-                        &stream,
+                        stream,
                         Some("l3"),
                         Some(&json!({ "jsonrpc": "2.0", "id": "srv-1", "method": "ping" })),
                     );
                     event(
-                        &stream,
+                        stream,
                         Some("l4"),
                         Some(&result(
                             &id,
-                            json!({ "tools": [
+                            &json!({ "tools": [
                                 { "name": "echo", "description": "Answers its text",
                                   "inputSchema": { "type": "object" } },
                                 { "name": "resume", "description": "Breaks its stream",
@@ -320,9 +331,9 @@ fn handle(stream: TcpStream, state: &Mutex<State>) {
                     let arguments = &message["params"]["arguments"];
                     match message["params"]["name"].as_str().unwrap_or_default() {
                         "echo" => {
-                            open_stream(&stream, None);
+                            open_stream(stream, None);
                             event(
-                                &stream,
+                                stream,
                                 Some("c1"),
                                 Some(&text_result(
                                     &id,
@@ -335,8 +346,8 @@ fn handle(stream: TcpStream, state: &Mutex<State>) {
                             lock()
                                 .replays
                                 .insert("r1".into(), text_result(&id, "resumed"));
-                            open_stream(&stream, None);
-                            event(&stream, Some("r1"), None);
+                            open_stream(stream, None);
+                            event(stream, Some("r1"), None);
                             let _ = stream.shutdown(Shutdown::Both);
                         }
                         "announce" => {
@@ -354,7 +365,7 @@ fn handle(stream: TcpStream, state: &Mutex<State>) {
                                 );
                             }
                             respond(
-                                &stream,
+                                stream,
                                 "200 OK",
                                 &[("Content-Type", "application/json")],
                                 &text_result(&id, &format!("told {}", listeners.len())).to_string(),
@@ -368,14 +379,14 @@ fn handle(stream: TcpStream, state: &Mutex<State>) {
                             }
                             drop(state);
                             respond(
-                                &stream,
+                                stream,
                                 "200 OK",
                                 &[("Content-Type", "application/json")],
                                 &text_result(&id, "expired").to_string(),
                             );
                         }
                         other => respond(
-                            &stream,
+                            stream,
                             "200 OK",
                             &[("Content-Type", "application/json")],
                             &json!({ "jsonrpc": "2.0", "id": id, "error": {
@@ -385,7 +396,7 @@ fn handle(stream: TcpStream, state: &Mutex<State>) {
                     }
                 }
                 _ => respond(
-                    &stream,
+                    stream,
                     "200 OK",
                     &[("Content-Type", "application/json")],
                     &json!({ "jsonrpc": "2.0", "id": id, "error": {
@@ -394,7 +405,7 @@ fn handle(stream: TcpStream, state: &Mutex<State>) {
                 ),
             }
         }
-        _ => respond(&stream, "405 Method Not Allowed", &[], ""),
+        _ => respond(stream, "405 Method Not Allowed", &[], ""),
     }
 }
 

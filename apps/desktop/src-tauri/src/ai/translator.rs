@@ -130,30 +130,33 @@ fn take_target() -> TranslatorTarget {
 /// Opens the translator with `text` (into `target` this time), or with the text selected in
 /// the application in front when `text` is `None`. Must not run on the main thread.
 pub fn open_with(app: &AppHandle, text: Option<String>, target: Option<String>) {
-    let target = match text {
-        Some(text) => TranslatorTarget {
-            text: Some(text),
-            from: Some("bar".into()),
+    if let Some(text) = text {
+        return open(
+            app,
+            TranslatorTarget {
+                text: Some(text),
+                from: Some("bar".into()),
+                target,
+            },
+        );
+    }
+    crate::bar::hide(app);
+    std::thread::sleep(FOCUS_RETURN_DELAY);
+    // The user asked to translate, as with Translate Selection: copying the selection is
+    // allowed when the system offers no other way to read it.
+    let selection = selected_text(Fallback::CopyShortcut)
+        .inspect_err(|error| log::debug!("no selection for the translator: {error}"))
+        .ok()
+        .flatten()
+        .filter(|text| !text.trim().is_empty());
+    open(
+        app,
+        TranslatorTarget {
+            from: selection.as_ref().map(|_| "selection".into()),
+            text: selection,
             target,
         },
-        None => {
-            crate::bar::hide(app);
-            std::thread::sleep(FOCUS_RETURN_DELAY);
-            // The user asked to translate, as with Translate Selection: copying the selection
-            // is allowed when the system offers no other way to read it.
-            let selection = selected_text(Fallback::CopyShortcut)
-                .inspect_err(|error| log::debug!("no selection for the translator: {error}"))
-                .ok()
-                .flatten()
-                .filter(|text| !text.trim().is_empty());
-            TranslatorTarget {
-                from: selection.as_ref().map(|_| "selection".into()),
-                text: selection,
-                target,
-            }
-        }
-    };
-    open(app, target);
+    );
 }
 
 /// Shows the window at `target`, creating it if needed.

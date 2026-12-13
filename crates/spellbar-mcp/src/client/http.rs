@@ -374,53 +374,47 @@ impl Shared {
         let mut retry = DEFAULT_RETRY;
         let mut tries = 0;
         loop {
-            match reader.next_event() {
-                Ok(Some(event)) => {
-                    if let Some(event_id) = event.id {
-                        last_event = Some(event_id);
-                    }
-                    if let Some(wait) = event.retry {
-                        retry = wait.min(MAX_RETRY);
-                    }
-                    if !event.data.is_empty() {
-                        tries = 0;
-                        self.dispatch_data(&event.data);
-                        if self.answered(id) {
-                            // The server closes the stream after the response; reading
-                            // stops here either way.
-                            return;
-                        }
-                    }
+            let Ok(Some(event)) = reader.next_event() else {
+                // The stream ended or broke: resume it, unless the answer came.
+                if self.answered(id) || self.closed.load(Ordering::Relaxed) {
+                    return;
                 }
-                Ok(None) | Err(_) => {
-                    if self.answered(id) || self.closed.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    let Some(resume) = last_event.clone() else {
-                        return self.fail(
-                            id,
-                            McpError::Transport(
-                                "The server ended the stream without an answer".into(),
-                            ),
-                        );
-                    };
-                    tries += 1;
-                    if tries > RESUME_TRIES {
-                        return self.fail(
-                            id,
-                            McpError::Transport("The stream broke and could not be resumed".into()),
-                        );
-                    }
-                    std::thread::sleep(retry);
-                    if self.answered(id) {
-                        return;
-                    }
-                    match self.resume(&resume) {
-                        Ok(body) => reader = EventReader::new(body.into_reader()),
-                        Err(error) => {
-                            log::debug!("could not resume the MCP stream: {error}");
-                        }
-                    }
+                let Some(resume) = last_event.clone() else {
+                    return self.fail(
+                        id,
+                        McpError::Transport("The server ended the stream without an answer".into()),
+                    );
+                };
+                tries += 1;
+                if tries > RESUME_TRIES {
+                    return self.fail(
+                        id,
+                        McpError::Transport("The stream broke and could not be resumed".into()),
+                    );
+                }
+                std::thread::sleep(retry);
+                if self.answered(id) {
+                    return;
+                }
+                match self.resume(&resume) {
+                    Ok(body) => reader = EventReader::new(body.into_reader()),
+                    Err(error) => log::debug!("could not resume the MCP stream: {error}"),
+                }
+                continue;
+            };
+            if let Some(event_id) = event.id {
+                last_event = Some(event_id);
+            }
+            if let Some(wait) = event.retry {
+                retry = wait.min(MAX_RETRY);
+            }
+            if !event.data.is_empty() {
+                tries = 0;
+                self.dispatch_data(&event.data);
+                if self.answered(id) {
+                    // The server closes the stream after the response; reading stops here
+                    // either way.
+                    return;
                 }
             }
         }

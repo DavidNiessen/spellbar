@@ -629,7 +629,9 @@ impl Provider for TranslateProvider {
     }
 }
 
-/// The built-in AI commands: Ask AI, AI Chat, the writing tools and Manage AI Commands.
+/// The built-in AI commands: Ask AI, AI Chat, Translate, Translator, the writing tools and
+/// Manage AI Commands.
+#[expect(clippy::too_many_lines, reason = "a list: one entry per command")]
 pub fn commands(ai: &Arc<Ai>) -> CommandsProvider {
     let ask = Arc::clone(ai);
     let chat = Arc::clone(ai);
