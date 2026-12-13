@@ -45,6 +45,7 @@ mod snippets;
 mod state;
 mod store;
 mod text;
+mod themes;
 mod timers;
 mod tray;
 mod widgets;
@@ -119,6 +120,8 @@ fn run(initial: Option<cli::Invocation>) {
             notifications::init(app.handle());
             let state = state::AppState::initialize(app.handle())?;
             app.manage(state);
+            // Before the bar, whose first paint uses the theme file.
+            app.manage(themes::ThemesRuntime::start(app.handle())?);
 
             bar::create(app.handle())?;
             hud::create(app.handle())?;

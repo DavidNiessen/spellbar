@@ -181,6 +181,8 @@ impl Default for OfficialSource {
 pub struct MarketPaths {
     /// Installed plugins, one folder per plugin ID.
     pub plugins: PathBuf,
+    /// Installed themes, one folder per theme ID with its `theme.json`.
+    pub themes: PathBuf,
     /// Catalogues, clones, packages and assets.
     pub cache: PathBuf,
 }
@@ -466,6 +468,7 @@ impl Market {
         };
         market.load_cached();
         market.clean_staging();
+        market.clean_theme_staging();
         market
     }
 
@@ -657,8 +660,9 @@ impl Market {
             .ok_or_else(|| MarketError(format!("{name} was not added")))
     }
 
-    /// Removes an added marketplace. Its plugins are uninstalled when `uninstall`, and
-    /// otherwise kept as direct installs from the same source.
+    /// Removes an added marketplace. Its plugins and themes are uninstalled when
+    /// `uninstall`, and otherwise kept as direct installs from the same source. Returns the
+    /// plugins uninstalled.
     pub fn remove_marketplace(
         &self,
         name: &str,
@@ -680,9 +684,23 @@ impl Market {
             for id in &plugins {
                 self.uninstall(id)?;
             }
+            let themes: Vec<PluginId> = lock_file
+                .themes
+                .iter()
+                .filter(|(_, install)| install.marketplace.as_deref() == Some(name))
+                .map(|(id, _)| id.clone())
+                .collect();
+            for id in &themes {
+                self.uninstall_theme(id)?;
+            }
         }
         self.broker.update_lock(|lock_file| {
             lock_file.marketplaces.remove(name);
+            for install in lock_file.themes.values_mut() {
+                if install.marketplace.as_deref() == Some(name) {
+                    install.marketplace = None;
+                }
+            }
             for plugin in lock_file.plugins.values_mut() {
                 if let Some(install) = &mut plugin.install
                     && install.marketplace.as_deref() == Some(name)
@@ -871,6 +889,13 @@ impl Market {
                 Err(error) => problems.push(format!("plugins[{index}] ({}): {error}", entry.id)),
             }
         }
+        let mut themes = Vec::new();
+        for (index, entry) in manifest.themes.iter().enumerate() {
+            match self.read_theme_entry(origin, entry, &partial) {
+                Ok(listed) => themes.push(listed),
+                Err(error) => problems.push(format!("themes[{index}] ({}): {error}", entry.id)),
+            }
+        }
         let catalogue = Catalogue {
             schema: None,
             format: FORMAT_VERSION,
@@ -890,6 +915,7 @@ impl Market {
             },
             generated: jiff::Timestamp::now().to_string(),
             plugins,
+            themes,
             revoked: manifest.revoked.clone(),
         };
         fs::write(partial.join(CATALOGUE_FILE), catalogue.to_json())?;
@@ -1030,20 +1056,33 @@ impl Market {
             reference: reference.cloned(),
             commit: commit.cloned(),
         };
+        let (files, entry_source) = self.pinned_files(source, path)?;
+        let Files::Origin(origin, folder) = &files else {
+            unreachable!("pinned files are in a repository")
+        };
+        let manifest = read_manifest(origin, folder)?;
+        Ok((manifest, files, entry_source, None))
+    }
+
+    /// The folder `path` of the repository `source`, at its commit.
+    fn pinned_files(
+        &self,
+        source: GitSource,
+        path: Option<&String>,
+    ) -> Result<(Files, EntrySource), MarketError> {
         let snapshot = self.snapshot(&source)?;
         let folder = match path {
             Some(path) => repository_path(path).map_err(MarketError)?,
             None => String::new(),
         };
         let origin = Origin::Git(Box::new(snapshot));
-        let manifest = read_manifest(&origin, &folder)?;
         let entry_source = EntrySource::Git {
-            url: source.url.clone(),
-            reference: source.reference.clone(),
+            url: source.url,
+            reference: source.reference,
             commit: origin.commit(),
             path: (!folder.is_empty()).then(|| folder.clone()),
         };
-        Ok((manifest, Files::Origin(origin, folder), entry_source, None))
+        Ok((Files::Origin(origin, folder), entry_source))
     }
 
     /// A snapshot of `source`: from the cache when it pins a commit that is there.
@@ -2211,6 +2250,10 @@ pub fn capability_diff(granted: &Capabilities, declared: &Capabilities) -> Capab
         .collect();
     CapabilityDiff { added, removed }
 }
+
+#[path = "market_themes.rs"]
+mod themes;
+pub use themes::{InstalledTheme, ThemeDetail, ThemeListing};
 
 #[cfg(test)]
 #[path = "market_tests.rs"]

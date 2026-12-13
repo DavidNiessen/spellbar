@@ -1,0 +1,641 @@
+/* Themes: the live preview, the gallery in Settings › Appearance, the editor and the store. */
+
+/* --- The preview ------------------------------------------------------------------- */
+
+.stageSlot {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.stageBox {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--g-radius-md);
+  box-shadow: inset 0 0 0 1px var(--g-separator);
+}
+
+.stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.preview {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--g-text-primary);
+  font-family: var(--g-font-sans);
+  font-size: var(--g-text-md);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* A desktop behind the panels, so translucency and blur show. */
+.wallpaper {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 18% 22%, #f4b6c2 0, transparent 38%),
+    radial-gradient(circle at 82% 30%, #9ad0f5 0, transparent 42%),
+    radial-gradient(circle at 60% 88%, #b8e6b0 0, transparent 40%),
+    linear-gradient(135deg, #f7efe5, #dfe7f5);
+}
+
+.wallpaper[data-appearance="dark"] {
+  background:
+    radial-gradient(circle at 18% 22%, #5b2a63 0, transparent 40%),
+    radial-gradient(circle at 82% 30%, #1d4f7a 0, transparent 44%),
+    radial-gradient(circle at 60% 88%, #1f5a43 0, transparent 40%),
+    linear-gradient(135deg, #15151d, #10202e);
+}
+
+.previewStack {
+  position: absolute;
+  inset: 40px 32px;
+  display: flex;
+  gap: 28px;
+  justify-content: center;
+}
+
+.previewBar,
+.previewForm {
+  display: flex;
+  height: 440px;
+  filter: drop-shadow(0 18px 40px rgb(0 0 0 / 0.28));
+}
+
+.previewBar {
+  width: 620px;
+}
+
+.previewForm {
+  width: 420px;
+}
+
+/* The panels as the bar draws them over a translucent material. */
+.previewBar > main,
+.previewForm > main {
+  background: var(--g-panel-translucent);
+  backdrop-filter: blur(var(--preview-blur, 24px)) saturate(1.4);
+}
+
+/* --- Theme cards --------------------------------------------------------------------- */
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: var(--g-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-2);
+  padding: var(--g-space-2);
+  border: 0;
+  border-radius: var(--g-radius-md);
+  background: var(--g-surface);
+  box-shadow: inset 0 0 0 1px var(--g-separator);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.card[data-current] {
+  box-shadow:
+    inset 0 0 0 2px var(--g-accent),
+    0 0 0 3px var(--g-accent-soft);
+}
+
+.cardButton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-2);
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--g-radius-md) - 2px);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: default;
+}
+
+.cardButton:focus-visible {
+  outline: 2px solid var(--g-accent);
+  outline-offset: 2px;
+}
+
+/* A miniature bar in the theme's colors. */
+.mini {
+  display: flex;
+  gap: 2px;
+  height: 76px;
+  overflow: hidden;
+  border-radius: calc(var(--g-radius-md) - 2px);
+}
+
+.miniHalf {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 8px;
+  background: var(--g-panel);
+}
+
+.miniSearch {
+  height: 8px;
+  width: 70%;
+  border-radius: 4px;
+  background: var(--g-text-primary);
+  opacity: 0.85;
+}
+
+.miniRow {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+.miniRow[data-selected] {
+  background: var(--g-row-selected);
+}
+
+.miniDot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--g-accent);
+}
+
+.miniLine {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--g-text-secondary);
+}
+
+.cardName {
+  display: flex;
+  gap: var(--g-space-1);
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--g-space-1);
+  font-weight: var(--g-weight-medium);
+}
+
+.cardName > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 var(--g-space-1);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-xs);
+}
+
+.check {
+  flex: none;
+  color: var(--g-accent);
+}
+
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-1);
+  padding: 0 var(--g-space-1) var(--g-space-1);
+}
+
+.cardActions button {
+  padding: 2px var(--g-space-2);
+  font-size: var(--g-text-xs);
+}
+
+.badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--g-kbd-bg);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-xs);
+  line-height: 18px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-2);
+  align-items: center;
+  margin-bottom: var(--g-space-3);
+}
+
+.toolbar .spacer {
+  flex: 1;
+}
+
+.toolbar h2 {
+  margin: 0 var(--g-space-1);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+  font-weight: var(--g-weight-semibold);
+}
+
+.broken {
+  margin: var(--g-space-3) 0 0;
+  padding: var(--g-space-3) var(--g-space-4);
+  border-radius: var(--g-radius-md);
+  background: var(--g-surface);
+  box-shadow: inset 0 0 0 1px var(--g-separator);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+}
+
+.broken ul {
+  margin: var(--g-space-1) 0 0;
+  padding-left: var(--g-space-5);
+}
+
+.broken li {
+  color: var(--g-danger);
+}
+
+/* --- The editor ---------------------------------------------------------------------- */
+
+.editor {
+  container-type: inline-size;
+}
+
+.editorHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-2);
+  align-items: center;
+  margin-bottom: var(--g-space-3);
+}
+
+.editorHeader h2 {
+  flex: 1 1 160px;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--g-text-lg);
+  font-weight: var(--g-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editorLayout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-4);
+}
+
+/* The preview stays in view while the controls scroll under it. */
+.editorPreview {
+  position: sticky;
+  top: calc(var(--g-space-6) * -1);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-2);
+  padding: var(--g-space-2) 0;
+  background: var(--g-panel);
+}
+
+.previewControls {
+  display: flex;
+  gap: var(--g-space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.editorControls {
+  min-width: 0;
+}
+
+@container (min-width: 900px) {
+  .editorLayout {
+    flex-direction: row-reverse;
+    align-items: flex-start;
+  }
+
+  .editorPreview {
+    flex: 1;
+    top: 0;
+  }
+
+  .editorControls {
+    flex: 0 0 360px;
+  }
+}
+
+.colorRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--g-space-3);
+  align-items: center;
+  padding: var(--g-space-2) var(--g-space-4);
+}
+
+.colorRow + .colorRow {
+  border-top: 1px solid var(--g-separator);
+}
+
+.colorLabel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.colorLabel label {
+  font-weight: var(--g-weight-medium);
+}
+
+.colorLabel span {
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-xs);
+}
+
+.colorControl {
+  display: flex;
+  gap: var(--g-space-1);
+  align-items: center;
+}
+
+.swatch {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  border-radius: var(--g-radius-sm);
+  background-image:
+    linear-gradient(45deg, #ccc 25%, transparent 25%),
+    linear-gradient(-45deg, #ccc 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #ccc 75%),
+    linear-gradient(-45deg, transparent 75%, #ccc 75%);
+  background-position:
+    0 0,
+    0 4px,
+    4px -4px,
+    -4px 0;
+  background-size: 8px 8px;
+  box-shadow: inset 0 0 0 1px var(--g-panel-border);
+}
+
+.swatch > span {
+  position: absolute;
+  inset: 0;
+}
+
+.swatch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: default;
+}
+
+.swatch:focus-within {
+  outline: 2px solid var(--g-accent);
+  outline-offset: 1px;
+}
+
+.colorText {
+  width: 132px;
+  height: 28px;
+  padding: 0 var(--g-space-2);
+  border: 0;
+  border-radius: var(--g-radius-sm);
+  background: var(--g-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--g-panel-border);
+  color: var(--g-text-primary);
+  font-family: var(--g-font-mono);
+  font-size: var(--g-text-sm);
+}
+
+.colorText[data-derived] {
+  color: var(--g-text-tertiary);
+}
+
+.colorText[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--g-danger);
+}
+
+.iconButton {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: var(--g-radius-sm);
+  background: none;
+  color: var(--g-text-secondary);
+  cursor: default;
+}
+
+.iconButton:hover {
+  background: var(--g-row-hover);
+  color: var(--g-text-primary);
+}
+
+.iconButton:focus-visible {
+  outline: 2px solid var(--g-accent);
+}
+
+.iconButton:disabled {
+  opacity: 0.4;
+}
+
+.contrasts {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.contrast {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--g-kbd-bg);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-xs);
+  line-height: 18px;
+}
+
+.contrast[data-level="pass"] {
+  color: var(--g-success);
+}
+
+.contrast[data-level="warning"] {
+  color: var(--g-warning);
+}
+
+.contrast[data-level="error"] {
+  background: color-mix(in srgb, var(--g-danger) 14%, transparent);
+  color: var(--g-danger);
+}
+
+.field {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--g-space-2);
+  border: 0;
+  border-radius: var(--g-radius-sm);
+  background: var(--g-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--g-panel-border);
+  color: var(--g-text-primary);
+  font: inherit;
+  font-size: var(--g-text-sm);
+}
+
+.field:focus-visible,
+.colorText:focus-visible {
+  outline: 2px solid var(--g-accent);
+  outline-offset: 1px;
+}
+
+textarea.field {
+  height: auto;
+  min-height: 72px;
+  padding: var(--g-space-2);
+  font-family: var(--g-font-mono);
+  resize: vertical;
+}
+
+.slider {
+  display: flex;
+  gap: var(--g-space-2);
+  align-items: center;
+}
+
+.slider input {
+  width: 140px;
+  accent-color: var(--g-accent);
+}
+
+.slider output {
+  min-width: 44px;
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.problems {
+  margin: 0;
+  padding: var(--g-space-3) var(--g-space-4) var(--g-space-3) var(--g-space-8);
+  font-size: var(--g-text-sm);
+}
+
+.problems li[data-severity="error"] {
+  color: var(--g-danger);
+}
+
+.problems li[data-severity="warning"] {
+  color: var(--g-text-secondary);
+}
+
+.editorActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-2);
+  justify-content: flex-end;
+  margin-bottom: var(--g-space-6);
+}
+
+.shots {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--g-space-2);
+  margin: var(--g-space-2) 0;
+}
+
+.shots img {
+  width: 100%;
+  border-radius: var(--g-radius-sm);
+  box-shadow: inset 0 0 0 1px var(--g-separator);
+}
+
+.submission {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-2);
+  width: min(560px, 80vw);
+  max-height: 70vh;
+  overflow-y: auto;
+  font-size: var(--g-text-sm);
+}
+
+.submission label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--g-text-secondary);
+}
+
+.folderRow {
+  display: flex;
+  gap: var(--g-space-2);
+}
+
+/* --- The store ----------------------------------------------------------------------- */
+
+.storeTheme {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-4);
+}
+
+.storeThemeHeader {
+  display: flex;
+  gap: var(--g-space-3);
+  align-items: center;
+}
+
+.storeThemeHeader > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.storeThemeHeader h2 {
+  margin: 0;
+  font-size: var(--g-text-lg);
+}
+
+.storeThemeHeader p {
+  margin: 2px 0 0;
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+}
+
+.editorButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-2);
+  margin-left: auto;
+}

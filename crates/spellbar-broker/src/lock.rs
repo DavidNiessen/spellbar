@@ -24,6 +24,13 @@
 //! capabilities = { network = ["api.example.com"], clipboard = ["write"] }
 //! source = "user"
 //! approved-at = 1765530000000
+//!
+//! [themes."acme.midnight"]
+//! version = "1.0.0"
+//! installed-at = 1765530000000
+//! marketplace = "acme-tools"
+//! source = { type = "git", url = "https://github.com/acme/spellbar-plugins.git", path = "themes/midnight" }
+//! resolved = { commit = "3f9c2e1…", sha256 = "…" }
 //! ```
 //!
 //! Until this file existed, approvals lived in `plugin-grants.json` in the data folder. The
@@ -64,6 +71,10 @@ pub struct PluginsLock {
     /// plugins).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub plugins: BTreeMap<PluginId, LockedPlugin>,
+    /// Themes installed from marketplaces, by ID (EXT-10). Themes are data: they ask for
+    /// nothing, so they have no approvals.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub themes: BTreeMap<PluginId, Install>,
 }
 
 impl Default for PluginsLock {
@@ -72,6 +83,7 @@ impl Default for PluginsLock {
             version: LOCK_FORMAT,
             marketplaces: BTreeMap::new(),
             plugins: BTreeMap::new(),
+            themes: BTreeMap::new(),
         }
     }
 }

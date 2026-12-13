@@ -111,6 +111,7 @@ impl Fixture {
     fn paths(root: &Path) -> MarketPaths {
         MarketPaths {
             plugins: root.join("data/plugins"),
+            themes: root.join("data/themes"),
             cache: root.join("cache"),
         }
     }
@@ -759,4 +760,196 @@ fn locations_resolve_against_their_catalogue() {
         resolve_location("/cache/acme/index.json", "./assets/icon.png"),
         Path::new("/cache/acme/assets/icon.png").to_string_lossy()
     );
+}
+
+fn theme_file(id: &str, version: &str, text: &str) -> String {
+    json!({
+        "format": 1,
+        "id": id,
+        "name": "Midnight",
+        "version": version,
+        "author": "Acme",
+        "description": "Deep blue.",
+        "license": "MIT",
+        "colors": { "dark": { "panel": "#0c1120", "text": text, "textSecondary": "#9fb0d6", "accent": "#38bdf8" } }
+    })
+    .to_string()
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one flow from listing to uninstalling"
+)]
+fn themes_from_a_git_marketplace() {
+    let fixture = Fixture::new();
+    let repo_path = fixture.path("acme.git");
+    let repo = bare_repo(&repo_path);
+    let manifest = json!({
+        "name": "acme-tools",
+        "title": "Acme Tools",
+        "owner": { "name": "Acme" },
+        "themes": [
+            { "id": "acme.midnight", "source": "themes/midnight" },
+            { "id": "acme.unreadable", "source": "themes/unreadable" },
+            { "id": "acme.missing", "source": "themes/missing" },
+            { "id": "acme.other", "source": "themes/midnight" }
+        ]
+    })
+    .to_string();
+    let files = |version: &str| -> Vec<(String, String)> {
+        vec![
+            ("spellbar-marketplace.json".into(), manifest.clone()),
+            (
+                "themes/midnight/theme.json".into(),
+                theme_file("acme.midnight", version, "#e6edff"),
+            ),
+            ("themes/midnight/README.md".into(), "# Midnight".into()),
+            ("themes/midnight/metadata/1.png".into(), "png".into()),
+            (
+                "themes/unreadable/theme.json".into(),
+                theme_file("acme.unreadable", "1.0.0", "#1a1f2e"),
+            ),
+        ]
+    };
+    let first = commit(&repo, &files("1.0.0"), "first");
+    let url = format!("file://{}", repo_path.display());
+    let info = fixture
+        .market
+        .add_marketplace(&url, Path::new("/"))
+        .expect("add");
+    // Unreadable text, a missing file and a wrong ID are left out with the reason.
+    assert_eq!(info.problems.len(), 3, "{:?}", info.problems);
+    assert!(info.problems[0].contains("colors.dark.text: contrast on the panel"));
+    assert!(info.problems[1].contains("theme.json is missing"));
+    assert!(info.problems[2].contains("has the ID acme.midnight, not acme.other"));
+
+    let listings = fixture.market.theme_listings();
+    assert_eq!(listings.len(), 1);
+    let listing = &listings[0];
+    assert_eq!(listing.entry.id, id("acme.midnight"));
+    assert_eq!(listing.entry.appearances, ["dark"]);
+    assert_eq!(listing.entry.swatches[0][2], "#38bdf8");
+    assert!(listing.installed.is_none());
+    let detail = fixture
+        .market
+        .theme_detail("acme-tools", &id("acme.midnight"))
+        .expect("detail");
+    assert_eq!(detail.readme.as_deref(), Some("# Midnight"));
+    assert_eq!(detail.screenshots.len(), 1);
+    assert!(detail.text.contains("\"acme.midnight\""));
+    assert!(matches!(detail.trust, Trust::Marketplace { .. }));
+
+    // Install.
+    let installed = fixture
+        .market
+        .install_theme("acme-tools", &id("acme.midnight"))
+        .expect("install");
+    assert_eq!(installed.version, "1.0.0");
+    assert!(installed.file.is_file());
+    assert_eq!(
+        installed.file,
+        fixture.path("data/themes/acme.midnight/theme.json")
+    );
+    assert!(installed.pinned.starts_with("commit "));
+    let lock_file = fixture.broker.plugins_lock();
+    let record = &lock_file.themes[&id("acme.midnight")];
+    assert_eq!(
+        record.resolved.commit.as_deref(),
+        Some(first.to_hex().to_string().as_str())
+    );
+    assert_eq!(
+        record.source,
+        LockedSource::Git {
+            url: repo_path.to_string_lossy().into_owned(),
+            reference: None,
+            path: Some("themes/midnight".into())
+        }
+    );
+    assert!(fixture.market.theme_listings()[0].installed_here);
+
+    // A newer version is an update.
+    commit(&repo, &files("1.1.0"), "second");
+    fixture.market.refresh("acme-tools").expect("refresh");
+    assert!(fixture.market.theme_listings()[0].update);
+    assert_eq!(
+        fixture.market.installed_themes()[0].update.as_deref(),
+        Some("1.1.0")
+    );
+    fixture
+        .market
+        .install_theme("acme-tools", &id("acme.midnight"))
+        .expect("update");
+    let read = fs::read_to_string(fixture.path("data/themes/acme.midnight/theme.json"))
+        .expect("installed file");
+    assert!(read.contains("1.1.0"));
+    assert!(fixture.market.installed_themes()[0].update.is_none());
+
+    // A catalogue copy that was changed is refused.
+    let cached = fixture.path("cache/marketplaces/acme-tools/themes/acme.midnight/theme.json");
+    fs::write(&cached, theme_file("acme.midnight", "9.0.0", "#ffffff")).expect("tamper");
+    let refused = fixture
+        .market
+        .install_theme("acme-tools", &id("acme.midnight"))
+        .expect_err("tampered");
+    assert!(refused.0.contains("SHA-256"), "{refused}");
+
+    // Uninstall, and uninstall with the marketplace.
+    fixture
+        .market
+        .uninstall_theme(&id("acme.midnight"))
+        .expect("uninstall");
+    assert!(!fixture.path("data/themes/acme.midnight").exists());
+    assert!(fixture.market.installed_themes().is_empty());
+    assert!(
+        fixture
+            .market
+            .uninstall_theme(&id("acme.midnight"))
+            .is_err()
+    );
+    fixture.market.refresh("acme-tools").expect("refresh");
+    fixture
+        .market
+        .install_theme("acme-tools", &id("acme.midnight"))
+        .expect("install again");
+    fixture
+        .market
+        .remove_marketplace("acme-tools", true)
+        .expect("remove");
+    assert!(fixture.market.installed_themes().is_empty());
+    assert!(fixture.market.theme_listings().is_empty());
+}
+
+#[test]
+fn a_theme_file_by_url_is_checked_against_its_sha256() {
+    let fixture = Fixture::new();
+    let folder = fixture.path("acme-folder");
+    fs::create_dir_all(&folder).expect("mkdir");
+    let text = theme_file("acme.midnight", "1.0.0", "#e6edff");
+    fs::write(folder.join("midnight.json"), &text).expect("write");
+    let sha = sha256_hex(text.as_bytes());
+    let manifest = |sha: &str| {
+        json!({
+            "name": "acme-tools", "title": "Acme Tools", "owner": { "name": "Acme" },
+            "themes": [{ "id": "acme.midnight", "source": { "type": "bundle", "url": "midnight.json", "sha256": sha } }]
+        })
+        .to_string()
+    };
+    fs::write(
+        folder.join("spellbar-marketplace.json"),
+        manifest(&"0".repeat(64)),
+    )
+    .expect("write");
+    let info = fixture
+        .market
+        .add_marketplace("./acme-folder", fixture.dir.path())
+        .expect("add");
+    assert!(info.problems[0].contains("SHA-256"), "{:?}", info.problems);
+    fs::write(folder.join("spellbar-marketplace.json"), manifest(&sha)).expect("write");
+    fixture.market.refresh("acme-tools").expect("refresh");
+    let installed = fixture
+        .market
+        .install_theme("acme-tools", &id("acme.midnight"))
+        .expect("install");
+    assert_eq!(installed.pinned, format!("sha256 {}", &sha[..12]));
 }

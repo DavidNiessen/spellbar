@@ -1,4 +1,3 @@
-import { applyAppearance, applyReducedMotion } from "@spellbar/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AlertApp } from "./alert/AlertApp";
@@ -9,6 +8,7 @@ import { HudApp } from "./hud/HudApp";
 import type { Backend } from "./ipc/backend";
 import { createMockBackend } from "./ipc/mock";
 import { createTauriBackend } from "./ipc/tauri";
+import { followLook } from "./look";
 import { PickerApp } from "./picker/PickerApp";
 import { DesktopWidgetApp } from "./widgets/DesktopWidgetApp";
 import { DockApp } from "./widgets/DockApp";
@@ -44,13 +44,11 @@ const backend: Backend =
         },
       });
 
-// The look the settings file asks for, then every change of it.
-let stopFollowing = applyAppearance(env.appearance.theme);
-applyReducedMotion(env.appearance.reduceMotion);
-backend.onAppearanceChanged((appearance) => {
-  stopFollowing();
-  stopFollowing = applyAppearance(appearance.theme);
-  applyReducedMotion(appearance.reduceMotion);
+// The look the settings file asks for (appearance and theme), then every change of it.
+followLook(env.appearance, env.themeSource, {
+  themeSource: (id) => backend.themeSource(id),
+  onLookChanged: (listener) => backend.onAppearanceChanged(listener),
+  onThemesChanged: (listener) => backend.onThemesChanged(listener),
 });
 
 if (env.view === "bar") {

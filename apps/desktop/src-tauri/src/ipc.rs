@@ -21,6 +21,7 @@ use crate::plugins::{self, PluginQuestion};
 use crate::privacy;
 use crate::settings::{CommandsChanged, SettingsChanged, ShowSettingsPage, ipc as settings};
 use crate::store::{self, StoreChanged, StoreTargetChanged};
+use crate::themes::{self, ThemesChanged};
 use crate::widgets::{self, CustomizeWidgets, WidgetsChanged};
 
 /// The bar became visible. The UI plays the show animation.
@@ -241,6 +242,18 @@ pub fn builder() -> Builder<tauri::Wry> {
             store::store_uninstall,
             store::store_installed,
             store::store_take_target,
+            store::themes::store_theme_detail,
+            store::themes::store_install_theme,
+            store::themes::store_uninstall_theme,
+            store::themes::store_installed_themes,
+            themes::themes_list,
+            themes::themes_source,
+            themes::themes_save,
+            themes::themes_delete,
+            themes::themes_import,
+            themes::themes_export,
+            themes::themes_prepare_submission,
+            themes::themes_pick_color,
             widgets::widget_row,
             widgets::widget_contents,
             widgets::set_widget_row,
@@ -301,7 +314,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             AiDownloadProgress,
             ChatStream,
             ChatsChanged,
-            ShowChat
+            ShowChat,
+            ThemesChanged
         ]);
 
     #[cfg(debug_assertions)]

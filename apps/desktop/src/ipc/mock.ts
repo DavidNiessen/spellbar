@@ -876,6 +876,8 @@ export function createMockBackend({
       });
     },
     onAppearanceChanged: () => () => {},
+    themeSource: async () => null,
+    onThemesChanged: () => () => {},
     iconUrl: iconDataUrl,
     mediaUrl: mediaDataUrl,
     openViews: () => views.size,

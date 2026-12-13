@@ -1,0 +1,52 @@
+{
+  "$schema": "https://davidniessen.github.io/spellbar/schemas/theme.v1.json",
+  "format": 1,
+  "id": "spellbar.paper",
+  "name": "Paper",
+  "version": "1.0.0",
+  "author": "Spellbar",
+  "description": "Warm paper and ink by day, a sepia study by night. Solid panels and a serif-free, bookish calm.",
+  "license": "MIT",
+  "colors": {
+    "light": {
+      "panel": "#f7f3ea",
+      "surface": "rgb(92 64 32 / 0.05)",
+      "surfaceRaised": "#fffdf8",
+      "border": "rgb(92 64 32 / 0.16)",
+      "separator": "rgb(92 64 32 / 0.12)",
+      "hover": "rgb(92 64 32 / 0.06)",
+      "selection": "rgb(166 98 40 / 0.16)",
+      "text": "#2b2118",
+      "textSecondary": "#5e5040",
+      "textTertiary": "#7a6a57",
+      "placeholder": "#857560",
+      "accent": "#a6501c",
+      "accentContrast": "#ffffff",
+      "success": "#3f7a2a",
+      "warning": "#93600c",
+      "danger": "#b3261e"
+    },
+    "dark": {
+      "panel": "#231d17",
+      "surface": "rgb(255 236 210 / 0.05)",
+      "surfaceRaised": "#2e261f",
+      "border": "rgb(255 236 210 / 0.12)",
+      "separator": "rgb(255 236 210 / 0.09)",
+      "hover": "rgb(255 236 210 / 0.06)",
+      "selection": "rgb(230 150 90 / 0.2)",
+      "text": "#f3e9dc",
+      "textSecondary": "#c9b9a5",
+      "textTertiary": "#a08f7b",
+      "placeholder": "#978672",
+      "accent": "#e8945a",
+      "accentContrast": "#24170d",
+      "success": "#8fcf6f",
+      "warning": "#e6b25a",
+      "danger": "#f08a7e"
+    }
+  },
+  "radius": { "panel": 12, "control": 6 },
+  "font": { "size": 14 },
+  "vibrancy": 0.2,
+  "density": "comfortable"
+}

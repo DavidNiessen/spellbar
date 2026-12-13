@@ -175,6 +175,107 @@
           }
         }
       }
+    },
+    "themes": {
+      "type": "object",
+      "description": "Themes installed from marketplaces (EXT-10), by ID.",
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["version", "installed-at", "source", "resolved"],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "installed-at": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "marketplace": {
+            "type": "string"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["type", "url"],
+                "properties": {
+                  "type": {
+                    "const": "git"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "A tag or branch."
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["type", "url"],
+                "properties": {
+                  "type": {
+                    "const": "bundle"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["type", "path"],
+                "properties": {
+                  "type": {
+                    "const": "path"
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          },
+          "resolved": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "commit": {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{40}$",
+                "description": "A full commit ID."
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "description": "SHA-256 in lowercase hexadecimal."
+              },
+              "tree-sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "description": "SHA-256 in lowercase hexadecimal."
+              }
+            }
+          },
+          "auto-update": {
+            "type": "boolean"
+          }
+        }
+      }
     }
   }
 }

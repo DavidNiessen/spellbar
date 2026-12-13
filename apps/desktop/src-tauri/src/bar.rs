@@ -59,12 +59,14 @@ pub fn initialization_script_with(
         || spellbar_builtins::general::Settings::default().appearance,
         |state| state.settings().appearance,
     );
+    let theme_source = crate::themes::source_of(app, &appearance.theme_id);
     let config = serde_json::json!({
         "view": view,
         "platform": platform,
         "vibrancy": cfg!(any(target_os = "macos", target_os = "windows"))
             && !matches!(view, "settings" | "onboarding" | "chat"),
         "appearance": appearance,
+        "themeSource": theme_source,
         "extra": extra,
     });
     format!("Object.defineProperty(window, '__SPELLBAR__', {{ value: Object.freeze({config}) }});")

@@ -1,8 +1,8 @@
-import { applyAppearance, applyReducedMotion } from "@spellbar/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { readEnv } from "../env";
 import { createMockOnboardingBackend } from "../ipc/mockOnboarding";
+import { followLook } from "../look";
 import "../styles/global.css";
 import { createTauriOnboardingBackend, type OnboardingBackend } from "./backend";
 import { isStepId } from "./flow";
@@ -30,13 +30,12 @@ const backend: OnboardingBackend =
         granted: (params.get("granted") ?? "").split(",").filter(isPermissionKind),
       });
 
-// The look the settings file asks for, then every change of it.
-let stopFollowing = applyAppearance(env.appearance.theme);
-applyReducedMotion(env.appearance.reduceMotion);
-backend.onSettingsChanged(({ settings }) => {
-  stopFollowing();
-  stopFollowing = applyAppearance(settings.appearance.theme);
-  applyReducedMotion(settings.appearance.reduceMotion);
+// The look the settings file asks for (appearance and theme), then every change of it.
+followLook(env.appearance, env.themeSource, {
+  themeSource: (id) => backend.themeSource(id),
+  onLookChanged: (listener) =>
+    backend.onSettingsChanged(({ settings }) => listener(settings.appearance)),
+  onThemesChanged: (listener) => backend.onThemesChanged(listener),
 });
 
 const container = document.getElementById("root");

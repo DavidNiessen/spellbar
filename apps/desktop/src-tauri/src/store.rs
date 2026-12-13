@@ -44,6 +44,10 @@ const OFFICIAL_INDEX_ENV: &str = "SPELLBAR_OFFICIAL_INDEX";
 #[cfg(debug_assertions)]
 const OFFICIAL_KEY_ENV: &str = "SPELLBAR_OFFICIAL_KEY";
 
+#[path = "store_themes.rs"]
+pub mod themes;
+use themes::StoreTheme;
+
 /// The store as the app runs it.
 #[derive(Debug)]
 pub struct StoreRuntime {
@@ -69,6 +73,10 @@ pub fn start(
             .app_data_dir()?
             .join(crate::plugins::INSTALLED_FOLDER),
         cache: app.path().app_cache_dir()?.join("store"),
+        themes: app
+            .path()
+            .app_data_dir()?
+            .join(crate::themes::THEMES_FOLDER),
     };
     std::fs::create_dir_all(&paths.plugins)?;
     let market = Market::new(
@@ -360,6 +368,8 @@ pub struct StoreCatalogue {
     pub listings: Vec<StoreListing>,
     /// The categories with listings.
     pub categories: Vec<String>,
+    /// Every theme of every marketplace.
+    pub themes: Vec<StoreTheme>,
 }
 
 /// What an install or update will do; the user agrees with `store_install`.
@@ -689,6 +699,12 @@ pub async fn store_catalogue(
                 .iter()
                 .map(category_name)
                 .collect(),
+            themes: store
+                .market
+                .theme_listings()
+                .into_iter()
+                .map(themes::theme)
+                .collect(),
         })
     })
     .await
@@ -984,6 +1000,7 @@ mod tests {
             MarketPaths {
                 plugins: dir.path().join("plugins"),
                 cache: dir.path().join("cache"),
+                themes: dir.path().join("themes"),
             },
             OfficialSource::default(),
             Arc::clone(&broker),

@@ -486,3 +486,31 @@ fn reads_and_edits_the_contact_and_calendar_settings() {
         Err(EditError::Invalid(_))
     ));
 }
+
+#[test]
+fn the_theme_is_chosen_by_id() {
+    let mut file = parse("[appearance]\ntheme = \"dark\"\n");
+    assert_eq!(file.settings().appearance.theme_id, DEFAULT_THEME_ID);
+    file.apply(&SettingChange::ThemeId("spellbar.paper".into()))
+        .expect("valid");
+    assert_eq!(
+        file.to_text(),
+        "[appearance]\ntheme = \"dark\"\ntheme-id = \"spellbar.paper\"\n"
+    );
+    assert_eq!(file.settings().appearance.theme_id, "spellbar.paper");
+    // The default theme leaves the file as it was.
+    file.apply(&SettingChange::ThemeId(DEFAULT_THEME_ID.into()))
+        .expect("valid");
+    assert_eq!(file.to_text(), "[appearance]\ntheme = \"dark\"\n");
+    // Something that is not a theme ID is refused and, by hand, reported.
+    assert!(
+        file.apply(&SettingChange::ThemeId("My Theme".into()))
+            .is_err()
+    );
+    let bad = parse("[appearance]\ntheme-id = \"My Theme\"\n");
+    assert_eq!(bad.settings().appearance.theme_id, DEFAULT_THEME_ID);
+    assert_eq!(bad.problems()[0].key, "appearance.theme-id");
+    assert!(is_theme_id("acme.midnight-blue"));
+    assert!(!is_theme_id("acme"));
+    assert!(!is_theme_id("acme.-x"));
+}

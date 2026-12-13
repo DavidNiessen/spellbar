@@ -41,6 +41,7 @@ const MIN_HEIGHT: f64 = 480.0;
 /// The pages of the window, as links and the command line name them.
 pub const PAGES: &[&str] = &[
     "general",
+    "appearance",
     "commands",
     "fallbacks",
     "clipboard",
@@ -159,6 +160,22 @@ impl SettingsRuntime {
             .unwrap_or_else(PoisonError::into_inner)
             .replace(settings)
     }
+}
+
+/// Writes `change` to the settings file, as the settings window would; the change is applied
+/// like any other edit of the file.
+pub fn change(
+    app: &AppHandle,
+    change: &spellbar_builtins::general::SettingChange,
+) -> Result<(), String> {
+    let state = app
+        .try_state::<crate::state::AppState>()
+        .ok_or("The app is not running yet")?;
+    state
+        .settings_runtime()
+        .store
+        .edit(|file| file.apply(change))
+        .map_err(|error| error.to_string())
 }
 
 /// Shows the settings window at `page` (or where it was), creating it if needed. Must not

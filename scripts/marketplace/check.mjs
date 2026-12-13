@@ -2,10 +2,10 @@
 // `pnpm marketplace:check`: the checks every submission to the official marketplace passes,
 // locally and in CI (.github/workflows/marketplace.yml runs exactly this).
 //
-//   pnpm marketplace:check                     every plugin of the catalogue
+//   pnpm marketplace:check                     every plugin and theme of the catalogue
 //   pnpm marketplace:check --base origin/master  only what changed since the base branch,
 //                                              with the capability diff against it
-//   pnpm marketplace:check --plugin acme.timer only these plugins (repeatable)
+//   pnpm marketplace:check --plugin acme.timer only these plugins or themes (repeatable)
 //
 // Options:
 //   --report <file>       write the Markdown report (the pull request comment) there
@@ -36,9 +36,11 @@ import {
   showFile,
 } from "./lib/git.mjs";
 import { checkPlugin } from "./lib/plugin.mjs";
+import { checkTheme, themeFolderProblems } from "./lib/theme.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const extensionsDir = join(repoRoot, "extensions");
+const themesDir = join(repoRoot, "themes");
 const codeownersFile = join(repoRoot, ".github", "CODEOWNERS");
 const cliBin = join(repoRoot, "packages", "cli", "bin", "spellbar-plugin.js");
 
@@ -50,6 +52,7 @@ const yellow = paint(33);
 const dim = paint(2);
 const bold = paint(1);
 const say = (text = "") => process.stdout.write(`${text}\n`);
+const counted = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 function parse() {
   const { values } = parseArgs({
@@ -155,6 +158,14 @@ async function main() {
         message: problem.message,
       });
     }
+    for (const problem of themeFolderProblems(catalogue, themesDir)) {
+      general.push({
+        severity: "error",
+        file: `themes/${problem.path}`,
+        rule: "catalogue",
+        message: problem.message,
+      });
+    }
     const block = codeownersBlock(catalogue);
     const current = existsSync(codeownersFile) ? readFileSync(codeownersFile, "utf8") : "";
     const wanted = withCodeownersBlock(current, block);
@@ -180,9 +191,13 @@ async function main() {
   const previousEntries = new Map(
     (previousCatalogue?.plugins ?? []).map((entry) => [entry.id, entry]),
   );
+  const themeEntries = catalogue?.themes ?? [];
   let selected = entries;
+  let selectedThemes = themeEntries;
   if (options.plugin?.length) {
-    const unknown = options.plugin.filter((id) => !entries.some((entry) => entry.id === id));
+    const unknown = options.plugin.filter(
+      (id) => ![...entries, ...themeEntries].some((entry) => entry.id === id),
+    );
     for (const id of unknown) {
       general.push({
         severity: "error",
@@ -191,6 +206,7 @@ async function main() {
       });
     }
     selected = entries.filter((entry) => options.plugin.includes(entry.id));
+    selectedThemes = themeEntries.filter((entry) => options.plugin.includes(entry.id));
   } else if (options.base) {
     const changed = changedPaths(repoRoot, options.base);
     const folders = new Set(
@@ -206,6 +222,20 @@ async function main() {
         toolingChanged ||
         folders.has(entry.id) ||
         JSON.stringify(previousEntries.get(entry.id)) !== JSON.stringify(entry),
+    );
+    const themeFolders = new Set(
+      changed.filter((path) => path.startsWith("themes/")).map((path) => path.split("/")[1]),
+    );
+    const previousThemes = new Map(
+      (previousCatalogue?.themes ?? []).map((entry) => [entry.id, entry]),
+    );
+    const themeToolingChanged =
+      toolingChanged || changed.some((path) => path.startsWith("packages/ui/src/theme/"));
+    selectedThemes = themeEntries.filter(
+      (entry) =>
+        themeToolingChanged ||
+        themeFolders.has(entry.id) ||
+        JSON.stringify(previousThemes.get(entry.id)) !== JSON.stringify(entry),
     );
   }
 
@@ -316,6 +346,41 @@ async function main() {
       rmSync(scratch, { recursive: true, force: true });
     }
   }
+  for (const entry of selectedThemes) {
+    const source = classifySource(entry.source);
+    say(
+      `${bold(entry.id)} ${dim(typeof entry.source === "string" ? entry.source : `${source.url}@${source.ref}`)} ${dim("theme")}`,
+    );
+    const log = (step) => say(dim(`  · ${step}`));
+    if (source.kind === "path") {
+      results.push(checkTheme({ id: entry.id, root: join(themesDir, entry.id), cli, log }));
+      continue;
+    }
+    if (source.kind !== "github" && source.kind !== "git") continue;
+    if (!options.external) {
+      say(dim("  skipped: --no-external"));
+      continue;
+    }
+    const scratch = mkdtempSync(join(tmpdir(), "spellbar-theme-"));
+    try {
+      log(`fetch ${source.commit.slice(0, 12)}`);
+      const root = join(scratch, "theme");
+      fetchCommit(source.url, source.commit, root);
+      results.push(checkTheme({ id: entry.id, root, cli, log }));
+    } catch (error) {
+      results.push({
+        id: entry.id,
+        kind: "theme",
+        version: null,
+        isNew: false,
+        sha256: null,
+        diff: [],
+        problems: [{ severity: "error", rule: "fetch", message: error.message }],
+      });
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
   // Without a base, nothing is "new": the diff then lists no changes.
   for (const result of results) {
     if (!options.base) {
@@ -353,7 +418,7 @@ async function main() {
     failed
       ? red("Marketplace check failed")
       : green(
-          `Marketplace check passed (${results.length} plugin${results.length === 1 ? "" : "s"})`,
+          `Marketplace check passed (${counted(results.filter((result) => result.kind !== "theme").length, "plugin")}, ${counted(results.filter((result) => result.kind === "theme").length, "theme")})`,
         ),
   );
   return failed ? 1 : 0;

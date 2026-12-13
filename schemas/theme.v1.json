@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://davidniessen.github.io/spellbar/schemas/theme.v1.json",
+  "title": "Spellbar theme, version 1",
+  "description": "A theme file (theme.json): Spellbar's design tokens for a light and a dark appearance or one of them. The app, the theme editor and spellbar-plugin marketplace check apply the same rules, and also check contrast (WCAG 2.2).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "id", "name", "version", "author", "colors"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "format": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+$",
+      "description": "Reverse-DNS like plugin IDs: acme.midnight. spellbar.* is for themes that ship with Spellbar."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "\\S"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "\\S"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 240
+    },
+    "license": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "An SPDX licence expression."
+    },
+    "homepage": {
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "highContrast": {
+      "type": "boolean",
+      "description": "Meant for people who need more contrast: text must reach 7:1 and everything else 4.5:1, borders 3:1."
+    },
+    "colors": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "light": {
+          "$ref": "#/$defs/palette"
+        },
+        "dark": {
+          "$ref": "#/$defs/palette"
+        }
+      },
+      "description": "A palette per appearance. A theme with one appearance shows it whatever the system's."
+    },
+    "radius": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "panel": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 24,
+          "description": "Corner radius of panels and windows, in pixels (14 by default)."
+        },
+        "control": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 16,
+          "description": "Corner radius of rows and controls, in pixels (8 by default)."
+        }
+      }
+    },
+    "font": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "family": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[A-Za-z0-9 ,'\"-]+$",
+          "description": "Font family names, separated by commas; the system font is added as the fallback."
+        },
+        "size": {
+          "type": "number",
+          "minimum": 12,
+          "maximum": 16,
+          "description": "The base text size in pixels (14 by default); the other sizes follow."
+        }
+      }
+    },
+    "vibrancy": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "How much of the desktop shows through the panel where the system blurs it: 0 is solid, 1 the default."
+    },
+    "density": {
+      "enum": ["comfortable", "compact"],
+      "description": "Compact makes the bar's rows, search field and footer shorter."
+    }
+  },
+  "$defs": {
+    "color": {
+      "type": "string",
+      "description": "#rgb, #rgba, #rrggbb, #rrggbbaa, rgb(r g b / a) or rgba(r, g, b, a).",
+      "pattern": "^\\s*(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\\([^)]*\\))\\s*$"
+    },
+    "palette": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["panel", "text", "textSecondary", "accent"],
+      "description": "One appearance's color roles. Roles left out follow from the panel, text and accent.",
+      "properties": {
+        "panel": {
+          "$ref": "#/$defs/color",
+          "description": "The background of the bar, settings and widgets."
+        },
+        "surface": {
+          "$ref": "#/$defs/color",
+          "description": "Fields, cards and grouped rows on the panel."
+        },
+        "surfaceRaised": {
+          "$ref": "#/$defs/color",
+          "description": "Menus, dialogs and popovers."
+        },
+        "border": {
+          "$ref": "#/$defs/color",
+          "description": "The panel's edge and control borders."
+        },
+        "separator": {
+          "$ref": "#/$defs/color",
+          "description": "Lines between sections."
+        },
+        "hover": {
+          "$ref": "#/$defs/color",
+          "description": "A row under the pointer."
+        },
+        "selection": {
+          "$ref": "#/$defs/color",
+          "description": "The selected row."
+        },
+        "text": {
+          "$ref": "#/$defs/color",
+          "description": "Titles and everything read first: at least 4.5:1 on the panel, raised surfaces and the selection (7:1 in high-contrast themes)."
+        },
+        "textSecondary": {
+          "$ref": "#/$defs/color",
+          "description": "Subtitles, labels and accessories: at least 3:1, 4.5:1 recommended."
+        },
+        "textTertiary": {
+          "$ref": "#/$defs/color",
+          "description": "Hints and section headers: 3:1 recommended."
+        },
+        "placeholder": {
+          "$ref": "#/$defs/color",
+          "description": "Empty fields' prompts: 3:1 recommended."
+        },
+        "accent": {
+          "$ref": "#/$defs/color",
+          "description": "Primary buttons, focus rings and links: 3:1 on the panel recommended."
+        },
+        "accentContrast": {
+          "$ref": "#/$defs/color",
+          "description": "Text and icons on the accent: at least 3:1, 4.5:1 recommended. Black or white when left out."
+        },
+        "success": {
+          "$ref": "#/$defs/color",
+          "description": "Confirmations and positive values."
+        },
+        "warning": {
+          "$ref": "#/$defs/color",
+          "description": "Things to look at."
+        },
+        "danger": {
+          "$ref": "#/$defs/color",
+          "description": "Errors and destructive actions."
+        }
+      }
+    }
+  }
+}

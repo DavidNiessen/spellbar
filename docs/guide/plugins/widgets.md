@@ -144,6 +144,7 @@ const prefs = await window.spellbar.preferences();
 const response = await window.spellbar.fetch("https://api.example.com/stars"); // needs `network`
 await window.spellbar.open("https://example.com"); // web and mail links only
 window.spellbar.onResize((size) => draw(size));
+window.spellbar.onThemeChange((theme) => draw(theme.tokens.accent));
 ```
 
 | Bridge | Does |
@@ -154,6 +155,22 @@ window.spellbar.onResize((size) => draw(size));
 | `open(url)` | Opens an `http`, `https` or `mailto` link in the browser. |
 | `system.stats()` | CPU, memory and network use (as `getSystemStats()` answers it), allowed by the plugin's `system.stats` capability. |
 | `size`, `onResize()`, `visible` | The placement's size, and whether the widget is on screen. |
+| `theme`, `onThemeChange()` | The app's look: `appearance` (`light` or `dark`), the theme's `id` and its design `tokens` (`panel`, `text`, `text-secondary`, `accent`, `accent-contrast`, `separator`, `radius-md`, `font-sans`, …). |
+
+**Matching the app's theme.** The page's root element carries the theme as custom properties,
+`--spellbar-<token>`, and `data-theme="light|dark"`, updated as the user switches themes, so a
+stylesheet follows the app without script:
+
+```css
+body {
+  color: var(--spellbar-text, #1d1d1f);
+  font-family: var(--spellbar-font-sans, system-ui);
+}
+.bar {
+  background: var(--spellbar-accent, #6e56cf);
+  border-radius: var(--spellbar-radius-md, 8px);
+}
+```
 
 **Budget.** A canvas widget must stay cheap. The bridge caps animation frames at 30 a second
 and stops them while the widget is hidden (the bar closed, scrolled out of the row, a covered
