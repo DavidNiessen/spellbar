@@ -16,12 +16,12 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 ## M1 · The bar 🚧
 
 - ✅ Window: pre-warmed translucent panel, show/hide animation, multi-display placement (BAR-13)
-- 🚧 Global hotkey on every platform (done: macOS, Windows, X11 and `spellbar toggle`; to do: Wayland portal) (BAR-1, SET-7)
+- ✅ Global hotkey on every platform: macOS, Windows, X11, Wayland through the XDG GlobalShortcuts portal (bar and item hotkeys in one session; desktops without the portal fall back to `spellbar toggle`, which Settings and onboarding explain) and `spellbar toggle` (BAR-1, SET-7). The portal path is tested against a portal on a private bus, not yet on a real KDE or GNOME desktop
 - ✅ Search core in Rust: providers, fuzzy matching, ranking with explanations, frecency (BAR-2, BAR-3)
 - ✅ Applications provider and actions: APP-1 open, reveal, copy path, quit and force quit (asks first); APP-2 alias and hotkey with open or toggle, run as administrator (Windows `runas`, Linux `pkexec`; macOS has no supported way and does not offer it), launch arguments, environment, working folder and named presets in `commands.toml`, edited in Settings › Commands and used by Open, the alias and the hotkey
 - ✅ List UI: sections, selection animation, footer, action panel (BAR-9)
 - ✅ Navigation stack and keyboard map: Esc pops, ⌘Esc / Shift+Esc pops to root, pop to root after a delay set in `settings.toml` (BAR-10)
-- ✅ Favorites, aliases, command hotkeys with a recorder and conflict detection, kept in `commands.toml` (BAR-5, BAR-8; item hotkeys share the bar hotkey's Wayland gap)
+- ✅ Favorites, aliases, command hotkeys with a recorder and conflict detection, kept in `commands.toml` (BAR-5, BAR-8; on Wayland item hotkeys go through the desktop portal like the bar's)
 - ✅ Settings window, first version (SET-1), TOML configuration with hot reload (SET-3): the settings window with search, General, Commands, Fallback Commands, Clipboard, Files, Window Management, Snippets, Quicklinks, Scripts, Advanced and About pages, `settings.toml` for every general setting with per-OS overrides (`[os.macos]`, `[os.windows]`, `[os.linux]`, marked in the window with Use Shared Value), snippets, quicklinks, scripts, `commands.toml` with the hotkey mode (open or toggle) chosen in the Commands table, the extensions tree with each plugin command's search settings (shown, alias, hotkey) next to its preferences, the update check in Settings › About (since M8). Per-OS sections cover `settings.toml`; the other files have none yet
 - ✅ Onboarding: hotkey with a live check, permissions with live status and deep links, file search folders, clipboard history, the on-device model choice (starts the download since M6), tips; shown once per computer and from Run Setup Again or `spellbar://onboarding` (SET-2)
 - Performance harness and budgets in CI

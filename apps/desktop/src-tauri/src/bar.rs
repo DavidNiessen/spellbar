@@ -579,6 +579,12 @@ pub fn set_hotkey(app: &AppHandle, hotkey: Option<&str>) -> Result<(), String> {
         )),
         None => None,
     };
+    // On Wayland the desktop portal binds it, and decides whether it can.
+    if crate::portal_hotkeys::handles() {
+        crate::portal_hotkeys::set_bar(hotkey.and_then(|text| text.parse().ok()));
+        *HOTKEY.lock().unwrap_or_else(PoisonError::into_inner) = wanted;
+        return Ok(());
+    }
     let current = HOTKEY
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -621,7 +627,8 @@ pub fn check_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
     let shortcut: Shortcut = hotkey
         .parse()
         .map_err(|error| format!("{hotkey} cannot be registered: {error}"))?;
-    if is_bar_shortcut(&shortcut) {
+    if is_bar_shortcut(&shortcut) || crate::portal_hotkeys::handles() {
+        // On Wayland the desktop decides when it binds the hotkey.
         return Ok(());
     }
     let manager = app.global_shortcut();

@@ -2,6 +2,7 @@ import { HotkeyRecorder } from "@spellbar/ui";
 import { useSettings } from "../context";
 import { Button, describedBy, Section, Select, SettingRow, Switch } from "../controls";
 import { useField } from "../useField";
+import { HotkeySupportNote } from "./HotkeySupportNote";
 import { HyperKeySection } from "./HyperKeySection";
 
 const POP_TO_ROOT: readonly { seconds: number; label: string }[] = [
@@ -43,7 +44,12 @@ export function GeneralPage() {
         <SettingRow
           id="hotkey"
           label="Spellbar Hotkey"
-          description="Opens and closes the bar from any app."
+          description={
+            <>
+              Opens and closes the bar from any app.
+              <HotkeySupportNote />
+            </>
+          }
           controlId="general-hotkey"
           problem={hotkey.problem}
           setting={hotkey.key}

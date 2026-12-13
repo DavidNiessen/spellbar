@@ -352,6 +352,30 @@ describe("commands page: applications", () => {
   });
 });
 
+describe("hotkeys on Wayland", () => {
+  it("says to bind the command line where the desktop has no shortcuts portal", async () => {
+    setup("general", createMockSettingsBackend({ hotkeySupport: "unavailable" }));
+    const note = await screen.findByRole("note");
+    expect(note).toHaveTextContent("does not let apps register global hotkeys");
+    expect(note).toHaveTextContent("spellbar toggle");
+  });
+
+  it("says the desktop binds the hotkeys where it has the portal", async () => {
+    setup("general", createMockSettingsBackend({ hotkeySupport: "portal" }));
+    expect(
+      await screen.findByRole("button", { name: "Desktop Shortcut Settings…" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("says nothing where the system registers hotkeys", async () => {
+    setup("general");
+    await screen.findByRole("textbox", { name: "Spellbar Hotkey" });
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Desktop Shortcut Settings…" })).toBeNull();
+  });
+});
+
 describe("per-system overrides", () => {
   it("marks a setting this system overrides and uses the shared value on request", async () => {
     const { user, backend } = setup();

@@ -10,6 +10,7 @@ import type {
   FocusCategory,
   FocusPreset,
   HotkeyMode,
+  HotkeySupport,
   HyperKeyStatus,
   Icon,
   LaunchPresetForm,
@@ -637,6 +638,8 @@ export interface MockSettingsOptions {
   updates?: MockUpdatesOptions;
   /** Why the hyper key does not work while it is on, if it does not (BAR-14). */
   hyperProblem?: Pick<HyperKeyStatus, "problem" | "permission">;
+  /** How global hotkeys reach the app: natively, through the desktop portal or not at all. */
+  hotkeySupport?: HotkeySupport;
 }
 
 /** The in-memory settings backend for the browser preview, tests and screenshots. */
@@ -739,6 +742,7 @@ export function createMockSettingsBackend({
   ai: aiOptions = {},
   updates: updateOptions = {},
   hyperProblem,
+  hotkeySupport = "native",
 }: MockSettingsOptions = {}): SettingsBackend & {
   /** How many times the window asked to restart into an update. */
   updateRestarts(): number;
@@ -875,6 +879,13 @@ export function createMockSettingsBackend({
           void ai.downloadModel(models.recommended ?? "chat-small");
       }
       return state;
+    },
+    async hotkeySupport() {
+      await wait();
+      return hotkeySupport;
+    },
+    async configureDesktopHotkeys() {
+      await wait();
     },
     async removeOverride(key) {
       await wait();

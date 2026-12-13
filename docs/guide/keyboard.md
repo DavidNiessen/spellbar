@@ -3,6 +3,14 @@
 ⌘ is Cmd on macOS and Ctrl on Windows and Linux. The bar's own hotkey is ⌥Space unless you
 chose another in Settings › General.
 
+On Wayland, apps cannot listen for keys pressed in other apps, so Spellbar asks the desktop
+to bind its hotkeys through the global shortcuts portal (KDE Plasma, GNOME 48 and later,
+Hyprland and others). The desktop may ask you to confirm them and can change them in its own
+keyboard settings, which **Desktop Shortcut Settings…** in Settings › General opens where the
+desktop supports it. Item hotkeys go the same way. Desktops without the portal, such as Sway,
+cannot give apps global hotkeys: Settings says so, and a shortcut you add in the desktop that
+runs `spellbar toggle` (or `spellbar run <command>`) does the same job.
+
 ## In the bar
 
 | Key | Action |

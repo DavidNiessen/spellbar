@@ -41,6 +41,7 @@ export type {
   FormErrors_Serialize as FormErrors,
   FormValues,
   HotkeyMode,
+  HotkeySupport,
   HyperKeyStatus,
   HyperQuickPress,
   HyperTriggerKey,

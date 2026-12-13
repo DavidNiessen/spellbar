@@ -37,6 +37,7 @@ mod onboarding;
 mod output;
 mod pim;
 mod plugins;
+mod portal_hotkeys;
 mod privacy;
 mod processes;
 mod quicklinks;
@@ -120,6 +121,9 @@ fn run(initial: Option<cli::Invocation>) {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
+            // On Wayland the desktop portal binds hotkeys; decided before anything registers
+            // one (item hotkeys, with the app state; the bar's, with the settings).
+            portal_hotkeys::start(app.handle());
             // Decided before the app state creates the database, which marks a computer
             // that used Spellbar before onboarding existed.
             let onboard = onboarding::due_at_start(app.handle());

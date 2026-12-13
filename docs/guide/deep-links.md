@@ -98,8 +98,9 @@ and decoded: `spellbar://commands/web/search` is `web:search`. `spellbar run` as
 question for script or system commands, since only programs on your computer can use it; the
 commands' own confirmations still apply.
 
-On Wayland, where apps cannot register global shortcuts, bind `spellbar toggle` to a key in
-your desktop's keyboard settings.
+On a Wayland desktop without the global shortcuts portal (see
+[keyboard shortcuts](keyboard.md)), bind `spellbar toggle` to a key in your desktop's keyboard
+settings.
 
 ### Exit codes
 

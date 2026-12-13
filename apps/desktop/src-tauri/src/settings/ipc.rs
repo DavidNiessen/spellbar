@@ -114,6 +114,19 @@ pub async fn remove_setting_override(
     Ok(runtime.state())
 }
 
+/// How global hotkeys reach Spellbar here: registered with the system, bound by the desktop
+/// portal (Wayland), or not at all (Wayland without the portal), for the hotkey settings.
+#[tauri::command]
+pub fn hotkey_support() -> crate::portal_hotkeys::HotkeySupport {
+    crate::portal_hotkeys::support()
+}
+
+/// Opens the desktop's settings for Spellbar's shortcuts (Wayland, portal version 2).
+#[tauri::command]
+pub async fn configure_desktop_hotkeys() -> Result<(), CommandError> {
+    crate::portal_hotkeys::configure().map_err(CommandError::Failed)
+}
+
 /// Why `text` cannot be the bar's hotkey, if it cannot.
 pub fn check_bar_hotkey(app: &AppHandle, state: &AppState, text: &str) -> Result<(), String> {
     let hotkey: Hotkey = text.parse().map_err(|error| format!("{error}"))?;

@@ -192,6 +192,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             settings::open_settings,
             settings::settings_state,
             settings::remove_setting_override,
+            settings::hotkey_support,
+            settings::configure_desktop_hotkeys,
             settings::update_setting,
             settings::command_list,
             settings::set_command_alias,

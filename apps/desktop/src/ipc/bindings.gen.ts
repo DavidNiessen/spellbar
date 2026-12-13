@@ -134,6 +134,13 @@ export const commands = {
 	 */
 	removeSettingOverride: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsState_Serialize>("remove_setting_override", { key }, options),
 	/**
+	 * How global hotkeys reach Spellbar here: registered with the system, bound by the desktop
+	 * portal (Wayland), or not at all (Wayland without the portal), for the hotkey settings.
+	 */
+	hotkeySupport: (options?: InvokeOptions) => __TAURI_INVOKE<HotkeySupport>("hotkey_support", undefined, options),
+	/** Opens the desktop's settings for Spellbar's shortcuts (Wayland, portal version 2). */
+	configureDesktopHotkeys: (options?: InvokeOptions) => __TAURI_INVOKE<null>("configure_desktop_hotkeys", undefined, options),
+	/**
 	 * Changes one setting in `settings.toml` and returns the file as it is now. A value the
 	 * file would not accept, and a bar hotkey another item or application has, are refused
 	 * with [`CommandError::InvalidArgument`] and the reason.
@@ -3504,6 +3511,18 @@ export type HotkeyMode =
 "open" | 
 /**  Bring it to the front, or hide it when it is in front already. */
 "toggle";
+
+/**  How global hotkeys reach Spellbar here. */
+export type HotkeySupport = 
+/**  The operating system registers them (macOS, Windows, X11). */
+"native" | 
+/**  The desktop portal binds them; the desktop may ask to confirm and can change them. */
+"portal" | 
+/**
+ *  Wayland without a global shortcuts portal: a desktop shortcut that runs
+ *  `spellbar toggle` opens the bar.
+ */
+"unavailable";
 
 /**  Show a short confirmation in the HUD window. */
 export type HudMessage = {

@@ -1700,6 +1700,19 @@ has, its own or the user's, and names that item; the hotkey form refuses a chord
 item has, Spellbar's own hotkey, and one the OS will not register (Spellbar registers and
 releases it to find out).
 
+On Wayland (`portal_hotkeys` in the app, `spellbar_platform::global_shortcuts`), one
+`org.freedesktop.portal.GlobalShortcuts` session binds the bar's hotkey (`bar`) and every item
+hotkey (`item:<item ID>`), each with its chord as `preferred_trigger` in the XDG shortcuts
+notation (`Hotkey::to_xdg_trigger`, `CTRL+ALT+t`) and a description. The app registers its ID
+with `org.freedesktop.host.portal.Registry` first, opens the session on a thread of its own
+at start and binds whatever is wanted, again after each change; desktops let a session bind
+once, so a refused second bind closes the session and binds in a new one. `Activated`
+signals of the current session run the bar's toggle or the item. Until the session is open
+the wanted hotkeys are only remembered, and the hotkey forms accept any chord, since the
+desktop decides. Without the portal (wlroots desktops, GNOME before 48) the app falls back to
+the global shortcut plugin (which reaches X11 apps only) and `hotkey_support` reports
+`unavailable`, so Settings › General and onboarding say to bind `spellbar toggle`.
+
 Item hotkeys are registered through the same global shortcut layer as the bar's hotkey, and
 re-registered whenever the commands file changes. A press runs the item's primary action like
 Enter in the bar (window commands act on the window in front); an item that needs arguments

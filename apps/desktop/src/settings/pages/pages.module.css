@@ -1094,3 +1094,11 @@
 .extensionHotkey {
   width: 180px;
 }
+
+/* How hotkeys work on Wayland (BAR-1). */
+.hotkeyNote {
+  display: block;
+  margin-top: var(--g-space-1);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+}

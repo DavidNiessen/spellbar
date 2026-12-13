@@ -24,6 +24,7 @@ import type {
   FormErrors,
   FormValues,
   HotkeyMode,
+  HotkeySupport,
   HyperKeyStatus,
   Icon,
   InstalledPlugin,
@@ -81,6 +82,10 @@ import type {
 export interface SettingsBackend {
   state(): Promise<SettingsState>;
   update(change: SettingChange): Promise<SettingsState>;
+  /** How global hotkeys reach Spellbar here (the desktop portal on Wayland, BAR-1). */
+  hotkeySupport(): Promise<HotkeySupport>;
+  /** Opens the desktop's settings for Spellbar's shortcuts (Wayland). */
+  configureDesktopHotkeys(): Promise<void>;
   /** Removes this system's override of a setting (`bar.hotkey`) in `settings.toml`. */
   removeOverride(key: string): Promise<SettingsState>;
   commandList(): Promise<CommandGroup[]>;
@@ -360,6 +365,10 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     state: () => commands.settingsState(),
     update: (change) => commands.updateSetting(change),
     removeOverride: (key) => commands.removeSettingOverride(key),
+    hotkeySupport: () => commands.hotkeySupport(),
+    configureDesktopHotkeys: async () => {
+      await commands.configureDesktopHotkeys();
+    },
     commandList: () => commands.commandList(),
     setAlias: async (itemId, alias) => {
       await commands.setCommandAlias(itemId, alias);
