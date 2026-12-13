@@ -130,6 +130,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - Sync, backups and shareable packs (SET-4, SET-5, SET-11)
 - Accessibility audit and fixes (SET-9)
 - Performance and memory audit against the 1.0 targets
+- Generate the official marketplace signing key on the owner's machine, store it as a GitHub secret and pin the public key in `OFFICIAL_KEYS` and `extensions/KEYS.md` (release blocker; the owner decides when)
 - Full smoke test of every feature and a UI/UX review across bar, settings, widgets and store before 1.0
 
 ## After 1.0
