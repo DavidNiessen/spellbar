@@ -4,6 +4,7 @@
 //! - [`models`]: downloading, checking and deleting models on disk; [`hardware`]: memory and
 //!   disk space, for recommending a model.
 //! - [`agent`]: the tool loop: model calls, tool calls with the user's approval, results.
+//! - [`eval`]: the evaluation harness: task suites, checks and pass rates.
 //! - [`chats`]: the chat window's conversations, in SQLite.
 //! - [`ipc`]: the framed protocol between the app and the `spellbar-ai-host` sidecar.
 //! - [`engine`]: the sidecar's generation loop, written against a [`engine::Model`] so it is
@@ -19,6 +20,7 @@
 pub mod agent;
 pub mod chats;
 pub mod engine;
+pub mod eval;
 pub mod hardware;
 pub mod ipc;
 pub mod manifest;

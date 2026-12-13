@@ -123,10 +123,25 @@ smaller model when the larger one is too slow.
 
 ## 7. Evaluation
 
-Planned: `crates/spellbar-ai/evals` holds task suites (writing fixes, summaries, tool calling with
-realistic plugin tool sets, translation). They run against every model candidate and every
-prompt template change and report quality and latency. A model ships only if it passes the
-thresholds on the reference hardware tiers.
+`crates/spellbar-builtins/evals` holds the task suites: `writing` (the writing tools:
+corrections, rewrites, summaries, explanations), `translation` (with the JSON Schema Translate
+sends) and `tools` (Spellbar's own tools and three plugin tools; the right tool with the right
+arguments, or none). Each task's prompt is built by the app's own code (the writing tool's
+instruction, the translation prompt, the Quick AI question), so a prompt template change is
+measured as shipped. Checks are rules: text contained or not, word counts, a value at a JSON
+pointer, the first tool call's name and arguments, no tool call.
+
+`pnpm ai:eval --model <file.gguf>` builds the sidecar and the `spellbar-ai-eval` runner and runs
+every suite on the sidecar (`--provider` runs an external provider instead, `--suite` picks
+suites, `--json` writes the report). It prints each suite's pass rate, mean time per answer and
+tokens per second, then every failed task with why; `--min-pass-rate` makes it exit with 1
+below a rate. The answers use temperature 0 and a fixed seed. CI runs it only when started by
+hand (the AI evaluation workflow, with a model URL), keeping the report as an artifact; it
+never gates a pull request. The harness itself is tested with a scripted model and, end to
+end, with the tiny random-weights model on the real sidecar.
+
+Planned: thresholds per suite that a model must pass on the reference hardware tiers before
+it ships, and suites for summaries and chat.
 
 ## 8. Testing
 

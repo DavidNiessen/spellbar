@@ -16,6 +16,7 @@
 
 pub mod builtin;
 pub mod diff;
+pub mod eval;
 pub mod file;
 pub mod mcp;
 pub mod presets;

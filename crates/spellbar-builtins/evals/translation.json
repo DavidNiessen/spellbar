@@ -1,0 +1,73 @@
+{
+  "suite": "translation",
+  "description": "Translate, with the JSON Schema the feature sends: the detected language, then the translation.",
+  "tasks": [
+    {
+      "id": "en-de",
+      "prompt": { "translate": "Good morning! How are you?", "target": "German" },
+      "checks": [
+        { "json": { "pointer": "/detected", "contains": "English" } },
+        { "json": { "pointer": "/translation", "contains": "Guten Morgen" } }
+      ]
+    },
+    {
+      "id": "fr-en",
+      "prompt": { "translate": "Où est la gare, s'il vous plaît ?", "target": "English" },
+      "checks": [
+        { "json": { "pointer": "/detected", "contains": "French" } },
+        { "json": { "pointer": "/translation", "contains": "station" } }
+      ]
+    },
+    {
+      "id": "es-en",
+      "prompt": { "translate": "Me gusta mucho leer libros por la noche.", "target": "English" },
+      "checks": [
+        { "json": { "pointer": "/detected", "contains": "Spanish" } },
+        { "json": { "pointer": "/translation", "contains": "read" } },
+        { "json": { "pointer": "/translation", "contains": "night" } }
+      ]
+    },
+    {
+      "id": "en-ja",
+      "prompt": { "translate": "Thank you very much.", "target": "Japanese" },
+      "checks": [{ "json": { "pointer": "/translation", "contains": "ありがとう" } }]
+    },
+    {
+      "id": "already-target-goes-to-alternate",
+      "prompt": { "translate": "Das Wetter ist heute schön.", "target": "German" },
+      "checks": [
+        { "json": { "pointer": "/detected", "contains": "German" } },
+        { "json": { "pointer": "/translation", "contains": "weather" } }
+      ]
+    },
+    {
+      "id": "keeps-numbers-and-names",
+      "prompt": {
+        "translate": "Anna paid 42.50 euros for 3 tickets to Berlin.",
+        "target": "Italian"
+      },
+      "checks": [
+        { "json": { "pointer": "/translation", "contains": "Anna" } },
+        { "json": { "pointer": "/translation", "contains": "42" } },
+        { "json": { "pointer": "/translation", "contains": "Berlin" } }
+      ]
+    },
+    {
+      "id": "keeps-lines",
+      "prompt": { "translate": "Milk\nEggs\nBread", "target": "Spanish" },
+      "checks": [
+        { "json": { "pointer": "/translation", "contains": "Leche" } },
+        { "json": { "pointer": "/translation", "contains": "Huevos" } },
+        { "json": { "pointer": "/translation", "contains": "Pan" } }
+      ]
+    },
+    {
+      "id": "pt-en",
+      "prompt": { "translate": "Obrigado pela ajuda com o projeto.", "target": "English" },
+      "checks": [
+        { "json": { "pointer": "/detected", "contains": "Portuguese" } },
+        { "json": { "pointer": "/translation", "contains": "help" } }
+      ]
+    }
+  ]
+}

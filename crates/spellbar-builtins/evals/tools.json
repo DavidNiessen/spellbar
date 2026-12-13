@@ -1,0 +1,198 @@
+{
+  "suite": "tools",
+  "description": "Tool calling with a realistic set: Spellbar's own tools and three plugin tools. The model must pick the right tool with the right arguments, or none.",
+  "tools": [
+    {
+      "name": "current_time",
+      "description": "The current local date, time, weekday and time zone.",
+      "inputSchema": { "type": "object", "properties": {} }
+    },
+    {
+      "name": "search_files",
+      "description": "Finds files and folders on this computer by name. Supports words, `ext:pdf`, `kind:image`, `in:Documents` and `modified:today`. Answers their paths.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "description": "What to look for" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "read_clipboard_history",
+      "description": "Reads the text of the most recently copied items, newest first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "count": { "type": "integer", "minimum": 1, "maximum": 20 } }
+      }
+    },
+    {
+      "name": "calendar_today",
+      "description": "Lists today's events from the user's calendars: time, title and location.",
+      "inputSchema": { "type": "object", "properties": {} }
+    },
+    {
+      "name": "open_quicklink",
+      "description": "Opens one of the user's quicklinks by name: GitHub Search, Jira Ticket, Maps.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "arguments": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["name"]
+      }
+    },
+    {
+      "name": "create_snippet",
+      "description": "Saves a text snippet the user can paste later, optionally expanded from a keyword.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "text": { "type": "string" },
+          "keyword": { "type": "string", "description": "Typed to expand it; optional" }
+        },
+        "required": ["name", "text"]
+      }
+    },
+    {
+      "name": "list_timers",
+      "description": "Lists the user's timers and stopwatches with their time left.",
+      "inputSchema": { "type": "object", "properties": {} }
+    },
+    {
+      "name": "start_timer",
+      "description": "Starts a timer: a duration and an optional label (`10 minutes tea`, `1h30m`) or an end time (`at 15:30 call Sam`).",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "request": { "type": "string" } },
+        "required": ["request"]
+      }
+    },
+    {
+      "name": "acme_issues__create_issue",
+      "description": "Creates an issue in the team's Acme tracker with a title and an optional description.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "priority": { "type": "string", "enum": ["low", "normal", "high"] }
+        },
+        "required": ["title"]
+      }
+    },
+    {
+      "name": "notes__search_notes",
+      "description": "Searches the user's notes by words in their title or text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "query": { "type": "string" } },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "weather__forecast",
+      "description": "The weather forecast for a city for the next days.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "city": { "type": "string" },
+          "days": { "type": "integer", "minimum": 1, "maximum": 7 }
+        },
+        "required": ["city"]
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "id": "time",
+      "prompt": { "question": "What day of the week is it today?" },
+      "checks": [{ "toolCall": { "name": "current_time" } }]
+    },
+    {
+      "id": "calendar",
+      "prompt": { "question": "What meetings do I have today?" },
+      "checks": [{ "toolCall": { "name": "calendar_today" } }]
+    },
+    {
+      "id": "find-pdf",
+      "prompt": { "question": "Find my tax return PDF." },
+      "checks": [{ "toolCall": { "name": "search_files", "arguments": { "query": "tax" } } }]
+    },
+    {
+      "id": "timer",
+      "prompt": { "question": "Set a 25 minute timer for focus time." },
+      "checks": [{ "toolCall": { "name": "start_timer", "arguments": { "request": "25" } } }]
+    },
+    {
+      "id": "timers-left",
+      "prompt": { "question": "How long is left on my timers?" },
+      "checks": [{ "toolCall": { "name": "list_timers" } }]
+    },
+    {
+      "id": "clipboard",
+      "prompt": { "question": "What did I copy a moment ago?" },
+      "checks": [{ "toolCall": { "name": "read_clipboard_history" } }]
+    },
+    {
+      "id": "snippet",
+      "prompt": {
+        "question": "Save my home address, 12 Rose Lane, Springfield, as a snippet called Address."
+      },
+      "checks": [
+        {
+          "toolCall": {
+            "name": "create_snippet",
+            "arguments": { "name": "Address", "text": "12 Rose Lane" }
+          }
+        }
+      ]
+    },
+    {
+      "id": "plugin-issue",
+      "prompt": {
+        "question": "File a high priority issue in Acme: the login page crashes on Safari."
+      },
+      "checks": [
+        {
+          "toolCall": {
+            "name": "acme_issues__create_issue",
+            "arguments": { "title": "login", "priority": "high" }
+          }
+        }
+      ]
+    },
+    {
+      "id": "plugin-notes",
+      "prompt": { "question": "Look through my notes for the recipe for banana bread." },
+      "checks": [
+        { "toolCall": { "name": "notes__search_notes", "arguments": { "query": "banana" } } }
+      ]
+    },
+    {
+      "id": "plugin-weather",
+      "prompt": { "question": "Will it rain in Lisbon over the next three days?" },
+      "checks": [
+        {
+          "toolCall": {
+            "name": "weather__forecast",
+            "arguments": { "city": "Lisbon", "days": 3 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-tool-for-knowledge",
+      "prompt": { "question": "What is the capital of Japan?" },
+      "checks": ["noToolCall", { "contains": "Tokyo" }]
+    },
+    {
+      "id": "no-tool-for-thanks",
+      "prompt": { "question": "Thanks, that's all for now!" },
+      "checks": ["noToolCall"]
+    }
+  ]
+}

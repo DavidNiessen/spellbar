@@ -285,3 +285,51 @@ fn a_real_model_answers_sensibly() {
     assert!(matches!(outcome, Outcome::Finished { .. }), "{outcome:?}");
     assert!(text.to_lowercase().contains("paris"), "{text}");
 }
+
+/// The evaluation harness, end to end on the tiny random model: the model's answers are
+/// nonsense, but a schema holds them to JSON, so that task passes and the rest is counted.
+#[test]
+fn the_eval_harness_runs_suites_on_the_sidecar() {
+    use spellbar_ai::eval::{self, HostAnswerer, PlainPrompts, Suite};
+
+    let dir = tempfile::tempdir().expect("temp dir");
+    let model = tiny_model(dir.path());
+    let suite = Suite::parse(
+        r#"{
+            "suite": "harness",
+            "tasks": [
+                {"id": "json", "prompt": {
+                    "messages": [{"role": "user", "content": "Which language?"}],
+                    "schema": {"type": "object",
+                               "properties": {"language": {"enum": ["de", "fr"]}},
+                               "required": ["language"], "additionalProperties": false}},
+                 "checks": [{"json": {"pointer": "/language"}}]},
+                {"id": "words", "prompt": {"question": "Say something."},
+                 "checks": [{"maxWords": 1000}]},
+                {"id": "unlikely", "prompt": {"question": "Name the capital of France."},
+                 "checks": [{"contains": "a sentence no random model writes"}]}
+            ]
+        }"#,
+    )
+    .expect("suite");
+    let answerer = HostAnswerer::new(
+        host(),
+        ModelSpec {
+            path: model,
+            context_length: 1024,
+            threads: 2,
+            gpu: false,
+        },
+        48,
+    );
+    let report = eval::run(&suite, &answerer, &PlainPrompts, 3, &mut |_| {});
+    assert_eq!(report.total, 3);
+    let passed: Vec<&str> = report
+        .tasks
+        .iter()
+        .filter(|task| task.passed)
+        .map(|task| task.id.as_str())
+        .collect();
+    assert_eq!(passed, ["json", "words"], "{report:#?}");
+    assert!(report.tasks[2].failures[0].contains("does not contain"));
+}

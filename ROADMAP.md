@@ -104,7 +104,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Translation: Translate command, inline `translate … to …`, Translate Selection, language detection and JSON-constrained output, `[ai] translate-to` (AI-9)
 - ✅ Optional external providers: OpenAI-compatible and Anthropic-compatible APIs with keys in the keychain, Ollama and LM Studio, chosen per feature (on-device by default), marked when they leave the computer, with audit entries and privacy dashboard rows (AI-7)
 - ✅ Presets: instructions, model or provider, temperature and allowed tools, as “Ask …” commands in the bar and a choice per chat, shared through the clipboard (AI-11)
-- Evaluation suite
+- ✅ Evaluation suite: writing, translation and tool-calling suites built with the app's own prompts, `pnpm ai:eval` with pass rates for the sidecar or a provider, and an optional workflow
 
 ## M7 · Website ⏳
 

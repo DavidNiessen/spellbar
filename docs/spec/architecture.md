@@ -1626,6 +1626,7 @@ before anything opens its folders:
 | App end to end | WebDriver (`tauri-driver`) on Linux and Windows | every PR touching the app |
 | Performance | criterion benchmarks for search and calculator; startup and memory harness | every PR, compared with `master` |
 | Plugin SDK contract | the same headless test runner plugin authors use | every PR |
+| AI quality | `pnpm ai:eval`: task suites with pass rates (AI spec §7) | by hand, and the optional AI evaluation workflow |
 
 CI fails on lint warnings, type errors, coverage drops in core crates, and benchmark
 regressions beyond 10 %.
