@@ -288,7 +288,7 @@ fn run_item(app: &AppHandle, binding: &Binding) {
     };
     // Window commands act on the window in front, as when the bar opens.
     if !bar::is_visible(app) {
-        state.windows.note_front_window();
+        state.windows.manager.note_front_window();
     }
     match engine.perform(&item.id, &action.id, &ActionContext::default()) {
         Ok(ActionOutcome::Confirm { confirmation }) => {

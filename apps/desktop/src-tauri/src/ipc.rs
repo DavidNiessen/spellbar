@@ -356,6 +356,12 @@ pub fn builder() -> Builder<tauri::Wry> {
             crate::focus::focus_bar_drag,
             crate::focus::focus_bar_resize,
             crate::focus::focus_presets,
+            crate::window_management::window_layouts,
+            crate::window_management::window_save_command,
+            crate::window_management::window_remove_command,
+            crate::window_management::window_save_layout,
+            crate::window_management::window_remove_layout,
+            crate::window_management::window_capture_layout,
             crate::focus::focus_save_preset,
             crate::focus::focus_remove_preset,
         ])

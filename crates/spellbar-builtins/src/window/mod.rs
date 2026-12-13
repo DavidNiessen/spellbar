@@ -1,4 +1,5 @@
-//! Window management (WIN-1) and the window switcher (WIN-2).
+//! Window management (WIN-1), the window switcher (WIN-2), custom window commands and
+//! multi-app layouts (WIN-3, [`custom`]).
 //!
 //! Window commands act on the window that was in front when the bar opened: the app calls
 //! [`WindowManager::note_front_window`] before it shows the bar, and a command hides the bar,
@@ -23,20 +24,22 @@
 //! each window had before Spellbar moved it, in memory, for the most recently moved
 //! [`HISTORY_CAPACITY`] windows.
 //!
-//! Preferences (the gap around windows) come in a [`WindowPreferences`] with defaults until
-//! the settings window feeds them through [`WindowManager::set_preferences`].
+//! Preferences (the gap around windows) come in a [`WindowPreferences`] that the app feeds
+//! from the settings file through [`WindowManager::set_preferences`].
 
+pub mod custom;
 mod switcher;
 #[cfg(test)]
 mod tests;
 
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use spellbar_core::protocol::Icon;
 use spellbar_core::providers::{Command, CommandsProvider};
 use spellbar_core::{ActionContext, ActionError, ActionOutcome, Outcome, SectionKind};
-use spellbar_platform::apps::AppEntry;
+use spellbar_platform::apps::{self, AppEntry, LaunchOptions};
 use spellbar_platform::window::geometry::{
     self, Direction, Display, Layout, Rect, SixthPosition, display_of, neighbor_display,
 };
@@ -147,6 +150,40 @@ pub trait WindowHost: Send + Sync {
     /// How the switcher shows a window's application: the installed application's name
     /// and [`Icon::App`] where [`is_installed_app`] finds it, the platform's name otherwise.
     fn present_app(&self, app: &WindowApp) -> AppLook;
+    /// Opens Settings › Window Management, where custom commands and layouts are edited.
+    fn open_settings(&self);
+    /// The installed application a window belongs to, found with [`is_installed_app`].
+    fn installed_app(&self, _app: &WindowApp) -> Option<AppEntry> {
+        None
+    }
+    /// The installed application a layout names: by its ID, or by its name (case ignored).
+    fn find_app(&self, _name: &str) -> Option<AppEntry> {
+        None
+    }
+    /// Starts `app`.
+    ///
+    /// # Errors
+    ///
+    /// Why it did not start.
+    fn launch_app(&self, app: &AppEntry) -> Result<(), String> {
+        apps::launch(app, &LaunchOptions::default()).map_err(|error| error.to_string())
+    }
+    /// Opens a file or folder with its default application.
+    ///
+    /// # Errors
+    ///
+    /// Why it did not open.
+    fn open_path(&self, path: &Path) -> Result<(), String> {
+        spellbar_platform::shell::open_path(path).map_err(|error| error.to_string())
+    }
+    /// Opens a URL with its default application.
+    ///
+    /// # Errors
+    ///
+    /// Why it did not open.
+    fn open_url(&self, url: &str) -> Result<(), String> {
+        spellbar_platform::shell::open_url(url).map_err(|error| error.to_string())
+    }
 }
 
 /// How the switcher shows an application.
@@ -214,7 +251,7 @@ pub enum WindowAction {
 
 /// A command failed in a way the user should hear about, as a HUD message.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Failure(String);
+pub(crate) struct Failure(pub(crate) String);
 
 impl From<PlatformError> for Failure {
     fn from(error: PlatformError) -> Self {
@@ -309,6 +346,18 @@ impl WindowManager {
     /// window that was in front, on a worker thread. Fails right away, with the bar still
     /// open, when no window was in front.
     pub fn run(self: &Arc<Self>, action: WindowAction) -> Result<Outcome, ActionError> {
+        self.run_with("window-command", move |manager, window| {
+            manager.apply(window, action)
+        })
+    }
+
+    /// Runs `work` on the window that was in front, like [`WindowManager::run`] runs a
+    /// command: with the bar hidden, on a thread called `name`, failures in the HUD.
+    pub(crate) fn run_with(
+        self: &Arc<Self>,
+        name: &str,
+        work: impl FnOnce(&Self, WindowId) -> Result<(), Failure> + Send + 'static,
+    ) -> Result<Outcome, ActionError> {
         let Some(window) = self.target() else {
             return Err(ActionError::Failed(
                 "No window was in front when Spellbar opened".into(),
@@ -316,9 +365,9 @@ impl WindowManager {
         };
         self.host.hide_bar();
         let manager = Arc::clone(self);
-        spawn("window-command", move || {
+        spawn(name, move || {
             std::thread::sleep(FOCUS_RETURN_DELAY);
-            if let Err(Failure(message)) = manager.apply(window, action) {
+            if let Err(Failure(message)) = work(&manager, window) {
                 manager.host.show_failure(&message);
             }
         });
@@ -366,14 +415,19 @@ impl WindowManager {
         }
     }
 
-    fn move_window(&self, window: WindowId, before: Rect, frame: Rect) -> Result<(), Failure> {
+    pub(crate) fn move_window(
+        &self,
+        window: WindowId,
+        before: Rect,
+        frame: Rect,
+    ) -> Result<(), Failure> {
         log::debug!("moving window {window} from {before:?} to {frame:?}");
         self.system.set_frame(window, frame)?;
         self.history().record(window, before, frame);
         Ok(())
     }
 
-    fn gap(&self) -> i32 {
+    pub(crate) fn gap(&self) -> i32 {
         i32::try_from(self.preferences().gap).unwrap_or(i32::MAX)
     }
 
@@ -439,6 +493,36 @@ const OTHERS: &[(&str, &str, &[&str], &str, WindowAction)] = &[
     ("minimize", "Minimize", &["hide", "iconify", "dock"], "minimize", WindowAction::Minimize),
 ];
 
+/// The built-in layout a custom command or layout slot names as its `position`, by the
+/// name of its command (`left-half`, `top-right-sixth`).
+pub fn layout_by_name(name: &str) -> Option<Layout> {
+    LAYOUTS
+        .iter()
+        .find(|(layout_name, ..)| layout_name.eq_ignore_ascii_case(name.trim()))
+        .map(|&(.., layout)| layout)
+}
+
+/// The name [`layout_by_name`] knows `layout` by.
+pub fn layout_name(layout: Layout) -> Option<&'static str> {
+    LAYOUTS
+        .iter()
+        .find(|(.., other)| *other == layout)
+        .map(|&(name, ..)| name)
+}
+
+/// The title of the command of `layout`, such as "Left Half".
+pub fn layout_title(layout: Layout) -> Option<&'static str> {
+    LAYOUTS
+        .iter()
+        .find(|(.., other)| *other == layout)
+        .map(|&(_, title, ..)| title)
+}
+
+/// Every built-in position a custom command or layout slot can name: name and title.
+pub fn positions() -> impl Iterator<Item = (&'static str, &'static str)> {
+    LAYOUTS.iter().map(|&(name, title, ..)| (name, title))
+}
+
 /// Every window command this platform supports, in the order they are listed.
 fn specs() -> impl Iterator<Item = Spec> {
     let layouts = LAYOUTS
@@ -468,8 +552,12 @@ fn specs() -> impl Iterator<Item = Spec> {
 /// Words every window command is found by.
 const COMMON_KEYWORDS: &[&str] = &["window", "move", "resize", "tile"];
 
-/// The window commands and Switch Windows.
-pub fn commands(manager: &Arc<WindowManager>) -> CommandsProvider {
+/// The window commands and Switch Windows, followed by `extra` commands of window
+/// management, such as those of [`custom`] and menu search.
+pub fn commands(
+    manager: &Arc<WindowManager>,
+    extra: impl IntoIterator<Item = Command>,
+) -> CommandsProvider {
     let mut commands: Vec<Command> = specs()
         .map(|spec| {
             let manager = Arc::clone(manager);
@@ -509,6 +597,7 @@ pub fn commands(manager: &Arc<WindowManager>) -> CommandsProvider {
             "workspace",
         ]),
     );
+    commands.extend(extra);
     CommandsProvider::new(PROVIDER, SectionKind::Commands, commands)
 }
 

@@ -92,7 +92,7 @@ pub fn apply(app: &AppHandle) {
         });
     }
     if changed(|a, b| a.window_management == b.window_management) {
-        state.windows.set_preferences(WindowPreferences {
+        state.windows.manager.set_preferences(WindowPreferences {
             gap: settings.window_management.gap,
         });
     }

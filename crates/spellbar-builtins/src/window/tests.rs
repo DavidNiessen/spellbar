@@ -195,6 +195,8 @@ impl WindowHost for FakeHost {
             },
         }
     }
+
+    fn open_settings(&self) {}
 }
 
 fn window(raw: u64) -> WindowId {
@@ -373,7 +375,7 @@ fn without_a_window_in_front_the_bar_says_so() {
 #[test]
 fn every_command_is_listed_once_with_a_known_glyph() {
     let (manager, _, _) = setup();
-    let provider = commands(&manager);
+    let provider = commands(&manager, []);
     let items = provider.items();
     let mut ids = std::collections::HashSet::new();
     let glyphs = crate::testing::known_glyphs();

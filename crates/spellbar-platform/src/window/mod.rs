@@ -1,5 +1,5 @@
 //! Windows of other applications: moving and sizing them, and switching between them
-//! (WIN-1, WIN-2).
+//! (WIN-1, WIN-2, WIN-3).
 //!
 //! | | Windows of other apps | Moving and sizing | Displays | Switching |
 //! | --- | --- | --- | --- | --- |
@@ -10,7 +10,8 @@
 //!
 //! Frames are the visible outline of a window, title bar and borders included but no
 //! shadows, in [desktop coordinates](geometry). [`geometry`] holds the layout math the window
-//! commands use, [`history`] the frames Restore puts back.
+//! commands use, [`region`] the regions of custom commands and layouts, [`history`] the
+//! frames Restore puts back.
 //!
 //! Every function works on windows of other processes: Spellbar's own windows are never listed
 //! and never count as the window in front. Windows may close at any time; functions given a
@@ -41,18 +42,20 @@ use crate::Result;
 
 pub mod geometry;
 pub mod history;
+pub mod region;
 
 pub use geometry::{Direction, Display, Layout, Rect, SixthPosition};
 pub use history::RestoreHistory;
+pub use region::{Length, Region};
 
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
-mod macos;
+pub(crate) mod macos;
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 mod unsupported;
 #[cfg(windows)]
-mod win;
+pub(crate) mod win;
 
 #[cfg(target_os = "linux")]
 use linux as sys;
