@@ -1,0 +1,50 @@
+---
+// A screenshot of the app in the visitor's appearance: the light and the dark capture, of
+// which only the one matching the page shows (and loads, for lazy images).
+import { url } from "../lib/site";
+
+interface Props {
+  /** The capture's name in public/screens/, without `-light.webp` / `-dark.webp`. */
+  name: string;
+  alt: string;
+  /** The capture's size in CSS pixels (the files are twice as large). */
+  width?: number;
+  height?: number;
+  /** One file for both appearances, such as a theme shown as it is. */
+  only?: "light" | "dark";
+  eager?: boolean;
+  /** A window frame (settings and chat windows) rather than the bar's own corners. */
+  window?: boolean;
+  class?: string;
+}
+
+const {
+  name,
+  alt,
+  width = 760,
+  height = 480,
+  only,
+  eager = false,
+  window = false,
+  class: className,
+} = Astro.props;
+const loading = eager ? "eager" : "lazy";
+const variants = only ? [only] : (["light", "dark"] as const);
+---
+
+<div class:list={["screen", { "screen-window": window }, className]}>
+  {
+    variants.map((theme) => (
+      <img
+        class={only ? undefined : `when-${theme}`}
+        src={url(`screens/${name}-${theme}.webp`)}
+        {width}
+        {height}
+        {alt}
+        {loading}
+        decoding="async"
+        fetchpriority={eager ? "high" : undefined}
+      />
+    ))
+  }
+</div>
