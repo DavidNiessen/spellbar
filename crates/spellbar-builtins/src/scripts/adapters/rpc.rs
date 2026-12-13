@@ -7,8 +7,13 @@
 //! | --- | --- | --- |
 //! | `initialize` | `{ "protocolVersion": 1, "adapter": "jsonrpc", "arguments": [...] }` | optional `{ "title", "placeholder" }`; an error `-32601` (method not found) is fine |
 //! | `query` | `{ "query": "text", "arguments": [...] }` | a JSON item list ([`super::items`]) |
-//! | `action` | `{ "item": { "id", "title", "arg" }, "action": "title", "value": "…", "query": "text" }` | an [`ActionResult`] |
+//! | `action` | `{ "item": { "id", "title", "arg" }, "action": "title", "value": "…", "query": "text" }` | an action result, below |
 //! | `shutdown` (notification) | none | none; the process should exit |
+//!
+//! An action result is an object with a `type`: `close`, `hud` (`message`), `toast`
+//! (`message`, `style`), `copy` or `paste` (`text`), `open` (`target`), `refresh`, `query`
+//! (`query`: the new search text), `items` (a list to push) or `detail` (`markdown`); any
+//! other type keeps the view as it is.
 //!
 //! The script may send the notifications `refresh` (query again) and `log`
 //! (`{ "message": "…" }`, written to Spellbar's log). Lines that are not JSON are ignored
@@ -544,6 +549,13 @@ impl RpcView {
             "refresh" => {
                 self.asked = None;
                 Outcome::Refresh
+            }
+            "query" => {
+                self.asked = None;
+                ActionOutcome::SetQuery {
+                    query: text("query"),
+                }
+                .into()
             }
             "items" => {
                 let mut view = Self::with_client(

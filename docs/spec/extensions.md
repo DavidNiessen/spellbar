@@ -1000,7 +1000,7 @@ failures.
 
 Action results, by `type`: `close`; `hud` (`message`); `toast` (`message`, `style`:
 `success` or `failure`); `copy` and `paste` (`text`); `open` (`target`); `refresh` (query
-again); `items` (an item list, opened as the next view, which keeps talking to the same
+again); `query` (`query`: the new search text, which is then asked for); `items` (an item list, opened as the next view, which keeps talking to the same
 process; optional `title`); `detail` (`markdown`, optional `title`); anything else keeps the
 view as it is. The script may send the notifications `refresh` (query again now) and `log`
 (`{ "message" }`, into Spellbar's log). Requests from the script are answered with

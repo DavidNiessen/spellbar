@@ -77,7 +77,7 @@ def action(params):
     if params.get("value") == "add":
         todos.append(item.get("arg", ""))
         save(todos)
-        return {"type": "refresh"}
+        return {"type": "query", "query": ""}
     if params.get("value") == "done":
         index = int(item.get("arg", "-1"))
         if 0 <= index < len(todos):

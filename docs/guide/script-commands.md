@@ -212,7 +212,8 @@ messages, one JSON object per line on its standard input and output:
 
 An action answer has a `type`: `close`, `hud` (with `message`), `toast` (`message`, and
 `style` `failure` for a failure), `copy` or `paste` (`text`), `open` (`target`), `refresh`
-(ask `query` again), `items` (a new list, which opens as the next view), `detail`
+(ask `query` again), `query` (replace the search text with `query`, such as `""` to clear
+it after adding what was typed), `items` (a new list, which opens as the next view), `detail`
 (`markdown`) or anything else to keep the list as it is. The script can send `refresh` on its
 own to update the list, and `log` (`{ "message": "…" }`) to write to Spellbar's log. When the
 list closes, Spellbar sends `shutdown`, closes standard input and stops the script a second

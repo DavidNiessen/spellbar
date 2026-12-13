@@ -856,7 +856,8 @@ fn a_json_rpc_script_answers_queries_and_actions() {
     *'"method":"initialize"'*) echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"placeholder\":\"Ask\"}}" ;;
     *'"method":"query"'*)
       q=$(printf '%s' "$line" | sed -n 's/.*"query":"\([^"]*\)".*/\1/p')
-      echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"items\":[{\"id\":\"a\",\"title\":\"echo $q\"}]}}" ;;
+      echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"items\":[{\"id\":\"a\",\"title\":\"echo $q\"},{\"id\":\"b\",\"title\":\"Clear\"}]}}" ;;
+    *'"method":"action"'*'"id":"b"'*) echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"type\":\"query\",\"query\":\"\"}}" ;;
     *'"method":"action"'*) echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"type\":\"copy\",\"text\":\"chosen\"}}" ;;
     *'"method":"shutdown"'*) exit 0 ;;
   esac
@@ -874,6 +875,14 @@ done"#,
         .expect("acted");
     assert!(
         matches!(answer, Outcome::Action(ActionOutcome::CopyText { text }) if text == "chosen")
+    );
+    // A `query` answer replaces the search text, as after adding what was typed.
+    let cleared = view
+        .perform("b", "0:run", &ActionContext::default())
+        .expect("acted");
+    assert!(
+        matches!(&cleared, Outcome::Action(ActionOutcome::SetQuery { query }) if query.is_empty()),
+        "{cleared:?}"
     );
 }
 
