@@ -1,0 +1,94 @@
+name: Release Please
+
+# Keeps a release pull request open for the app and one for the plugin SDK packages
+# (@spellbar/api and @spellbar/cli, versioned together), built from the conventional commits
+# merged into master (release-please-config.json). Merging one tags the release and writes
+# its GitHub release; for the app, the release starts as a draft and the release workflow
+# builds, signs and uploads the installers before it publishes it. See docs/releasing.md.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release pull requests and releases
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      app-released: ${{ steps.release.outputs.release_created }}
+      app-tag: ${{ steps.release.outputs.tag_name }}
+      sdk-released: ${{ steps.release.outputs['packages/cli--release_created'] }}
+      sdk-version: ${{ steps.release.outputs['packages/cli--version'] }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          # A token of a GitHub App or a fine-grained token lets CI run on the release pull
+          # requests; GITHUB_TOKEN works too, but GitHub does not start workflows for what it
+          # pushes. See docs/releasing.md.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  build:
+    name: Build the app release
+    needs: release-please
+    if: needs.release-please.outputs.app-released == 'true'
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.app-tag }}
+    secrets: inherit
+
+  npm:
+    name: Publish the SDK packages
+    needs: release-please
+    if: needs.release-please.outputs.sdk-released == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: "true"
+        run: |
+          # The CLI writes "^<its version>" of both packages into new plugins, so they go to
+          # npm together or not at all.
+          for package in packages/api packages/cli; do
+            if [ "$(jq -r '.private // false' "$package/package.json")" = "true" ]; then
+              echo "::notice::$(jq -r .name "$package/package.json") is private; the SDK packages are not published (docs/releasing.md)."
+              exit 0
+            fi
+          done
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::notice::NPM_TOKEN is not set; the SDK packages are not published."
+            exit 0
+          fi
+          pnpm --filter @spellbar/api --filter @spellbar/cli publish --access public --no-git-checks
