@@ -121,6 +121,11 @@ export function ProvidersSettings() {
         description="Models outside Spellbar: a service compatible with the OpenAI or Anthropic API, or Ollama and LM Studio on this computer. Nothing uses a provider until you pick it for a feature below. API keys are kept in the system keychain."
       >
         <div id={rowAnchor("ai-providers")}>
+          {state.error && (
+            <p className={pageStyles.problemLine} role="alert">
+              The providers file has an error, so the last good providers stay in use: {state.error}
+            </p>
+          )}
           {state.providers.map((row) => (
             <div className={styles.command} key={row.provider.id}>
               <div className={styles.modelText}>

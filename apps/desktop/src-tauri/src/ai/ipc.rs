@@ -199,6 +199,20 @@ pub struct AiState {
     pub languages: Vec<String>,
     /// The system's language, which Translate writes unless the user picks one.
     pub system_language: Option<String>,
+    /// Who answers for each feature: the on-device model or an external provider.
+    pub routes: Vec<FeatureRoute>,
+}
+
+/// Who answers for one feature.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FeatureRoute {
+    /// `chat`, `quick-ai`, `commands` or `translate`.
+    pub feature: String,
+    /// The name of the external provider that answers, or `null` for the on-device model.
+    pub provider: Option<String>,
+    /// Whether that provider is off this computer.
+    pub leaves_device: bool,
 }
 
 pub(super) fn failed(error: impl std::fmt::Display) -> CommandError {
@@ -294,6 +308,19 @@ impl AiRuntime {
                 .collect(),
             system_language: spellbar_builtins::ai::translate::system_language()
                 .map(|language| language.name.to_owned()),
+            routes: spellbar_ai::providers::FEATURES
+                .iter()
+                .map(|feature| {
+                    let provider = self.providers.for_feature(Some(feature));
+                    FeatureRoute {
+                        feature: (*feature).to_owned(),
+                        leaves_device: provider
+                            .as_ref()
+                            .is_some_and(spellbar_ai::providers::Provider::leaves_device),
+                        provider: provider.map(|provider| provider.name),
+                    }
+                })
+                .collect(),
         }
     }
 }
