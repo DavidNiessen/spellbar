@@ -380,6 +380,34 @@ pub fn builder() -> Builder<tauri::Wry> {
             crate::window_management::window_capture_layout,
             crate::focus::focus_save_preset,
             crate::focus::focus_remove_preset,
+            crate::sync::ipc::sync_state,
+            crate::sync::ipc::sync_set_settings,
+            crate::sync::ipc::sync_move_preview,
+            crate::sync::ipc::sync_move,
+            crate::sync::ipc::sync_git_connect,
+            crate::sync::ipc::sync_git_now,
+            crate::sync::ipc::sync_git_set_token,
+            crate::sync::ipc::sync_resolve_copy,
+            crate::sync::ipc::sync_pick_export,
+            crate::sync::ipc::sync_pick_import,
+            crate::sync::ipc::sync_export,
+            crate::sync::ipc::sync_import_preview,
+            crate::sync::ipc::sync_import,
+            crate::sync::ipc::backup_now,
+            crate::sync::ipc::backup_preview,
+            crate::sync::ipc::backup_restore,
+            crate::sync::ipc::backup_delete,
+            crate::sync::ipc::backup_reveal,
+            crate::sync::ipc::settings_pin_table,
+            crate::sync::ipc::pack_preview,
+            crate::sync::ipc::pack_update_preview,
+            crate::sync::ipc::pack_install,
+            crate::sync::ipc::pack_removal,
+            crate::sync::ipc::pack_remove,
+            crate::sync::ipc::pack_set_auto_update,
+            crate::sync::ipc::pack_check,
+            crate::sync::ipc::pack_local_items,
+            crate::sync::ipc::pack_export,
         ])
         .events(collect_events![
             BarShown,
@@ -415,7 +443,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             crate::focus::FocusChanged,
             crate::focus::FocusNudge,
             ThemesChanged,
-            UpdateChanged
+            UpdateChanged,
+            crate::sync::SyncChanged
         ]);
 
     #[cfg(debug_assertions)]

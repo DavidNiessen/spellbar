@@ -61,6 +61,7 @@ spellbar-market = { path = "crates/spellbar-market" }
 spellbar-ai = { path = "crates/spellbar-ai" }
 spellbar-mcp = { path = "crates/spellbar-mcp" }
 spellbar-flows = { path = "crates/spellbar-flows" }
+spellbar-sync = { path = "crates/spellbar-sync" }
 ignore = "0.4.35"
 memchr = "2.8"
 notify = "8.2"

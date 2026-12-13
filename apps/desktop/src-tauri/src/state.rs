@@ -109,9 +109,9 @@ impl AppState {
     /// Opens the store, builds the engine and starts loading providers in the background.
     #[allow(clippy::too_many_lines)] // Every runtime, built once in the order they depend on.
     pub fn initialize(app: &AppHandle) -> Result<Self, Box<dyn std::error::Error>> {
-        let data_dir = app.path().app_data_dir()?;
+        let data_dir = crate::paths::data_dir()?;
         std::fs::create_dir_all(&data_dir)?;
-        let config_dir = app.path().app_config_dir()?;
+        let config_dir = crate::paths::config_dir()?;
         std::fs::create_dir_all(&config_dir)?;
         let settings = SettingsRuntime::open(&config_dir);
         let initial = settings.settings();

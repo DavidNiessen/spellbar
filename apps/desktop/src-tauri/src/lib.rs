@@ -35,6 +35,7 @@ mod notes;
 mod notifications;
 mod onboarding;
 mod output;
+mod paths;
 mod pim;
 mod plugins;
 mod privacy;
@@ -48,6 +49,7 @@ mod settings;
 mod snippets;
 mod state;
 mod store;
+mod sync;
 mod text;
 mod themes;
 mod timers;
@@ -125,8 +127,16 @@ fn run(initial: Option<cli::Invocation>) {
             let onboard = onboarding::due_at_start(app.handle());
             // Before the timers, which may report one that ended while the app was closed.
             notifications::init(app.handle());
+            // Before the settings file is read: it may hold values for this computer.
+            spellbar_builtins::general::set_machine(&sync::host_name());
             let state = state::AppState::initialize(app.handle())?;
             app.manage(state);
+            match sync::SyncRuntime::start(app.handle()) {
+                Ok(runtime) => {
+                    app.manage(sync::ipc::SyncHandle(runtime));
+                }
+                Err(error) => log::error!("sync and backups are unavailable: {error}"),
+            }
             // Before the bar, whose first paint uses the theme file.
             app.manage(themes::ThemesRuntime::start(app.handle())?);
             // After the app state, whose settings say whether to check in the background.

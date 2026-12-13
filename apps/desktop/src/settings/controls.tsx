@@ -204,6 +204,8 @@ export function Segmented<T extends string>({
   id,
 }: SegmentedProps<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  /** With nothing chosen yet, Tab still reaches the first option. */
+  const chosen = options.some((option) => option.value === value);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
     if (!step) return;
@@ -235,7 +237,7 @@ export function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={selected}
-            tabIndex={selected ? 0 : -1}
+            tabIndex={selected || (!chosen && index === 0) ? 0 : -1}
             className={styles.segment}
             onClick={() => onChange(option.value)}
           >
@@ -379,6 +381,10 @@ export interface ConfirmDialogProps {
   message?: ReactNode;
   confirmLabel: string;
   destructive?: boolean;
+  /** Turns the confirm button off, such as while a choice is missing. */
+  confirmDisabled?: boolean;
+  /** A wider dialog that scrolls, for previews of what changes. */
+  wide?: boolean;
   /** Extra controls, such as an option for what to keep. */
   children?: ReactNode;
   onConfirm(): void;
@@ -394,6 +400,8 @@ export function ConfirmDialog({
   message,
   confirmLabel,
   destructive = false,
+  confirmDisabled = false,
+  wide = false,
   children,
   onConfirm,
   onCancel,
@@ -437,6 +445,7 @@ export function ConfirmDialog({
       <div
         ref={dialogRef}
         className={styles.dialog}
+        data-wide={wide || undefined}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -456,7 +465,11 @@ export function ConfirmDialog({
           <Button ref={cancelRef} onClick={onCancel}>
             Cancel
           </Button>
-          <Button variant={destructive ? "danger" : "primary"} onClick={onConfirm}>
+          <Button
+            variant={destructive ? "danger" : "primary"}
+            disabled={confirmDisabled}
+            onClick={onConfirm}
+          >
             {confirmLabel}
           </Button>
         </div>

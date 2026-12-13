@@ -39,7 +39,7 @@ pub fn start(
     app: &AppHandle,
     engine: &Arc<SearchEngine>,
 ) -> Result<CustomizeRuntime, Box<dyn std::error::Error>> {
-    let dir = app.path().app_config_dir()?;
+    let dir = crate::paths::config_dir()?;
     std::fs::create_dir_all(&dir)?;
 
     let store: Arc<CommandsStore> = Arc::new(ConfigStore::<CommandsFile>::open(UserFile::new(

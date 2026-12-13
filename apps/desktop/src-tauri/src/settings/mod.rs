@@ -12,7 +12,7 @@ mod placement;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
-use spellbar_builtins::general::{Problem, Settings, SettingsFile};
+use spellbar_builtins::general::{Override, Problem, Settings, SettingsFile};
 use spellbar_config::{ConfigStore, FileWatch, UserFile};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_specta::Event as _;
@@ -23,7 +23,7 @@ pub use apply::apply;
 /// a close request.
 pub fn remember_placement(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(LABEL) {
-        placement::save(app, &window);
+        placement::save(&window);
     }
 }
 
@@ -60,6 +60,7 @@ pub const PAGES: &[&str] = &[
     "extensions",
     "store",
     "privacy",
+    "sync",
     "advanced",
     "about",
 ];
@@ -77,6 +78,10 @@ pub struct SettingsState {
     pub error: Option<String>,
     /// The file's path.
     pub path: String,
+    /// The tables kept for this computer (`[machine.<name>.<table>]`).
+    pub pinned: Vec<String>,
+    /// Settings whose value here comes from a table for this computer or system.
+    pub overrides: Vec<Override>,
 }
 
 /// `settings.toml` changed, from the window or by hand. Sent to every window: the bar and
@@ -139,12 +144,19 @@ impl SettingsRuntime {
 
     /// The file as the window shows it.
     pub fn state(&self) -> SettingsState {
-        let (settings, problems) = self
-            .store
-            .read(|file| (file.settings().clone(), file.problems().to_vec()));
+        let (settings, problems, pinned, overrides) = self.store.read(|file| {
+            (
+                file.settings().clone(),
+                file.problems().to_vec(),
+                file.pinned(),
+                file.overrides(),
+            )
+        });
         SettingsState {
             settings,
             problems,
+            pinned,
+            overrides,
             error: self.store.error(),
             path: self.store.path().display().to_string(),
         }
@@ -243,7 +255,7 @@ fn create(app: &AppHandle, page: Option<&str>) -> tauri::Result<()> {
     let handle = app.clone();
     let tracked = window.clone();
     window.on_window_event(move |event| match event {
-        WindowEvent::CloseRequested { .. } => placement::save(&handle, &tracked),
+        WindowEvent::CloseRequested { .. } => placement::save(&tracked),
         WindowEvent::Destroyed => {
             crate::onboarding::hide_from_dock_unless_open(&handle, LABEL);
         }

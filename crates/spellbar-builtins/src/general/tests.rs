@@ -676,3 +676,78 @@ fn content_kinds_must_be_known() {
             .is_err()
     );
 }
+
+#[test]
+fn overrides_for_this_system_and_computer_win_and_edits_go_where_values_come_from() {
+    set_machine("Test Laptop.local");
+    assert_eq!(machine(), Some("test-laptop"));
+    assert_eq!(machine_key("Ada's MacBook"), "ada-s-macbook");
+    let os = std::env::consts::OS;
+    let text = format!(
+        "[bar]\nhotkey = \"Alt+Space\"\ncompact = false\n\n[os.{os}.bar]\ncompact = true\n\n\
+         [machine.test-laptop.bar]\nhotkey = \"Ctrl+Space\"\n\n[machine.other.bar]\nhotkey = \"Alt+K\"\n"
+    );
+    let mut file = parse(&text);
+    assert!(file.problems().is_empty(), "{:?}", file.problems());
+    assert_eq!(file.settings().bar.hotkey, "Ctrl+Space");
+    assert!(file.settings().bar.compact);
+    assert_eq!(
+        file.overrides(),
+        [
+            Override {
+                key: "bar.compact".into(),
+                layer: OverrideLayer::Os
+            },
+            Override {
+                key: "bar.hotkey".into(),
+                layer: OverrideLayer::Machine
+            },
+        ]
+    );
+    assert_eq!(file.pinned(), ["bar"]);
+
+    // A table pinned to this computer takes every edit of its settings.
+    file.apply(&SettingChange::Hotkey("Ctrl+K".into()))
+        .expect("hotkey");
+    file.apply(&SettingChange::CompactBar(false))
+        .expect("compact");
+    let written = file.to_text();
+    assert!(
+        written.contains("[machine.test-laptop.bar]\nhotkey = \"Ctrl+K\"\ncompact = false"),
+        "{written}"
+    );
+    assert!(
+        written.contains(&format!("[os.{os}.bar]\ncompact = true")),
+        "{written}"
+    );
+    assert!(!file.settings().bar.compact);
+    assert!(
+        written.contains("[bar]\nhotkey = \"Alt+Space\""),
+        "{written}"
+    );
+
+    // Pinning copies the shared values; unpinning brings them back.
+    file.pin("files", true).expect("pinned");
+    assert_eq!(file.pinned(), ["bar", "files"]);
+    file.pin("bar", false).expect("unpinned");
+    assert_eq!(file.settings().bar.hotkey, "Alt+Space");
+    // Without the pin, an override takes the edits of its key.
+    file.apply(&SettingChange::CompactBar(false))
+        .expect("compact");
+    assert!(
+        file.to_text()
+            .contains(&format!("[os.{os}.bar]\ncompact = false"))
+    );
+    assert!(file.pin("nonsense", true).is_err());
+    file.pin("files", false).expect("unpinned");
+    assert!(
+        !file.to_text().contains("test-laptop"),
+        "{}",
+        file.to_text()
+    );
+    assert!(file.to_text().contains("[machine.other.bar]"));
+
+    // Unknown keys in overrides are reported with their whole path.
+    let file = parse("[machine.other.bar]\nnonsense = 1\n");
+    assert_eq!(keys_of(&file), ["machine.other.bar.nonsense"]);
+}

@@ -9,15 +9,18 @@ import type {
   AppInfo,
   AuditQuery,
   AuditRow,
+  BackupInfo,
   BrowserSource,
   CapabilityDecision,
   ClipboardStatus,
   CommandGroup,
   ConfigFile,
+  ConflictDecision,
   DataStoreKind,
   DeveloperTools,
   ExtensionSettings,
   FallbackList,
+  FileChange,
   FileIndexStatus,
   FocusPreset,
   FocusPresets,
@@ -26,14 +29,23 @@ import type {
   HotkeyMode,
   HyperKeyStatus,
   Icon,
+  ImportPreview,
   InstalledPlugin,
   InstalledThemeInfo,
+  ItemKey,
   LibrarySummary,
+  LocalItem,
   LocalServerFields,
+  LocalSettings,
   McpServerConfig,
   McpState,
   ModelProgress,
+  MoveChoice,
+  MovePreview,
   OpenMode,
+  PackExport,
+  PackExported,
+  PackPreview,
   PermissionKind,
   PermissionStatus,
   PimKind,
@@ -44,6 +56,7 @@ import type {
   ProviderFields,
   ProvidersState,
   QuickKeyRow,
+  RemovalPlan,
   RunRecord,
   SettingChange,
   SettingsState,
@@ -55,6 +68,8 @@ import type {
   StoreThemeDetail,
   Submission,
   SubmissionWritten,
+  SyncOutcome,
+  SyncState,
   ThemeFileState,
   ToolInfo,
   ToolPolicy,
@@ -302,6 +317,62 @@ export interface SettingsBackend {
   /** Calls `listener` when downloads, models, the runtime or the AI commands changed. */
   onAiChanged(listener: () => void): Unlisten;
   onModelProgress(listener: (id: string, progress: ModelProgress) => void): Unlisten;
+  /** The config folder, which files sync, git sync, backups and packs (SET-4, SET-5, SET-11). */
+  syncState(): Promise<SyncState>;
+  /** Saves this computer's choices for git sync and backups. */
+  saveSyncSettings(settings: LocalSettings): Promise<void>;
+  /** What moving the config folder to `folder` would do. */
+  previewMove(folder: string): Promise<MovePreview>;
+  /** Moves the config folder to `folder` (after a backup) and restarts the app. */
+  moveConfigFolder(folder: string, choice: MoveChoice): Promise<void>;
+  /** Makes the config folder a git repository with this remote, keeps `token`, and syncs. */
+  connectGit(url: string, branch: string, token: string | null): Promise<SyncOutcome>;
+  /** Syncs now; `decisions` settle the conflicts the last sync found. */
+  syncNow(decisions: ConflictDecision[] | null): Promise<SyncOutcome>;
+  /** Keeps the HTTPS token for git sync in the credential store; `null` forgets it. */
+  setGitToken(token: string | null): Promise<void>;
+  /** Uses a copy a sync service left in place of its file (`useCopy`), or deletes it. */
+  resolveConflictCopy(copy: string, useCopy: boolean): Promise<void>;
+  /** Asks where to save exported settings; `null` when cancelled. */
+  pickSettingsExport(): Promise<string | null>;
+  /** Asks for a settings file to import; `null` when cancelled. */
+  pickSettingsImport(): Promise<string | null>;
+  /** Exports the synced files to `path`; resolves with how many. */
+  exportSettings(path: string): Promise<number>;
+  /** What importing the settings file at `path` would change. */
+  previewImport(path: string): Promise<ImportPreview>;
+  /** Imports `paths` of the settings file (all for `null`) after a backup; the files changed. */
+  importSettings(path: string, paths: string[] | null): Promise<string[]>;
+  /** Backs up the config folder now; `null` when nothing changed since the newest backup. */
+  backupNow(): Promise<BackupInfo | null>;
+  /** What restoring a backup would change. */
+  previewBackup(id: string): Promise<FileChange[]>;
+  /** Restores `paths` of a backup (all for `null`) after a backup; the files changed. */
+  restoreBackup(id: string, paths: string[] | null): Promise<string[]>;
+  deleteBackup(id: string): Promise<void>;
+  /** Shows the backups folder in the file manager. */
+  revealBackups(): Promise<void>;
+  /** Keeps a table of settings.toml for this computer only, or shares it again. */
+  pinSettingsTable(table: string, pinned: boolean): Promise<void>;
+  /** Reads a pack (git URL, `owner/repo` or folder) and previews installing it. */
+  previewPack(source: string): Promise<PackPreview>;
+  /** Fetches an installed pack again and previews its update. */
+  previewPackUpdate(name: string): Promise<PackPreview>;
+  /** Installs a previewed pack; conflicting items are replaced only when in `replace`. */
+  installPack(token: number, replace: ItemKey[], autoUpdate: boolean | null): Promise<void>;
+  /** What removing a pack would remove, and which of its items the user changed. */
+  packRemoval(name: string): Promise<RemovalPlan>;
+  /** Removes a pack and its items; changed items too when `removeChanged`. */
+  removePack(name: string, removeChanged: boolean): Promise<void>;
+  setPackAutoUpdate(name: string, on: boolean): Promise<void>;
+  /** Checks every pack for updates now. */
+  checkPacks(): Promise<void>;
+  /** The items of the config folder that can go into a pack. */
+  packItems(): Promise<LocalItem[]>;
+  /** Writes a pack into a folder, commits it and, when asked, publishes it. */
+  exportPack(request: PackExport): Promise<PackExported>;
+  /** Calls `listener` when sync, backups or packs changed. */
+  onSyncChanged(listener: () => void): Unlisten;
   /** The workflows folder and its workflows (FLOW-1). */
   workflowsList(): Promise<WorkflowsList>;
   /** What the workflow editor offers: text operations and the `mod` key. */
@@ -555,6 +626,57 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     openChat: async () => {
       await commands.openChat();
     },
+    syncState: () => commands.syncState(),
+    saveSyncSettings: async (settings) => {
+      await commands.syncSetSettings(settings);
+    },
+    previewMove: (folder) => commands.syncMovePreview(folder),
+    moveConfigFolder: async (folder, choice) => {
+      await commands.syncMove(folder, choice);
+    },
+    connectGit: (url, branch, token) => commands.syncGitConnect(url, branch, token),
+    syncNow: (decisions) => commands.syncGitNow(decisions),
+    setGitToken: async (token) => {
+      await commands.syncGitSetToken(token);
+    },
+    resolveConflictCopy: async (copy, useCopy) => {
+      await commands.syncResolveCopy(copy, useCopy);
+    },
+    pickSettingsExport: () => commands.syncPickExport(),
+    pickSettingsImport: () => commands.syncPickImport(),
+    exportSettings: (path) => commands.syncExport(path),
+    previewImport: (path) => commands.syncImportPreview(path),
+    importSettings: (path, paths) => commands.syncImport(path, paths),
+    backupNow: () => commands.backupNow(),
+    previewBackup: (id) => commands.backupPreview(id),
+    restoreBackup: (id, paths) => commands.backupRestore(id, paths),
+    deleteBackup: async (id) => {
+      await commands.backupDelete(id);
+    },
+    revealBackups: async () => {
+      await commands.backupReveal();
+    },
+    pinSettingsTable: async (table, pinned) => {
+      await commands.settingsPinTable(table, pinned);
+    },
+    previewPack: (source) => commands.packPreview(source),
+    previewPackUpdate: (name) => commands.packUpdatePreview(name),
+    installPack: async (token, replace, autoUpdate) => {
+      await commands.packInstall(token, replace, autoUpdate);
+    },
+    packRemoval: (name) => commands.packRemoval(name),
+    removePack: async (name, removeChanged) => {
+      await commands.packRemove(name, removeChanged);
+    },
+    setPackAutoUpdate: async (name, on) => {
+      await commands.packSetAutoUpdate(name, on);
+    },
+    checkPacks: async () => {
+      await commands.packCheck();
+    },
+    packItems: () => commands.packLocalItems(),
+    exportPack: (request) => commands.packExport(request),
+    onSyncChanged: (listener) => deferUnlisten(events.syncChanged.listen(() => listener())),
     workflowsList: () => commands.workflowsList(),
     workflowsMeta: () => commands.workflowsMeta(),
     workflow: (id) => commands.workflowsGet(id),

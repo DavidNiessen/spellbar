@@ -43,6 +43,7 @@ import {
 } from "./pages/OtherPages";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { StorePage } from "./pages/StorePage";
+import { SyncPage } from "./pages/SyncPage";
 import { WindowManagementPage } from "./pages/WindowManagementPage";
 import { WorkflowsPage } from "./pages/WorkflowsPage";
 import styles from "./SettingsApp.module.css";
@@ -69,6 +70,7 @@ const PAGE_COMPONENTS: Record<PageId, () => ReactNode> = {
   extensions: ExtensionsPage,
   store: StorePage,
   privacy: PrivacyPage,
+  sync: SyncPage,
   advanced: AdvancedPage,
   about: AboutPage,
 };

@@ -101,6 +101,13 @@
 //! log-level = "info"
 //! ```
 //!
+//! **Overrides.** `[os.<macos|windows|linux>.<table>]` and `[machine.<name>.<table>]` hold
+//! values for one system or one computer (the name is the computer's host name, lowercase
+//! with dashes, see [`machine_key`]); a value there wins over the same key in `[<table>]`,
+//! the computer's over the system's. A table pinned to this computer
+//! ([`SettingsFile::pin`]) keeps every edit of its settings on this computer, so a synced
+//! settings file can hold the hotkey or the file search folders of each computer.
+//!
 //! Reading never fails as a whole once the TOML parses: a setting with a problem keeps its
 //! default and the problem is reported with the setting's key, so the settings window can
 //! show it next to the control. Unknown keys are kept and reported. Edits change one value in
@@ -135,6 +142,138 @@ pub const MAX_MAX_ITEMS: u32 = 100_000;
 pub const MAX_GAP: u32 = 64;
 /// The theme windows show until the user picks another one.
 pub const DEFAULT_THEME_ID: &str = "spellbar.default";
+
+/// The tables of the file, which [`SettingsFile::pin`] can keep for one computer.
+pub fn tables() -> Vec<&'static str> {
+    let mut tables: Vec<&'static str> = Vec::new();
+    for (table, _) in keys::ALL {
+        if !tables.contains(table) {
+            tables.push(table);
+        }
+    }
+    tables
+}
+
+/// The table of values for one computer.
+const MACHINE_TABLE: &str = "machine";
+/// The table of values for one system.
+const OS_TABLE: &str = "os";
+
+static MACHINE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Names this computer for `[machine.<name>]` tables; once, at start, before the settings
+/// file is read.
+pub fn set_machine(host_name: &str) {
+    let _ = MACHINE.set(machine_key(host_name));
+}
+
+/// This computer's name in `[machine.<name>]` tables, once set.
+pub fn machine() -> Option<&'static str> {
+    MACHINE
+        .get()
+        .map(String::as_str)
+        .filter(|name| !name.is_empty())
+}
+
+/// A host name as a key: lowercase letters, digits and dashes (`Ada's MacBook.local` is
+/// `ada-s-macbook`).
+pub fn machine_key(host_name: &str) -> String {
+    let name = host_name.trim();
+    let name = name.strip_suffix(".local").unwrap_or(name);
+    let mut key = String::new();
+    for character in name.chars() {
+        if character.is_ascii_alphanumeric() {
+            key.push(character.to_ascii_lowercase());
+        } else if !key.ends_with('-') {
+            key.push('-');
+        }
+    }
+    key.trim_matches('-').to_owned()
+}
+
+/// Where a value for this computer comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "kebab-case")]
+pub enum OverrideLayer {
+    /// `[machine.<this computer>.<table>]`.
+    Machine,
+    /// `[os.<this system>.<table>]`.
+    Os,
+}
+
+/// A setting whose value for this computer comes from an override.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Override {
+    /// The setting, as `table.key`.
+    pub key: String,
+    /// Where its value comes from.
+    pub layer: OverrideLayer,
+}
+
+/// The override tables that apply here, most specific first: `["machine", name]`,
+/// `["os", os]`.
+fn overlay_paths() -> Vec<(OverrideLayer, [&'static str; 2])> {
+    let mut paths = Vec::new();
+    if let Some(machine) = machine() {
+        paths.push((OverrideLayer::Machine, [MACHINE_TABLE, machine]));
+    }
+    paths.push((OverrideLayer::Os, [OS_TABLE, std::env::consts::OS]));
+    paths
+}
+
+/// The table at `path` of `document`, if each part is a table.
+fn nested<'d>(document: &'d DocumentMut, path: &[&str]) -> Option<&'d dyn TableLike> {
+    let mut table: &dyn TableLike = document.as_table();
+    for part in path {
+        table = table.get(part)?.as_table_like()?;
+    }
+    Some(table)
+}
+
+/// The table at `path`, created (with implicit parents) when `create`.
+fn nested_mut<'d>(
+    document: &'d mut DocumentMut,
+    path: &[&str],
+    create: bool,
+) -> Result<Option<&'d mut dyn TableLike>, EditError> {
+    let mut table: &mut dyn TableLike = document.as_table_mut();
+    for (index, part) in path.iter().enumerate() {
+        if table.get(part).is_none() {
+            if !create {
+                return Ok(None);
+            }
+            let mut new = Table::new();
+            new.set_implicit(index + 1 < path.len());
+            table.insert(part, Item::Table(new));
+        }
+        table = table
+            .get_mut(part)
+            .and_then(Item::as_table_like_mut)
+            .ok_or_else(|| {
+                EditError::Malformed(format!(
+                    "`{}` in the settings file is not a table; fix it by hand first",
+                    path[..=index].join(".")
+                ))
+            })?;
+    }
+    Ok(Some(table))
+}
+
+/// The override of `table.key` that applies here, with its layer.
+fn overlay_value<'d>(
+    document: &'d DocumentMut,
+    table: &str,
+    key: &str,
+) -> Option<(OverrideLayer, &'d Value)> {
+    overlay_paths().into_iter().find_map(|(layer, path)| {
+        let value = nested(document, &[path[0], path[1], table])?
+            .get(key)?
+            .as_value()?;
+        Some((layer, value))
+    })
+}
 
 /// Header of a new settings file.
 const HEADER: &str = "\
@@ -1376,7 +1515,25 @@ impl SettingsFile {
     pub fn apply(&mut self, change: &SettingChange) -> Result<(), EditError> {
         let (table, key) = change.location();
         let mut document = self.document.clone();
-        let section = table_mut(&mut document, table)?;
+        // An edit goes where this computer's value comes from: a table pinned to this
+        // computer, else an override that has the key, else the shared table.
+        let pinned = machine()
+            .filter(|machine| nested(&document, &[MACHINE_TABLE, machine, table]).is_some());
+        let target: Option<[&str; 2]> = match pinned {
+            Some(machine) => Some([MACHINE_TABLE, machine]),
+            None => overlay_paths()
+                .into_iter()
+                .find(|(_, path)| {
+                    nested(&document, &[path[0], path[1], table])
+                        .is_some_and(|section| section.contains_key(key))
+                })
+                .map(|(_, path)| path),
+        };
+        let section = match target {
+            Some(path) => nested_mut(&mut document, &[path[0], path[1], table], true)?
+                .ok_or_else(|| EditError::Malformed(format!("`{table}` cannot be written")))?,
+            None => table_mut(&mut document, table)?,
+        };
         match change.value() {
             Some(mut value) => {
                 match section.get_mut(key) {
@@ -1399,6 +1556,102 @@ impl SettingsFile {
         if let Some(problem) = problems.iter().find(|problem| problem.key == full_key) {
             return Err(EditError::Invalid(problem.message.clone()));
         }
+        self.document = document;
+        self.settings = settings;
+        self.problems = problems;
+        Ok(())
+    }
+}
+
+impl SettingsFile {
+    /// The tables pinned to this computer.
+    pub fn pinned(&self) -> Vec<String> {
+        let Some(machine) = machine() else {
+            return Vec::new();
+        };
+        nested(&self.document, &[MACHINE_TABLE, machine]).map_or_else(Vec::new, |tables| {
+            tables
+                .iter()
+                .filter(|(_, item)| item.is_table_like())
+                .map(|(name, _)| name.to_owned())
+                .collect()
+        })
+    }
+
+    /// The settings whose value here comes from an override.
+    pub fn overrides(&self) -> Vec<Override> {
+        let mut out: Vec<Override> = Vec::new();
+        for (layer, path) in overlay_paths() {
+            let Some(tables) = nested(&self.document, &path) else {
+                continue;
+            };
+            for (table, item) in tables.iter() {
+                let Some(section) = item.as_table_like() else {
+                    continue;
+                };
+                for (key, value) in section.iter() {
+                    let full = format!("{table}.{key}");
+                    if value.is_value() && !out.iter().any(|known| known.key == full) {
+                        out.push(Override { key: full, layer });
+                    }
+                }
+            }
+        }
+        out.sort_by(|a, b| a.key.cmp(&b.key));
+        out
+    }
+
+    /// Keeps the settings of `table` for this computer (`pinned`): their current values are
+    /// copied to `[machine.<this computer>.<table>]`, and edits go there from now on. Unpinning
+    /// removes that table, so the shared values apply again.
+    ///
+    /// # Errors
+    ///
+    /// Fails when this computer has no name, `table` is not a table of the file, or the
+    /// file's tables are not shaped as expected.
+    pub fn pin(&mut self, table: &str, pinned: bool) -> Result<(), EditError> {
+        let Some(machine) = machine() else {
+            return Err(EditError::Invalid(
+                "This computer has no name to keep settings under".into(),
+            ));
+        };
+        if !tables().contains(&table) {
+            return Err(EditError::Invalid(format!(
+                "There are no settings called \"{table}\""
+            )));
+        }
+        let mut document = self.document.clone();
+        if pinned {
+            let shared: Vec<(String, Item)> = document
+                .get(table)
+                .and_then(Item::as_table_like)
+                .map(|section| {
+                    section
+                        .iter()
+                        .filter(|(_, item)| item.is_value())
+                        .map(|(key, item)| (key.to_owned(), item.clone()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let section = nested_mut(&mut document, &[MACHINE_TABLE, machine, table], true)?
+                .ok_or_else(|| EditError::Malformed(format!("`{table}` cannot be written")))?;
+            for (key, item) in shared {
+                if !section.contains_key(&key) {
+                    section.insert(&key, item);
+                }
+            }
+        } else if let Some(tables) = nested_mut(&mut document, &[MACHINE_TABLE, machine], false)? {
+            tables.remove(table);
+            if tables.is_empty()
+                && let Some(machines) = nested_mut(&mut document, &[MACHINE_TABLE], false)?
+            {
+                machines.remove(machine);
+                if machines.is_empty() {
+                    document.remove(MACHINE_TABLE);
+                }
+            }
+        }
+        let (settings, problems) = read(&document);
         self.document = document;
         self.settings = settings;
         self.problems = problems;
@@ -1739,6 +1992,9 @@ struct Reader<'a> {
 impl Reader<'_> {
     /// The value at `table.key`, reporting a table that is not one (once).
     fn value(&mut self, (table, key): (&str, &str)) -> Option<&Value> {
+        if let Some((_, value)) = overlay_value(self.document, table, key) {
+            return Some(value);
+        }
         let section = self.document.get(table)?;
         let Some(section) = section.as_table_like() else {
             if !self.problems.iter().any(|problem| problem.key == table) {
@@ -1934,9 +2190,44 @@ impl Reader<'_> {
         }
     }
 
+    /// Reports keys Spellbar does not know in `[machine.<name>.<table>]` and
+    /// `[os.<os>.<table>]`.
+    fn unknown_override_keys(&mut self, layer: &str, item: &Item) {
+        let unknown = "is not a setting Spellbar knows; it is kept as it is";
+        let Some(targets) = item.as_table_like() else {
+            self.problems.push(Problem {
+                key: layer.to_owned(),
+                message: format!("must be a table: [{layer}.<name>.<table>]"),
+            });
+            return;
+        };
+        for (target, tables) in targets.iter() {
+            let Some(tables) = tables.as_table_like() else {
+                continue;
+            };
+            for (table, section) in tables.iter() {
+                let Some(section) = section.as_table_like() else {
+                    continue;
+                };
+                for (key, _) in section.iter() {
+                    if !keys::ALL.contains(&(table, key)) {
+                        self.problems.push(Problem {
+                            key: format!("{layer}.{target}.{table}.{key}"),
+                            message: unknown.into(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
     /// Reports keys Spellbar does not know, in known tables and at the top.
     fn unknown_keys(&mut self) {
         for (name, item) in self.document.iter() {
+            if name == MACHINE_TABLE || name == OS_TABLE {
+                self.unknown_override_keys(name, item);
+                continue;
+            }
             let Some(table) = item.as_table_like() else {
                 if !keys::ALL.iter().any(|(table, _)| *table == name) {
                     self.problems.push(Problem {

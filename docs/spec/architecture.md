@@ -360,7 +360,7 @@ them to the `ToolHub`.
 
 Spellbar's own server (`spellbar_mcp::Server`) is a small HTTP/1.1 server on `127.0.0.1`: one
 request per connection, `Content-Length` bodies up to 4 MiB, JSON answers only. It refuses
-requests without the bearer token (`mcp-token` in the config folder, made on first start and
+requests without the bearer token (`mcp-token` in the data folder, made on first start and
 readable only by the user), with a `Host` other than `127.0.0.1:<port>` or `localhost:<port>`,
 or with an `Origin` from elsewhere, so web pages cannot reach it. `initialize` records the
 client's name; `tools/list` and `tools/call` answer only clients the user approved
@@ -1557,7 +1557,11 @@ search history and remembered arguments).
 
 | Data | Where | Format |
 | --- | --- | --- |
-| Settings, hotkeys, aliases, quicklinks, snippets, workflows, installed plugin list | config folder | TOML, hot reloaded, per-OS sections `[os.macos]`, `[os.windows]`, `[os.linux]` |
+| Settings, hotkeys, aliases, quicklinks, snippets, workflows, installed plugin list | config folder | TOML, hot reloaded; `settings.toml` takes per-system `[os.<macos\|windows\|linux>.<table>]` and per-computer `[machine.<name>.<table>]` overrides (section 8.3) |
+| Installed packs and the items each owns | config folder, `packs.toml` | TOML (section 8.3) |
+| Where the config folder is, git sync and backup choices of this computer | data folder, `sync.json` | JSON |
+| Backups of the config folder | data folder, `backups/<time>-<reason>.zip` | zip with `spellbar-archive.json` (section 8.3) |
+| Spellbar's MCP server token | data folder, `mcp-token` | text, readable only by the user; one left in the config folder by an earlier version is moved |
 | Notes | notes folder (`[notes] folder`, else the data folder's `notes/`); pins in the data folder, `notes.json` | Markdown files; JSON |
 | Focus sessions and history | data folder, `focus.json` | JSON |
 | Frecency, history, clipboard | data folder | SQLite |
@@ -1810,9 +1814,12 @@ applied to every indexed root on top of the built-in rules, with `!` lines bring
 those leave out (section 5.1). A commented template is written when it is missing, and saving
 it re-applies the rules to the index.
 
-Folders follow each OS's conventions and can be overridden with `SPELLBAR_CONFIG_DIR` and
-`SPELLBAR_DATA_DIR`. Pointing the config folder at a synced folder or a git repository is the
-supported way to sync (SET-4).
+Folders follow each OS's conventions. They are resolved once, at start, by the desktop
+crate's `paths` module, which every part of the app asks (never Tauri's path resolver):
+`SPELLBAR_DATA_DIR`, else the OS's data folder; `SPELLBAR_CONFIG_DIR`, else the folder chosen
+in Settings › Sync & Backup (`configFolder` in the data folder's `sync.json`), else the OS's
+config folder. Both variables take `~/` paths. On macOS and Windows the OS puts config and data
+in the same folder, so choosing a config folder is how those systems sync (section 8.3).
 
 ### 8.2 The product's name
 
@@ -1848,6 +1855,92 @@ before anything opens its folders:
   built-in provider in links and `run` name the new one. Script command keys with an earlier
   name's prefix (`@<old slug>.title`) still count, with a warning.
 - What happened is logged at start (target `rebrand`).
+
+### 8.3 Sync, backups and packs
+
+`spellbar-sync` holds the logic, free of Tauri; the desktop crate's `sync` module runs it
+(`SyncRuntime`: a schedule thread that wakes every minute, the window's commands, a
+`sync-changed` event) and Settings › Sync & Backup shows it.
+
+**Which files sync** (`scope::RULES`) is one list. *Synced* files are exported, backed up and
+committed: `settings.toml`, `commands.toml`, `snippets.toml`, `quicklinks.toml`,
+`scripts.toml`, `scripts/`, `ai-commands.toml`, the AI presets, providers, tools and
+`mcp.json`, `workflows/`, `window-layouts.toml`, `themes/`, `focus-presets.json`,
+`widgets.toml`, `file-index.ignore`, `packs.toml` and `notes/` (when the notes folder is inside
+the config folder). *Local* files are backed up but never leave the computer: `plugins.lock`
+(its plugins are installed per computer), `MIGRATED`, and any file Spellbar does not know.
+*Secret* files are never copied (`mcp-token`). Hidden files are not config files. Secrets
+proper stay in the OS credential store and are never in the config folder.
+
+**Per-computer settings.** `settings.toml` values are read from, in order,
+`[machine.<name>.<table>]`, `[os.<os>.<table>]` and `[<table>]`, where `<name>` is the host
+name in lower case with runs of other characters turned into `-` (`.local` dropped) and `<os>`
+is `macos`, `windows` or `linux`. A change from the app goes to this computer's table when
+it has that table ("pinned" in Settings), else to the override the value came from, else to
+the shared table, so syncing never spreads a value meant for one computer. Settings lists the
+values that come from an override.
+
+**Merging.** `diff` is a line diff (longest common subsequence) with unified previews;
+`merge::merge_text` is a three-way merge in the style of diff3: changes on one side apply,
+the same change on both applies once, and overlapping or adjacent changes are a conflict,
+marked `<<<<<<< this computer` / `=======` / `>>>>>>> synced`. `merge_trees` merges whole
+folders: a file changed on one side takes that side, a delete against a change, two different
+new files and any binary change are conflicts (`both-changed`, `both-added`, `deleted-here`,
+`deleted-there`). Conflicts are decided per file: keep this computer's, take the other's, or
+edited text, which is refused while it still has markers.
+
+**Git sync.** Settings › Sync & Backup connects the config folder to a remote and branch
+(`git init` through `gix`, `origin`, and a `.gitignore` that leaves out every non-synced
+file). A sync commits the synced files that changed, fetches the branch, and then is up to
+date, fast-forwards, pushes, or merges against the merge base (an empty base for unrelated
+histories). A merge with conflicts writes nothing and pushes nothing: the conflicts go to the
+window, which runs the sync again with the decisions. Before a sync writes files a backup is
+made, and a failed backup stops it. Files are written atomically and the index is rewritten
+from the new tree, so `git status` stays clean. `gix` cannot push, so pushing is Spellbar's
+own: the receive-pack handshake over `gix`'s transports, one update command, and a pack of
+every object the remote lacks (whole objects, no deltas), then the report-status is read.
+HTTPS takes a token kept in the OS credential store (`git-sync-token`), else the user's git
+credential helpers (never prompting); SSH goes through the `ssh` program and its agent. The
+schedule syncs at start and every 5 to 1440 minutes (15 by default) when turned on; a
+conflict found on the schedule waits for the user and is notified once.
+
+Synced folders of other services need nothing from Spellbar but the folder. Copies they leave
+on conflicts (`name (conflicted copy …).ext`, `name.sync-conflict-….ext`, `name 2.ext`) are
+listed with a diff against the file, to use in its place or delete.
+
+**Moving the config folder.** Moving previews the target: whether it holds settings (another
+computer's) and what copying this computer's files would replace. *Copy mine* copies the
+synced and local files over; *use theirs* keeps the target's. Either way a backup is made
+first, `sync.json` records the folder and the app restarts. `SPELLBAR_CONFIG_DIR` wins over
+the choice and turns moving off.
+
+**Archives.** Export writes the synced files to one `.spellbar-settings` zip: a
+`spellbar-archive.json` manifest (format, app version, time, computer, reason, a SHA-256 of
+the files, the list) and the files under `files/`. Import previews each file's diff, imports
+the ones left checked after a backup, and refuses paths that leave the folder, unknown
+formats, files over 8 MiB, more than 10,000 files and archives over 256 MiB. Backups use the same format.
+
+**Backups.** `data/backups/<YYYY-MM-DD_HH-MM-SS>-<reason>.zip` of the synced and local files,
+made on a schedule (every 1 to 168 hours, daily by default) and before every import, restore,
+sync that writes, move and pack change; a backup equal to the newest one is skipped. Retention
+keeps the newest *N* (10), then the newest of each of the last *D* days (14) and of each of the
+last *W* weeks (8, weeks starting on Monday, in local time); backups made by hand are kept
+until deleted. Restore previews the diff, writes only the checked synced files (never local
+ones) and backs up first.
+
+**Packs** (SET-11). A pack is a git repository (or folder) laid out like a config folder,
+with `spellbar-pack.json` (`schemas/pack.v1.json`: `name`, `title`, `description`, `author`,
+`version`). Its items are quicklinks, snippets, AI commands, window commands and window
+layouts (entries of the matching TOML lists) and scripts, workflows and themes (files). Adding
+one fetches it through the store's git client and plans each item: add, update, unchanged or,
+for updates, remove. An item needs a decision when the user has one with the same ID, another
+pack owns it, or the user changed it since the pack installed it; it then stays as it is unless
+the user ticks it. `packs.toml` records each pack's URL, reference, commit, automatic updates
+and the items it owns with a fingerprint (canonical JSON of the entry, or the file's bytes), so
+removing a pack takes away only its items and keeps the ones the user changed unless asked.
+Packs are checked for new commits once a day; with automatic updates on, an update installs
+when it needs no decision. Make a Pack writes chosen items into a folder, commits it and, when
+asked, pushes it with the same push as git sync.
 
 ## 9. Windows and animation
 

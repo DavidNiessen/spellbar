@@ -13,7 +13,7 @@ use spellbar_content::{ContentIndexer, ContentKind, ContentSettings, SystemRecog
 use spellbar_core::SearchEngine;
 use spellbar_index::{FileIndex, IndexPreferences};
 use spellbar_platform::content_search::ContentIndex;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use crate::bar;
 
@@ -185,8 +185,8 @@ pub fn start(
     clipboard: Arc<dyn FileClipboard>,
     services: FileServices,
 ) -> Result<FilesRuntime, Box<dyn std::error::Error>> {
-    let data_dir = app.path().app_data_dir()?;
-    let ignore = UserFile::new(ignore_path(app)?);
+    let data_dir = crate::paths::data_dir()?;
+    let ignore = UserFile::new(ignore_path()?);
     let rules = match ignore.read() {
         Ok(Some(text)) => text,
         Ok(None) => {
@@ -255,8 +255,8 @@ pub fn start(
     })
 }
 
-fn ignore_path(app: &AppHandle) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let dir = app.path().app_config_dir()?;
+fn ignore_path() -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let dir = crate::paths::config_dir()?;
     std::fs::create_dir_all(&dir)?;
     Ok(dir.join(IGNORE_FILE))
 }

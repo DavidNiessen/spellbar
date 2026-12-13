@@ -47,10 +47,31 @@ pinned to a tag or commit, a folder with a built plugin, or a `.spellbar` file o
 Settings › Extensions or the plugin's store page. Leave **Also delete its data** checked to
 remove what it stored.
 
+## Packs
+
+A pack is a set of quicklinks, snippets, scripts, AI commands, workflows, window commands and
+layouts, and themes that a team keeps in a git repository, with no server. Add one under
+**Store › Packs › Add a Pack** with its URL, `owner/repo` or a folder; add `#branch` or `#tag`
+to follow one. The preview lists every item and whether it is new, updated or the same. When
+you already have an item with the same ID, another pack owns it, or you changed it since the
+pack installed it, it is marked: your version stays unless you tick it. A backup is made
+before every pack change.
+
+Packs are checked for new commits once a day, or with **Check for Updates**. **Review
+Update…** shows the same preview; turn on automatic updates to install updates that need no
+decision. **Remove…** takes away only the items the pack installed, and keeps the ones you
+changed unless you ask.
+
+To share your own, **Make a Pack…** picks items and a folder, writes them with a
+`spellbar-pack.json` (described by
+[`schemas/pack.v1.json`](https://davidniessen.github.io/spellbar/schemas/pack.v1.json)), commits
+them and, when asked, pushes to the repository. Teammates then add its URL.
+
 ## Network
 
-The store fetches nothing on its own: the official catalogue when you open the store, added
-marketplaces when you add or refresh them, and packages when you install. Everything goes over
+The store fetches the official catalogue when you open the store, added marketplaces when you
+add or refresh them (and once a day while Spellbar runs), packages when you install, and added
+packs once a day to look for updates. Everything goes over
 HTTPS, through your system's proxy settings.
 
 Want to publish your own? See [Running a marketplace](plugins/marketplaces.md) and
