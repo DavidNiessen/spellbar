@@ -1451,6 +1451,7 @@ unknown keys survive, and the file is created with a commented header. Keys, all
 | --- | --- |
 | `[general] launch-at-login` | `false`; kept in sync with the OS login items (autostart plugin) |
 | `[general] show-in-tray` | `true`; the tray or menu bar icon (Open Spellbar, Settings…, Quit) |
+| `[general] check-for-updates` | `true`; look for a new version a minute after the start and then daily, and notify once per version (section 12) |
 | `[appearance] theme`, `theme-id`, `reduce-motion` | `"system"`, `"light"` or `"dark"`; the theme's ID, `"spellbar.default"` (EXT-10: the user's `themes/<id>.json` in the config folder, an installed theme in `themes/<id>/` of the data folder, or a built-in one); `false` |
 | `[bar] hotkey` | `"Alt+Space"`; `""` for none (then `spellbar toggle` or a link) |
 | `[bar] pop-to-root-after` | seconds the bar may stay hidden and still open where the user left it (90; 0 always starts over; at most 86400) |
@@ -1635,10 +1636,29 @@ regressions beyond 10 %.
 
 - Release management: release-please with conventional commits, one version for the app and
   independent versions for the SDK and CLI packages.
-- Builds: macOS universal `.dmg` (signed and notarised when credentials are configured),
-  Windows `.msi` and `.exe` (x64, ARM64), Linux AppImage, `.deb`, `.rpm`.
-- Updates: the Tauri updater reads a signed manifest from the latest GitHub release.
-- Package managers (Homebrew, winget, Scoop, AUR, Flathub where feasible) are fed from the
-  same release assets.
+- Release management in practice: `release-please-config.json` has two components, the app
+  (`.`, tags `v*`, version in `tauri.conf.json`, `apps/desktop/package.json`, the Cargo
+  workspace and its `Cargo.lock` entries) and the SDK (`@spellbar/api` and `@spellbar/cli`,
+  linked versions, tags `api-v*` and `cli-v*`, never marked latest). The app's GitHub release
+  starts as a draft and `release.yml` publishes it once every file is uploaded
+  ([docs/releasing.md](../releasing.md)).
+- Builds: macOS `.dmg` per architecture (Apple silicon and Intel; llama.cpp is compiled
+  natively on each runner), Windows NSIS `.exe` (x64, ARM64) and `.msi` (x64; WiX cannot
+  target ARM64), Linux AppImage, `.deb` and `.rpm` (x64, ARM64). Both sidecars are built per
+  target by `scripts/build-sidecars.mjs` and bundled as `externalBin`; the Windows x64 and
+  Linux x64 AI sidecars use Vulkan. macOS builds are signed with a Developer ID and notarised
+  when the secrets exist (ad hoc otherwise), Windows builds with Azure Trusted Signing or a
+  certificate; every file gets a build provenance attestation and a line in `SHA256SUMS`.
+- Updates: the Tauri updater (`tauri-plugin-updater`, `src-tauri/src/updates.rs`) reads
+  `latest.json` from the latest GitHub release, picks the entry for its platform and installer
+  (`<os>-<arch>-<app|nsis|msi|appimage|deb|rpm>`), checks the minisign signature against the
+  public key in `tauri.conf.json` and installs. Settings › About shows the state (`UpdateState`,
+  `UpdateChanged` event; commands `update_state`, `update_check`, `update_install`,
+  `update_restart`). Development builds, builds without a public key and copies a package
+  manager installed (a `package-manager` file next to the executable or in
+  `<prefix>/share/spellbar/`, or Flatpak) do not update themselves and say why.
+- Package managers (Homebrew, winget, Scoop, AUR) are fed from the same release assets:
+  `scripts/update-packaging.mjs` writes `packaging/` from the release's `SHA256SUMS`. Flatpak
+  waits for `flatpak-spawn --host` support in the platform layer.
 - Models and marketplace bundles are published as GitHub release assets as well; nothing
   needs a server.

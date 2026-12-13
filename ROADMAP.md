@@ -22,7 +22,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ List UI: sections, selection animation, footer, action panel (BAR-9)
 - ✅ Navigation stack and keyboard map: Esc pops, ⌘Esc / Shift+Esc pops to root, pop to root after a delay set in `settings.toml` (BAR-10)
 - ✅ Favorites, aliases, command hotkeys with a recorder and conflict detection, kept in `commands.toml` (BAR-5, BAR-8; item hotkeys share the bar hotkey's Wayland gap)
-- 🚧 Settings window, first version (SET-1), TOML configuration with hot reload (SET-3; done: the settings window with search, General, Commands, Fallback Commands, Clipboard, Files, Window Management, Snippets, Quicklinks, Scripts, Advanced and About pages, `settings.toml` for every general setting, snippets, quicklinks, scripts, `commands.toml`; to do: per-OS overrides, the extensions tree with per-command settings, a hotkey mode choice in the Commands table, the update check)
+- 🚧 Settings window, first version (SET-1), TOML configuration with hot reload (SET-3; done: the settings window with search, General, Commands, Fallback Commands, Clipboard, Files, Window Management, Snippets, Quicklinks, Scripts, Advanced and About pages, `settings.toml` for every general setting, snippets, quicklinks, scripts, `commands.toml`, the update check in Settings › About (since M8); to do: per-OS overrides, the extensions tree with per-command settings, a hotkey mode choice in the Commands table)
 - ✅ Onboarding: hotkey with a live check, permissions with live status and deep links, file search folders, clipboard history, the on-device model choice (starts the download since M6), tips; shown once per computer and from Run Setup Again or `spellbar://onboarding` (SET-2)
 - Performance harness and budgets in CI
 
@@ -98,7 +98,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - 🚧 Model releases with manifest and checksums: manifest format, `scripts/publish-models.mjs` and the pinned manifest are done; the `models-2026.12` release is not uploaded yet, and its checksums come from the upstream files until it is
 - ✅ Quick AI on Tab, and the chat window with search, rename, delete, regenerate, stop, copy, instructions per chat and clipboard or selection attachments (AI-2, AI-3; pins, branches and file attachments later)
 - ✅ AI commands: built-in writing tools with a word diff, and the user's prompt templates in `ai-commands.toml`, edited in Settings › AI (AI-4)
-- GPU builds for Windows and Linux (Vulkan) in release packaging
+- ✅ GPU builds for Windows and Linux (Vulkan) in release packaging: the release workflow builds the Windows x64 and Linux x64 AI sidecars with Vulkan (the Linux packages depend on the Vulkan loader); ARM64 builds stay on the CPU. Not yet run on real hardware: the first release must confirm the sidecar starts on a machine without a GPU driver
 - ✅ Tool calling: grammar-constrained calls, the tool loop with a step limit, tool cards in chat with approval, Spellbar's own tools and plugin tools (`defineTool`, manifest `tools`, the `ai-tool` template) with capability checks, per-tool approval, audit log and privacy dashboard rows (AI-5)
 - ✅ MCP: client for stdio and Streamable HTTP servers in Settings › AI with their tools and approval policies, and Spellbar's own local server (off by default, 127.0.0.1 only, token file, per-client approval) (AI-6)
 - ✅ Translation: Translate command, inline `translate … to …`, Translate Selection, language detection and JSON-constrained output, `[ai] translate-to` (AI-9)
@@ -113,14 +113,16 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Marketplace pages generated from the catalogue: an index with search and categories, a page per plugin and theme (README, screenshots, permissions, versions, Install with a `spellbar://store/…` link and fallback steps); the catalogue itself is served at `/extensions/index.json`
 - ✅ GitHub Pages deployment: `.github/workflows/pages.yml` builds and deploys with `actions/deploy-pages`; the address comes from the Pages settings, so a custom domain needs no change
 
-## M8 · Open source and release ⏳
+## M8 · Open source and release 🚧
 
 - ✅ Product name Spellbar (was Glinto), kept in `brand.json` and changed with `pnpm rename-brand`; the first start carries over the old name's settings, data, credential store entries and login item, and `glinto://` links and `@glinto.` script keys keep working
 - Remove the `glinto://` link alias one release after the first public one: set `linkAlias` to `false` in `brand.json` and run `pnpm rename-brand`; drop reading `@glinto.` script keys at the same time
-- Licence, README, contributing guide, code of conduct, security policy, issue forms
-- release-please for the app and packages
-- Signed builds for all platforms, auto-update manifest
-- Package manager manifests
+- ✅ Licence (MIT), README, contributing guide, code of conduct (Contributor Covenant 2.1), security policy, support page, issue forms (bug, feature, plugin request), pull request template, Dependabot (grouped cargo, npm and Actions updates), `.gitattributes` for generated files, package metadata, CODEOWNERS for the release pipeline
+- ✅ release-please for the app and packages: the app (tags `v*`, version kept in `tauri.conf.json`, `apps/desktop/package.json`, the Cargo workspace and `Cargo.lock`) and the SDK (`@spellbar/api` and `@spellbar/cli` with linked versions, tags `api-v*`/`cli-v*`), changelogs per component; npm publishing waits until `@spellbar/api` builds JavaScript and declarations and drops `private` (docs/releasing.md)
+- ✅ Release builds: `release.yml` builds macOS (Apple silicon and Intel), Windows (x64, ARM64) and Linux (x64, ARM64: AppImage, deb, rpm) with both sidecars, signs and notarises when the secrets exist (Developer ID and notarisation, Azure Trusted Signing or a certificate; skipped with a warning otherwise), uploads update packages with signatures, `latest.json`, `SHA256SUMS` and build provenance attestations, then publishes the draft release
+- ✅ Auto-update: `tauri-plugin-updater` against the latest GitHub release, Software Update in Settings › About (check, release notes, download and install, restart), `[general] check-for-updates` for the daily check with a notification once per version; package-manager installs, builds without the key and development builds say why they don't update
+- ✅ Package manager manifests in `packaging/` (Homebrew cask, winget, Scoop, AUR `spellbar-bin`), generated by `scripts/update-packaging.mjs` from each release's checksums; the release workflow opens a pull request with them. Flatpak is left out until the platform layer can use `flatpak-spawn --host`
+- Owner steps before the first public release (release blockers, docs/releasing.md): the updater key pair (public key in `tauri.conf.json`, private key as a secret), the marketplace signing key, the models release, signing certificates, making the repository public, Pages, branch protection, private vulnerability reporting and Discussions
 
 ## M9 · 1.0 polish ⏳
 

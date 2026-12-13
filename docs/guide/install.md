@@ -12,12 +12,30 @@ Builds are published on the project's
 | System | Files |
 | --- | --- |
 | macOS | a disk image (`.dmg`): open it and drag Spellbar to Applications |
-| Windows | an installer (`.msi` or `.exe`) |
-| Linux | an AppImage, a `.deb` for Debian and Ubuntu, an `.rpm` for Fedora and openSUSE |
+| Windows | an installer: the `-setup.exe`, or the `.msi` for x64 |
+| Linux | an AppImage, a `.deb` for Debian and Ubuntu, an `.rpm` for Fedora and openSUSE, for x64 (`amd64`, `x86_64`) and ARM64 (`aarch64`, `arm64`) |
 
-The first public release is still being prepared. Until it is out, build Spellbar from source
-as described in the repository's [desktop app](../../apps/desktop) folder: you need Rust, Node.js
-and pnpm.
+Apple silicon and Intel Macs have their own disk image (`aarch64` and `x64` in the name), and
+Windows on ARM uses the `arm64` installer. Each release also lists a `SHA256SUMS` file and a
+build provenance attestation for every file.
+
+With a package manager:
+
+| System | Command |
+| --- | --- |
+| macOS | `brew install --cask spellbar` |
+| Windows | `winget install DavidNiessen.Spellbar` |
+| Arch Linux | `spellbar-bin` from the AUR, for example `yay -S spellbar-bin` |
+
+The listings are submitted after each release, so they can lag a few days behind it. To
+build Spellbar yourself, follow "Build from source" in the repository's
+[README](../../README.md#build-from-source): you need Rust, Node.js and pnpm.
+
+The `spellbar` command ([the command line](deep-links.md#the-command-line)) is the app's own
+program. The `.deb` and `.rpm` packages, the AUR package and the Homebrew cask put it on your
+`PATH`. Otherwise it is `Spellbar.app/Contents/MacOS/spellbar` on macOS, `spellbar.exe` in
+`%LOCALAPPDATA%\Spellbar` on Windows, or the AppImage itself: link or add it to your `PATH`
+if you want it there.
 
 ## The first start
 
