@@ -46,7 +46,7 @@ describe("canvas frames", () => {
   it("answer their bridge's calls for their own placement", async () => {
     const { call, send, sent } = setup();
     send({ spellbar: 1, type: "ready" });
-    expect(sent()).toEqual([
+    expect(sent().slice(0, 2)).toEqual([
       { spellbar: 1, type: "size", size: "medium" },
       { spellbar: 1, type: "visibility", visible: true },
     ]);
@@ -55,6 +55,30 @@ describe("canvas frames", () => {
     await waitFor(() =>
       expect(sent()).toContainEqual({ spellbar: 1, type: "result", id: 3, result: "answer" }),
     );
+  });
+
+  it("are told the window's theme, and again when it changes", async () => {
+    const root = document.documentElement;
+    root.dataset.theme = "light";
+    root.dataset.themeId = "spellbar.ember";
+    root.style.setProperty("--g-accent", "#c2410c");
+    const { send, sent } = setup();
+    send({ spellbar: 1, type: "ready" });
+    expect(sent()).toContainEqual({
+      spellbar: 1,
+      type: "theme",
+      theme: { appearance: "light", id: "spellbar.ember", tokens: { accent: "#c2410c" } },
+    });
+    root.dataset.theme = "dark";
+    await waitFor(() =>
+      expect(sent()).toContainEqual({
+        spellbar: 1,
+        type: "theme",
+        theme: { appearance: "dark", id: "spellbar.ember", tokens: { accent: "#c2410c" } },
+      }),
+    );
+    root.style.removeProperty("--g-accent");
+    delete root.dataset.themeId;
   });
 
   it("pass failures back and ignore messages from anywhere else", async () => {
