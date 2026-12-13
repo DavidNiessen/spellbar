@@ -1,0 +1,8 @@
+.generated/
+.astro/
+public/schemas/
+public/extensions/
+public/demo/
+public/_repo/
+public/favicon.svg
+src/content/docs/

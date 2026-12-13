@@ -1,0 +1,91 @@
+/*
+ * The documentation in the app's colors: Starlight's palette mapped onto the design tokens
+ * of @spellbar/ui (docs/spec/design.md), so the docs, the landing page and the app match.
+ */
+
+:root {
+  --sl-font: var(--g-font-sans);
+  --sl-font-system-mono: var(--g-font-mono);
+  --sl-content-width: 46rem;
+  --sl-nav-height: 3.75rem;
+
+  /* Dark */
+  --sl-color-accent-low: #26214d;
+  --sl-color-accent: #7a69f5;
+  --sl-color-accent-high: #c9c1ff;
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #ececf1;
+  --sl-color-gray-2: #c5c5ce;
+  --sl-color-gray-3: #9494a1;
+  --sl-color-gray-4: #5c5c68;
+  --sl-color-gray-5: #34343c;
+  --sl-color-gray-6: #1f1f24;
+  --sl-color-black: #151518;
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: #e3ddff;
+  --sl-color-accent: #5a3fd8;
+  --sl-color-accent-high: #3a2696;
+  --sl-color-white: #15151a;
+  --sl-color-gray-1: #24242b;
+  --sl-color-gray-2: #3b3b45;
+  --sl-color-gray-3: #5e5e6b;
+  --sl-color-gray-4: #8b8b98;
+  --sl-color-gray-5: #c7c7d0;
+  --sl-color-gray-6: #ebebf0;
+  --sl-color-gray-7: #f5f5f8;
+  --sl-color-black: #ffffff;
+}
+
+/* A quieter, glassy header, like the bar's search field. */
+header.header {
+  background-color: color-mix(in srgb, var(--sl-color-black) 82%, transparent);
+  backdrop-filter: saturate(1.4) blur(14px);
+  border-bottom-color: var(--sl-color-hairline);
+}
+
+.sidebar-pane {
+  background-color: var(--sl-color-black);
+}
+
+/* Rows of the sidebar like rows of the bar: soft, rounded, with a tinted selection. */
+.sidebar-content a {
+  border-radius: var(--g-radius-md);
+}
+.sidebar-content a[aria-current="page"],
+.sidebar-content a[aria-current="page"]:hover {
+  background-color: var(--sl-color-accent-low);
+  color: var(--sl-color-white);
+  font-weight: 600;
+}
+
+.sl-markdown-content :is(table) {
+  font-size: var(--sl-text-sm);
+}
+
+.sl-markdown-content kbd {
+  font-family: var(--g-font-sans);
+  font-size: 0.85em;
+  padding: 0.05em 0.4em;
+  border-radius: var(--g-radius-sm);
+  background: var(--g-kbd-bg);
+  border: 1px solid var(--g-kbd-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every animation. */
+    transition-duration: 0ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every animation. */
+    animation-duration: 0ms !important;
+  }
+}
+
+/* Long API names in the previous and next links. */
+.pagination-links .link-title {
+  font-size: var(--sl-text-lg);
+  overflow-wrap: anywhere;
+}
