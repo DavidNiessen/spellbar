@@ -761,6 +761,71 @@ pub struct FileIndexStatus {
     pub ignore_path: Option<String>,
     /// The system's index of file contents (FILE-6); `None` while file search is unavailable.
     pub content_index: Option<ContentIndexStatus>,
+    /// Spellbar's own content index (FILE-3); `None` while file search is unavailable.
+    pub own_content_index: Option<OwnContentIndexStatus>,
+    /// Text recognition for images and screenshots (FILE-5, CLIP-3).
+    pub ocr: OcrStatus,
+}
+
+/// What Spellbar's content index is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ContentPhase {
+    /// Turned off.
+    Off,
+    /// Waiting for the file index.
+    Waiting,
+    /// Reading files.
+    Indexing,
+    /// Waiting for a charger.
+    PausedOnBattery,
+    /// Complete and following changes.
+    Ready,
+}
+
+/// Spellbar's own content index at a glance.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnContentIndexStatus {
+    /// What it is doing.
+    pub phase: ContentPhase,
+    /// Files in the index.
+    pub indexed: f64,
+    /// Files waiting to be read.
+    pub pending: f64,
+    /// Files whose text could not be read.
+    pub failed: f64,
+    /// Bytes on disk.
+    pub disk_bytes: f64,
+}
+
+/// Text recognition on this computer.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct OcrStatus {
+    /// The engine: "Vision", "Windows OCR", "Tesseract".
+    pub engine: String,
+    /// It can recognise text.
+    pub available: bool,
+    /// Why it cannot, and what to do.
+    pub problem: Option<String>,
+}
+
+impl OcrStatus {
+    fn now() -> Self {
+        let status = spellbar_platform::ocr::status();
+        Self {
+            engine: status.engine.to_owned(),
+            available: status.available,
+            problem: status.problem,
+        }
+    }
+}
+
+/// A count as a JavaScript number.
+#[expect(clippy::cast_precision_loss, reason = "counts stay far below 2^53")]
+fn count(value: u64) -> f64 {
+    value as f64
 }
 
 /// The system's index of file contents.
@@ -794,9 +859,12 @@ pub async fn file_index_status(
             default_roots,
             ignore_path: None,
             content_index: None,
+            own_content_index: None,
+            ocr: OcrStatus::now(),
         });
     };
-    let (available, problem) = match files.contents.availability() {
+    let own = files.content_index.status();
+    let (available, problem) = match files.system_index.availability() {
         spellbar_platform::content_search::Availability::Available => (true, None),
         spellbar_platform::content_search::Availability::Unavailable(reason) => {
             (false, Some(reason))
@@ -816,10 +884,24 @@ pub async fn file_index_status(
         default_roots,
         ignore_path: Some(files.ignore_path().display().to_string()),
         content_index: Some(ContentIndexStatus {
-            name: files.contents.index_name().to_owned(),
+            name: files.system_index.name().to_owned(),
             available,
             problem,
         }),
+        own_content_index: Some(OwnContentIndexStatus {
+            phase: match own.phase {
+                spellbar_content::ContentPhase::Off => ContentPhase::Off,
+                spellbar_content::ContentPhase::Waiting => ContentPhase::Waiting,
+                spellbar_content::ContentPhase::Indexing => ContentPhase::Indexing,
+                spellbar_content::ContentPhase::PausedOnBattery => ContentPhase::PausedOnBattery,
+                spellbar_content::ContentPhase::Ready => ContentPhase::Ready,
+            },
+            indexed: count(own.indexed),
+            pending: count(own.pending),
+            failed: count(own.failed),
+            disk_bytes: count(own.disk_bytes),
+        }),
+        ocr: OcrStatus::now(),
     })
 }
 
@@ -834,6 +916,13 @@ fn files(state: &AppState) -> Result<&crate::files::FilesRuntime, CommandError> 
 #[tauri::command]
 pub async fn rebuild_file_index(state: State<'_, AppState>) -> Result<(), CommandError> {
     files(&state)?.index.rebuild();
+    Ok(())
+}
+
+/// Reads every file's contents again for Spellbar's content index.
+#[tauri::command]
+pub async fn rebuild_content_index(state: State<'_, AppState>) -> Result<(), CommandError> {
+    files(&state)?.content_index.rebuild();
     Ok(())
 }
 

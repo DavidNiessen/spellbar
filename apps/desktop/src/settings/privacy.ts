@@ -128,6 +128,14 @@ export const STORE_TEXT: Record<
     message:
       "The names and paths of indexed files are forgotten and read again from disk. File search finds less until it is done.",
   },
+  contentIndex: {
+    title: "Content Index",
+    entries: ["file", "files"],
+    clear: "Clear…",
+    confirm: "Clear and Read Again",
+    message:
+      "The text read from indexed files and recognized in images is deleted, then read again from disk in the background. Content search finds less until it is done.",
+  },
   ranking: {
     title: "Ranking",
     entries: ["learned pick", "learned picks"],

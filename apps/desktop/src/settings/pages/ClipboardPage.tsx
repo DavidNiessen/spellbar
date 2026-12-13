@@ -12,7 +12,7 @@ import {
   SettingRow,
   Switch,
 } from "../controls";
-import type { ClipboardStatus } from "../types";
+import type { ClipboardStatus, OcrStatus } from "../types";
 import { useField } from "../useField";
 import styles from "./pages.module.css";
 
@@ -24,6 +24,8 @@ export function ClipboardPage() {
   const maxItems = useField("clipboard.max-items");
   const passwords = useField("clipboard.ignore-passwords");
   const exclude = useField("clipboard.exclude-apps");
+  const recognize = useField("clipboard.recognize-text");
+  const [ocr, setOcr] = useState<OcrStatus | null>(null);
   const [status, setStatus] = useState<ClipboardStatus | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [keepPinned, setKeepPinned] = useState(true);
@@ -39,6 +41,12 @@ export function ClipboardPage() {
   }, [backend]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reload when the settings change.
   useEffect(loadStatus, [loadStatus, clipboard]);
+  useEffect(() => {
+    backend
+      .fileIndexStatus()
+      .then((files) => setOcr(files.ocr))
+      .catch(() => setOcr(null));
+  }, [backend]);
 
   const clear = async () => {
     setConfirming(false);
@@ -112,6 +120,20 @@ export function ClipboardPage() {
             {...ariaDescribed("clipboard-max-items", maxItems.problem)}
             onProblem={maxItems.setRefused}
             onCommit={(value) => maxItems.save({ setting: "maxItems", value })}
+          />
+        </SettingRow>
+        <SettingRow
+          id="recognize-text"
+          label="Text in Images"
+          description={recognizeDescription(ocr)}
+          controlId="clipboard-recognize"
+          problem={recognize.problem}
+        >
+          <Switch
+            id="clipboard-recognize"
+            checked={clipboard.recognizeText}
+            describedBy="clipboard-recognize-description"
+            onChange={(value) => void recognize.save({ setting: "recognizeClipText", value })}
           />
         </SettingRow>
         <SettingRow
@@ -217,4 +239,12 @@ export function ClipboardPage() {
 function ariaDescribed(id: string, problem: string | null) {
   const attributes = describedBy(id, { description: true, problem });
   return { describedBy: attributes["aria-describedby"] };
+}
+
+/** What reading copied images does, and why text recognition may be missing. */
+function recognizeDescription(ocr: OcrStatus | null): string {
+  const what =
+    "Reads the text and QR codes in copied images, so image clips can be searched and their text copied. It all happens on this computer.";
+  if (!ocr || ocr.available) return what;
+  return `${what} ${ocr.problem ?? `${ocr.engine} is not available.`} QR codes are still read.`;
 }

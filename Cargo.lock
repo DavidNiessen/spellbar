@@ -7225,6 +7225,7 @@ dependencies = [
  "spellbar-builtins",
  "spellbar-calc",
  "spellbar-config",
+ "spellbar-content",
  "spellbar-core",
  "spellbar-emoji",
  "spellbar-index",

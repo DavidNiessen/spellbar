@@ -169,6 +169,8 @@ export const commands = {
 	requestPimAccess: (kind: PimKind, options?: InvokeOptions) => __TAURI_INVOKE<PimStatus_Serialize>("request_pim_access", { kind }, options),
 	/** Reads every indexed folder again from scratch. */
 	rebuildFileIndex: (options?: InvokeOptions) => __TAURI_INVOKE<null>("rebuild_file_index", undefined, options),
+	/** Reads every file's contents again for Spellbar's content index. */
+	rebuildContentIndex: (options?: InvokeOptions) => __TAURI_INVOKE<null>("rebuild_content_index", undefined, options),
 	/** The text of `file-index.ignore`. */
 	fileIgnoreRules: (options?: InvokeOptions) => __TAURI_INVOKE<string>("file_ignore_rules", undefined, options),
 	/** Saves `file-index.ignore`; the index follows its new rules. */
@@ -1788,6 +1790,8 @@ export type Clipboard = {
 	 *  managers.
 	 */
 	ignorePasswords: boolean,
+	/**  Read the text (text recognition) and QR codes in copied images (CLIP-3). */
+	recognizeText: boolean,
 };
 
 /**  The clipboard history at a glance. */
@@ -2021,6 +2025,19 @@ export type ContentIndexStatus_Serialize = {
 	problem: string | null,
 };
 
+/**  What Spellbar's content index is doing. */
+export type ContentPhase = 
+/**  Turned off. */
+"off" | 
+/**  Waiting for the file index. */
+"waiting" | 
+/**  Reading files. */
+"indexing" | 
+/**  Waiting for a charger. */
+"pausedOnBattery" | 
+/**  Complete and following changes. */
+"ready";
+
 /**  The bar enters customize mode for its widget row. */
 export type CustomizeWidgets = null;
 
@@ -2042,6 +2059,8 @@ export type DataStoreKind =
 "clipboard" | 
 /**  The names and paths of indexed files. */
 "fileIndex" | 
+/**  The text inside indexed files, and the text recognized in images. */
+"contentIndex" | 
 /**  What ranking learned from the results picked. */
 "ranking" | 
 /**  Searches typed in root search. */
@@ -2599,6 +2618,10 @@ export type FileIndexStatus_Deserialize = {
 	ignorePath?: string | null,
 	/**  The system's index of file contents (FILE-6); `None` while file search is unavailable. */
 	contentIndex?: ContentIndexStatus_Deserialize | null,
+	/**  Spellbar's own content index (FILE-3); `None` while file search is unavailable. */
+	ownContentIndex?: OwnContentIndexStatus | null,
+	/**  Text recognition for images and screenshots (FILE-5, CLIP-3). */
+	ocr: OcrStatus_Deserialize,
 };
 
 /**  The file index at a glance. */
@@ -2617,6 +2640,10 @@ export type FileIndexStatus_Serialize = {
 	ignorePath: string | null,
 	/**  The system's index of file contents (FILE-6); `None` while file search is unavailable. */
 	contentIndex: ContentIndexStatus_Serialize | null,
+	/**  Spellbar's own content index (FILE-3); `None` while file search is unavailable. */
+	ownContentIndex: OwnContentIndexStatus | null,
+	/**  Text recognition for images and screenshots (FILE-5, CLIP-3). */
+	ocr: OcrStatus_Serialize,
 };
 
 /**  A field for files or folders, picked with the system's dialog. */
@@ -2658,14 +2685,26 @@ export type FilePicker_Serialize = {
 	required: boolean,
 };
 
-/**  File search (FILE-1). */
+/**  File search (FILE-1) and content search (FILE-3, FILE-6). */
 export type Files = {
 	/**  Folders to index, as written (`~` for the home folder); empty for the default roots. */
 	roots: string[],
 	/**  Index hidden files and folders. */
 	includeHidden: boolean,
-	/**  Root search also looks inside files, through the system's index (FILE-6). */
+	/**  Root search also looks inside files (FILE-6). */
 	contentsInRoot: boolean,
+	/**  Keep Spellbar's own index of what is inside files (FILE-3). */
+	contentIndex: boolean,
+	/**  Also ask the system's index of file contents (FILE-6). */
+	systemContentSearch: boolean,
+	/**  Kinds of files the content index reads: entries of [`CONTENT_KINDS`]. */
+	contentKinds: string[],
+	/**  Larger files are not read, in MB. */
+	contentMaxMb: number,
+	/**  Folders whose files the content index does not read, as written. */
+	contentExcluded: string[],
+	/**  The content index waits while the computer runs on battery. */
+	pauseOnBattery: boolean,
 };
 
 /**  What happens after the last step. */
@@ -3381,6 +3420,11 @@ export type Item_Deserialize = {
 	title: string,
 	/**  Secondary text, matched with a low weight. */
 	subtitle?: string | null,
+	/**
+	 *  Parts of the subtitle to highlight, as half-open ranges of Unicode scalar values
+	 *  (chars), sorted: the words a content search found, for example.
+	 */
+	subtitleRanges?: Range<number>[],
 	/**  Icon. */
 	icon: Icon,
 	/**  What the item is. */
@@ -3413,6 +3457,11 @@ export type Item_Serialize = {
 	title: string,
 	/**  Secondary text, matched with a low weight. */
 	subtitle: string | null,
+	/**
+	 *  Parts of the subtitle to highlight, as half-open ranges of Unicode scalar values
+	 *  (chars), sorted: the words a content search found, for example.
+	 */
+	subtitleRanges?: Range<number>[],
 	/**  Icon. */
 	icon: Icon,
 	/**  What the item is. */
@@ -3504,6 +3553,11 @@ export type ListItem_Deserialize = {
 	 *  filters.
 	 */
 	matchRanges: TextRange[],
+	/**
+	 *  Character ranges of the subtitle to highlight, such as the words a search found in a
+	 *  file's text.
+	 */
+	subtitleRanges?: TextRange[],
 };
 
 /**  A row of a list. */
@@ -3529,6 +3583,11 @@ export type ListItem_Serialize = {
 	 *  filters.
 	 */
 	matchRanges: TextRange[],
+	/**
+	 *  Character ranges of the subtitle to highlight, such as the words a search found in a
+	 *  file's text.
+	 */
+	subtitleRanges?: TextRange[],
 };
 
 /**  A titled group of rows. */
@@ -3737,6 +3796,29 @@ downloaded: number | null } |
 /**  An older version is installed; the manifest has new files. */
 { state: "updateAvailable" };
 
+/**  Text recognition on this computer. */
+export type OcrStatus = OcrStatus_Serialize | OcrStatus_Deserialize;
+
+/**  Text recognition on this computer. */
+export type OcrStatus_Deserialize = {
+	/**  The engine: "Vision", "Windows OCR", "Tesseract". */
+	engine: string,
+	/**  It can recognise text. */
+	available: boolean,
+	/**  Why it cannot, and what to do. */
+	problem?: string | null,
+};
+
+/**  Text recognition on this computer. */
+export type OcrStatus_Serialize = {
+	/**  The engine: "Vision", "Windows OCR", "Tesseract". */
+	engine: string,
+	/**  It can recognise text. */
+	available: boolean,
+	/**  Why it cannot, and what to do. */
+	problem: string | null,
+};
+
 /**  How to show a [`ConfigFile`]. */
 export type OpenMode = 
 /**  Select it in the file manager. */
@@ -3752,6 +3834,20 @@ export type Output =
 "replace" | 
 /**  Copied, with a HUD. */
 "copy";
+
+/**  Spellbar's own content index at a glance. */
+export type OwnContentIndexStatus = {
+	/**  What it is doing. */
+	phase: ContentPhase,
+	/**  Files in the index. */
+	indexed: number | null,
+	/**  Files waiting to be read. */
+	pending: number | null,
+	/**  Files whose text could not be read. */
+	failed: number | null,
+	/**  Bytes on disk. */
+	diskBytes: number | null,
+};
 
 /**  How a list or grid that loads in pages stands. */
 export type Pagination = {
@@ -4997,12 +5093,26 @@ export type SettingChange =
 { setting: "excludeApps"; value: string[] } | 
 /**  Skip passwords and concealed copies. */
 { setting: "ignorePasswords"; value: boolean } | 
+/**  Read text and QR codes in copied images. */
+{ setting: "recognizeClipText"; value: boolean } | 
 /**  Folders file search indexes; empty for the default. */
 { setting: "fileRoots"; value: string[] } | 
 /**  Index hidden files. */
 { setting: "includeHiddenFiles"; value: boolean } | 
 /**  File contents in root search. */
 { setting: "contentsInRoot"; value: boolean } | 
+/**  Spellbar's own content index. */
+{ setting: "contentIndex"; value: boolean } | 
+/**  Also ask the system's content index. */
+{ setting: "systemContentSearch"; value: boolean } | 
+/**  Kinds of files the content index reads. */
+{ setting: "contentKinds"; value: string[] } | 
+/**  Largest file the content index reads, in MB. */
+{ setting: "contentMaxMb"; value: number } | 
+/**  Folders the content index leaves out. */
+{ setting: "contentExcluded"; value: string[] } | 
+/**  The content index waits on battery. */
+{ setting: "pauseOnBattery"; value: boolean } | 
 /**  Bookmarks in root search. */
 { setting: "bookmarksInRoot"; value: boolean } | 
 /**  Shortcuts in root search. */

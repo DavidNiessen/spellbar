@@ -133,8 +133,19 @@ const DEFAULT_SETTINGS: Settings = {
     maxItems: 1000,
     excludeApps: [],
     ignorePasswords: true,
+    recognizeText: true,
   },
-  files: { roots: [], includeHidden: false, contentsInRoot: false },
+  files: {
+    roots: [],
+    includeHidden: false,
+    contentsInRoot: false,
+    contentIndex: true,
+    systemContentSearch: true,
+    contentKinds: ["text", "code", "pdf", "office", "images"],
+    contentMaxMb: 25,
+    contentExcluded: [],
+    pauseOnBattery: true,
+  },
   browsers: { bookmarksInRoot: true, historyInRoot: false },
   automations: { shortcutsInRoot: true },
   developer: { projectRoots: [], editor: "", terminal: "" },
@@ -179,9 +190,16 @@ const KEYS: Record<SettingChange["setting"], string> = {
   maxItems: "clipboard.max-items",
   excludeApps: "clipboard.exclude-apps",
   ignorePasswords: "clipboard.ignore-passwords",
+  recognizeClipText: "clipboard.recognize-text",
   fileRoots: "files.roots",
   includeHiddenFiles: "files.include-hidden",
   contentsInRoot: "files.contents-in-root",
+  contentIndex: "files.content-index",
+  systemContentSearch: "files.system-content-search",
+  contentKinds: "files.content-kinds",
+  contentMaxMb: "files.content-max-mb",
+  contentExcluded: "files.content-excluded",
+  pauseOnBattery: "files.pause-on-battery",
   bookmarksInRoot: "browsers.bookmarks-in-root",
   historyInRoot: "browsers.history-in-root",
   shortcutsInRoot: "automations.shortcuts-in-root",
@@ -228,6 +246,8 @@ function check(change: SettingChange): string | null {
       return whole(change.value, 0, 1440);
     case "aiMemoryLimit":
       return whole(change.value, 0, 1024);
+    case "contentMaxMb":
+      return whole(change.value, 1, 1024);
     case "popToRootAfter": {
       const seconds = change.value ?? Number.NaN;
       return seconds >= 0 && seconds <= 86400
@@ -237,6 +257,7 @@ function check(change: SettingChange): string | null {
     case "hotkey":
       return change.value === "" ? null : checkHotkey(change.value);
     case "fileRoots":
+    case "contentExcluded":
     case "projectRoots":
     case "contactFolders":
     case "calendarFolders": {
@@ -334,6 +355,9 @@ function apply(settings: Settings, change: SettingChange): Settings {
     case "ignorePasswords":
       next.clipboard.ignorePasswords = change.value;
       break;
+    case "recognizeClipText":
+      next.clipboard.recognizeText = change.value;
+      break;
     case "fileRoots":
       next.files.roots = change.value;
       break;
@@ -342,6 +366,24 @@ function apply(settings: Settings, change: SettingChange): Settings {
       break;
     case "contentsInRoot":
       next.files.contentsInRoot = change.value;
+      break;
+    case "contentIndex":
+      next.files.contentIndex = change.value;
+      break;
+    case "systemContentSearch":
+      next.files.systemContentSearch = change.value;
+      break;
+    case "contentKinds":
+      next.files.contentKinds = change.value;
+      break;
+    case "contentMaxMb":
+      next.files.contentMaxMb = change.value;
+      break;
+    case "contentExcluded":
+      next.files.contentExcluded = change.value;
+      break;
+    case "pauseOnBattery":
+      next.files.pauseOnBattery = change.value;
       break;
     case "bookmarksInRoot":
       next.browsers.bookmarksInRoot = change.value;
@@ -830,6 +872,10 @@ export function createMockSettingsBackend({
         defaultRoots: ["/home/ada"],
         ignorePath: "/home/ada/.config/spellbar/file-index.ignore",
         contentIndex: { name: "LocalSearch", available: true, problem: null },
+        ownContentIndex: state.settings.files.contentIndex
+          ? { phase: "ready", indexed: 12_874, pending: 0, failed: 23, diskBytes: 48_234_496 }
+          : { phase: "off", indexed: 0, pending: 0, failed: 0, diskBytes: 0 },
+        ocr: { engine: "Tesseract", available: true, problem: null },
       };
     },
     async browserSources() {
@@ -859,6 +905,9 @@ export function createMockSettingsBackend({
       };
     },
     async rebuildFileIndex() {
+      await wait();
+    },
+    async rebuildContentIndex() {
       await wait();
     },
     async ignoreRules() {

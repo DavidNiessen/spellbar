@@ -90,6 +90,8 @@ export interface SettingsBackend {
   /** Asks for access to the system's contacts or calendars, then reads them again. */
   requestPimAccess(kind: PimKind): Promise<PimStatus>;
   rebuildFileIndex(): Promise<void>;
+  /** Forgets what Spellbar's content index read and reads every file again. */
+  rebuildContentIndex(): Promise<void>;
   ignoreRules(): Promise<string>;
   saveIgnoreRules(rules: string): Promise<void>;
   /** Asks for a folder with the system's dialog; `null` when cancelled. */
@@ -302,6 +304,9 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     requestPimAccess: (kind) => commands.requestPimAccess(kind),
     rebuildFileIndex: async () => {
       await commands.rebuildFileIndex();
+    },
+    rebuildContentIndex: async () => {
+      await commands.rebuildContentIndex();
     },
     ignoreRules: () => commands.fileIgnoreRules(),
     saveIgnoreRules: async (rules) => {

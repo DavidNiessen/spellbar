@@ -66,7 +66,11 @@ export const ResultRow = memo(function ResultRow({
         <span className={styles.title}>
           <Highlight text={item.title} ranges={matchRanges} />
         </span>
-        {item.subtitle ? <span className={styles.subtitle}>{item.subtitle}</span> : null}
+        {item.subtitle ? (
+          <span className={styles.subtitle}>
+            <Highlight text={item.subtitle} ranges={item.subtitleRanges ?? []} />
+          </span>
+        ) : null}
       </span>
       <span className={styles.accessories}>
         {item.alias ? <Tag color="purple">{item.alias}</Tag> : null}
