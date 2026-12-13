@@ -71,6 +71,10 @@ pub struct AppState {
     /// On-device AI: models, the sidecar, AI commands and chats; `None` when its folders
     /// could not be opened.
     pub ai: Option<Arc<crate::ai::AiRuntime>>,
+    /// Notes and their folder; `None` when the notes folder could not be made.
+    pub notes: Option<crate::notes::NotesRuntime>,
+    /// Focus sessions, ticking; `None` when they could not start.
+    pub focus: Option<crate::focus::FocusRuntime>,
     /// Timers and stopwatches, ticking; `None` when they could not start.
     timers: Option<Arc<spellbar_builtins::timers::Timers>>,
     /// Widgets on the bar's row, the desktop and the dock; `None` when the config folder
@@ -124,6 +128,12 @@ impl AppState {
         let (developer, browsers) = start_lookups(&engine, &apps, &initial, &data_dir);
         let pim = crate::pim::start(&engine, &initial.contacts, &initial.calendar);
         let timers = start_tools(app, &engine, &output);
+        let notes = crate::notes::start(app, &engine, Arc::clone(&output), &initial.notes)
+            .inspect_err(|error| log::error!("notes are unavailable: {error}"))
+            .ok();
+        let focus = crate::focus::start(app, &engine, &initial.focus)
+            .inspect_err(|error| log::error!("focus sessions are unavailable: {error}"))
+            .ok();
 
         let snippets = snippets::start(app, &engine, Arc::clone(&output), clipboard.clone())
             .inspect_err(|error| log::error!("snippets are unavailable: {error}"))
@@ -203,6 +213,8 @@ impl AppState {
             plugins,
             store,
             ai,
+            notes,
+            focus,
             timers,
             widgets,
             keyboard,

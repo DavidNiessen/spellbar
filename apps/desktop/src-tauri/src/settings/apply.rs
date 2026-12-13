@@ -115,6 +115,18 @@ pub fn apply(app: &AppHandle) {
             .pim
             .apply(&state.engine, &settings.contacts, &settings.calendar);
     }
+    if !starting
+        && changed(|a, b| a.notes == b.notes)
+        && let Some(notes) = &state.notes
+    {
+        notes.apply(app, &settings.notes);
+    }
+    if !starting
+        && changed(|a, b| a.focus == b.focus)
+        && let Some(focus) = &state.focus
+    {
+        focus.apply(app, &settings.focus);
+    }
     if changed(|a, b| a.files == b.files) {
         state.apply_files(&settings.files);
     }

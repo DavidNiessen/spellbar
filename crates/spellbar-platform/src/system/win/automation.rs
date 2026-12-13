@@ -164,3 +164,17 @@ fn press_with_windows_key(key: VIRTUAL_KEY) -> Result<()> {
         Err(Error::os("SendInput", windows::core::Error::from_thread()))
     }
 }
+
+/// Whether notification banners are held back: Windows has no public API for Focus Assist or
+/// Do Not Disturb.
+pub(crate) fn do_not_disturb() -> Result<bool> {
+    Err(Error::unsupported(
+        "Do Not Disturb (Windows has no public API for it)",
+    ))
+}
+
+pub(crate) fn set_do_not_disturb(_on: bool) -> Result<()> {
+    Err(Error::unsupported(
+        "Do Not Disturb (Windows has no public API for it)",
+    ))
+}

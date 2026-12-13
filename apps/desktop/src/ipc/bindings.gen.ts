@@ -499,6 +499,67 @@ export const commands = {
 	translatorPaste: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("translator_paste", { text }, options),
 	/** The clipboard's text, to translate. */
 	translatorClipboard: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("translator_clipboard", undefined, options),
+	/**
+	 * The note the window should show, once: after it opened and after [`ShowNote`]. `None`
+	 * leaves the choice to the window (the most recent note).
+	 */
+	notesTakeTarget: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("notes_take_target", undefined, options),
+	/** Every note, pinned first, then the most recently changed. */
+	notesList: (options?: InvokeOptions) => __TAURI_INVOKE<NoteSummary[]>("notes_list", undefined, options),
+	/** Notes whose title or text holds every word of `query`. */
+	notesSearch: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<NoteHit_Serialize[]>("notes_search", { query }, options),
+	/** Note `id` with its text, from disk. */
+	notesGet: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<NoteFile>("notes_get", { id }, options),
+	/** Saves the window's text into note `id`; an untitled note may come back under a new ID. */
+	notesSave: (id: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<NoteFile>("notes_save", { id, text }, options),
+	/** A new note titled `title`, or an untitled one. */
+	notesCreate: (title: string | null, options?: InvokeOptions) => __TAURI_INVOKE<NoteFile>("notes_create", { title }, options),
+	/** Today's daily note, created when missing. */
+	notesDaily: (options?: InvokeOptions) => __TAURI_INVOKE<NoteFile>("notes_daily", undefined, options),
+	/** Moves note `id` to the trash. */
+	notesTrash: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("notes_trash", { id }, options),
+	/** Pins note `id` (its windows float above others) or unpins it. */
+	notesSetPinned: (id: string, pinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("notes_set_pinned", { id, pinned }, options),
+	/**
+	 * The window shows note `id` now (`None`: none); it floats above others when the note is
+	 * pinned.
+	 */
+	notesShowing: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("notes_showing", { id }, options),
+	/** Opens note `id` in a new window. */
+	notesOpenWindow: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("notes_open_window", { id }, options),
+	/** Copies `text` (the window's note) as Markdown, HTML or plain text. */
+	notesCopy: (text: string, format: NoteFormat, options?: InvokeOptions) => __TAURI_INVOKE<null>("notes_copy", { text, format }, options),
+	/**
+	 * Saves `text` as a Markdown or HTML file where the user picks; the path, or `None` when
+	 * cancelled.
+	 */
+	notesExport: (title: string, text: string, format: NoteFormat, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("notes_export", { title, text, format }, options),
+	/** Shows note `id` (or the notes folder, when `None`) in the file manager. */
+	notesReveal: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("notes_reveal", { id }, options),
+	/** The notes folder, for the settings page. */
+	notesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string>("notes_folder", undefined, options),
+	/** What the focus bar shows now; `None` when no session runs. */
+	focusState: (options?: InvokeOptions) => __TAURI_INVOKE<FocusBarState_Serialize | null>("focus_state", undefined, options),
+	/** Pauses the session, or resumes it. */
+	focusTogglePause: (options?: InvokeOptions) => __TAURI_INVOKE<null>("focus_toggle_pause", undefined, options),
+	/** Adds `minutes` to the session. */
+	focusExtend: (minutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("focus_extend", { minutes }, options),
+	/** Ends the session. */
+	focusEnd: (options?: InvokeOptions) => __TAURI_INVOKE<null>("focus_end", undefined, options),
+	/** Lets the app `key` through for the rest of the session. */
+	focusAllowApp: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("focus_allow_app", { key }, options),
+	/** Asks the app of `window` (a raw window ID, as nudges carry it) to quit. */
+	focusQuitApp: (window: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("focus_quit_app", { window }, options),
+	/** Starts moving the focus bar with the mouse. */
+	focusBarDrag: (options?: InvokeOptions) => __TAURI_INVOKE<null>("focus_bar_drag", undefined, options),
+	/** Makes the focus bar `height` logical pixels tall, for a note under it. */
+	focusBarResize: (height: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("focus_bar_resize", { height }, options),
+	/** The presets and categories, for Settings › Focus. */
+	focusPresets: (options?: InvokeOptions) => __TAURI_INVOKE<FocusPresets_Serialize>("focus_presets", undefined, options),
+	/** Adds `preset` or replaces the one with its ID; the saved preset. */
+	focusSavePreset: (preset: FocusPreset_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<FocusPreset_Serialize>("focus_save_preset", { preset }, options),
+	/** Removes preset `id`. */
+	focusRemovePreset: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("focus_remove_preset", { id }, options),
 };
 
 /** Events */
@@ -513,12 +574,16 @@ export const events = {
 	chatsChanged: makeEvent<ChatsChanged, ChatsChanged>("chats-changed"),
 	commandsChanged: makeEvent<CommandsChanged, CommandsChanged>("commands-changed"),
 	customizeWidgets: makeEvent<CustomizeWidgets, CustomizeWidgets>("customize-widgets"),
+	focusChanged: makeEvent<FocusChanged_Serialize, FocusChanged_Deserialize>("focus-changed"),
+	focusNudge: makeEvent<FocusNudge_Serialize, FocusNudge_Deserialize>("focus-nudge"),
 	hudMessage: makeEvent<HudMessage, HudMessage>("hud-message"),
+	notesChanged: makeEvent<NotesChanged, NotesChanged>("notes-changed"),
 	pickerStarted: makeEvent<PickerStarted, PickerStarted>("picker-started"),
 	pluginQuestion: makeEvent<PluginQuestion_Serialize, PluginQuestion_Deserialize>("plugin-question"),
 	resultsChanged: makeEvent<ResultsChanged, ResultsChanged>("results-changed"),
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	showChat: makeEvent<ShowChat, ShowChat>("show-chat"),
+	showNote: makeEvent<ShowNote, ShowNote>("show-note"),
 	showSettingsPage: makeEvent<ShowSettingsPage, ShowSettingsPage>("show-settings-page"),
 	showTranslator: makeEvent<ShowTranslator, ShowTranslator>("show-translator"),
 	storeChanged: makeEvent<StoreChanged, StoreChanged>("store-changed"),
@@ -1333,6 +1398,15 @@ export type BarSize =
 "large" | 
 /**  920 pixels wide, everything about a fifth larger. */
 "larger";
+
+/**  What happens to a blocked app's window (`[focus] blocked-apps`). */
+export type BlockedApps = 
+/**  Minimize it, and offer to quit the app. */
+"minimize" | 
+/**  Ask the app to quit. */
+"quit" | 
+/**  Only say so in the focus bar. */
+"warn";
 
 /**  A browser profile Spellbar reads bookmarks from. */
 export type BrowserSource = BrowserSource_Serialize | BrowserSource_Deserialize;
@@ -2677,6 +2751,176 @@ export type FinishWith =
 /**  Start Spellbar again, for a permission that applies only at start. */
 "restart";
 
+/**  What the focus bar shows. */
+export type FocusBarState = FocusBarState_Serialize | FocusBarState_Deserialize;
+
+/**  What the focus bar shows. */
+export type FocusBarState_Deserialize = {
+	/**  The goal, or "Focus". */
+	goal: string,
+	/**  The preset's name, when one blocks or allows. */
+	preset?: string | null,
+	/**  The planned length, extensions included, in milliseconds. */
+	plannedMs: number | null,
+	/**  Time left now, in milliseconds. */
+	remainingMs: number | null,
+	/**
+	 *  When it ends if it keeps running (milliseconds since the Unix epoch); `None` while
+	 *  paused.
+	 */
+	endsAtMs?: number | null,
+	/**  Paused. */
+	paused: boolean,
+	/**  How often a blocked app or site came to the front. */
+	distractions: number,
+};
+
+/**  What the focus bar shows. */
+export type FocusBarState_Serialize = {
+	/**  The goal, or "Focus". */
+	goal: string,
+	/**  The preset's name, when one blocks or allows. */
+	preset: string | null,
+	/**  The planned length, extensions included, in milliseconds. */
+	plannedMs: number | null,
+	/**  Time left now, in milliseconds. */
+	remainingMs: number | null,
+	/**
+	 *  When it ends if it keeps running (milliseconds since the Unix epoch); `None` while
+	 *  paused.
+	 */
+	endsAtMs: number | null,
+	/**  Paused. */
+	paused: boolean,
+	/**  How often a blocked app or site came to the front. */
+	distractions: number,
+};
+
+/**  A built-in category, for the settings page. */
+export type FocusCategory = {
+	/**  Its ID in presets. */
+	id: string,
+	/**  Its name. */
+	name: string,
+	/**  The apps it lists. */
+	apps: string[],
+	/**  The sites it lists. */
+	sites: string[],
+};
+
+/**  The session changed: the focus bar shows `state`, or hides when it is `None`. */
+export type FocusChanged = FocusChanged_Serialize | FocusChanged_Deserialize;
+
+/**  The session changed: the focus bar shows `state`, or hides when it is `None`. */
+export type FocusChanged_Deserialize = {
+	/**  The session. */
+	state?: FocusBarState_Deserialize | null,
+};
+
+/**  The session changed: the focus bar shows `state`, or hides when it is `None`. */
+export type FocusChanged_Serialize = {
+	/**  The session. */
+	state: FocusBarState_Serialize | null,
+};
+
+/**  Whether a preset blocks what it lists or allows only that. */
+export type FocusMode = 
+/**  Block what is listed. */
+"block" | 
+/**  Allow only what is listed (and the system's own apps). */
+"allow";
+
+/**  A blocked app or site came to the front. */
+export type FocusNudge = FocusNudge_Serialize | FocusNudge_Deserialize;
+
+/**  A blocked app or site came to the front. */
+export type FocusNudge_Deserialize = {
+	/**  What came to the front and what was done. */
+	nudge: Nudge_Deserialize,
+};
+
+/**  A blocked app or site came to the front. */
+export type FocusNudge_Serialize = {
+	/**  What came to the front and what was done. */
+	nudge: Nudge_Serialize,
+};
+
+/**  A saved set of apps and sites. */
+export type FocusPreset = FocusPreset_Serialize | FocusPreset_Deserialize;
+
+/**  A saved set of apps and sites. */
+export type FocusPreset_Deserialize = {
+	/**  Stable ID, derived from the name. */
+	id?: string,
+	/**  Shown in the bar and settings. */
+	name: string,
+	/**  Block or allow. */
+	mode?: FocusMode,
+	/**  Built-in categories (`social`, `video`…) whose apps and sites count as listed. */
+	categories?: string[],
+	/**  Apps by name or ID. */
+	apps?: string[],
+	/**  Sites by domain (`youtube.com`). */
+	sites?: string[],
+};
+
+/**  A saved set of apps and sites. */
+export type FocusPreset_Serialize = {
+	/**  Stable ID, derived from the name. */
+	id: string,
+	/**  Shown in the bar and settings. */
+	name: string,
+	/**  Block or allow. */
+	mode: FocusMode,
+	/**  Built-in categories (`social`, `video`…) whose apps and sites count as listed. */
+	categories: string[],
+	/**  Apps by name or ID. */
+	apps: string[],
+	/**  Sites by domain (`youtube.com`). */
+	sites: string[],
+};
+
+/**  The presets and categories, for the settings page. */
+export type FocusPresets = FocusPresets_Serialize | FocusPresets_Deserialize;
+
+/**  The presets and categories, for the settings page. */
+export type FocusPresets_Deserialize = {
+	/**  The user's presets. */
+	presets: FocusPreset_Deserialize[],
+	/**  The built-in categories. */
+	categories: FocusCategory[],
+	/**  Whether this system lets Spellbar turn on Do Not Disturb. */
+	doNotDisturb: boolean,
+	/**  The presets file, to edit by hand. */
+	file: string,
+};
+
+/**  The presets and categories, for the settings page. */
+export type FocusPresets_Serialize = {
+	/**  The user's presets. */
+	presets: FocusPreset_Serialize[],
+	/**  The built-in categories. */
+	categories: FocusCategory[],
+	/**  Whether this system lets Spellbar turn on Do Not Disturb. */
+	doNotDisturb: boolean,
+	/**  The presets file, to edit by hand. */
+	file: string,
+};
+
+/**  Focus sessions (FOCUS-1). */
+export type FocusSettings = {
+	/**  Minutes of a session started without a length. */
+	defaultMinutes: number,
+	/**  The preset sessions use unless another is picked; `none` for none. */
+	preset: string,
+	/**  What happens to a blocked app's window. */
+	blockedApps: BlockedApps,
+	/**  Turn Do Not Disturb on during sessions, where the system lets apps. */
+	doNotDisturb: boolean,
+	/**  Show the floating focus bar. */
+	focusBar: boolean,
+};
+
 /**
  *  Why a form's values were not accepted. The bar shows each message under its field and
  *  keeps the form open with the user's values.
@@ -3364,6 +3608,8 @@ export type ItemKind =
 "contact" | 
 /**  A text snippet. */
 "snippet" | 
+/**  A note (NOTE-1). */
+"note" | 
 /**  A settings page, Spellbar's or the operating system's. */
 "setting" | 
 /**  Lock, sleep, empty trash and similar. */
@@ -3736,6 +3982,116 @@ downloaded: number | null } |
 { state: "installed" } | 
 /**  An older version is installed; the manifest has new files. */
 { state: "updateAvailable" };
+
+/**  A note with its text. */
+export type NoteFile = {
+	/**  What lists show. */
+	summary: NoteSummary,
+	/**  The Markdown. */
+	text: string,
+};
+
+/**  How a note is copied or exported. */
+export type NoteFormat = 
+/**  The Markdown itself. */
+"markdown" | 
+/**  HTML, with plain text beside it on the clipboard. */
+"html" | 
+/**  Plain text without Markdown marks. */
+"plain";
+
+/**  A note found by search, with the line that matched. */
+export type NoteHit = NoteHit_Serialize | NoteHit_Deserialize;
+
+/**  A note found by search, with the line that matched. */
+export type NoteHit_Deserialize = {
+	/**  The note. */
+	note: NoteSummary,
+	/**  The line holding the words, when they are not in the title. */
+	line?: string | null,
+};
+
+/**  A note found by search, with the line that matched. */
+export type NoteHit_Serialize = {
+	/**  The note. */
+	note: NoteSummary,
+	/**  The line holding the words, when they are not in the title. */
+	line: string | null,
+};
+
+/**  A note as lists show it. */
+export type NoteSummary = {
+	/**  Its path inside the notes folder, with `/` between folders. */
+	id: string,
+	/**  Its first line of text, else its file name. */
+	title: string,
+	/**  The text after the title, on one line. */
+	excerpt: string,
+	/**  When the file last changed, in milliseconds since the Unix epoch. */
+	modifiedMs: number | null,
+	/**  Ticked tasks. */
+	tasksDone: number,
+	/**  All tasks. */
+	tasksTotal: number,
+	/**  A daily note. */
+	daily: boolean,
+	/**  Pinned: first in lists, and its windows float above other windows. */
+	pinned: boolean,
+};
+
+/**  Notes changed, in a window or on disk. */
+export type NotesChanged = {
+	/**  Notes that are new or whose text changed. */
+	changed: string[],
+	/**  Notes that are gone (deleted, or renamed to one in `changed`). */
+	removed: string[],
+};
+
+/**  Notes (NOTE-1). */
+export type NotesSettings = {
+	/**
+	 *  The notes folder as written (`~` for the home folder); empty for the data folder's
+	 *  `notes`.
+	 */
+	folder: string,
+	/**  Notes in root search. */
+	inRoot: boolean,
+};
+
+/**  What the focus bar says about a blocked app or site that came to the front. */
+export type Nudge = Nudge_Serialize | Nudge_Deserialize;
+
+/**  What the focus bar says about a blocked app or site that came to the front. */
+export type Nudge_Deserialize = {
+	/**  The app's name or the site's domain. */
+	name: string,
+	/**  A site rather than an app. */
+	site: boolean,
+	/**  The app's key, to allow it for the session; `None` for sites. */
+	app?: string | null,
+	/**  The window, by raw ID, to quit its app. */
+	window: string | null,
+	/**  What was done: `minimized`, `quit`, or `none`. */
+	done: string,
+	/**  The session's goal, to come back to. */
+	goal: string,
+};
+
+/**  What the focus bar says about a blocked app or site that came to the front. */
+export type Nudge_Serialize = {
+	/**  The app's name or the site's domain. */
+	name: string,
+	/**  A site rather than an app. */
+	site: boolean,
+	/**  The app's key, to allow it for the session; `None` for sites. */
+	app: string | null,
+	/**  The window, by raw ID, to quit its app. */
+	window: string | null,
+	/**  What was done: `minimized`, `quit`, or `none`. */
+	done: string,
+	/**  The session's goal, to come back to. */
+	goal: string,
+};
 
 /**  How to show a [`ConfigFile`]. */
 export type OpenMode = 
@@ -4846,6 +5202,8 @@ export type SectionKind =
 "contacts" | 
 /**  Snippets. */
 "snippets" | 
+/**  Notes (NOTE-1). */
+"notes" | 
 /**  Settings pages. */
 "settings" | 
 /**  Files and folders. */
@@ -5027,6 +5385,20 @@ export type SettingChange =
 { setting: "hiddenCalendars"; value: string[] } | 
 /**  The gap around windows. */
 { setting: "windowGap"; value: number } | 
+/**  The notes folder; empty for the default. */
+{ setting: "notesFolder"; value: string } | 
+/**  Notes in root search. */
+{ setting: "notesInRoot"; value: boolean } | 
+/**  Minutes of a focus session started without a length. */
+{ setting: "focusMinutes"; value: number } | 
+/**  The preset focus sessions use; `none` for none. */
+{ setting: "focusPreset"; value: string } | 
+/**  What happens to blocked apps. */
+{ setting: "focusBlockedApps"; value: BlockedApps } | 
+/**  Do Not Disturb during focus sessions. */
+{ setting: "focusDoNotDisturb"; value: boolean } | 
+/**  The floating focus bar. */
+{ setting: "focusBar"; value: boolean } | 
 /**  Download the recommended on-device model. */
 { setting: "downloadModel"; value: boolean } | 
 /**  The model answers come from; empty for the best installed one. */
@@ -5078,6 +5450,10 @@ export type Settings = {
 	calendar: CalendarSettings,
 	/**  Window management. */
 	windowManagement: WindowManagement,
+	/**  Notes. */
+	notes: NotesSettings,
+	/**  Focus sessions. */
+	focus: FocusSettings,
 	/**  On-device AI. */
 	ai: Ai,
 	/**  Plugins. */
@@ -5139,6 +5515,9 @@ export type SettingsState_Serialize = {
 
 /**  The chat window should show what [`chat_take_target`] answers. */
 export type ShowChat = null;
+
+/**  The window should show the note [`notes_take_target`] answers. */
+export type ShowNote = null;
 
 /**  Ask the open settings window to show a page. */
 export type ShowSettingsPage = {

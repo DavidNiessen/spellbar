@@ -15,6 +15,8 @@ export type PageId =
   | "developer"
   | "contacts-calendar"
   | "window-management"
+  | "notes"
+  | "focus"
   | "snippets"
   | "quicklinks"
   | "scripts"
@@ -44,6 +46,8 @@ export const PAGES: readonly Page[] = [
   { id: "developer", title: "Developer", glyph: "git-branch" },
   { id: "contacts-calendar", title: "Contacts & Calendar", glyph: "calendar" },
   { id: "window-management", title: "Window Management", glyph: "layout-grid" },
+  { id: "notes", title: "Notes", glyph: "sticky-note" },
+  { id: "focus", title: "Focus", glyph: "target" },
   { id: "snippets", title: "Snippets", glyph: "text" },
   { id: "quicklinks", title: "Quicklinks", glyph: "globe" },
   { id: "scripts", title: "Scripts & Automations", glyph: "script" },
@@ -225,6 +229,14 @@ export const SETTINGS: readonly SettingEntry[] = [
     "folders",
   ]),
   entry("window-management", "gap", "Gap Between Windows", ["margin", "padding", "spacing"]),
+  entry("notes", "notes-folder", "Notes Folder", ["markdown", "files", "location", "sync"]),
+  entry("notes", "notes-in-root", "Notes in Root Search", ["search notes", "find"]),
+  entry("focus", "focus-minutes", "Default Session Length", ["duration", "minutes", "pomodoro"]),
+  entry("focus", "focus-preset", "Default Preset", ["block list", "allow list"]),
+  entry("focus", "focus-blocked-apps", "Blocked Apps", ["minimize", "quit", "warn", "distraction"]),
+  entry("focus", "focus-dnd", "Do Not Disturb", ["notifications", "quiet", "silence"]),
+  entry("focus", "focus-bar", "Focus Bar", ["floating", "timer", "overlay"]),
+  entry("focus", "focus-presets", "Presets", ["categories", "block", "allow", "sites", "apps"]),
   entry("snippets", "snippets-file", "Snippets File", ["text expansion", "keywords"]),
   entry("quicklinks", "quicklinks-file", "Quicklinks File", ["links", "urls", "bookmarks"]),
   entry("scripts", "script-folders", "Script Folders", ["scripts", "directories", "commands"]),

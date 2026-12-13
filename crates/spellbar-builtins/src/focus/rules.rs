@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "FocusMode")]
 pub enum Mode {
     /// Block what is listed.
     #[default]
@@ -35,6 +36,7 @@ pub enum Mode {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "FocusPreset")]
 pub struct Preset {
     /// Stable ID, derived from the name.
     #[serde(default)]

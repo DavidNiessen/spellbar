@@ -168,3 +168,17 @@ pub(crate) fn run(automation: Automation, level: Option<u8>) -> Result<String> {
         _ => Err(Error::unsupported(format!("{automation} on macOS"))),
     }
 }
+
+/// Whether notification banners are held back: macOS keeps its Focus modes private to the
+/// system and its own apps.
+pub(crate) fn do_not_disturb() -> Result<bool> {
+    Err(Error::unsupported(
+        "Do Not Disturb (macOS has no public API for Focus modes)",
+    ))
+}
+
+pub(crate) fn set_do_not_disturb(_on: bool) -> Result<()> {
+    Err(Error::unsupported(
+        "Do Not Disturb (macOS has no public API for Focus modes)",
+    ))
+}
