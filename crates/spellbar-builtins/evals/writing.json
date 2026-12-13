@@ -1,0 +1,85 @@
+{
+  "suite": "writing",
+  "description": "The writing tools in the bar: corrections, rewrites and summaries, asked with the app's prompts.",
+  "tasks": [
+    {
+      "id": "fix-spelling",
+      "prompt": {
+        "writing": "fix-grammar",
+        "input": "Teh meeting is tomorow at 10, please dont be late."
+      },
+      "checks": [
+        { "contains": "The meeting" },
+        { "contains": "tomorrow" },
+        { "notContains": "Teh" },
+        { "notContains": "tomorow" },
+        { "maxWords": 20 }
+      ]
+    },
+    {
+      "id": "fix-grammar-agreement",
+      "prompt": {
+        "writing": "fix-grammar",
+        "input": "She have three cat and they is very friendly."
+      },
+      "checks": [
+        { "contains": "has three cats" },
+        { "contains": "are very friendly" },
+        { "maxWords": 15 }
+      ]
+    },
+    {
+      "id": "fix-keeps-correct-text",
+      "prompt": {
+        "writing": "fix-grammar",
+        "input": "The report is ready for review."
+      },
+      "checks": [{ "contains": "The report is ready for review" }, { "maxWords": 10 }]
+    },
+    {
+      "id": "shorter",
+      "prompt": {
+        "writing": "make-shorter",
+        "input": "I wanted to reach out to let you know that, unfortunately, due to a number of unforeseen circumstances that came up at the last minute, I will not be able to attend the meeting that we had scheduled for Thursday afternoon."
+      },
+      "checks": [{ "maxWords": 25 }, { "containsAny": ["Thursday", "meeting"] }]
+    },
+    {
+      "id": "longer",
+      "prompt": {
+        "writing": "make-longer",
+        "input": "Thanks for the help."
+      },
+      "checks": [{ "minWords": 8 }, { "containsAny": ["thank", "grateful", "appreciate"] }]
+    },
+    {
+      "id": "friendly-tone",
+      "prompt": {
+        "writing": "change-tone",
+        "input": "Send me the file now.",
+        "argument": "Friendly"
+      },
+      "checks": [{ "contains": "file" }, { "containsAny": ["please", "could you", "would you"] }]
+    },
+    {
+      "id": "summarize",
+      "prompt": {
+        "writing": "summarize",
+        "input": "The city council met on Monday to discuss the new bike lanes on Main Street. After two hours of debate, members voted 7 to 2 to build them next spring. Shop owners worried about parking, so the council promised to add a parking garage on Elm Street by the end of the year."
+      },
+      "checks": [
+        { "containsAny": ["bike lane", "bike lanes", "cycle"] },
+        { "containsAny": ["spring", "7"] },
+        { "maxWords": 70 }
+      ]
+    },
+    {
+      "id": "explain",
+      "prompt": {
+        "writing": "explain",
+        "input": "git rebase -i HEAD~3"
+      },
+      "checks": [{ "containsAny": ["commit", "commits"] }, { "containsAny": ["three", "3"] }]
+    }
+  ]
+}

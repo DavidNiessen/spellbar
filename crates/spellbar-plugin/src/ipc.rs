@@ -21,7 +21,7 @@ use crate::manifest::{CommandMode, PluginId};
 
 /// Version of this protocol; both sides must use the same. Version 3 added the `widget`
 /// run mode.
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 
 /// The largest frame either side accepts.
 pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
@@ -66,6 +66,9 @@ pub enum RunMode {
     Tray,
     /// A template widget: renders a `<Widget>`, which stays mounted and re-renders on its own.
     Widget,
+    /// A tool the model called: the module's `defineTool` runs with the input (the launch
+    /// arguments) and its result comes back as [`RunOutcome::Value`].
+    Tool,
 }
 
 impl RunMode {
@@ -82,6 +85,7 @@ impl RunMode {
             Self::Background => "background",
             Self::Tray => "tray",
             Self::Widget => "widget",
+            Self::Tool => "tool",
         }
     }
 }
@@ -247,6 +251,11 @@ pub enum RunOutcome {
         view: u64,
         /// The view as the plugin described it; checked and converted by the app.
         content: Value,
+    },
+    /// A tool's result.
+    Value {
+        /// What the tool returned, as JSON (`null` for nothing).
+        value: Value,
     },
     /// The plugin failed.
     Failed {

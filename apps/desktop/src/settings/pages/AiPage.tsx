@@ -14,6 +14,7 @@ import {
   SettingRow,
   Switch,
 } from "../controls";
+import { TOOL_POLICIES } from "../privacy";
 import type {
   AiCommandFields,
   AiCommandRow,
@@ -21,9 +22,14 @@ import type {
   AiOutput,
   AiState,
   ModelProgress,
+  ToolInfo,
+  ToolPolicy,
 } from "../types";
 import { useField } from "../useField";
 import styles from "./AiPage.module.css";
+import { McpSettings } from "./McpSettings";
+import { PresetsSettings } from "./PresetsSettings";
+import { ProvidersSettings } from "./ProvidersSettings";
 import pageStyles from "./pages.module.css";
 
 /** "1.3 GB", "540 MB". */
@@ -131,6 +137,7 @@ export function AiPage() {
   const idle = useField("ai.idle-minutes");
   const memory = useField("ai.memory-limit-gb");
   const keep = useField("ai.keep-chats");
+  const translateTo = useField("ai.translate-to");
   const [localProblems, setLocalProblems] = useState<Record<string, string | null>>({});
 
   const run = useCallback(async (work: () => Promise<unknown>) => {
@@ -227,6 +234,28 @@ export function AiPage() {
                 : []),
             ]}
             onChange={(value) => void model.save({ setting: "aiModel", value })}
+          />
+        </SettingRow>
+        <SettingRow
+          id="translate-to"
+          label="Translate To"
+          description="The language Translate writes unless you name one. Text already in it is translated into English (or your other language)."
+          controlId="ai-translate-to"
+          problem={translateTo.problem}
+        >
+          <Select
+            id="ai-translate-to"
+            value={settings.ai.translateTo}
+            options={[
+              {
+                value: "",
+                label: state?.systemLanguage
+                  ? `System Language (${state.systemLanguage})`
+                  : "System Language",
+              },
+              ...(state?.languages ?? []).map((name) => ({ value: name, label: name })),
+            ]}
+            onChange={(value) => void translateTo.save({ setting: "translateTo", value })}
           />
         </SettingRow>
         <SettingRow
@@ -387,6 +416,15 @@ export function AiPage() {
       </Section>
 
       {state && <AiCommands state={state} onChanged={load} />}
+      {state && (
+        <AiTools
+          tools={state.tools}
+          onChanged={(tools) => setState((current) => current && { ...current, tools })}
+        />
+      )}
+      {state && <PresetsSettings models={state.models} tools={state.tools} />}
+      {state && <ProvidersSettings />}
+      {state && <McpSettings />}
 
       {deleting && (
         <ConfirmDialog
@@ -611,6 +649,69 @@ function AiCommands({ state, onChanged }: { state: AiState; onChanged(): void })
           }}
         />
       )}
+    </Section>
+  );
+}
+
+/** Who offers a tool, for its row. */
+export function toolSource(tool: ToolInfo): string {
+  switch (tool.source.kind) {
+    case "spellbar":
+      return "Spellbar";
+    case "plugin":
+      return tool.source.name;
+    case "mcp":
+      return `MCP · ${tool.source.server}`;
+  }
+}
+
+/** The tools the model may call in chat, grouped by who offers them, each with its policy. */
+function AiTools({ tools, onChanged }: { tools: ToolInfo[]; onChanged(tools: ToolInfo[]): void }) {
+  const { backend } = useSettings();
+  const [problem, setProblem] = useState<string | null>(null);
+  const change = (tool: ToolInfo, policy: ToolPolicy) => {
+    setProblem(null);
+    backend
+      .setToolPolicy(tool.key, policy === tool.defaultPolicy ? null : policy)
+      .then(onChanged)
+      .catch((error: unknown) => setProblem(errorMessage(error)));
+  };
+  return (
+    <Section
+      title="Tools"
+      description="What the model may do for you in chat. Calls that ask show a card where you allow or deny them; every call is in the Privacy Dashboard's audit log."
+    >
+      <div id={rowAnchor("ai-tools")}>
+        {problem && (
+          <p className={pageStyles.problemLine} role="alert">
+            {problem}
+          </p>
+        )}
+        {tools.length === 0 && <p className={pageStyles.hint}>No tools yet.</p>}
+        {tools.map((tool) => (
+          <div key={tool.key} className={styles.command}>
+            <span className={styles.commandIcon} aria-hidden="true">
+              <Glyph name={tool.source.kind === "spellbar" ? "wrench" : "blocks"} size={16} />
+            </span>
+            <div className={styles.modelText}>
+              <span className={styles.commandName}>
+                {tool.title} <Tag>{toolSource(tool)}</Tag>
+              </span>
+              <span className={styles.commandPrompt}>{tool.description}</span>
+              {tool.capabilities.length > 0 && (
+                <span className={styles.toolCapabilities}>{tool.capabilities.join(" · ")}</span>
+              )}
+            </div>
+            <Select
+              id={`ai-tool-${tool.key}`}
+              label={`${tool.title}: approval`}
+              value={tool.policy}
+              options={TOOL_POLICIES}
+              onChange={(policy) => change(tool, policy)}
+            />
+          </div>
+        ))}
+      </div>
     </Section>
   );
 }

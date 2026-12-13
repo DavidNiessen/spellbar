@@ -99,7 +99,20 @@ impl Package {
                 _ => expect_file(format!("widgets[{index}]"), &widget_path(&widget.name)),
             }
         }
+        for (index, tool) in self.manifest.tools.iter().enumerate() {
+            expect_file(format!("tools[{index}]"), &tool_path(&tool.name));
+        }
         errors
+    }
+
+    /// The module of a tool, relative to the plugin folder: `dist/tools/<name>.js`.
+    pub fn tool_module(&self, name: &str) -> PathBuf {
+        self.root.join(tool_path(name))
+    }
+
+    /// Reads a tool's module.
+    pub fn read_tool(&self, name: &str) -> Result<String, PackageError> {
+        read_limited(&self.tool_module(name), MAX_MODULE_BYTES)
     }
 
     /// The module of a command, relative to the plugin folder: `dist/<name>.js`.
@@ -136,6 +149,10 @@ fn module_path(command: &str) -> String {
 
 fn widget_path(widget: &str) -> String {
     format!("{DIST_FOLDER}/widgets/{widget}.js")
+}
+
+fn tool_path(tool: &str) -> String {
+    format!("{DIST_FOLDER}/tools/{tool}.js")
 }
 
 fn read_limited(path: &Path, limit: u64) -> Result<String, PackageError> {

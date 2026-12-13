@@ -23,10 +23,13 @@ import {
   type Period,
   STORE_TEXT,
   storeSummary,
+  TOOL_POLICIES,
   timeAgo,
   timeUntil,
 } from "../privacy";
 import type {
+  AiProviderRow,
+  AiToolRow,
   AuditQuery,
   AuditRow,
   CapabilityUseRow,
@@ -124,6 +127,31 @@ export function PrivacyPage() {
           />
         ))
       )}
+      {overview.aiTools.length > 0 ? (
+        <Section
+          title="Model Tools"
+          description="What the on-device model may do in chat, and when it last asked. Calls are in the audit log under Model Tools."
+        >
+          {overview.aiTools.map((tool) => (
+            <AiToolPrivacyRow
+              key={tool.key}
+              tool={tool}
+              now={now}
+              onChange={(policy) => change(() => backend.setToolPolicy(tool.key, policy))}
+            />
+          ))}
+        </Section>
+      ) : null}
+      {overview.aiProviders.length > 0 ? (
+        <Section
+          title="AI Providers"
+          description="Models outside Spellbar, set up in Settings › AI. A feature that answers with one sends it what you ask and the text it works on; each request is in the audit log under AI Providers."
+        >
+          {overview.aiProviders.map((provider) => (
+            <AiProviderPrivacyRow key={provider.name} provider={provider} now={now} />
+          ))}
+        </Section>
+      ) : null}
       {overview.pluginsAvailable ? (
         <AuditLog
           plugins={overview.plugins}
@@ -322,6 +350,68 @@ function CapabilityRow({
         </Button>
       ) : null}
     </SettingRow>
+  );
+}
+
+function AiToolPrivacyRow({
+  tool,
+  now,
+  onChange,
+}: {
+  tool: AiToolRow;
+  now: number;
+  onChange(policy: AiToolRow["policy"]): void;
+}) {
+  const facts = [
+    tool.source,
+    tool.lastUsed == null ? "Never called" : `Last called ${timeAgo(tool.lastUsed, now)}`,
+    ...tool.capabilities,
+  ];
+  const id = `privacy-tool-${tool.key}`;
+  return (
+    <SettingRow
+      id={id}
+      label={tool.title}
+      controlId={`${id}-policy`}
+      description={<span className={styles.privacyFacts}>{facts.join(" · ")}</span>}
+    >
+      <Select
+        id={`${id}-policy`}
+        label={`${tool.title}: approval`}
+        value={tool.policy}
+        options={TOOL_POLICIES}
+        onChange={onChange}
+      />
+    </SettingRow>
+  );
+}
+
+const FEATURE_NAMES: Record<string, string> = {
+  chat: "Chat",
+  "quick-ai": "Quick AI",
+  commands: "AI Commands",
+  translate: "Translate",
+};
+
+function AiProviderPrivacyRow({ provider, now }: { provider: AiProviderRow; now: number }) {
+  const facts = [
+    provider.leavesDevice ? "Leaves this computer" : "On this computer",
+    provider.baseUrl,
+    provider.lastUsed == null ? "Never asked" : `Last asked ${timeAgo(provider.lastUsed, now)}`,
+  ];
+  const features = provider.features.map((feature) => FEATURE_NAMES[feature] ?? feature);
+  return (
+    <SettingRow
+      id={`privacy-provider-${provider.name}`}
+      label={provider.name}
+      description={
+        <span className={styles.privacyFacts}>
+          {facts.join(" · ")}
+          {" · "}
+          {features.length > 0 ? `Used by ${features.join(", ")}` : "Not used by any feature"}
+        </span>
+      }
+    />
   );
 }
 

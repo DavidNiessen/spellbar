@@ -336,3 +336,17 @@ fn web_hosts_become_keywords() {
     assert_eq!(web_host("https://{argument}.example.com"), None);
     assert_eq!(web_host("~/Documents"), None);
 }
+
+#[test]
+fn quicklinks_open_by_name_without_the_bar() {
+    let setup = setup("named", FILE);
+    let opened = setup
+        .quicklinks
+        .open_named("search crates", &["serde".into()])
+        .expect("opened");
+    assert_eq!(opened, "Opened https://crates.io/search?q=serde.");
+    assert_eq!(*setup.host.hidden.lock().expect("unpoisoned"), 0);
+    let selection = setup.quicklinks.open_named("Look Up", &[]);
+    assert!(selection.is_err_and(|error| error.contains("selected text")));
+    assert!(setup.quicklinks.open_named("Nothing", &[]).is_err());
+}

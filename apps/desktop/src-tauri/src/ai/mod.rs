@@ -7,6 +7,10 @@
 
 pub mod chat;
 pub mod ipc;
+pub mod mcp;
+pub mod presets;
+pub mod providers;
+pub mod tools;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -14,11 +18,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
+use spellbar_ai::agent::{Backend, CancelToken};
 use spellbar_ai::chats::ChatStore;
 use spellbar_ai::ipc::{GenerateRequest, ModelSpec, Sampling};
 use spellbar_ai::manifest::{self, Manifest, ModelEntry};
 use spellbar_ai::models::{HttpSource, ModelStatus, ModelStore, Progress, Source};
 use spellbar_ai::{AiHost, HostConfig, Sink, hardware};
+use spellbar_builtins::ai::tools::{Choice, ToolCard, ToolHub};
 use spellbar_builtins::ai::{Ai, AiCommandHost, AiCommandStore, Assistant, Request};
 use spellbar_builtins::general::Ai as AiSettings;
 use spellbar_builtins::placeholders::PlaceholderSources;
@@ -40,6 +46,8 @@ const HOST_ENV: &str = "SPELLBAR_AI_HOST";
 const MANIFEST_ENV: &str = "SPELLBAR_AI_MANIFEST";
 /// The user's AI commands, in the config folder.
 const COMMANDS_FILE: &str = "ai-commands.toml";
+/// The user's tool policies, in the config folder.
+const TOOLS_FILE: &str = "ai-tools.json";
 /// Chat history, in the data folder.
 const CHATS_FILE: &str = "ai-chats.sqlite";
 /// The refreshed manifest, kept in the models folder.
@@ -66,6 +74,14 @@ fn host_program() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(name))
 }
 
+/// Where a request is answered.
+enum Route {
+    /// By an external provider.
+    Provider(spellbar_ai::providers::Provider),
+    /// By the sidecar, with the model of this ID when it is installed.
+    Device(Option<String>),
+}
+
 /// A download in progress, or the last one's failure.
 #[derive(Debug, Clone)]
 struct DownloadState {
@@ -86,8 +102,20 @@ pub struct AiRuntime {
     downloads: Mutex<HashMap<String, DownloadState>>,
     chats: RwLock<Arc<ChatStore>>,
     chats_path: PathBuf,
-    /// Conversations being answered, with the sidecar's call once it started.
-    chat_calls: Mutex<HashMap<i64, Option<u64>>>,
+    /// Conversations being answered, with what stops the answer.
+    chat_calls: Mutex<HashMap<i64, CancelToken>>,
+    /// Tool cards waiting for the user, by conversation and call.
+    approvals: Mutex<HashMap<(i64, String), std::sync::mpsc::Sender<Choice>>>,
+    /// The card each conversation waits on, to show again when the window comes back to it.
+    cards: Mutex<HashMap<i64, ToolCard>>,
+    /// The tools the model may call.
+    pub tools: Arc<ToolHub>,
+    /// MCP servers and Spellbar's own server.
+    pub mcp: Arc<mcp::McpRuntime>,
+    /// External providers, which features may answer with instead of the on-device model.
+    pub providers: Arc<providers::ProviderRuntime>,
+    /// Named assistants: instructions, model or provider, temperature and tools.
+    pub presets: presets::PresetStore,
     /// The bar's AI features, for the user's commands in Settings.
     pub ai: Arc<Ai>,
     _commands_watch: Option<FileWatch>,
@@ -131,7 +159,17 @@ pub fn start(
         config.env.push(("SPELLBAR_AI_SCRIPTED".into(), "1".into()));
     }
     let chats_path = data_dir.join(CHATS_FILE);
+    let tools = Arc::new(ToolHub::new(Some(UserFile::new(
+        config_dir.join(TOOLS_FILE),
+    ))));
+    tools::add_spellbar_tools(app, &tools);
+    let mcp = mcp::start(app, &config_dir, &tools);
+    let providers = Arc::new(providers::ProviderRuntime::open(
+        &config_dir,
+        spellbar_platform::secrets::Secrets::new(app.config().identifier.clone()),
+    ));
     let chats = open_chats(&chats_path, settings.keep_chats);
+    let presets = presets::PresetStore::open(&config_dir);
 
     let runtime = Arc::new_cyclic(|weak: &std::sync::Weak<AiRuntime>| {
         let assistant: Arc<dyn Assistant> = Arc::new(RuntimeAssistant(weak.clone()));
@@ -151,6 +189,12 @@ pub fn start(
             chats: RwLock::new(chats),
             chats_path,
             chat_calls: Mutex::new(HashMap::new()),
+            approvals: Mutex::new(HashMap::new()),
+            cards: Mutex::new(HashMap::new()),
+            tools,
+            mcp,
+            providers,
+            presets,
             ai,
             _commands_watch: commands_watch,
         }
@@ -159,6 +203,14 @@ pub fn start(
     engine.register(Arc::new(spellbar_builtins::ai::AiCommandsProvider::new(
         &runtime.ai,
     )));
+    engine.register(Arc::new(spellbar_builtins::ai::TranslateProvider::new(
+        &runtime.ai,
+    )));
+    engine.register(Arc::new(spellbar_builtins::ai::PresetsProvider::new(
+        &runtime.ai,
+    )));
+    runtime.publish_presets();
+    runtime.ai.set_translate_to(&settings.translate_to);
     runtime.download_if_wanted();
     Ok(runtime)
 }
@@ -215,6 +267,15 @@ impl AiRuntime {
             .clone()
     }
 
+    /// Offers the plugins' tools to the model and records the tool calls and provider
+    /// requests in their audit log.
+    pub fn connect_plugins(&self, plugins: &spellbar_builtins::plugins::Plugins) {
+        tools::add_plugin_tools(&self.tools, plugins);
+        let audit = plugins.clone();
+        self.providers
+            .set_audit(move |entry| audit.record_audit(entry));
+    }
+
     /// The manifest in use.
     pub fn manifest(&self) -> Manifest {
         self.manifest
@@ -238,6 +299,7 @@ impl AiRuntime {
             settings.clone(),
         );
         self.host.set_idle_after(idle_after(settings));
+        self.ai.set_translate_to(&settings.translate_to);
         if before.keep_chats != settings.keep_chats {
             *self.chats.write().unwrap_or_else(PoisonError::into_inner) =
                 open_chats(&self.chats_path, settings.keep_chats);
@@ -277,8 +339,17 @@ impl AiRuntime {
     /// The model answers come from: the chosen one when it is installed, else the best
     /// installed one that fits into memory.
     pub fn current_model(&self) -> Option<ModelEntry> {
+        self.model_for(None)
+    }
+
+    /// The model a preset asks for (`wanted`) when it is installed, else the current one.
+    fn model_for(&self, wanted: Option<&str>) -> Option<ModelEntry> {
         let settings = self.settings();
         let installed = self.installed_chat_models();
+        let wanted = wanted.unwrap_or(&settings.model);
+        if let Some(chosen) = installed.iter().find(|model| model.id == wanted) {
+            return Some(chosen.clone());
+        }
         if let Some(chosen) = installed.iter().find(|model| model.id == settings.model) {
             return Some(chosen.clone());
         }
@@ -297,9 +368,10 @@ impl AiRuntime {
         hardware::total_memory().map(|total| total / 10 * 8)
     }
 
-    /// The model to load for a request, with the limits of the settings.
-    fn choose(&self) -> Result<ModelSpec, String> {
-        let Some(entry) = self.current_model() else {
+    /// The model to load for a request (the one `wanted` names when it is installed), with
+    /// the limits of the settings.
+    fn choose(&self, wanted: Option<&str>) -> Result<ModelSpec, String> {
+        let Some(entry) = self.model_for(wanted) else {
             let downloading = lock(&self.downloads)
                 .values()
                 .any(|download| download.progress.is_some());
@@ -332,10 +404,22 @@ impl AiRuntime {
         })
     }
 
-    /// Starts an answer with the current model.
-    pub fn generate(&self, request: Request, sink: Sink) -> Result<u64, String> {
-        let model = self.choose()?;
+    /// Starts an answer: with the provider the request's feature uses, or else the current
+    /// on-device model.
+    pub fn generate(&self, mut request: Request, sink: Sink) -> Result<u64, String> {
+        let preset = request
+            .preset
+            .as_deref()
+            .and_then(|id| self.presets.get(id));
+        if request.temperature.is_none() {
+            request.temperature = preset.as_ref().and_then(|preset| preset.temperature);
+        }
+        let model = match self.route(request.feature.as_deref(), preset.as_ref()) {
+            Route::Provider(provider) => return self.providers.generate(provider, request, sink),
+            Route::Device(model) => self.choose(model.as_deref())?,
+        };
         let max_tokens = MAX_ANSWER_TOKENS.min(model.context_length / 2);
+        let defaults = Sampling::default();
         self.host
             .generate(
                 GenerateRequest {
@@ -344,8 +428,11 @@ impl AiRuntime {
                     max_tokens,
                     sampling: Sampling {
                         seed: request.seed,
-                        ..Sampling::default()
+                        temperature: request.temperature.unwrap_or(defaults.temperature),
+                        ..defaults
                     },
+                    tools: request.tools,
+                    constraint: request.constraint,
                 },
                 sink,
             )
@@ -354,7 +441,51 @@ impl AiRuntime {
 
     /// Stops an answer.
     pub fn cancel(&self, call: u64) {
-        self.host.cancel(call);
+        if !self.providers.cancel(call) {
+            self.host.cancel(call);
+        }
+    }
+
+    /// Who answers for `feature` or `preset`: the preset's provider, else the preset's
+    /// on-device model, else the feature's provider, else the on-device model.
+    fn route(&self, feature: Option<&str>, preset: Option<&spellbar_ai::presets::Preset>) -> Route {
+        if let Some(preset) = preset {
+            if let Some(provider) = preset
+                .provider
+                .as_deref()
+                .and_then(|id| self.providers.provider(id))
+            {
+                return Route::Provider(provider);
+            }
+            if preset.model.is_some() {
+                return Route::Device(preset.model.clone());
+            }
+        }
+        match self.providers.for_feature(feature) {
+            Some(provider) => Route::Provider(provider),
+            None => Route::Device(None),
+        }
+    }
+
+    /// The external provider the chat answers with, with preset `preset`.
+    pub fn chat_provider(&self, preset: Option<&str>) -> Option<spellbar_ai::providers::Provider> {
+        let preset = preset.and_then(|id| self.presets.get(id));
+        match self.route(Some("chat"), preset.as_ref()) {
+            Route::Provider(provider) => Some(provider),
+            Route::Device(_) => None,
+        }
+    }
+
+    /// The name of the model that answers for `feature` or `preset`, for the user.
+    pub fn model_name(&self, feature: &str, preset: Option<&str>) -> Option<String> {
+        let preset = preset.and_then(|id| self.presets.get(id));
+        match self.route(Some(feature), preset.as_ref()) {
+            Route::Provider(provider) => Some(format!("{} ({})", provider.model, provider.name)),
+            Route::Device(wanted) => {
+                let model = self.model_for(wanted.as_deref())?;
+                Some(format!("{} ({})", model.family, model.quantization))
+            }
+        }
     }
 
     /// Stops the sidecar now, freeing the model's memory.
@@ -548,7 +679,7 @@ impl AiRuntime {
 /// The runtime as the bar's [`Assistant`]; weak, so the bar's commands do not keep it alive.
 struct RuntimeAssistant(std::sync::Weak<AiRuntime>);
 
-impl Assistant for RuntimeAssistant {
+impl Backend for RuntimeAssistant {
     fn generate(&self, request: Request, sink: Sink) -> Result<u64, String> {
         self.0
             .upgrade()
@@ -561,10 +692,11 @@ impl Assistant for RuntimeAssistant {
             runtime.cancel(call);
         }
     }
+}
 
-    fn model_name(&self) -> Option<String> {
-        let model = self.0.upgrade()?.current_model()?;
-        Some(format!("{} ({})", model.family, model.quantization))
+impl Assistant for RuntimeAssistant {
+    fn model_name(&self, feature: &str, preset: Option<&str>) -> Option<String> {
+        self.0.upgrade()?.model_name(feature, preset)
     }
 }
 

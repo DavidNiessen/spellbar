@@ -160,3 +160,61 @@
 .problemLine + .command {
   border-top: 1px solid var(--g-separator);
 }
+
+.toolCapabilities {
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-sm);
+}
+
+.toolChecks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-2) var(--g-space-4);
+  justify-content: flex-end;
+  max-width: 360px;
+}
+
+.toolCheck {
+  display: flex;
+  gap: var(--g-space-1);
+  align-items: center;
+  font-size: var(--g-text-sm);
+}
+
+/* The preset editor. */
+.fieldRow > .field {
+  min-width: 0;
+}
+
+.fieldRow .input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.narrowField {
+  flex: 0 0 112px;
+}
+
+.toolsField {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.toolsField legend {
+  margin-bottom: var(--g-space-1);
+  padding: 0;
+}
+
+.toolsField .toolChecks {
+  justify-content: flex-start;
+  max-width: none;
+  margin-top: var(--g-space-2);
+}
+
+.field select {
+  box-sizing: border-box;
+  width: 100%;
+}

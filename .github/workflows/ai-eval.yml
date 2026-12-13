@@ -1,0 +1,66 @@
+name: AI evaluation
+
+# Optional: runs the AI evaluation suites against a model when started by hand. It never
+# gates a pull request; the report is kept as an artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      model_url:
+        description: URL of a GGUF model file (https://)
+        required: true
+      suites:
+        description: Suites to run, separated by spaces (empty for all)
+        required: false
+        default: ""
+      min_pass_rate:
+        description: Fail when a suite passes less than this (0 to 1)
+        required: false
+        default: "0"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  eval:
+    name: Evaluate
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+            libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev cmake
+      - name: Install Rust toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Download the model
+        env:
+          MODEL_URL: ${{ inputs.model_url }}
+        run: |
+          case "$MODEL_URL" in https://*) ;; *) echo "The model URL must be https://"; exit 1;; esac
+          curl --fail --location --silent --show-error --output model.gguf "$MODEL_URL"
+      - name: Run the suites
+        env:
+          SUITES: ${{ inputs.suites }}
+          MIN_PASS_RATE: ${{ inputs.min_pass_rate }}
+        run: |
+          args=(--model model.gguf --json ai-eval-report.json --min-pass-rate "$MIN_PASS_RATE")
+          for suite in $SUITES; do args+=(--suite "$suite"); done
+          node scripts/ai-eval.mjs "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ai-eval-report
+          path: ai-eval-report.json
+          if-no-files-found: ignore

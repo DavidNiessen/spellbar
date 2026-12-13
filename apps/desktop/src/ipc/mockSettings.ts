@@ -139,6 +139,7 @@ const DEFAULT_SETTINGS: Settings = {
     idleMinutes: 5,
     memoryLimitGb: 0,
     keepChats: true,
+    translateTo: "",
   },
   plugins: { devFolders: [], disabled: [] },
   advanced: { logLevel: "info" },
@@ -176,6 +177,7 @@ const KEYS: Record<SettingChange["setting"], string> = {
   windowGap: "window-management.gap",
   downloadModel: "ai.download-model",
   aiModel: "ai.model",
+  translateTo: "ai.translate-to",
   contextLength: "ai.context-length",
   aiThreads: "ai.threads",
   aiGpu: "ai.gpu",
@@ -339,6 +341,9 @@ function apply(settings: Settings, change: SettingChange): Settings {
       break;
     case "aiModel":
       next.ai.model = change.value;
+      break;
+    case "translateTo":
+      next.ai.translateTo = change.value;
       break;
     case "contextLength":
       next.ai.contextLength = change.value;
@@ -891,6 +896,12 @@ export function createMockSettingsBackend({
     },
     ...store,
     ...ai,
+    async setToolPolicy(key, policy) {
+      const tools = await ai.setToolPolicy(key, policy);
+      const tool = tools.find((candidate) => candidate.key === key);
+      if (tool) privacy.setToolPolicy(key, tool.policy);
+      return tools;
+    },
     ...themes,
     async storeCatalogue() {
       return { ...(await store.storeCatalogue()), themes: themes.catalogueThemes() };

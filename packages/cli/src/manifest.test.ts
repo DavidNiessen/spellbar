@@ -69,6 +69,26 @@ describe("manifest", () => {
     ]);
   });
 
+  it("checks that tools are declared with the capabilities they use", () => {
+    const tool = (capabilities: string[]) => ({
+      name: "count",
+      title: "Count",
+      description: "Counts.",
+      capabilities,
+    });
+    expect(problemsOf(manifest({ tools: [tool([])] }))).toEqual([
+      'capabilities: tools need the "ai.tools" capability',
+    ]);
+    expect(
+      problemsOf(
+        manifest({ capabilities: { "ai.tools": true }, tools: [tool(["network"]), tool([])] }),
+      ),
+    ).toEqual([
+      'tools[1].name: another tool is already named "count"',
+      'tools[0].capabilities[0]: "network" is not a capability the plugin declares',
+    ]);
+  });
+
   it("reports text that is not JSON", () => {
     const { manifest: parsed, problems } = checkManifest("{ id: ", "/plugin");
     expect(parsed).toBeNull();

@@ -12,7 +12,7 @@ use spellbar_core::{
     ActionContext, ActionError, ActionOutcome, Outcome, ViewController, ViewNotifier,
 };
 
-use super::{AiCommandHost, Assistant, Request, diff};
+use super::{AiCommandHost, Assistant, Request, diff, translate};
 use crate::text::Source;
 
 /// How often a streaming answer is shown again, at most.
@@ -42,6 +42,14 @@ pub enum AnswerKind {
     About {
         /// Where the text came from.
         source: Source,
+    },
+    /// A translation of `source`'s text into `target`: the model answers JSON with the
+    /// language it read, and the view shows the translation alone.
+    Translation {
+        /// Where the text came from.
+        source: Source,
+        /// The language asked for, by English name.
+        target: String,
     },
 }
 
@@ -76,6 +84,8 @@ pub struct AnswerView {
     host: Arc<dyn AiCommandHost>,
     shared: Arc<Mutex<Shared>>,
     seed: u32,
+    /// The preset that answers, by ID.
+    preset: Option<String>,
 }
 
 impl std::fmt::Debug for AnswerView {
@@ -111,12 +121,28 @@ impl AnswerView {
                 notified: None,
             })),
             seed: 0x5eed,
+            preset: None,
         }
     }
 
-    /// The answer so far.
+    /// The same view, answered by preset `id`: its model or provider and temperature.
+    #[must_use]
+    pub fn with_preset(mut self, id: impl Into<String>) -> Self {
+        self.preset = Some(id.into());
+        self
+    }
+
+    /// The answer so far: for a translation, the translated text.
     pub fn text(&self) -> String {
-        lock(&self.shared).text.clone()
+        let text = lock(&self.shared).text.clone();
+        self.answer_of(&text)
+    }
+
+    fn answer_of(&self, text: &str) -> String {
+        match self.kind {
+            AnswerKind::Translation { .. } => translate::partial(text).translation,
+            _ => text.to_owned(),
+        }
     }
 
     /// Whether the answer is still coming.
@@ -144,7 +170,7 @@ impl AnswerView {
                     shared.text.push_str(&text);
                     false
                 }
-                StreamEvent::Done(AiOutcome::Finished { reason, usage }) => {
+                StreamEvent::Done(AiOutcome::Finished { reason, usage, .. }) => {
                     shared.status = Status::Done(reason, usage);
                     shared.call = None;
                     true
@@ -163,9 +189,17 @@ impl AnswerView {
                 }
             }
         });
+        let constraint = match self.kind {
+            AnswerKind::Translation { .. } => Some(spellbar_ai::ipc::Constraint::Json {
+                schema: translate::schema(),
+            }),
+            _ => None,
+        };
         let request = Request {
-            messages: self.messages.clone(),
-            seed: self.seed,
+            feature: Some(self.feature().into()),
+            preset: self.preset.clone(),
+            constraint,
+            ..Request::new(self.messages.clone(), self.seed)
         };
         match self.assistant.generate(request, sink) {
             Ok(call) => {
@@ -192,10 +226,21 @@ impl AnswerView {
         }
     }
 
+    /// The feature asking, for the per-feature provider choice.
+    fn feature(&self) -> &'static str {
+        match self.kind {
+            AnswerKind::Question => "quick-ai",
+            AnswerKind::Translation { .. } => "translate",
+            _ => "commands",
+        }
+    }
+
     fn source(&self) -> Option<Source> {
         match &self.kind {
             AnswerKind::Question => None,
-            AnswerKind::Rewrite { source, .. } | AnswerKind::About { source } => Some(*source),
+            AnswerKind::Rewrite { source, .. }
+            | AnswerKind::About { source }
+            | AnswerKind::Translation { source, .. } => Some(*source),
         }
     }
 
@@ -230,6 +275,17 @@ impl AnswerView {
                 }
                 actions.push(chat);
             }
+            AnswerKind::Translation { .. } => {
+                if selection {
+                    actions.push(Action::new(REPLACE, "Replace Selection"));
+                    actions.push(Action::new(COPY, "Copy Translation").with_shortcut("mod+Enter"));
+                } else {
+                    actions.push(Action::new(COPY, "Copy Translation"));
+                    actions
+                        .push(Action::new(PASTE, "Paste Translation").with_shortcut("mod+Enter"));
+                }
+                actions.push(chat);
+            }
             AnswerKind::About { .. } => {
                 actions.push(Action::new(COPY, "Copy Answer"));
                 actions.push(Action::new(PASTE, "Paste Answer").with_shortcut("mod+Enter"));
@@ -248,10 +304,15 @@ impl AnswerView {
         actions
     }
 
-    fn markdown(&self, text: &str, status: &Status) -> String {
+    fn markdown(&self, raw: &str, status: &Status) -> String {
+        let answer = self.answer_of(raw);
+        let text = answer.as_str();
         let mut markdown = String::new();
         if text.is_empty() {
             match status {
+                Status::Streaming if matches!(self.kind, AnswerKind::Translation { .. }) => {
+                    markdown.push_str("_Translating…_");
+                }
                 Status::Streaming => markdown.push_str("_Thinking…_"),
                 Status::Failed(error) => {
                     let _ = write!(markdown, "**The model could not answer.** {error}");
@@ -274,8 +335,18 @@ impl AnswerView {
 
     fn metadata(&self, status: &Status) -> Vec<Metadata> {
         let mut metadata = Vec::new();
-        if let Some(model) = self.assistant.model_name() {
+        if let Some(model) = self
+            .assistant
+            .model_name(self.feature(), self.preset.as_deref())
+        {
             metadata.push(label("Model", model));
+        }
+        if let AnswerKind::Translation { target, .. } = &self.kind {
+            let text = lock(&self.shared).text.clone();
+            if let Some(detected) = translate::partial(&text).detected {
+                metadata.push(label("From", detected));
+            }
+            metadata.push(label("To", target.clone()));
         }
         if let Some(source) = self.source() {
             let from = match source {
@@ -297,7 +368,7 @@ impl AnswerView {
                     metadata.push(label("Note", "Cut short at the length limit"));
                 }
                 FinishReason::Cancelled => metadata.push(label("Note", "Stopped")),
-                FinishReason::Stop => {}
+                FinishReason::Stop | FinishReason::ToolCalls => {}
             }
         }
         metadata
@@ -332,10 +403,11 @@ impl ViewController for AnswerView {
             let shared = lock(&self.shared);
             (shared.text.clone(), shared.status.clone())
         };
+        let has_text = !self.answer_of(&text).is_empty();
         View::Detail(Box::new(DetailView {
             markdown: self.markdown(&text, &status),
             metadata: self.metadata(&status),
-            actions: self.actions(&status, !text.is_empty()),
+            actions: self.actions(&status, has_text),
             loading: status == Status::Streaming,
         }))
     }

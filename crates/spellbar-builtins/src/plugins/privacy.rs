@@ -225,6 +225,12 @@ impl Plugins {
         self.inner.api.broker.export_audit(filter, out)
     }
 
+    /// Adds `entry` to the audit log: for what Spellbar itself sends away on the user's
+    /// behalf, such as requests to an external AI provider.
+    pub fn record_audit(&self, entry: &AuditEntry) {
+        self.inner.api.broker.record(entry);
+    }
+
     /// The size of the audit log, in bytes.
     pub fn audit_size(&self) -> u64 {
         self.inner.api.broker.audit_size()

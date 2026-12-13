@@ -297,14 +297,39 @@
       ]
     },
     "tool": {
+      "description": "A tool the model may call; its module is dist/tools/<name>.js (defineTool).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "title"],
+      "required": ["name", "title", "description"],
       "properties": {
         "name": { "$ref": "#/$defs/name" },
         "title": { "$ref": "#/$defs/title" },
-        "description": { "type": "string" },
-        "confirm": { "type": "boolean" }
+        "description": {
+          "description": "What the tool does, for the model.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "input": {
+          "description": "JSON Schema of the tool's input; an object.",
+          "type": "object",
+          "required": ["type"],
+          "properties": { "type": { "const": "object" } }
+        },
+        "capabilities": {
+          "description": "Keys of the plugin's capabilities the tool uses.",
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "approval": {
+          "description": "Whether calls need the user's approval until the user changes it.",
+          "enum": ["ask", "ask-once", "allow"]
+        },
+        "confirm": {
+          "description": "Ask before each call; the same as \"approval\": \"ask\".",
+          "type": "boolean"
+        }
       }
     }
   }

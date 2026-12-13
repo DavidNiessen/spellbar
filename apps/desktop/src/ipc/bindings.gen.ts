@@ -366,20 +366,78 @@ export const commands = {
 	aiUpdateCommand: (id: string, fields: AiCommandFields, options?: InvokeOptions) => __TAURI_INVOKE<AiCommandRow>("ai_update_command", { id, fields }, options),
 	/** Removes an AI command. */
 	aiRemoveCommand: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("ai_remove_command", { id }, options),
+	/**
+	 * Changes how a tool's calls are approved; `None` goes back to the tool's default. Answers
+	 * the tools anew.
+	 */
+	aiSetToolPolicy: (key: string, policy: Policy | null, options?: InvokeOptions) => __TAURI_INVOKE<ToolInfo[]>("ai_set_tool_policy", { key, policy }, options),
+	/** The providers and which feature uses which. */
+	aiProviders: (options?: InvokeOptions) => __TAURI_INVOKE<ProvidersState_Serialize>("ai_providers", undefined, options),
+	/**
+	 * Adds or changes a provider. `key` replaces its API key when given; an empty one deletes
+	 * it.
+	 */
+	aiSaveProvider: (provider: ProviderFields_Deserialize, key: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ProvidersState_Serialize>("ai_save_provider", { provider, key }, options),
+	/** Removes a provider and its API key; the features that used it go back on the device. */
+	aiRemoveProvider: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ProvidersState_Serialize>("ai_remove_provider", { id }, options),
+	/** Makes a feature answer with a provider, or with the on-device model for `null`. */
+	aiChooseProvider: (feature: string, provider: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ProvidersState_Serialize>("ai_choose_provider", { feature, provider }, options),
+	/** The models a provider offers: a check of its URL and key. */
+	aiProviderModels: (provider: ProviderFields_Deserialize, key: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("ai_provider_models", { provider, key }, options),
+	/** The MCP servers and Spellbar's own server. */
+	mcpState: (options?: InvokeOptions) => __TAURI_INVOKE<McpState_Serialize>("mcp_state", undefined, options),
+	/** Adds a server, or changes the one named `original`, and connects it. */
+	mcpSaveServer: (original: string | null, server: ServerConfig_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<McpState_Serialize>("mcp_save_server", { original, server }, options),
+	/** Removes a server. */
+	mcpRemoveServer: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<McpState_Serialize>("mcp_remove_server", { name }, options),
+	/** Turns a server on or off. */
+	mcpSetServerEnabled: (name: string, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<McpState_Serialize>("mcp_set_server_enabled", { name, enabled }, options),
+	/** Connects a server again. */
+	mcpReconnect: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<McpState_Serialize>("mcp_reconnect", { name }, options),
+	/** Changes Spellbar's own server: on or off, its port and the tools it offers. */
+	mcpSetLocalServer: (fields: LocalServerFields, options?: InvokeOptions) => __TAURI_INVOKE<McpState_Serialize>("mcp_set_local_server", { fields }, options),
+	/**
+	 * Approves a client of Spellbar's server (`true`), takes the approval back (`false`) or
+	 * forgets it (`null`).
+	 */
+	mcpSetClient: (name: string, approved: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<McpState_Serialize>("mcp_set_client", { name, approved }, options),
+	/** Copies the server's token, making one first when there is none. */
+	mcpCopyToken: (options?: InvokeOptions) => __TAURI_INVOKE<null>("mcp_copy_token", undefined, options),
 	/** Opens the chat window at a new conversation. */
 	openChat: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_chat", undefined, options),
 	/** What the chat window should show: once, after it opened or got [`ShowChat`]. */
 	chatTakeTarget: (options?: InvokeOptions) => __TAURI_INVOKE<ChatTarget_Serialize>("chat_take_target", undefined, options),
+	/**
+	 * The external provider the chat answers with (with preset `preset`), or `null` for the
+	 * on-device model.
+	 */
+	chatProvider: (preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ChatProvider | null>("chat_provider", { preset }, options),
+	/** The presets the chat window offers. */
+	chatPresets: (options?: InvokeOptions) => __TAURI_INVOKE<ChatPreset[]>("chat_presets", undefined, options),
+	/** Makes a preset answer in a conversation from now on; the default assistant for `null`. */
+	chatSetPreset: (id: number, preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_set_preset", { id, preset }, options),
+	/** The presets. */
+	aiPresets: (options?: InvokeOptions) => __TAURI_INVOKE<PresetsState_Serialize>("ai_presets", undefined, options),
+	/** Adds or changes a preset. */
+	aiSavePreset: (preset: PresetFields_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PresetsState_Serialize>("ai_save_preset", { preset }, options),
+	/** Removes a preset; chats that used it go back to the default assistant. */
+	aiRemovePreset: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<PresetsState_Serialize>("ai_remove_preset", { id }, options),
+	/** Copies a preset, as a document to share, to the clipboard; answers the document. */
+	aiSharePreset: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("ai_share_preset", { id }, options),
+	/** Adds a shared preset; `text` is the document, else the clipboard's text. */
+	aiImportPreset: (text: string | null, options?: InvokeOptions) => __TAURI_INVOKE<PresetsState_Serialize>("ai_import_preset", { text }, options),
 	/** The conversations, newest first; with a query, those whose title or messages contain it. */
 	chatList: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatSummary[]>("chat_list", { query }, options),
 	/** One conversation. */
-	chatGet: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<ChatView>("chat_get", { id }, options),
+	chatGet: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<ChatView_Serialize>("chat_get", { id }, options),
 	/** Sends a message, in a new conversation when `id` is `null`, and starts the answer. */
-	chatSend: (id: number | null, text: string, attachments: Attachment[], options?: InvokeOptions) => __TAURI_INVOKE<Chat>("chat_send", { id, text, attachments }, options),
+	chatSend: (id: number | null, text: string, attachments: Attachment[], preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Chat_Serialize>("chat_send", { id, text, attachments, preset }, options),
 	/** Answers the last question again. */
-	chatRegenerate: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<Chat>("chat_regenerate", { id }, options),
+	chatRegenerate: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<Chat_Serialize>("chat_regenerate", { id }, options),
 	/** Stops the answer; what was written so far is kept. */
 	chatStop: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_stop", { id }, options),
+	/** Answers a tool card: run the call once, always for this tool, or not at all. */
+	chatToolDecide: (id: number, call: string, choice: Choice, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_tool_decide", { id, call, choice }, options),
 	/** Renames a conversation. */
 	chatRename: (id: number, title: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("chat_rename", { id, title }, options),
 	/** Sets a conversation's instructions for the model; blank for the default ones. */
@@ -669,6 +727,8 @@ export type Ai = {
 	memoryLimitGb: number,
 	/**  Keep chat history. */
 	keepChats: boolean,
+	/**  The language Translate writes, by English name; empty for the system's language. */
+	translateTo: string,
 };
 
 /**
@@ -782,6 +842,37 @@ export type AiModel_Serialize = {
 	inUse: boolean,
 };
 
+/**  An external AI provider on the dashboard. */
+export type AiProviderRow = AiProviderRow_Serialize | AiProviderRow_Deserialize;
+
+/**  An external AI provider on the dashboard. */
+export type AiProviderRow_Deserialize = {
+	/**  Its name. */
+	name: string,
+	/**  Its base URL. */
+	baseUrl: string,
+	/**  Whether requests to it leave this computer. */
+	leavesDevice: boolean,
+	/**  The features that answer with it: `chat`, `quick-ai`, `commands`, `translate`. */
+	features: string[],
+	/**  When a feature last sent it a request, in milliseconds since the Unix epoch. */
+	lastUsed?: number | null,
+};
+
+/**  An external AI provider on the dashboard. */
+export type AiProviderRow_Serialize = {
+	/**  Its name. */
+	name: string,
+	/**  Its base URL. */
+	baseUrl: string,
+	/**  Whether requests to it leave this computer. */
+	leavesDevice: boolean,
+	/**  The features that answer with it: `chat`, `quick-ai`, `commands`, `translate`. */
+	features: string[],
+	/**  When a feature last sent it a request, in milliseconds since the Unix epoch. */
+	lastUsed: number | null,
+};
+
 /**  Everything Settings › AI shows. */
 export type AiState = AiState_Serialize | AiState_Deserialize;
 
@@ -813,6 +904,12 @@ export type AiState_Deserialize = {
 	commandsPath: string,
 	/**  Conversations in the chat history. */
 	chats: number | null,
+	/**  The tools the model may call, with the user's policies. */
+	tools: ToolInfo[],
+	/**  The languages Translate offers, by English name. */
+	languages: string[],
+	/**  The system's language, which Translate writes unless the user picks one. */
+	systemLanguage?: string | null,
 };
 
 /**  Everything Settings › AI shows. */
@@ -843,6 +940,47 @@ export type AiState_Serialize = {
 	commandsPath: string,
 	/**  Conversations in the chat history. */
 	chats: number | null,
+	/**  The tools the model may call, with the user's policies. */
+	tools: ToolInfo[],
+	/**  The languages Translate offers, by English name. */
+	languages: string[],
+	/**  The system's language, which Translate writes unless the user picks one. */
+	systemLanguage: string | null,
+};
+
+/**  A tool the on-device model may call. */
+export type AiToolRow = AiToolRow_Serialize | AiToolRow_Deserialize;
+
+/**  A tool the on-device model may call. */
+export type AiToolRow_Deserialize = {
+	/**  Its stable key, for Settings › AI. */
+	key: string,
+	/**  Its title. */
+	title: string,
+	/**  Who offers it: Spellbar, a plugin's name or an MCP server. */
+	source: string,
+	/**  How its calls are approved. */
+	policy: Policy,
+	/**  What it may reach. */
+	capabilities: string[],
+	/**  When the model last called it, allowed or not, in milliseconds since the Unix epoch. */
+	lastUsed?: number | null,
+};
+
+/**  A tool the on-device model may call. */
+export type AiToolRow_Serialize = {
+	/**  Its stable key, for Settings › AI. */
+	key: string,
+	/**  Its title. */
+	title: string,
+	/**  Who offers it: Spellbar, a plugin's name or an MCP server. */
+	source: string,
+	/**  How its calls are approved. */
+	policy: Policy,
+	/**  What it may reach. */
+	capabilities: string[],
+	/**  When the model last called it, allowed or not, in milliseconds since the Unix epoch. */
+	lastUsed: number | null,
 };
 
 /**  An alert the window shows. */
@@ -1309,19 +1447,13 @@ export type ChartKind =
 "bar";
 
 /**  A whole conversation. */
-export type Chat = {
-	/**  Its ID. Below 2^32: the window gets it as a number. */
-	id: number,
-	/**  Its title. */
-	title: string,
-	/**  Instructions for the model in this chat; empty for the default ones. */
-	systemPrompt: string,
-	/**  Its messages, oldest first. */
-	messages: ChatMessage[],
-};
+export type Chat = Chat_Serialize | Chat_Deserialize;
 
 /**  A message as stored. */
-export type ChatMessage = {
+export type ChatMessage = ChatMessage_Serialize | ChatMessage_Deserialize;
+
+/**  A message as stored. */
+export type ChatMessage_Deserialize = {
 	/**  Its ID. Below 2^32: the window gets it as a number. */
 	id: number,
 	/**  Who wrote it. */
@@ -1330,8 +1462,46 @@ export type ChatMessage = {
 	content: string,
 	/**  What was attached to it. */
 	attachments: Attachment[],
+	/**  The tools an answer called. */
+	toolCalls: ToolCall[],
+	/**  For a tool's result (`content`): which call it answers and how it went. */
+	tool?: ToolRun | null,
 	/**  When, in milliseconds since 1970. */
 	created: number | null,
+};
+
+/**  A message as stored. */
+export type ChatMessage_Serialize = {
+	/**  Its ID. Below 2^32: the window gets it as a number. */
+	id: number,
+	/**  Who wrote it. */
+	role: Role,
+	/**  Its text (Markdown for answers). */
+	content: string,
+	/**  What was attached to it. */
+	attachments: Attachment[],
+	/**  The tools an answer called. */
+	toolCalls: ToolCall[],
+	/**  For a tool's result (`content`): which call it answers and how it went. */
+	tool: ToolRun | null,
+	/**  When, in milliseconds since 1970. */
+	created: number | null,
+};
+
+/**  A preset the chat window offers. */
+export type ChatPreset = {
+	/**  Its ID. */
+	id: string,
+	/**  Its name. */
+	name: string,
+};
+
+/**  The external provider the chat answers with. */
+export type ChatProvider = {
+	/**  Its name. */
+	name: string,
+	/**  Whether messages to it leave this computer. */
+	leavesDevice: boolean,
 };
 
 /**  More of an answer in the chat window, or its end. */
@@ -1341,24 +1511,36 @@ export type ChatStream = ChatStream_Serialize | ChatStream_Deserialize;
 export type ChatStream_Deserialize = {
 	/**  The conversation. */
 	conversation: number,
-	/**  The answer so far. */
+	/**  The text of the answer's current step so far. */
 	text: string,
 	/**  The answer ended; once ended it is in the conversation (unless it was empty). */
 	done: boolean,
 	/**  Why it failed. */
 	error?: string | null,
+	/**  A message was saved: the window shows the conversation again. */
+	saved: boolean,
+	/**  A tool call waiting for the user's answer (`chat_tool_decide`). */
+	card?: ToolCard | null,
+	/**  The title of a tool that runs now. */
+	running?: string | null,
 };
 
 /**  More of an answer in the chat window, or its end. */
 export type ChatStream_Serialize = {
 	/**  The conversation. */
 	conversation: number,
-	/**  The answer so far. */
+	/**  The text of the answer's current step so far. */
 	text: string,
 	/**  The answer ended; once ended it is in the conversation (unless it was empty). */
 	done: boolean,
 	/**  Why it failed. */
 	error: string | null,
+	/**  A message was saved: the window shows the conversation again. */
+	saved: boolean,
+	/**  A tool call waiting for the user's answer (`chat_tool_decide`). */
+	card: ToolCard | null,
+	/**  The title of a tool that runs now. */
+	running: string | null,
 };
 
 /**  A conversation in the sidebar. */
@@ -1393,11 +1575,54 @@ export type ChatTarget_Serialize = {
 };
 
 /**  A conversation and whether it is being answered. */
-export type ChatView = {
+export type ChatView = ChatView_Serialize | ChatView_Deserialize;
+
+/**  A conversation and whether it is being answered. */
+export type ChatView_Deserialize = {
 	/**  The conversation. */
-	chat: Chat,
+	chat: Chat_Deserialize,
 	/**  Whether an answer is streaming; [`ChatStream`] events follow. */
 	answering: boolean,
+	/**  A tool call of the answer waiting for the user. */
+	card?: ToolCard | null,
+};
+
+/**  A conversation and whether it is being answered. */
+export type ChatView_Serialize = {
+	/**  The conversation. */
+	chat: Chat_Serialize,
+	/**  Whether an answer is streaming; [`ChatStream`] events follow. */
+	answering: boolean,
+	/**  A tool call of the answer waiting for the user. */
+	card: ToolCard | null,
+};
+
+/**  A whole conversation. */
+export type Chat_Deserialize = {
+	/**  Its ID. Below 2^32: the window gets it as a number. */
+	id: number,
+	/**  Its title. */
+	title: string,
+	/**  Instructions for the model in this chat; empty for the preset's or the default ones. */
+	systemPrompt: string,
+	/**  The preset that answers, by ID; the default assistant when `None`. */
+	preset?: string | null,
+	/**  Its messages, oldest first. */
+	messages: ChatMessage_Deserialize[],
+};
+
+/**  A whole conversation. */
+export type Chat_Serialize = {
+	/**  Its ID. Below 2^32: the window gets it as a number. */
+	id: number,
+	/**  Its title. */
+	title: string,
+	/**  Instructions for the model in this chat; empty for the preset's or the default ones. */
+	systemPrompt: string,
+	/**  The preset that answers, by ID; the default assistant when `None`. */
+	preset: string | null,
+	/**  Its messages, oldest first. */
+	messages: ChatMessage_Serialize[],
 };
 
 /**  Conversations were added, renamed, answered or deleted: the sidebar lists them again. */
@@ -1432,6 +1657,38 @@ export type Checkbox_Serialize = {
 	info: string | null,
 	/**  Whether the box starts checked. */
 	defaultValue: boolean,
+};
+
+/**  What the user answered on a tool card. */
+export type Choice = 
+/**  Run this call. */
+"allow" | 
+/**  Run this call and never ask again for this tool. */
+"alwaysAllow" | 
+/**  Do not run it. */
+"deny";
+
+/**  A program that asked to use Spellbar's server. */
+export type ClientEntry = ClientEntry_Serialize | ClientEntry_Deserialize;
+
+/**  A program that asked to use Spellbar's server. */
+export type ClientEntry_Deserialize = {
+	/**  The name it gives (`clientInfo.name`). */
+	name: string,
+	/**  Whether the user let it in. */
+	approved: boolean,
+	/**  When it last connected, in milliseconds since the Unix epoch. */
+	lastSeen?: number | null,
+};
+
+/**  A program that asked to use Spellbar's server. */
+export type ClientEntry_Serialize = {
+	/**  The name it gives (`clientInfo.name`). */
+	name: string,
+	/**  Whether the user let it in. */
+	approved: boolean,
+	/**  When it last connected, in milliseconds since the Unix epoch. */
+	lastSeen: number | null,
 };
 
 /**  Clipboard history (CLIP-2). */
@@ -2030,6 +2287,14 @@ export type EmptyView_Serialize = {
 	icon: Icon,
 };
 
+/**  A tool of Spellbar's that its server can offer. */
+export type ExposableTool = {
+	/**  Its key. */
+	key: string,
+	/**  Its title. */
+	title: string,
+};
+
 /**  A declared capability and the user's decision. */
 export type ExtensionCapability = {
 	/**  The manifest key. */
@@ -2187,6 +2452,25 @@ export type Fallbacks = {
 	order: string[],
 	/**  Item IDs of fallbacks the user turned off. */
 	disabled: string[],
+};
+
+/**  Which provider a feature answers with. */
+export type FeatureChoice = FeatureChoice_Serialize | FeatureChoice_Deserialize;
+
+/**  Which provider a feature answers with. */
+export type FeatureChoice_Deserialize = {
+	/**  `chat`, `quick-ai`, `commands` or `translate`. */
+	feature: string,
+	/**  The provider's ID, or `null` for the on-device model. */
+	provider?: string | null,
+};
+
+/**  Which provider a feature answers with. */
+export type FeatureChoice_Serialize = {
+	/**  `chat`, `quick-ai`, `commands` or `translate`. */
+	feature: string,
+	/**  The provider's ID, or `null` for the on-device model. */
+	provider: string | null,
 };
 
 /**  What is wrong with one field. */
@@ -3001,6 +3285,16 @@ export type Item_Serialize = {
 	arguments: ArgumentSpec[],
 };
 
+/**  A kind of provider Settings offers. */
+export type KindInfo = {
+	/**  The kind. */
+	kind: ProviderKind,
+	/**  Its name. */
+	title: string,
+	/**  The base URL a new provider starts with. */
+	baseUrl: string,
+};
+
 /**  Snippets, quicklinks and script commands at a glance. */
 export type LibrarySummary = LibrarySummary_Serialize | LibrarySummary_Deserialize;
 
@@ -3155,6 +3449,59 @@ export type ListView_Serialize = {
 	pagination: Pagination | null,
 };
 
+/**  The local server's settings, as Settings changes them. */
+export type LocalServerFields = {
+	/**  Turned on. */
+	enabled: boolean,
+	/**  Its port, 1024 or above. */
+	port: number,
+	/**  Keys of the tools it offers. */
+	exposed: string[],
+};
+
+/**  Spellbar's own server. */
+export type LocalServerState = LocalServerState_Serialize | LocalServerState_Deserialize;
+
+/**  Spellbar's own server. */
+export type LocalServerState_Deserialize = {
+	/**  Turned on. */
+	enabled: boolean,
+	/**  Its port. */
+	port: number,
+	/**  Its endpoint while it runs. */
+	url?: string | null,
+	/**  Why it does not run although it is on. */
+	error?: string | null,
+	/**  The file with the token clients send. */
+	tokenPath: string,
+	/**  Keys of the tools it offers. */
+	exposed: string[],
+	/**  The programs that asked to use it. */
+	clients: ClientEntry_Deserialize[],
+	/**  Spellbar's tools it could offer. */
+	tools: ExposableTool[],
+};
+
+/**  Spellbar's own server. */
+export type LocalServerState_Serialize = {
+	/**  Turned on. */
+	enabled: boolean,
+	/**  Its port. */
+	port: number,
+	/**  Its endpoint while it runs. */
+	url: string | null,
+	/**  Why it does not run although it is on. */
+	error: string | null,
+	/**  The file with the token clients send. */
+	tokenPath: string,
+	/**  Keys of the tools it offers. */
+	exposed: string[],
+	/**  The programs that asked to use it. */
+	clients: ClientEntry_Serialize[],
+	/**  Spellbar's tools it could offer. */
+	tools: ExposableTool[],
+};
+
 /**  How much the app logs. */
 export type LogLevel = 
 /**  Only errors. */
@@ -3180,6 +3527,25 @@ export type MatchedField =
 "keyword" | 
 /**  The subtitle. */
 "subtitle";
+
+/**  Everything Settings › AI › MCP shows. */
+export type McpState = McpState_Serialize | McpState_Deserialize;
+
+/**  Everything Settings › AI › MCP shows. */
+export type McpState_Deserialize = {
+	/**  The servers the user added. */
+	servers: ServerStatus_Deserialize[],
+	/**  Spellbar's own server. */
+	local: LocalServerState_Deserialize,
+};
+
+/**  Everything Settings › AI › MCP shows. */
+export type McpState_Serialize = {
+	/**  The servers the user added. */
+	servers: ServerStatus_Serialize[],
+	/**  Spellbar's own server. */
+	local: LocalServerState_Serialize,
+};
 
 /**  One entry of a metadata panel. */
 export type Metadata = 
@@ -3513,6 +3879,17 @@ export type PluginSettings = {
 	disabled: string[],
 };
 
+/**  Whether a tool's calls need the user's approval. */
+export type Policy = 
+/**  Calls run without asking. */
+"allow" | 
+/**  The first call in each chat asks; later ones in that chat run. */
+"ask-once" | 
+/**  Every call asks. */
+"ask" | 
+/**  The model is not offered the tool. */
+"off";
+
 /**  An item shown alone at root search, selected, with its arguments filled in. */
 export type PresentedItem = PresentedItem_Serialize | PresentedItem_Deserialize;
 
@@ -3584,6 +3961,122 @@ export type PresentedView_Serialize = {
 	icon: Icon,
 };
 
+/**  A named assistant. */
+export type Preset = Preset_Serialize | Preset_Deserialize;
+
+/**  A preset as Settings edits it. */
+export type PresetFields = PresetFields_Serialize | PresetFields_Deserialize;
+
+/**  A preset as Settings edits it. */
+export type PresetFields_Deserialize = {
+	/**  The preset changed, or `None` to add one. */
+	id?: string | null,
+	/**  Its name. */
+	name: string,
+	/**  Instructions for the model; empty for the default ones. */
+	instructions: string,
+	/**  The on-device model, by ID; the default one when `None`. */
+	model?: string | null,
+	/**  The external provider, by ID. */
+	provider?: string | null,
+	/**  Sampling temperature, 0 to 2. */
+	temperature?: number | null,
+	/**  The tools the model may call in chat; all when `None`. */
+	tools?: string[] | null,
+};
+
+/**  A preset as Settings edits it. */
+export type PresetFields_Serialize = {
+	/**  The preset changed, or `None` to add one. */
+	id: string | null,
+	/**  Its name. */
+	name: string,
+	/**  Instructions for the model; empty for the default ones. */
+	instructions: string,
+	/**  The on-device model, by ID; the default one when `None`. */
+	model: string | null,
+	/**  The external provider, by ID. */
+	provider: string | null,
+	/**  Sampling temperature, 0 to 2. */
+	temperature: number | null,
+	/**  The tools the model may call in chat; all when `None`. */
+	tools: string[] | null,
+};
+
+/**  A preset in Settings, with what this computer lacks of it. */
+export type PresetRow = PresetRow_Serialize | PresetRow_Deserialize;
+
+/**  A preset in Settings, with what this computer lacks of it. */
+export type PresetRow_Deserialize = {
+	/**  The preset. */
+	preset: Preset_Deserialize,
+	/**  What it names that is not here: a model, a provider or tools. */
+	problems: string[],
+};
+
+/**  A preset in Settings, with what this computer lacks of it. */
+export type PresetRow_Serialize = {
+	/**  The preset. */
+	preset: Preset_Serialize,
+	/**  What it names that is not here: a model, a provider or tools. */
+	problems: string[],
+};
+
+/**  A named assistant. */
+export type Preset_Deserialize = {
+	/**  Its ID, unique among the presets. */
+	id: string,
+	/**  Its name, as the bar and the chat window show it. */
+	name: string,
+	/**  Instructions for the model (its system prompt); empty for the default ones. */
+	instructions?: string,
+	/**  The on-device model that answers, by manifest ID; the default one when `None`. */
+	model?: string | null,
+	/**  The external provider that answers, by ID; it wins over `model`. */
+	provider?: string | null,
+	/**  Sampling temperature, 0 to 2; the provider's default when `None`. */
+	temperature?: number | null,
+	/**  Keys of the tools the model may call in chat; every tool when `None`. */
+	tools?: string[] | null,
+};
+
+/**  A named assistant. */
+export type Preset_Serialize = {
+	/**  Its ID, unique among the presets. */
+	id: string,
+	/**  Its name, as the bar and the chat window show it. */
+	name: string,
+	/**  Instructions for the model (its system prompt); empty for the default ones. */
+	instructions: string,
+	/**  The on-device model that answers, by manifest ID; the default one when `None`. */
+	model?: string,
+	/**  The external provider that answers, by ID; it wins over `model`. */
+	provider?: string,
+	/**  Sampling temperature, 0 to 2; the provider's default when `None`. */
+	temperature?: number | null,
+	/**  Keys of the tools the model may call in chat; every tool when `None`. */
+	tools?: string[],
+};
+
+/**  Everything Settings › AI › Presets shows. */
+export type PresetsState = PresetsState_Serialize | PresetsState_Deserialize;
+
+/**  Everything Settings › AI › Presets shows. */
+export type PresetsState_Deserialize = {
+	/**  The presets. */
+	presets: PresetRow_Deserialize[],
+	/**  The path of `ai-presets.json`. */
+	path: string,
+};
+
+/**  Everything Settings › AI › Presets shows. */
+export type PresetsState_Serialize = {
+	/**  The presets. */
+	presets: PresetRow_Serialize[],
+	/**  The path of `ai-presets.json`. */
+	path: string,
+};
+
 /**  Everything the dashboard shows but the audit log itself. */
 export type PrivacyOverview = PrivacyOverview_Serialize | PrivacyOverview_Deserialize;
 
@@ -3597,6 +4090,10 @@ export type PrivacyOverview_Deserialize = {
 	auditBytes: number | null,
 	/**  The data Spellbar keeps itself. */
 	stores: DataStore[],
+	/**  The tools the on-device model may call, and when each was last called. */
+	aiTools: AiToolRow_Deserialize[],
+	/**  The external AI providers the user added, and what they are used for. */
+	aiProviders: AiProviderRow_Deserialize[],
 };
 
 /**  Everything the dashboard shows but the audit log itself. */
@@ -3609,6 +4106,10 @@ export type PrivacyOverview_Serialize = {
 	auditBytes: number | null,
 	/**  The data Spellbar keeps itself. */
 	stores: DataStore[],
+	/**  The tools the on-device model may call, and when each was last called. */
+	aiTools: AiToolRow_Serialize[],
+	/**  The external AI providers the user added, and what they are used for. */
+	aiProviders: AiProviderRow_Serialize[],
 };
 
 /**  A setting the file has a problem with: it keeps its default until the user fixes it. */
@@ -3632,6 +4133,112 @@ export type Progress = {
 	verifying: boolean,
 };
 
+/**  A provider the user added. */
+export type Provider = {
+	/**  Its ID, unique among the providers; it names the API key in the credential store. */
+	id: string,
+	/**  Its name for the user. */
+	name: string,
+	/**  The API it speaks. */
+	kind: ProviderKind,
+	/**  Where the API is, such as `https://api.openai.com/v1`. */
+	baseUrl: string,
+	/**  The model that answers, as the provider names it. */
+	model: string,
+};
+
+/**  A provider as Settings edits it. */
+export type ProviderFields = ProviderFields_Serialize | ProviderFields_Deserialize;
+
+/**  A provider as Settings edits it. */
+export type ProviderFields_Deserialize = {
+	/**  The provider changed, or `None` to add one. */
+	id?: string | null,
+	/**  Its name. */
+	name: string,
+	/**  The API it speaks. */
+	kind: ProviderKind,
+	/**  Where the API is. */
+	baseUrl: string,
+	/**  The model that answers. */
+	model: string,
+};
+
+/**  A provider as Settings edits it. */
+export type ProviderFields_Serialize = {
+	/**  The provider changed, or `None` to add one. */
+	id: string | null,
+	/**  Its name. */
+	name: string,
+	/**  The API it speaks. */
+	kind: ProviderKind,
+	/**  Where the API is. */
+	baseUrl: string,
+	/**  The model that answers. */
+	model: string,
+};
+
+/**  The API a provider speaks. */
+export type ProviderKind = 
+/**  An OpenAI-compatible chat completions API. */
+"openai" | 
+/**  An Anthropic-compatible messages API. */
+"anthropic" | 
+/**  Ollama on this computer, through its OpenAI-compatible API. */
+"ollama" | 
+/**  LM Studio on this computer, through its OpenAI-compatible API. */
+"lmStudio";
+
+/**  A provider in Settings. */
+export type ProviderRow = ProviderRow_Serialize | ProviderRow_Deserialize;
+
+/**  A provider in Settings. */
+export type ProviderRow_Deserialize = {
+	/**  The provider. */
+	provider: Provider,
+	/**  Whether an API key is kept for it. */
+	hasKey: boolean,
+	/**  Whether requests to it leave this computer. */
+	leavesDevice: boolean,
+	/**  Why it cannot be used. */
+	problem?: string | null,
+};
+
+/**  A provider in Settings. */
+export type ProviderRow_Serialize = {
+	/**  The provider. */
+	provider: Provider,
+	/**  Whether an API key is kept for it. */
+	hasKey: boolean,
+	/**  Whether requests to it leave this computer. */
+	leavesDevice: boolean,
+	/**  Why it cannot be used. */
+	problem: string | null,
+};
+
+/**  Everything Settings › AI › Providers shows. */
+export type ProvidersState = ProvidersState_Serialize | ProvidersState_Deserialize;
+
+/**  Everything Settings › AI › Providers shows. */
+export type ProvidersState_Deserialize = {
+	/**  The providers the user added. */
+	providers: ProviderRow_Deserialize[],
+	/**  The choice of each feature. */
+	features: FeatureChoice_Deserialize[],
+	/**  The kinds of provider. */
+	kinds: KindInfo[],
+};
+
+/**  Everything Settings › AI › Providers shows. */
+export type ProvidersState_Serialize = {
+	/**  The providers the user added. */
+	providers: ProviderRow_Serialize[],
+	/**  The choice of each feature. */
+	features: FeatureChoice_Serialize[],
+	/**  The kinds of provider. */
+	kinds: KindInfo[],
+};
+
 export type Range<T> = {
 	start: T,
 	end: T,
@@ -3650,7 +4257,9 @@ export type Role =
 /**  The person. */
 "user" | 
 /**  The model. */
-"assistant";
+"assistant" | 
+/**  The result of a tool the model called. */
+"tool";
 
 /**  An action to run on a root search result. */
 export type RunAction = {
@@ -4014,6 +4623,71 @@ export type Section_Serialize = {
 	items: ScoredItem_Serialize[],
 };
 
+/**  A server the user added. */
+export type ServerConfig = ServerConfig_Serialize | ServerConfig_Deserialize;
+
+/**  A server the user added. */
+export type ServerConfig_Deserialize = {
+	/**  Its name: letters, digits, `-` and `_`; unique. */
+	name: string,
+	/**  Whether Spellbar connects to it and offers its tools. */
+	enabled?: boolean,
+	/**  How to reach it. */
+	transport: Transport_Deserialize,
+};
+
+/**  A server the user added. */
+export type ServerConfig_Serialize = {
+	/**  Its name: letters, digits, `-` and `_`; unique. */
+	name: string,
+	/**  Whether Spellbar connects to it and offers its tools. */
+	enabled: boolean,
+	/**  How to reach it. */
+	transport: Transport_Serialize,
+};
+
+/**  Where a server stands. */
+export type ServerState = 
+/**  Turned off. */
+"off" | 
+/**  Being connected. */
+"connecting" | 
+/**  Connected, with its tools listed. */
+"ready" | 
+/**  It could not be reached. */
+"failed";
+
+/**  A server as Settings shows it. */
+export type ServerStatus = ServerStatus_Serialize | ServerStatus_Deserialize;
+
+/**  A server as Settings shows it. */
+export type ServerStatus_Deserialize = {
+	/**  What the user entered. */
+	config: ServerConfig_Deserialize,
+	/**  Where it stands. */
+	state: ServerState,
+	/**  Why it failed. */
+	error?: string | null,
+	/**  The protocol version agreed on. */
+	version?: string | null,
+	/**  Its tools' names. */
+	tools: string[],
+};
+
+/**  A server as Settings shows it. */
+export type ServerStatus_Serialize = {
+	/**  What the user entered. */
+	config: ServerConfig_Serialize,
+	/**  Where it stands. */
+	state: ServerState,
+	/**  Why it failed. */
+	error: string | null,
+	/**  The protocol version agreed on. */
+	version: string | null,
+	/**  Its tools' names. */
+	tools: string[],
+};
+
 /**  The kind of desktop session, which decides what the permissions step explains. */
 export type SessionKind = 
 /**  macOS: permissions to grant in System Settings. */
@@ -4101,6 +4775,8 @@ export type SettingChange =
 { setting: "aiMemoryLimit"; value: number } | 
 /**  Keep chat history. */
 { setting: "keepChats"; value: boolean } | 
+/**  The language Translate writes; empty for the system's language. */
+{ setting: "translateTo"; value: string } | 
 /**  How much the app logs. */
 { setting: "logLevel"; value: LogLevel } | 
 /**  IDs of plugins turned off. */
@@ -5028,6 +5704,131 @@ export type Tone =
 "warning" | 
 /**  Something is wrong. */
 "danger";
+
+/**  A call of a tool the model asked for. */
+export type ToolCall = {
+	/**  Its ID within the conversation, such as `call_1`. */
+	id: string,
+	/**  The tool's name, as the model saw it. */
+	name: string,
+	/**  The arguments: JSON text, an object when the model followed the schema. */
+	arguments: string,
+};
+
+/**  A call waiting for the user, as the chat window's card shows it. */
+export type ToolCard = {
+	/**  The call's ID. */
+	callId: string,
+	/**  The tool's key. */
+	key: string,
+	/**  The name the model used. */
+	name: string,
+	/**  The tool's title. */
+	title: string,
+	/**  Where it comes from. */
+	source: string,
+	/**  The arguments, as pretty JSON. */
+	arguments: string,
+	/**  What it may reach. */
+	capabilities: string[],
+};
+
+/**  A tool as Settings › AI lists it. */
+export type ToolInfo = {
+	/**  Its stable key. */
+	key: string,
+	/**  The name the model sees. */
+	name: string,
+	/**  Its title. */
+	title: string,
+	/**  What it does. */
+	description: string,
+	/**  Where it comes from. */
+	source: ToolSource,
+	/**  Its policy now. */
+	policy: Policy,
+	/**  Its policy until the user picks one. */
+	defaultPolicy: Policy,
+	/**  What it may reach. */
+	capabilities: string[],
+};
+
+/**  A tool call that ran or was refused, kept with its result. */
+export type ToolRun = {
+	/**  The call's ID in the answer. */
+	callId: string,
+	/**  The tool's name, as the model saw it. */
+	name: string,
+	/**  Its title for people. */
+	title: string,
+	/**  Where it comes from: Spellbar, a plugin's name or an MCP server's. */
+	source: string,
+	/**  The arguments, as JSON text. */
+	arguments: string,
+	/**  How it went. */
+	status: ToolStatus,
+};
+
+/**  Where a tool comes from. */
+export type ToolSource = 
+/**  Spellbar itself. */
+{ kind: "spellbar" } | 
+/**  A plugin. */
+{ kind: "plugin"; 
+/**  Its ID. */
+id: string; 
+/**  Its name. */
+name: string } | 
+/**  An MCP server the user added. */
+{ kind: "mcp"; 
+/**  The server's name. */
+server: string };
+
+/**  How a tool call went. */
+export type ToolStatus = 
+/**  It ran. */
+"done" | 
+/**  It ran and failed. */
+"failed" | 
+/**  The user, or the tool's policy, refused it. */
+"denied";
+
+/**  How to reach a server. */
+export type Transport = Transport_Serialize | Transport_Deserialize;
+
+/**  How to reach a server. */
+export type Transport_Deserialize = 
+/**  A program Spellbar starts, speaking over its standard input and output. */
+{ kind: "stdio"; 
+/**  The program. */
+command: string; 
+/**  Its arguments. */
+args?: string[]; 
+/**  Extra environment variables. */
+env?: { [key in string]: string } } | 
+/**  A server at a URL (Streamable HTTP). */
+{ kind: "http"; 
+/**  The MCP endpoint: `https://…`, or `http://` on this computer. */
+url: string; 
+/**  Extra headers, such as `Authorization`. */
+headers?: { [key in string]: string } };
+
+/**  How to reach a server. */
+export type Transport_Serialize = 
+/**  A program Spellbar starts, speaking over its standard input and output. */
+{ kind: "stdio"; 
+/**  The program. */
+command: string; 
+/**  Its arguments. */
+args: string[]; 
+/**  Extra environment variables. */
+env: { [key in string]: string } } | 
+/**  A server at a URL (Streamable HTTP). */
+{ kind: "http"; 
+/**  The MCP endpoint: `https://…`, or `http://` on this computer. */
+url: string; 
+/**  Extra headers, such as `Authorization`. */
+headers: { [key in string]: string } };
 
 /**  A change shown under a value, such as "+12 % this week". */
 export type Trend = {

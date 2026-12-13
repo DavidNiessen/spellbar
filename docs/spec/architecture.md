@@ -44,8 +44,9 @@ crates/
   spellbar-broker/         capability model, permission checks, plugins.lock, audit log
   spellbar-market/         marketplaces: formats, built-in git client, packages, signatures, store
   spellbar-plugin-host/    sidecar: QuickJS runtimes, module loader, host API
-  spellbar-ai/             AI: sidecar protocol and supervisor, model manifest and downloads, chat history
+  spellbar-ai/             AI: sidecar protocol and supervisor, model manifest and downloads, chat history, external providers
   spellbar-ai-host/        sidecar: llama.cpp inference
+  spellbar-mcp/            Model Context Protocol: client (stdio, Streamable HTTP) and the local server
   spellbar-protocol/       items, arguments and views shared by the app, built-ins and plugins
 packages/
   api/                     @spellbar/api — plugin SDK (components, hooks, host APIs)
@@ -198,15 +199,34 @@ for development) and holds no state: it loads the model a request names.
 
 **Protocol.** Frames are a 4-byte big-endian length and a JSON message (at most 16 MiB), like
 the plugin host's (section 6.2). The app sends `hello` and the host answers with its protocol
-version (1) and its inference backends (`CPU`, `Metal`, `Vulkan0`…). A `generate` call names
+version (2) and its inference backends (`CPU`, `Metal`, `Vulkan0`…). A `generate` call names
 the model file, context length, threads and whether to use the GPU, the messages and the
 sampling (temperature, top-p, seed); the host loads the model if it is not the one it holds,
 fits the conversation into the context (it keeps the system message and the newest message
 and drops the oldest turns; a message too long for the context fails with how many tokens it
 has), applies the model's chat template (ChatML when it has none), and streams `token`
 messages, whole UTF-8 characters only, until `done` with the reason (stop, length,
-cancelled), the token counts, how many messages were dropped and the speed. `cancel` stops a
-call between two tokens; `unload` frees the model; `shutdown` exits. One call runs at a time.
+cancelled, toolCalls), the token counts, how many messages were dropped and the speed.
+`cancel` stops a call between two tokens; `unload` frees the model; `shutdown` exits. One
+call runs at a time.
+
+A `generate` call may name `tools` (name, description, JSON Schema of the input) and a
+`constraint` (`{"kind": "json", "schema": …}`). Messages may have the role `tool` (a result,
+with the `toolCallId` it answers) and answers may carry `toolCalls` (`id`, `name`,
+`arguments` as JSON text). The host writes tools, calls and results into the prompt in the
+format of `spellbar_ai::tools` (tools listed in the system message, `<tool_call>` and
+`<tool_response>` tags), samples with a grammar made by llama.cpp's JSON-Schema converter
+(lazy, triggered by `<tool_call>`, for tools; for the whole answer with a constraint), strips
+each call out of the streamed text and lists them in `done` with the reason `toolCalls`.
+
+**The tool loop** (`spellbar_ai::agent`) runs one answer on a thread of its own over any
+`Backend` (the sidecar, another provider, a scripted one in tests): it asks the model, checks
+each call's arguments against the tool's schema (`jsonschema`), lets the `Toolbox` decide
+(asking the user when the tool's policy says so) and run it, sends the results back and asks
+again; at most 6 model calls, the last without tools. Results are cut at 12 000 characters.
+Every finished message (an answer, an answer that calls tools, a tool's result) is reported
+as it ends, so the chat saves it at once; a `CancelToken` stops the loop between tokens,
+while a card waits, or before the next step.
 
 **Supervision** (`spellbar_ai::AiHost`) follows the plugin host's (section 6.3): the sidecar
 starts on the first request; when it exits, the call in flight fails and the next one starts
@@ -247,6 +267,44 @@ a rewrite's changes word by word, with Replace Selection, Paste and Copy. The us
 live in `ai-commands.toml` (section 8.1); their prompts use the shared placeholders. Closing a
 view stops its answer.
 
+**Translation** (AI-9, `spellbar_builtins::ai::translate`) has three entries: the Translate
+command (text and an optional language), `translate <text> to <language>` in root search (an
+inline answer; `into` and `in` work too, with English, native names or codes), and Translate
+Selection among the writing tools. Each opens an answer view whose request carries a JSON
+Schema constraint (`detected`, then `translation`), so the model's output is valid JSON
+token by token; the view reads the translation out of the partial JSON while it streams and
+shows the detected language as "From". The target is `[ai] translate-to`, else the system's
+language; text already in it goes into English (or, for English, the system's other
+language).
+
+**External providers** (AI-7, `spellbar_ai::providers`) are optional. Settings › AI ›
+Providers adds a provider of one of four kinds: OpenAI-compatible (`POST
+{base}/chat/completions`), Anthropic-compatible (`POST {base}/v1/messages`), and Ollama and LM
+Studio on this computer through their OpenAI-compatible APIs. Each has a name, a base URL and
+a model; its API key lives in the system's credential store (`ai-provider-key:<id>`), never
+in a file. Answer With picks the provider per feature (`chat`, `quick-ai`, `commands`,
+`translate`, the request's `feature`); a feature without one uses the on-device model, which
+stays the default. `AiRuntime::generate` sends a request whose feature has a provider to it
+instead of the sidecar: on its own thread, streaming server-sent events into the same `Sink`,
+with tools in the API's own format and a JSON Schema constraint as `response_format` or
+`output_config.format`. Its call IDs start at 2^48 so cancelling knows where a call runs, and
+cancelling ends the call at once. A provider whose URL's host is not this computer is marked
+"Leaves this computer" in Settings, the chat composer and the privacy dashboard, and must use
+`https://`. Every request is in the audit log under `ai.provider` with the provider, model,
+feature and host, never the text.
+
+**Presets** (AI-11, `spellbar_ai::presets`) are named assistants in `ai-presets.json`: a name,
+instructions (the system prompt), an on-device model or an external provider, a temperature
+and the tools the model may call in chat (all when not listed). Each is an "Ask <name>"
+command in the bar (`ai-presets:<id>`, Quick AI with the preset) and a choice in the chat
+window's header, kept with the conversation (`conversations.preset`, schema 3). A request
+carries the preset's ID; `AiRuntime::generate` answers it with the preset's provider, else its
+model, else the feature's provider or the default model, and uses the preset's temperature
+unless the request sets one. A chat's own instructions win over the preset's. Share copies a
+preset as a JSON document (`"kind": "spellbar-ai-preset"`, without its ID) to the clipboard;
+Import from Clipboard adds it under a new ID, and Settings names what it refers to that this
+computer lacks (a provider, a model or tools), which then fall back to the defaults.
+
 **The chat window** (label `chat`, `chat.html`) lists conversations from `ai-chats.sqlite` in
 the data folder (or a database in memory when `[ai] keep-chats` is off), searched by title and
 message text. A message is saved before the model starts and the answer when it ends, also
@@ -254,6 +312,57 @@ when stopped part way; regenerating replaces the last answer. Each chat has opti
 instructions (its system prompt); attachments (the clipboard, or the selection offered when
 the chat opens from the bar) are sent in front of the message in fenced blocks. Answers stream
 to the window as `chat-stream` events.
+
+Chat answers run through the tool loop with the tools of the `ToolHub`
+(`spellbar_builtins::ai::tools`, section 3.3). Calls and results are stored with the
+conversation (schema 2: an `extra` JSON column with an answer's `calls` or a result's `run`:
+call ID, tool name and title, source, arguments, status `done`, `failed` or `denied`), and the
+window shows each as a folded card with its arguments and result. A call that needs approval
+sends a `chat-stream` event with the card (`chat_get` answers it too, so the window shows it
+again after switching chats); `chat_tool_decide` answers it with `allow`, `alwaysAllow` or
+`deny`, and stopping the answer denies it. Regenerate removes everything after the last
+question, tool calls included.
+
+### 3.3 AI tools
+
+`ToolHub` (`spellbar_builtins::ai::tools`) gathers the tools from its providers each time a
+chat answers: `SpellbarTools` (Spellbar's own, reaching the app through the `Services` the
+desktop implements over `AppState`) and `PluginTools` (each tool of a loaded, enabled plugin
+whose `ai.tools` and listed capabilities are not revoked). A tool has a stable key
+(`spellbar:<id>`, `plugin:<plugin>/<tool>`, `mcp:<server>/<tool>`), a model-facing name made
+unique and valid, a title, a source, the capabilities it reaches in words, a default policy
+and a runner. The user's policies live in `ai-tools.json` in the config folder (section 8.1).
+
+For each call, the hub's toolbox decides by the policy: `allow` runs it, `off` tools are never
+offered, `ask` and `ask-once` (once per conversation, forgotten when the app quits) send a
+`ToolCard` to the chat window and wait for Allow Once, Always Allow (sets the policy to
+`allow`) or Don't Allow. A plugin tool whose capabilities are still undecided always asks; its
+card lists them, and allowing approves them in the broker. A plugin tool runs in the plugin
+host in `tool` mode (protocol 4): the host imports `dist/tools/<name>.js`, calls its default
+export with the arguments and answers `RunOutcome::Value` with the JSON result. Like a
+background run it cannot prompt, so a capability it did not list is refused. Every decision
+and run is recorded in the broker's audit log (`ai.tools`, the tool's title, its owner).
+
+**MCP** (`spellbar-mcp`, AI-6) is implemented in the repository on `std` threads and `ureq`,
+with no async runtime. `Client` speaks JSON-RPC over stdio (one message per line; the
+server's `ping` is answered, its notifications reach a listener, standard error is logged and
+its last line explains a crash) or Streamable HTTP (a POST per message, answered with JSON or
+an event stream; `Mcp-Session-Id` and `MCP-Protocol-Version` are sent back; no proxy for
+servers on this computer). It sends `initialize` with 2025-11-25 and accepts the versions it
+knows; a server that answers "method not found" is used statelessly. A cancelled or timed-out
+call sends `notifications/cancelled`. `McpManager` (`spellbar_builtins::ai::mcp`) keeps one
+connection per enabled server from `mcp.json`, made on its own thread and replaced when the
+entry changes, and lists tools again on `notifications/tools/list_changed`; `McpTools` offers
+them to the `ToolHub`.
+
+Spellbar's own server (`spellbar_mcp::Server`) is a small HTTP/1.1 server on `127.0.0.1`: one
+request per connection, `Content-Length` bodies up to 4 MiB, JSON answers only. It refuses
+requests without the bearer token (`mcp-token` in the config folder, made on first start and
+readable only by the user), with a `Host` other than `127.0.0.1:<port>` or `localhost:<port>`,
+or with an `Origin` from elsewhere, so web pages cannot reach it. `initialize` records the
+client's name; `tools/list` and `tools/call` answer only clients the user approved
+(`LocalTools`), offering the exposed Spellbar tools that are not off, checked against their
+schema and audited with the client's name.
 
 ## 4. Search pipeline
 
@@ -978,7 +1087,7 @@ output, and plugin code reaches nothing else.
 
 Both directions carry frames: a 4-byte big-endian length, then that many bytes of UTF-8
 JSON, one message each, at most 16 MiB. Messages are objects tagged by `type`
-(`spellbar_plugin::ipc`). The first frame each way is `hello` with the protocol version (2); a
+(`spellbar_plugin::ipc`). The first frame each way is `hello` with the protocol version (4); a
 host that answers with another version is stopped.
 
 | App → host | Fields | Answer |
@@ -1285,6 +1394,26 @@ stable `id` on first save. They are root search commands `ai-commands:<id>` with
 arguments, and are edited in Settings › AI or by hand; a broken entry is listed there with
 its problem and left out.
 
+**MCP** (`mcp.json`, AI-6) holds `servers` (each with `name`, `enabled` and a `transport`:
+`{ "kind": "stdio", "command", "args", "env" }` or `{ "kind": "http", "url", "headers" }`) and
+`server`, Spellbar's own: `enabled`, `port`, `exposed` (tool keys) and `clients` (`name`,
+`approved`, `lastSeen`). Settings › AI writes it.
+
+**AI presets** (`ai-presets.json`, AI-11) holds `presets`, each with `id`, `name`,
+`instructions` and optionally `model` (a manifest ID), `provider` (a provider's ID),
+`temperature` (0 to 2) and `tools` (tool keys; every tool when absent). Settings › AI writes
+it.
+
+**AI providers** (`ai-providers.json`, AI-7) holds `providers` (each with `id`, `name`,
+`kind`: `openai`, `anthropic`, `ollama` or `lmStudio`, `baseUrl` and `model`) and `features`,
+which maps a feature (`chat`, `quick-ai`, `commands`, `translate`) to a provider's `id`.
+Settings › AI writes it; API keys are in the credential store, not here.
+
+**AI tool policies** (`ai-tools.json`, AI-5) map tool keys (`spellbar:search-files`,
+`plugin:acme.issues/create-issue`) to `"allow"`, `"ask-once"`, `"ask"` or `"off"` under
+`policies`; tools not listed keep their defaults. Settings › AI › Tools, the privacy
+dashboard and Always Allow on a tool card write it.
+
 **Commands** (`commands.toml`) hold the user's settings for single items, keyed by item ID
 (BAR-5, BAR-8, APP-2): a top-level `favorites` list in display order, and per item a
 `[commands."<item ID>"]` table with `alias`, `hotkey` (such as `"Ctrl+Alt+T"`; modifiers
@@ -1340,6 +1469,7 @@ unknown keys survive, and the file is created with a commented header. Keys, all
 | `[ai] idle-minutes` | 5 (0–1440); minutes before the AI runtime stops and frees the model's memory |
 | `[ai] memory-limit-gb` | 0: 80% of the computer's memory; a model that needs more is not loaded |
 | `[ai] keep-chats` | `true`; `false` keeps chats in memory until Spellbar quits |
+| `[ai] translate-to` | `""`: the system's language (`LC_ALL`, `LC_MESSAGES`, `LANG`), else English; else a language's English name |
 | `[plugins] dev-folders` | plugins in development: a folder with `spellbar.json`, or a folder whose subfolders hold plugins (absolute or `~`); loaded again when the list changes or with Reload Plugins |
 | `[plugins] disabled` | IDs of plugins the user turned off (Settings › Privacy): their commands leave root search, background and tray commands stop and they refuse to start |
 | `[advanced] log-level` | `"error"`, `"warn"`, `"info"` (default), `"debug"`, `"trace"` |
@@ -1496,6 +1626,7 @@ before anything opens its folders:
 | App end to end | WebDriver (`tauri-driver`) on Linux and Windows | every PR touching the app |
 | Performance | criterion benchmarks for search and calculator; startup and memory harness | every PR, compared with `master` |
 | Plugin SDK contract | the same headless test runner plugin authors use | every PR |
+| AI quality | `pnpm ai:eval`: task suites with pass rates (AI spec §7) | by hand, and the optional AI evaluation workflow |
 
 CI fails on lint warnings, type errors, coverage drops in core crates, and benchmark
 regressions beyond 10 %.

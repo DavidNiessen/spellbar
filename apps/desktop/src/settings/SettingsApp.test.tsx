@@ -94,6 +94,19 @@ describe("settings search", () => {
     );
   });
 
+  it("waits for a row that its page loads later", async () => {
+    const { user } = setup("about");
+    await screen.findByText(/Version/);
+    await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "mcp servers");
+    await user.click(screen.getByRole("button", { name: /MCP Servers/ }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("AI");
+    await waitFor(() =>
+      expect(document.getElementById("setting-mcp-servers")?.hasAttribute("data-highlight")).toBe(
+        true,
+      ),
+    );
+  });
+
   it("opens the first result with Enter and clears with Escape", async () => {
     const { user } = setup();
     const search = await screen.findByRole("searchbox", { name: "Search settings" });

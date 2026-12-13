@@ -17,8 +17,20 @@ import {
 } from "react";
 import { Markdown } from "../bar/views/Markdown";
 import { errorMessage } from "../ipc/backend";
-import type { Attachment, Chat, ChatBackend, ChatMessage, ChatSummary } from "./backend";
+import type {
+  Attachment,
+  Chat,
+  ChatBackend,
+  ChatMessage,
+  ChatPreset,
+  ChatProvider,
+  ChatStream,
+  ChatSummary,
+  ToolCard,
+  ToolChoice,
+} from "./backend";
 import styles from "./ChatApp.module.css";
+import { ToolApprovalCard, ToolRunCard } from "./ToolCards";
 
 /** The window's keyboard shortcuts, as the footer and the buttons show them. */
 export const SHORTCUTS = {
@@ -67,11 +79,33 @@ type Pending = Attachment & { key: number };
 interface Streaming {
   conversation: number;
   text: string;
+  /** A tool call waiting for the user. */
+  card?: ToolCard | null;
+  /** The title of a tool that runs now. */
+  running?: string | null;
 }
 
 export interface ChatAppProps {
   backend: ChatBackend;
   platform: Platform;
+}
+
+/** What the composer asks for, naming who answers. */
+/** What the empty chat says about where messages go. */
+export function emptyNote(provider: ChatProvider | null): string {
+  if (!provider)
+    return "Ask anything. The model runs on this computer, and nothing you write leaves it.";
+  return provider.leavesDevice
+    ? `Ask anything. ${provider.name} answers, so what you write is sent to it.`
+    : `Ask anything. ${provider.name} answers on this computer, and nothing you write leaves it.`;
+}
+
+export function composerPlaceholder(replying: boolean, provider: ChatProvider | null): string {
+  if (replying) return provider?.leavesDevice ? `Reply (sent to ${provider.name})…` : "Reply…";
+  if (!provider) return "Ask the on-device model…";
+  return provider.leavesDevice
+    ? `Ask ${provider.name} (leaves this computer)…`
+    : `Ask ${provider.name}…`;
 }
 
 /**
@@ -84,6 +118,10 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
   const [summaries, setSummaries] = useState<ChatSummary[]>([]);
   const [query, setQuery] = useState("");
   const [chat, setChat] = useState<Chat | null>(null);
+  const [provider, setProvider] = useState<ChatProvider | null>(null);
+  const [presets, setPresets] = useState<ChatPreset[]>([]);
+  /** The preset of the next new chat. */
+  const [newPreset, setNewPreset] = useState<string | null>(null);
   const [streaming, setStreaming] = useState<Streaming | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [needsModel, setNeedsModel] = useState(false);
@@ -128,7 +166,9 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
         try {
           const view = await backend.get(id);
           setChat(view.chat);
-          setStreaming(view.answering ? { conversation: id, text: "" } : null);
+          setStreaming(
+            view.answering ? { conversation: id, text: "", card: view.card ?? null } : null,
+          );
         } catch (error) {
           setProblem(errorMessage(error));
         }
@@ -142,6 +182,10 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
   useEffect(() => {
     const take = () => {
       backend
+        .presets()
+        .then(setPresets)
+        .catch(() => {});
+      backend
         .takeTarget()
         .then((target) => {
           void show(target.conversation);
@@ -153,25 +197,49 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
     return backend.onShow(take);
   }, [backend, pending, show]);
 
+  // An answer that ends before `send` returns (it failed at once) ends a conversation the
+  // window does not know yet: `send` finishes it.
+  const earlyEnds = useRef(new Map<number, ChatStream>());
+  const ended = useCallback(
+    (stream: ChatStream) => {
+      setStreaming(null);
+      if (stream.error) {
+        setProblem(stream.error);
+        setNeedsModel(/Settings › AI/.test(stream.error));
+      }
+      backend
+        .get(stream.conversation)
+        .then((view) => setChat(view.chat))
+        .catch(() => {});
+    },
+    [backend],
+  );
+
   useEffect(
     () =>
       backend.onStream((stream) => {
-        if (stream.conversation !== chatIdRef.current) return;
-        if (!stream.done) {
-          setStreaming({ conversation: stream.conversation, text: stream.text });
+        if (stream.conversation !== chatIdRef.current) {
+          if (stream.done) earlyEnds.current.set(stream.conversation, stream);
           return;
         }
-        setStreaming(null);
-        if (stream.error) {
-          setProblem(stream.error);
-          setNeedsModel(/Settings › AI/.test(stream.error));
+        if (!stream.done) {
+          setStreaming({
+            conversation: stream.conversation,
+            text: stream.text,
+            card: stream.card,
+            running: stream.running,
+          });
+          if (stream.saved) {
+            backend
+              .get(stream.conversation)
+              .then((view) => setChat(view.chat))
+              .catch(() => {});
+          }
+          return;
         }
-        backend
-          .get(stream.conversation)
-          .then((view) => setChat(view.chat))
-          .catch(() => {});
+        ended(stream);
       }),
-    [backend],
+    [backend, ended],
   );
 
   // Keep the newest text in view while it streams.
@@ -189,6 +257,29 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
     setTimeout(() => setNotice((current) => (current === message ? null : current)), 1800);
   }, []);
 
+  const activePreset = chat ? (chat.preset ?? null) : newPreset;
+  // Who answers: the composer names an external provider.
+  useEffect(() => {
+    backend
+      .provider(activePreset)
+      .then(setProvider)
+      .catch(() => {});
+  }, [backend, activePreset]);
+
+  const choosePreset = useCallback(
+    (preset: string | null) => {
+      if (!chat) {
+        setNewPreset(preset);
+        return;
+      }
+      backend
+        .setPreset(chat.id, preset)
+        .then(() => setChat((current) => (current ? { ...current, preset } : current)))
+        .catch((error: unknown) => setProblem(errorMessage(error)));
+    },
+    [backend, chat],
+  );
+
   const send = useCallback(async () => {
     const text = draft.trim();
     if ((!text && attachments.length === 0) || streaming) return;
@@ -199,15 +290,46 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
         chatId,
         text,
         attachments.map(({ title, text: body }) => ({ title, text: body })),
+        chatId === null ? newPreset : null,
       );
       setDraft("");
       setAttachments([]);
+      // Take this conversation's events from now on, before the next render.
+      chatIdRef.current = sent.id;
       setChat(sent);
-      setStreaming({ conversation: sent.id, text: "" });
+      const early = earlyEnds.current.get(sent.id);
+      earlyEnds.current.clear();
+      if (early) {
+        ended(early);
+        return;
+      }
+      setStreaming((current) =>
+        current?.conversation === sent.id ? current : { conversation: sent.id, text: "" },
+      );
+      // A tool card may have come before the window knew the conversation.
+      const view = await backend.get(sent.id);
+      if (view.card) {
+        const card = view.card;
+        setStreaming((current) =>
+          current?.conversation === sent.id && !current.card ? { ...current, card } : current,
+        );
+      }
     } catch (error) {
       setProblem(errorMessage(error));
     }
-  }, [attachments, backend, chatId, draft, streaming]);
+  }, [attachments, backend, chatId, draft, ended, newPreset, streaming]);
+
+  const decideTool = useCallback(
+    (choice: ToolChoice) => {
+      const card = streaming?.card;
+      if (chatId === null || !card) return;
+      setStreaming((current) => (current ? { ...current, card: null } : current));
+      backend
+        .decideTool(chatId, card.callId, choice)
+        .catch((error: unknown) => setProblem(errorMessage(error)));
+    },
+    [backend, chatId, streaming],
+  );
 
   const stop = useCallback(() => {
     if (chatId !== null && streaming) void backend.stop(chatId).catch(() => {});
@@ -470,6 +592,21 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
           ) : (
             <h1 className={styles.title}>{chat?.title ?? "New Chat"}</h1>
           )}
+          {presets.length > 0 && (
+            <select
+              className={styles.presetSelect}
+              aria-label="Preset"
+              value={activePreset ?? ""}
+              onChange={(event) => choosePreset(event.target.value || null)}
+            >
+              <option value="">Default assistant</option>
+              {presets.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.name}
+                </option>
+              ))}
+            </select>
+          )}
           {chat && (
             <div className={styles.headerActions}>
               <IconButton
@@ -558,28 +695,35 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
           {!chat?.messages.length && !streaming && (
             <div className={styles.empty}>
               <Glyph name="sparkles" size={28} />
-              <p>Ask anything. The model runs on this computer, and nothing you write leaves it.</p>
+              <p>{emptyNote(provider)}</p>
             </div>
           )}
-          {chat?.messages.map((message) => (
-            <MessageRow key={message.id} message={message} onOpenUrl={openUrl} noMedia={noMedia}>
-              {message.role === "assistant" && (
-                <button
-                  type="button"
-                  className={styles.linkButton}
-                  onClick={() => copy(message.content)}
-                >
-                  Copy
-                </button>
-              )}
-            </MessageRow>
-          ))}
-          {streaming && (
+          {chat?.messages.map((message) =>
+            message.role === "tool" && message.tool ? (
+              <ToolRunCard key={message.id} run={message.tool} result={message.content} />
+            ) : message.role === "assistant" && !message.content.trim() ? null : (
+              <MessageRow key={message.id} message={message} onOpenUrl={openUrl} noMedia={noMedia}>
+                {message.role === "assistant" && (
+                  <button
+                    type="button"
+                    className={styles.linkButton}
+                    onClick={() => copy(message.content)}
+                  >
+                    Copy
+                  </button>
+                )}
+              </MessageRow>
+            ),
+          )}
+          {streaming?.card && <ToolApprovalCard card={streaming.card} onDecide={decideTool} />}
+          {streaming && !streaming.card && (
             <div className={styles.message} data-role="assistant">
               {streaming.text ? (
                 <Markdown markdown={streaming.text} onOpenUrl={openUrl} mediaUrl={noMedia} />
               ) : (
-                <span className={styles.thinking}>Thinking…</span>
+                <span className={styles.thinking}>
+                  {streaming.running ? `Running ${streaming.running}…` : "Thinking…"}
+                </span>
               )}
             </div>
           )}
@@ -649,7 +793,7 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
               ref={composerRef}
               className={styles.input}
               aria-label="Message"
-              placeholder={chat ? "Reply…" : "Ask the on-device model…"}
+              placeholder={composerPlaceholder(chat !== null, provider)}
               rows={Math.min(8, Math.max(1, draft.split("\n").length))}
               value={draft}
               // biome-ignore lint/a11y/noAutofocus: the window opens to write a message.

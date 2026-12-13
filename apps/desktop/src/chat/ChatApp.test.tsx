@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockChatBackend, type MockChatOptions, SAMPLE_CHATS } from "../ipc/mockChat";
-import { ChatApp, updatedText } from "./ChatApp";
+import { ChatApp, composerPlaceholder, emptyNote, updatedText } from "./ChatApp";
 
 afterEach(cleanup);
 
@@ -41,13 +41,46 @@ describe("chat window", () => {
     expect(composer().value).toBe("Capital of France?\nShort please");
     await user.keyboard("{Enter}");
     await waitFor(() =>
-      expect(send).toHaveBeenCalledWith(null, "Capital of France?\nShort please", []),
+      expect(send).toHaveBeenCalledWith(null, "Capital of France?\nShort please", [], null),
     );
     expect(await screen.findByText("capital", { selector: "strong" })).toBeTruthy();
     expect(composer().value).toBe("");
     await waitFor(() =>
       expect(within(sidebar()).getByText("Capital of France? Short please")).toBeTruthy(),
     );
+  });
+
+  it("asks on a card before a tool runs and shows the call it made", async () => {
+    const { user, backend } = setup({ chats: [], answer: () => "Found two files." });
+    const decide = vi.spyOn(backend, "decideTool");
+    await user.type(composer(), "Find my budget files{Enter}");
+    const card = await screen.findByRole("region", { name: "Allow Search Files?" });
+    expect(within(card).getByText("Search the file index")).toBeTruthy();
+    expect(within(card).getByText(/"query": "budget"/)).toBeTruthy();
+    // Allow Once has the focus: Enter allows the call.
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(decide).toHaveBeenCalledWith(
+        expect.any(Number),
+        expect.stringMatching(/^call_/),
+        "allow",
+      ),
+    );
+    expect(await within(screen.getByRole("main")).findByText("Found two files.")).toBeTruthy();
+    const run = screen.getByText("Search Files").closest("details") as HTMLElement;
+    expect(within(run).getByText("Ran")).toBeTruthy();
+    expect(within(run).getByText(/Budget 2027.xlsx/)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Allow Search Files?" })).toBeNull();
+  });
+
+  it("tells the model when the user denies a tool", async () => {
+    const { user } = setup({ chats: [], answer: () => "I could not look." });
+    await user.type(composer(), "Find my files{Enter}");
+    const card = await screen.findByRole("region", { name: "Allow Search Files?" });
+    await user.click(within(card).getByRole("button", { name: "Don’t Allow" }));
+    const main = screen.getByRole("main");
+    expect(await within(main).findByText("I could not look.")).toBeTruthy();
+    expect(within(main).getByText("Not allowed")).toBeTruthy();
   });
 
   it("attaches the clipboard and the text the app offered", async () => {
@@ -64,10 +97,45 @@ describe("chat window", () => {
     await user.click(screen.getByRole("button", { name: "Remove Selected text" }));
     await user.type(composer(), "Summarise{Enter}");
     await waitFor(() =>
-      expect(send).toHaveBeenCalledWith(null, "Summarise", [
-        { title: "Clipboard", text: "from the clipboard" },
-      ]),
+      expect(send).toHaveBeenCalledWith(
+        null,
+        "Summarise",
+        [{ title: "Clipboard", text: "from the clipboard" }],
+        null,
+      ),
     );
+  });
+
+  it("shows an answer that failed before the window knew the chat", async () => {
+    const backend = createMockChatBackend({ chats: [] });
+    const listeners: Parameters<typeof backend.onStream>[0][] = [];
+    const onStream = backend.onStream.bind(backend);
+    backend.onStream = (listener) => {
+      listeners.push(listener);
+      return onStream(listener);
+    };
+    const send = backend.send.bind(backend);
+    backend.send = async (...args) => {
+      const sent = await send(...args);
+      await backend.stop(sent.id);
+      for (const listener of listeners) {
+        listener({
+          conversation: sent.id,
+          text: "",
+          done: true,
+          error: "No model",
+          saved: false,
+          card: null,
+          running: null,
+        });
+      }
+      return sent;
+    };
+    const user = userEvent.setup();
+    render(<ChatApp backend={backend} platform="linux" />);
+    await user.type(composer(), "Hello{Enter}");
+    expect(await screen.findByText("No model")).toBeTruthy();
+    expect(screen.queryByText("Thinking…")).toBeNull();
   });
 
   it("stops an answer with Escape and keeps what was written", async () => {
@@ -127,6 +195,50 @@ describe("chat window", () => {
     await user.type(screen.getByLabelText("Instructions for this chat"), "Answer briefly.");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(setPrompt).toHaveBeenCalledWith(2, "Answer briefly."));
+  });
+});
+
+describe("composerPlaceholder", () => {
+  it("names a provider and says when messages leave the computer", () => {
+    expect(composerPlaceholder(false, null)).toBe("Ask the on-device model…");
+    expect(composerPlaceholder(false, { name: "Ollama", leavesDevice: false })).toBe("Ask Ollama…");
+    expect(composerPlaceholder(false, { name: "Cloud", leavesDevice: true })).toBe(
+      "Ask Cloud (leaves this computer)…",
+    );
+    expect(composerPlaceholder(true, { name: "Cloud", leavesDevice: true })).toBe(
+      "Reply (sent to Cloud)…",
+    );
+  });
+
+  it("says in an empty chat where messages go", () => {
+    expect(emptyNote(null)).toMatch(/runs on this computer/);
+    expect(emptyNote({ name: "Ollama", leavesDevice: false })).toMatch(
+      /nothing you write leaves it/,
+    );
+    expect(emptyNote({ name: "Work", leavesDevice: true })).toBe(
+      "Ask anything. Work answers, so what you write is sent to it.",
+    );
+  });
+
+  it("starts a chat with a preset and changes it later", async () => {
+    const { user, backend } = setup({
+      chats: [],
+      presets: [{ id: "pirate", name: "Pirate" }],
+    });
+    const send = vi.spyOn(backend, "send");
+    const setPreset = vi.spyOn(backend, "setPreset");
+    const picker = (await screen.findByRole("combobox", { name: "Preset" })) as HTMLSelectElement;
+    await user.selectOptions(picker, "pirate");
+    await user.type(screen.getByRole("textbox", { name: "Message" }), "Ahoy{Enter}");
+    await waitFor(() => expect(send).toHaveBeenCalledWith(null, "Ahoy", [], "pirate"));
+    await waitFor(() => expect(picker.value).toBe("pirate"));
+    await user.selectOptions(picker, "");
+    await waitFor(() => expect(setPreset).toHaveBeenCalledWith(expect.any(Number), null));
+  });
+
+  it("shows the chat's provider in the composer", async () => {
+    setup({ provider: { name: "Cloud", leavesDevice: true }, chats: [] });
+    expect(await screen.findByPlaceholderText("Ask Cloud (leaves this computer)…")).toBeTruthy();
   });
 });
 

@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 /// Version of this protocol; both sides must use the same.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// The largest frame either side accepts.
 pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
@@ -34,6 +34,8 @@ pub enum Role {
     User,
     /// The model.
     Assistant,
+    /// The result of a tool the model called.
+    Tool,
 }
 
 impl Role {
@@ -43,6 +45,7 @@ impl Role {
             Self::System => "system",
             Self::User => "user",
             Self::Assistant => "assistant",
+            Self::Tool => "tool",
         }
     }
 }
@@ -56,6 +59,12 @@ pub struct Message {
     pub role: Role,
     /// What it says.
     pub content: String,
+    /// The tools an answer calls (assistant messages only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tool_calls: Vec<ToolCall>,
+    /// The call a tool result answers (tool messages only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_call_id: Option<String>,
 }
 
 impl Message {
@@ -64,8 +73,62 @@ impl Message {
         Self {
             role,
             content: content.into(),
+            tool_calls: Vec::new(),
+            tool_call_id: None,
         }
     }
+
+    /// An answer that calls `calls`, after `content`.
+    pub fn calling(content: impl Into<String>, calls: Vec<ToolCall>) -> Self {
+        Self {
+            tool_calls: calls,
+            ..Self::new(Role::Assistant, content)
+        }
+    }
+
+    /// The result of the tool call `id`.
+    pub fn tool_result(id: impl Into<String>, content: impl Into<String>) -> Self {
+        Self {
+            tool_call_id: Some(id.into()),
+            ..Self::new(Role::Tool, content)
+        }
+    }
+}
+
+/// A call of a tool the model asked for.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ToolCall {
+    /// Its ID within the conversation, such as `call_1`.
+    pub id: String,
+    /// The tool's name, as the model saw it.
+    pub name: String,
+    /// The arguments: JSON text, an object when the model followed the schema.
+    pub arguments: String,
+}
+
+/// A tool the model may call.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolSpec {
+    /// Name: letters, digits, `_` and `-`, at most 64 characters.
+    pub name: String,
+    /// What it does, for the model.
+    pub description: String,
+    /// JSON Schema of its arguments (an object).
+    pub input_schema: serde_json::Value,
+}
+
+/// What an answer must look like.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Constraint {
+    /// A JSON value that follows `schema`, and nothing else.
+    Json {
+        /// JSON Schema of the answer.
+        schema: serde_json::Value,
+    },
 }
 
 /// The model a request runs on and how it is loaded.
@@ -119,6 +182,13 @@ pub struct GenerateRequest {
     pub max_tokens: u32,
     /// How tokens are picked.
     pub sampling: Sampling,
+    /// Tools the model may call; its calls end the answer with
+    /// [`FinishReason::ToolCalls`]. A call's arguments are held to the tool's schema.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<ToolSpec>,
+    /// A shape the whole answer must have.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub constraint: Option<Constraint>,
 }
 
 /// App → sidecar.
@@ -159,6 +229,8 @@ pub enum FinishReason {
     Length,
     /// The app cancelled the call.
     Cancelled,
+    /// The model called tools: run them and send their results in another request.
+    ToolCalls,
 }
 
 /// Counts and speed of a finished answer.
@@ -188,6 +260,9 @@ pub enum Outcome {
         reason: FinishReason,
         /// Counts.
         usage: Usage,
+        /// The tools the answer calls, when `reason` is [`FinishReason::ToolCalls`].
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        tool_calls: Vec<ToolCall>,
     },
     /// The call failed: the model could not be loaded, the prompt cannot fit…
     Failed {
@@ -288,6 +363,12 @@ mod tests {
                 messages: vec![Message::new(Role::User, "Hi")],
                 max_tokens: 64,
                 sampling: Sampling::default(),
+                tools: vec![ToolSpec {
+                    name: "now".into(),
+                    description: "The time".into(),
+                    input_schema: serde_json::json!({"type": "object"}),
+                }],
+                constraint: None,
             }),
         };
         let mut buffer = Vec::new();
@@ -312,6 +393,7 @@ mod tests {
             outcome: Outcome::Finished {
                 reason: FinishReason::Stop,
                 usage: Usage::default(),
+                tool_calls: Vec::new(),
             },
         };
         let json = serde_json::to_value(&done).expect("json");
