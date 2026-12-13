@@ -25,6 +25,7 @@ const CHAT: &str = "chat";
 const REGENERATE: &str = "regenerate";
 const STOP: &str = "stop";
 const SETTINGS: &str = "settings";
+const TRANSLATOR: &str = "translator";
 
 /// What the answer is for, which decides its actions.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +47,8 @@ pub enum AnswerKind {
     /// A translation of `source`'s text into `target`: the model answers JSON with the
     /// language it read, and the view shows the translation alone.
     Translation {
+        /// The text translated.
+        text: String,
         /// Where the text came from.
         source: Source,
         /// The language asked for, by English name.
@@ -284,6 +287,7 @@ impl AnswerView {
                     actions
                         .push(Action::new(PASTE, "Paste Translation").with_shortcut("mod+Enter"));
                 }
+                actions.push(Action::new(TRANSLATOR, "Open in Translator").with_shortcut("mod+t"));
                 actions.push(chat);
             }
             AnswerKind::About { .. } => {
@@ -437,7 +441,7 @@ impl ViewController for AnswerView {
                 } else {
                     self.transcript(text.trim())
                 };
-                self.host.open_chat(transcript);
+                self.host.open_chat(transcript, self.preset.clone());
                 Ok(ActionOutcome::Close.into())
             }
             REGENERATE => {
@@ -452,6 +456,18 @@ impl ViewController for AnswerView {
             }
             SETTINGS => {
                 self.host.open_settings();
+                Ok(ActionOutcome::Close.into())
+            }
+            TRANSLATOR => {
+                let AnswerKind::Translation { target, text, .. } = &self.kind else {
+                    return Err(ActionError::Unsupported {
+                        item: String::new(),
+                        action: TRANSLATOR.to_owned(),
+                    });
+                };
+                self.stop();
+                self.host
+                    .open_translator(Some(text.clone()), Some(target.clone()));
                 Ok(ActionOutcome::Close.into())
             }
             other => Err(ActionError::Unsupported {

@@ -97,8 +97,12 @@ pub trait AiCommandHost: Send + Sync {
     /// Shows a failure in the HUD.
     fn show_failure(&self, message: &str);
     /// Opens the chat window with a new conversation of `messages` (the system message
-    /// first), ready for a follow-up.
-    fn open_chat(&self, messages: Vec<Message>);
+    /// first), ready for a follow-up; answered by preset `preset` (by ID) when given, which
+    /// the conversation keeps.
+    fn open_chat(&self, messages: Vec<Message>, preset: Option<String>);
+    /// Opens the translator window with `text` into `target` (by English name); with no
+    /// text, with the text selected in the application in front.
+    fn open_translator(&self, text: Option<String>, target: Option<String>);
     /// Opens the AI page of the settings.
     fn open_settings(&self);
 }
@@ -230,6 +234,7 @@ impl Ai {
         Ok(AnswerView::new(
             format!("Translate to {}", target.name),
             AnswerKind::Translation {
+                text: text.to_owned(),
                 source,
                 target: target.name.to_owned(),
             },
@@ -630,6 +635,7 @@ pub fn commands(ai: &Arc<Ai>) -> CommandsProvider {
     let chat = Arc::clone(ai);
     let manage = Arc::clone(ai);
     let translator = Arc::clone(ai);
+    let window = Arc::clone(ai);
     let mut commands = vec![
         Command::new("ask", "Ask AI", move |_: &str, context: &ActionContext| {
             let question = context
@@ -646,7 +652,7 @@ pub fn commands(ai: &Arc<Ai>) -> CommandsProvider {
         .with_argument(ArgumentSpec::text("question", "Question"))
         .with_action(Action::new("open", "Ask").with_shortcut("Enter")),
         Command::new("chat", "AI Chat", move |_: &str, _: &ActionContext| {
-            chat.host.open_chat(Vec::new());
+            chat.host.open_chat(Vec::new(), None);
             Ok(ActionOutcome::Close.into())
         })
         .with_subtitle("Conversations with the on-device model")
@@ -677,6 +683,18 @@ pub fn commands(ai: &Arc<Ai>) -> CommandsProvider {
         .with_argument(ArgumentSpec::text("text", "Text"))
         .with_argument(ArgumentSpec::text("language", "Language").optional())
         .with_action(Action::new("open", "Translate").with_shortcut("Enter")),
+        Command::new(
+            "translator-window",
+            "Translator",
+            move |_: &str, _: &ActionContext| {
+                window.host.open_translator(None, None);
+                Ok(ActionOutcome::Close.into())
+            },
+        )
+        .with_subtitle("Two panes, with the selected text")
+        .with_icon(glyph("languages"))
+        .with_keywords(&["translate", "translator", "language", "window", "two panes"])
+        .with_action(Action::new("open", "Open Translator").with_shortcut("Enter")),
         Command::new(
             "manage",
             "Manage AI Commands",

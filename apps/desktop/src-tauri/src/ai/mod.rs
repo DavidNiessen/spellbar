@@ -11,6 +11,7 @@ pub mod mcp;
 pub mod presets;
 pub mod providers;
 pub mod tools;
+pub mod translator;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -108,6 +109,8 @@ pub struct AiRuntime {
     approvals: Mutex<HashMap<(i64, String), std::sync::mpsc::Sender<Choice>>>,
     /// The card each conversation waits on, to show again when the window comes back to it.
     cards: Mutex<HashMap<i64, ToolCard>>,
+    /// The translation the translator window waits for.
+    translation: Mutex<translator::Running>,
     /// The tools the model may call.
     pub tools: Arc<ToolHub>,
     /// MCP servers and Spellbar's own server.
@@ -191,6 +194,7 @@ pub fn start(
             chat_calls: Mutex::new(HashMap::new()),
             approvals: Mutex::new(HashMap::new()),
             cards: Mutex::new(HashMap::new()),
+            translation: Mutex::default(),
             tools,
             mcp,
             providers,
@@ -209,6 +213,17 @@ pub fn start(
     engine.register(Arc::new(spellbar_builtins::ai::PresetsProvider::new(
         &runtime.ai,
     )));
+    // The presets and providers follow their files: hand edits apply at once, and the bar
+    // and the windows hear of every change.
+    let weak = Arc::downgrade(&runtime);
+    runtime.presets.on_change(move || {
+        if let Some(runtime) = weak.upgrade() {
+            runtime.publish_presets();
+            ipc::changed(&runtime.app);
+        }
+    });
+    let notify = app.clone();
+    runtime.providers.on_change(move || ipc::changed(&notify));
     runtime.publish_presets();
     runtime.ai.set_translate_to(&settings.translate_to);
     runtime.download_if_wanted();
@@ -755,10 +770,16 @@ impl AiCommandHost for DesktopHost {
         hud::show_failure(&self.app, message);
     }
 
-    fn open_chat(&self, messages: Vec<spellbar_ai::ipc::Message>) {
+    fn open_chat(&self, messages: Vec<spellbar_ai::ipc::Message>, preset: Option<String>) {
         let app = self.app.clone();
         // Creating a window must not wait on the thread that runs the bar's action.
-        std::thread::spawn(move || chat::open_with(&app, &messages));
+        std::thread::spawn(move || chat::open_with(&app, &messages, preset.as_deref()));
+    }
+
+    fn open_translator(&self, text: Option<String>, target: Option<String>) {
+        let app = self.app.clone();
+        // Reading the selection waits for the bar to hide: not on the bar action's thread.
+        std::thread::spawn(move || translator::open_with(&app, text, target));
     }
 
     fn open_settings(&self) {

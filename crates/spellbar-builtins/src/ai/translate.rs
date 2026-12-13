@@ -163,6 +163,26 @@ pub fn messages(text: &str, target: &Language, alternate: &Language) -> Vec<Mess
     ]
 }
 
+/// The conversation of the translator window: `text` into `target`, from `source` when the
+/// user picked it (else the model detects it). The user picked both, so there is no
+/// alternate language.
+pub fn window_messages(text: &str, source: Option<&Language>, target: &Language) -> Vec<Message> {
+    let instruction = match source {
+        Some(source) => format!(
+            "Translate this text from {} into {}. Answer {} as \"detected\".",
+            source.name, target.name, source.name
+        ),
+        None => format!("Translate this text into {}.", target.name),
+    };
+    vec![
+        Message::new(Role::System, TRANSLATE_SYSTEM),
+        Message::new(
+            Role::User,
+            format!("{instruction}\n\nText:\n\"\"\"\n{text}\n\"\"\""),
+        ),
+    ]
+}
+
 /// What the model answered so far.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Partial {
@@ -288,5 +308,25 @@ mod tests {
         ));
         assert_eq!(alternate(german).name, "English");
         assert_eq!(schema()["required"], json!(["detected", "translation"]));
+    }
+
+    #[test]
+    fn the_window_translates_between_the_languages_picked() {
+        let german = find("German").expect("German");
+        let french = find("French").expect("French");
+        let detect = window_messages("Hallo", None, french);
+        assert!(
+            detect[1]
+                .content
+                .starts_with("Translate this text into French.\n")
+        );
+        assert!(!detect[1].content.contains("instead"));
+        let picked = window_messages("Hallo", Some(german), french);
+        assert!(
+            picked[1]
+                .content
+                .starts_with("Translate this text from German into French.")
+        );
+        assert!(picked[1].content.ends_with("\"\"\"\nHallo\n\"\"\""));
     }
 }
