@@ -301,11 +301,11 @@ impl FocusHost for DesktopHost {
             let focused = session.focused_ms(self.now());
             let mut body = format!("{} focused", model::describe(focused));
             if session.distractions > 0 {
-                body.push_str(&format!(
-                    ", {} distraction{} kept away",
+                body = format!(
+                    "{body}, {} distraction{} kept away",
                     session.distractions,
                     if session.distractions == 1 { "" } else { "s" }
-                ));
+                );
             }
             body.push('.');
             notifications::notify(

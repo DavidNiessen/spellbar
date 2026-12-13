@@ -291,16 +291,18 @@ pub fn open(app: &AppHandle, id: Option<String>, new_window: bool) {
             return;
         }
     }
-    let label = (1u32..)
-        .map(|number| {
-            if number == 1 {
-                LABEL.to_owned()
-            } else {
-                format!("notes-{number}")
-            }
-        })
-        .find(|label| app.get_webview_window(label).is_none())
-        .unwrap_or_else(|| LABEL.to_owned());
+    let mut number = 1u32;
+    let label = loop {
+        let label = if number == 1 {
+            LABEL.to_owned()
+        } else {
+            format!("notes-{number}")
+        };
+        if app.get_webview_window(&label).is_none() {
+            break label;
+        }
+        number += 1;
+    };
     let target = id.or_else(|| with_windows(|windows| windows.last.clone()));
     with_windows(|windows| windows.targets.insert(label.clone(), target));
     if let Err(error) = create(app, &label) {

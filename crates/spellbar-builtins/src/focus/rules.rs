@@ -282,8 +282,9 @@ impl PresetsFile {
             }
             preset.id = id;
             for list in [&mut preset.apps, &mut preset.sites, &mut preset.categories] {
-                list.iter_mut()
-                    .for_each(|entry| *entry = entry.trim().to_owned());
+                for entry in list.iter_mut() {
+                    *entry = entry.trim().to_owned();
+                }
                 list.retain(|entry| !entry.is_empty());
                 let mut unique = std::collections::HashSet::new();
                 list.retain(|entry| unique.insert(entry.to_lowercase()));
@@ -371,7 +372,8 @@ impl Rules {
             .iter()
             .map(|app| {
                 let app = app.trim().to_lowercase();
-                app.strip_suffix(".desktop").map_or_else(|| app.clone(), str::to_owned)
+                app.strip_suffix(".desktop")
+                    .map_or_else(|| app.clone(), str::to_owned)
             })
             .collect();
         let mut sites: Vec<(String, String)> = preset

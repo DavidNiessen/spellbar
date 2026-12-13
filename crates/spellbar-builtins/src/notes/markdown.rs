@@ -227,7 +227,8 @@ pub fn to_plain(text: &str) -> String {
                 out.push_str(&"  ".repeat(depth));
                 match lists.last_mut() {
                     Some(Some(number)) => {
-                        out.push_str(&format!("{number}. "));
+                        out.push_str(&number.to_string());
+                        out.push_str(". ");
                         *number += 1;
                     }
                     _ => out.push_str("• "),
