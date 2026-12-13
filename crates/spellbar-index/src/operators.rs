@@ -11,10 +11,11 @@
 //! | `"…"` | `"annual report"` | the words together, in this order |
 //! | `-` | `-draft`, `-kind:folder`, `-in:node_modules` | leaves these out |
 //!
-//! Operator names and values ignore case. Several values of one operator are alternatives
-//! (`kind:pdf|docx`, also written with commas); several operators must all hold. A word that
-//! looks like an operator but is none (`c:`, `re:x`) stays a word, and so does an operator
-//! whose value does not parse (`size:big`), with the problem noted in [`Parsed::problems`].
+//! Operator names and values ignore case, and a space may follow the colon (`content: budget`).
+//! Several values of one operator are alternatives (`kind:pdf|docx`, also written with
+//! commas); several operators must all hold. A word that looks like an operator but is none
+//! (`c:`, `re:x`) stays a word, and so does an operator whose value does not parse
+//! (`size:big`), with the problem noted in [`Parsed::problems`].
 //!
 //! Parsing is pure: times stay relative ([`DateSpec`]) until
 //! [`Query::with_filters`](crate::Query) resolves them against the current time.
@@ -195,17 +196,17 @@ fn tokens(text: &str) -> Vec<Token> {
             }
             continue;
         }
-        let mut in_quote = false;
-        while let Some(&c) = chars.peek() {
-            if c.is_whitespace() && !in_quote {
-                break;
+        read_word(&mut chars, &mut word);
+        // `content: budget`: an operator name followed by a space still takes the next word
+        // (or quoted phrase) as its value.
+        if word
+            .strip_suffix(':')
+            .is_some_and(|name| is_operator_name(name.strip_prefix('-').unwrap_or(name)))
+        {
+            while chars.peek().is_some_and(|c| c.is_whitespace()) {
+                chars.next();
             }
-            chars.next();
-            if c == '"' {
-                in_quote = !in_quote;
-            } else {
-                word.push(c);
-            }
+            read_word(&mut chars, &mut word);
         }
         tokens.push(Token {
             text: word,
@@ -214,6 +215,43 @@ fn tokens(text: &str) -> Vec<Token> {
         });
     }
     tokens
+}
+
+/// Reads up to the next whitespace outside quotes into `word`, dropping the quotes.
+fn read_word(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, word: &mut String) {
+    let mut in_quote = false;
+    while let Some(&c) = chars.peek() {
+        if c.is_whitespace() && !in_quote {
+            break;
+        }
+        chars.next();
+        if c == '"' {
+            in_quote = !in_quote;
+        } else {
+            word.push(c);
+        }
+    }
+}
+
+/// Whether `name` (without its colon) names an operator.
+fn is_operator_name(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "kind"
+            | "type"
+            | "is"
+            | "ext"
+            | "extension"
+            | "in"
+            | "folder"
+            | "under"
+            | "modified"
+            | "changed"
+            | "date"
+            | "content"
+            | "contents"
+            | "size"
+    )
 }
 
 fn text_starts_quote(chars: &std::iter::Peekable<std::str::Chars<'_>>) -> bool {
@@ -554,6 +592,20 @@ mod tests {
         assert_eq!(parsed.text(), "invoice");
         assert!(parse("content:x").has_operators());
         assert_eq!(parse("content:").words, ["content:"]);
+    }
+
+    #[test]
+    fn a_space_after_the_colon_is_allowed() {
+        let parsed = parse(r#"content: budget kind: image in: "My Projects" -ext: md x"#);
+        assert_eq!(parsed.contents, ["budget"]);
+        assert_eq!(parsed.kinds, [FileKind::Image]);
+        assert_eq!(parsed.folders, ["My Projects"]);
+        assert_eq!(parsed.excluded_extensions, ["md"]);
+        assert_eq!(parsed.words, ["x"]);
+        // Not an operator: the colon stays with its word.
+        assert_eq!(parse("c: x").words, ["c:", "x"]);
+        // Nothing after it: still a word.
+        assert_eq!(parse("content: ").words, ["content:"]);
     }
 
     #[test]

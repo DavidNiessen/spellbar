@@ -24,7 +24,8 @@ Add operators to a query to narrow it; a query with operators searches only file
 | `size:` | `size:>10mb`, `size:1mb..5mb` | its size |
 | `content:` | `budget content:marmalade` | text inside the file, or in an image |
 
-For example `invoice kind:pdf modified:this-year`.
+For example `invoice kind:pdf modified:this-year`. A space after the colon is fine too
+(`content: budget`), and quotes keep a value with spaces together (`in:"My Projects"`).
 
 ## File contents
 
@@ -58,7 +59,7 @@ text recognition.
 
 ## Actions
 
-Open (↵), Open With…, Show in File Manager (⌘⇧O), Quick Look or preview (⌘Y), Copy File,
+Open (↵), Open With…, Show in File Manager (⌘⇧F), Quick Look or preview (⌘Y), Copy File,
 Copy Path, Move to Trash (Ctrl+X, after a confirmation) and Save as Quicklink.
 
 ## What is indexed
