@@ -12,7 +12,8 @@ over smoothly (instantly with reduced motion).
 
 While your system asks for more contrast, the default theme becomes High Contrast. With the
 system's forced colors on, its colors win over any theme. **Reduce Motion** in Settings ›
-Appearance turns off animations; Spellbar also follows the system's setting.
+Appearance turns off animations; Spellbar also follows the system's setting. More in
+[Accessibility](accessibility.md).
 
 ## Make your own
 

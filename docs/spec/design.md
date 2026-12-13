@@ -60,8 +60,8 @@ transitions are not used: WebKitGTK crashes in them in transparent windows.)
 
 ## 4. Motion
 
-Animate only `transform` and `opacity`. Every duration halves (or becomes 0) with the OS
-reduce-motion setting.
+Animate only `transform` and `opacity`. With reduced motion (Spellbar's setting or the OS's)
+every animation and transition becomes instant; see section 6.
 
 | Moment | Animation |
 | --- | --- |
@@ -108,14 +108,82 @@ automatically.
 
 ## 6. Accessibility
 
-- Every result row is an option in a listbox with name, description and position; selection
-  changes are announced. Toasts are live regions.
-- Focus never leaves the search field while browsing results; the active row is exposed via
-  `aria-activedescendant`.
-- High-contrast themes ship with the app and follow the OS high-contrast setting: the default
-  theme becomes High Contrast while the system asks for more contrast, and with forced colors
-  the system's colors win over any theme.
-- The full product, including settings, is usable without a mouse.
+Spellbar targets WCAG 2.2 AA in every window (SET-9). These are the rules; `src/a11y.test.tsx`
+(axe-core over every window and settings page in jsdom) and `scripts/a11y-audit.mjs` (axe-core,
+contrast, target sizes and a focus-ring check in Chromium against the development server)
+check them.
+
+**Semantics**
+
+- The bar is the combobox pattern: focus stays in the search field, the result list is a
+  `listbox`, the active row is exposed with `aria-activedescendant`. Sections are `group`s
+  named by their headers, so the section of the selected option is read. Grids, the action
+  panel, the widget row and app pickers follow the same pattern.
+- Every control has an accessible name; icon-only buttons name what they act on ("Remove
+  Timers from the dock"). Several fields in one settings row name themselves (`label` on
+  `NumberField`). Names start with the visible label (WCAG 2.5.3); rows that hold a title and a
+  description may add the description.
+- Each window has one `main` landmark and a level-one heading (visually hidden where the
+  window shows none, with the global `visually-hidden` class).
+- Lists stay lists: an element with a role of its own (`alert`) goes inside the `li`.
+- Key caps (`Kbd`) are one image named in words ("Control Shift C").
+
+**Announcements**
+
+- Changes that happen away from focus are announced through `announce()` from `@spellbar/ui`:
+  one polite and one assertive `aria-live` region per window, created once and kept, because
+  a live region inserted together with its text is not read everywhere. Failures are
+  assertive, everything else polite.
+- Quick sequences are settled first: the bar's result count is said 600 ms after typing and
+  loading stop (`createAnnouncer`); streaming AI answers and translations are read by whole
+  sentences at most every 1.5 s and the rest when they end (`createStreamAnnouncer`). A
+  transcript is never a live region of its own.
+- Status text that is always on screen (the bar's footer toasts, a settings page's notice) may
+  be its own `role="status"` element, as long as the element exists before its text changes.
+- The HUD and alert windows never take focus, so screen readers that only read the focused
+  window may miss them. Native announcements (NSAccessibility announcements, UI Automation
+  notifications, AT-SPI) would close this gap; they are not built yet.
+
+**Keyboard and focus**
+
+- The full product, settings included, is usable without a mouse. Anything dragged has a
+  keyboard way: Alt+arrows on reorderable rows, a slider for widget sizes, fields beside the
+  region picker, arrow keys in the widget customizer.
+- Every focusable control shows a focus ring of at least 2 px in `--g-accent` (an outline, so
+  forced colors keep it; `tokens.css` adds a `Highlight` outline there for any control whose
+  ring is a shadow). Controls that appear on hover also appear on `:focus-within`.
+- Dialogs trap Tab and Shift+Tab (skipping disabled buttons), close on Escape and give focus
+  back to where it was. Menus are not tab stops: arrows, Home and End move, Escape and Tab
+  close them.
+- Composite widgets use roving focus (segmented controls, the settings sidebar) or
+  `aria-activedescendant`; a `toolbar` role is only used where arrow keys move along it.
+
+**Contrast, color and size**
+
+- Text colors meet 4.5:1 on the panel, raised surfaces and the selection in the built-in
+  themes, tertiary text and placeholders included; text in the accent color uses
+  `--g-accent-strong`; semantic colors used as text (success, warning, danger) meet 4.5:1 too.
+  The theme checks warn below that, High Contrast meets 7:1, and roles a theme leaves out are
+  derived so they keep 4.5:1.
+- Opacity is not used to dim text that is still meant to be read; dimmed rows dim their icon
+  and soften the text to the secondary color.
+- Color is never the only signal: errors carry an icon and text, states have text or a
+  switch.
+- Pointer targets are at least 24 × 24 px (WCAG 2.5.8), or spaced so a 24 px circle around
+  each does not touch the next.
+- At 200 % text zoom (or a narrow window) settings rows stack their control under the label,
+  controls wrap, and data tables scroll sideways instead of overlapping.
+
+**Motion and contrast preferences**
+
+- `prefers-reduced-motion` and Spellbar's Reduce Motion (`data-reduce-motion`) make every
+  animation and transition instant (1 ms, so `animationend` still fires), including ones with
+  their own durations; script-driven motion checks `motionReduced()` (smooth scrolling, the
+  compact-mode spring).
+- High-contrast themes ship with the app and follow the OS: the default theme becomes High
+  Contrast while the system asks for more contrast, and with forced colors the system's
+  colors win over any theme. Every window, chat and translator included, follows the theme
+  and these preferences live.
 
 ## 7. Icons
 
