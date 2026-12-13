@@ -28,6 +28,7 @@
 //! from the settings file through [`WindowManager::set_preferences`].
 
 pub mod custom;
+pub mod menus;
 mod switcher;
 #[cfg(test)]
 mod tests;
@@ -285,6 +286,7 @@ pub struct WindowManager {
     preferences: RwLock<WindowPreferences>,
     history: Mutex<RestoreHistory<WindowId>>,
     target: Mutex<Option<WindowId>>,
+    front_listeners: RwLock<Vec<Box<dyn Fn() + Send + Sync>>>,
 }
 
 impl std::fmt::Debug for WindowManager {
@@ -305,6 +307,7 @@ impl WindowManager {
             preferences: RwLock::new(WindowPreferences::default()),
             history: Mutex::new(RestoreHistory::new(HISTORY_CAPACITY)),
             target: Mutex::new(None),
+            front_listeners: RwLock::new(Vec::new()),
         })
     }
 
@@ -335,6 +338,23 @@ impl WindowManager {
             .flatten();
         log::debug!("window in front: {front:?}");
         *self.target.lock().unwrap_or_else(PoisonError::into_inner) = front;
+        for listener in self
+            .front_listeners
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+        {
+            listener();
+        }
+    }
+
+    /// Calls `listener` each time [`WindowManager::note_front_window`] noted the window in
+    /// front. It runs on the thread that opens the bar: it must return at once.
+    pub fn on_front_window(&self, listener: impl Fn() + Send + Sync + 'static) {
+        self.front_listeners
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(Box::new(listener));
     }
 
     /// The window commands act on, if one was in front when the bar opened.

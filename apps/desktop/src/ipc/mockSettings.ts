@@ -153,7 +153,7 @@ const DEFAULT_SETTINGS: Settings = {
   developer: { projectRoots: [], editor: "", terminal: "" },
   contacts: { enabled: true, folders: [] },
   calendar: { enabled: true, folders: [], hidden: [] },
-  windowManagement: { gap: 0 },
+  windowManagement: { gap: 0, menuItemsInRoot: false },
   notes: { folder: "", inRoot: true },
   focus: {
     defaultMinutes: 25,
@@ -222,6 +222,7 @@ const KEYS: Record<SettingChange["setting"], string> = {
   calendarFolders: "calendar.folders",
   hiddenCalendars: "calendar.hidden",
   windowGap: "window-management.gap",
+  menuItemsInRoot: "window-management.menu-items-in-root",
   notesFolder: "notes.folder",
   notesInRoot: "notes.in-root",
   focusMinutes: "focus.default-minutes",
@@ -443,6 +444,9 @@ function apply(settings: Settings, change: SettingChange): Settings {
       break;
     case "windowGap":
       next.windowManagement.gap = change.value;
+      break;
+    case "menuItemsInRoot":
+      next.windowManagement.menuItemsInRoot = change.value;
       break;
     case "notesFolder":
       next.notes.folder = change.value;

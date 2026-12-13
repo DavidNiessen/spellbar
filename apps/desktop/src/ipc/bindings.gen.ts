@@ -558,6 +558,21 @@ export const commands = {
 	focusBarResize: (height: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("focus_bar_resize", { height }, options),
 	/** The presets and categories, for Settings › Focus. */
 	focusPresets: (options?: InvokeOptions) => __TAURI_INVOKE<FocusPresets_Serialize>("focus_presets", undefined, options),
+	/** The custom commands and layouts, for Settings › Window Management. */
+	windowLayouts: (options?: InvokeOptions) => __TAURI_INVOKE<WindowLayouts_Serialize>("window_layouts", undefined, options),
+	/** Adds a custom command, or changes the one with its ID; the saved command. */
+	windowSaveCommand: (command: WindowCommandFields_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<WindowCommandFields_Serialize>("window_save_command", { command }, options),
+	/** Removes custom command `id`. */
+	windowRemoveCommand: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_remove_command", { id }, options),
+	/** Adds a layout, or changes the one with its ID; the saved layout. */
+	windowSaveLayout: (layout: WindowLayoutFields_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<WindowLayoutFields_Serialize>("window_save_layout", { layout }, options),
+	/** Removes layout `id`. */
+	windowRemoveLayout: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_remove_layout", { id }, options),
+	/**
+	 * The windows on the current desktop as an unsaved layout called `name`, for the editor's
+	 * "Use Current Windows".
+	 */
+	windowCaptureLayout: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<WindowLayoutFields_Serialize>("window_capture_layout", { name }, options),
 	/** Adds `preset` or replaces the one with its ID; the saved preset. */
 	focusSavePreset: (preset: FocusPreset_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<FocusPreset_Serialize>("focus_save_preset", { preset }, options),
 	/** Removes preset `id`. */
@@ -3742,6 +3757,36 @@ export type KindInfo = {
 	baseUrl: string,
 };
 
+/**  A display as the layout editor draws it. */
+export type LayoutDisplay = {
+	/**  Its number in layouts: 1 is the primary display. */
+	number: number,
+	/**  Its frame in desktop coordinates. */
+	x: number,
+	/**  Top edge. */
+	y: number,
+	/**  Width. */
+	width: number,
+	/**  Height. */
+	height: number,
+	/**  The work area, without menu bars, docks and panels, relative to the frame. */
+	workX: number,
+	/**  Top edge of the work area, relative to the frame. */
+	workY: number,
+	/**  Width of the work area. */
+	workWidth: number,
+	/**  Height of the work area. */
+	workHeight: number,
+};
+
+/**  A built-in position a command or slot can name. */
+export type LayoutPosition = {
+	/**  Its name in the file, such as `left-half`. */
+	name: string,
+	/**  Its title, such as "Left Half". */
+	title: string,
+};
+
 /**  Snippets, quicklinks and script commands at a glance. */
 export type LibrarySummary = LibrarySummary_Serialize | LibrarySummary_Deserialize;
 
@@ -5495,6 +5540,8 @@ export type SettingChange =
 { setting: "hiddenCalendars"; value: string[] } | 
 /**  The gap around windows. */
 { setting: "windowGap"; value: number } | 
+/**  The front app's menu items in root search. */
+{ setting: "menuItemsInRoot"; value: boolean } | 
 /**  The notes folder; empty for the default. */
 { setting: "notesFolder"; value: string } | 
 /**  Notes in root search. */
@@ -7249,10 +7296,162 @@ export type WidgetsChanged = {
 	instances: string[],
 };
 
-/**  Window management (WIN-1). */
+/**  A command as the settings page edits it: every value in the file's notation. */
+export type WindowCommandFields = WindowCommandFields_Serialize | WindowCommandFields_Deserialize;
+
+/**  A command as the settings page edits it: every value in the file's notation. */
+export type WindowCommandFields_Deserialize = {
+	/**  The command's identifier; empty for a new one. */
+	id?: string,
+	/**  Name; must not be blank. */
+	name: string,
+	/**  `current`, `primary` or a display number. */
+	display: string,
+	/**  A built-in layout's name, or empty for the region. */
+	position?: string,
+	/**  The region's left edge, top edge, width and height, when `position` is empty. */
+	region?: WindowRegionFields,
+	/**  The gap in units, or `None` for the one from Settings. */
+	gap?: number | null,
+};
+
+/**  A command as the settings page edits it: every value in the file's notation. */
+export type WindowCommandFields_Serialize = {
+	/**  The command's identifier; empty for a new one. */
+	id: string,
+	/**  Name; must not be blank. */
+	name: string,
+	/**  `current`, `primary` or a display number. */
+	display: string,
+	/**  A built-in layout's name, or empty for the region. */
+	position: string,
+	/**  The region's left edge, top edge, width and height, when `position` is empty. */
+	region: WindowRegionFields,
+	/**  The gap in units, or `None` for the one from Settings. */
+	gap: number | null,
+};
+
+/**  A layout as the settings page edits it. */
+export type WindowLayoutFields = WindowLayoutFields_Serialize | WindowLayoutFields_Deserialize;
+
+/**  A layout as the settings page edits it. */
+export type WindowLayoutFields_Deserialize = {
+	/**  The layout's identifier; empty for a new one. */
+	id?: string,
+	/**  Name; must not be blank. */
+	name: string,
+	/**  Its windows. */
+	slots: WindowSlotFields_Deserialize[],
+};
+
+/**  A layout as the settings page edits it. */
+export type WindowLayoutFields_Serialize = {
+	/**  The layout's identifier; empty for a new one. */
+	id: string,
+	/**  Name; must not be blank. */
+	name: string,
+	/**  Its windows. */
+	slots: WindowSlotFields_Serialize[],
+};
+
+/**  Custom commands and layouts for Settings › Window Management. */
+export type WindowLayouts = WindowLayouts_Serialize | WindowLayouts_Deserialize;
+
+/**  Something wrong in the file. */
+export type WindowLayoutsProblem = {
+	/**  `commands` or `layouts`; empty for the file as a whole. */
+	list: string,
+	/**  The entry's name, or its place in the list. */
+	entry: string,
+	/**  What is wrong. */
+	message: string,
+};
+
+/**  Custom commands and layouts for Settings › Window Management. */
+export type WindowLayouts_Deserialize = {
+	/**  The custom commands. */
+	commands: WindowCommandFields_Deserialize[],
+	/**  The layouts. */
+	layouts: WindowLayoutFields_Deserialize[],
+	/**  What is wrong in the file. */
+	problems: WindowLayoutsProblem[],
+	/**  The displays attached now; empty where Spellbar cannot see them (Wayland). */
+	displays: LayoutDisplay[],
+	/**  The built-in positions. */
+	positions: LayoutPosition[],
+	/**  The file, to edit by hand. */
+	file: string,
+};
+
+/**  Custom commands and layouts for Settings › Window Management. */
+export type WindowLayouts_Serialize = {
+	/**  The custom commands. */
+	commands: WindowCommandFields_Serialize[],
+	/**  The layouts. */
+	layouts: WindowLayoutFields_Serialize[],
+	/**  What is wrong in the file. */
+	problems: WindowLayoutsProblem[],
+	/**  The displays attached now; empty where Spellbar cannot see them (Wayland). */
+	displays: LayoutDisplay[],
+	/**  The built-in positions. */
+	positions: LayoutPosition[],
+	/**  The file, to edit by hand. */
+	file: string,
+};
+
+/**  Window management (WIN-1, WIN-3) and menu search (MENU-1). */
 export type WindowManagement = {
 	/**  Pixels between windows and around the screen's edges. */
 	gap: number,
+	/**  The menu items of the app in front in root search. Off by default. */
+	menuItemsInRoot: boolean,
+};
+
+/**  A region as the settings page edits it. */
+export type WindowRegionFields = {
+	/**  Left edge: `60%`, `0.6`, `640px`. */
+	x: string,
+	/**  Top edge. */
+	y: string,
+	/**  Width. */
+	width: string,
+	/**  Height. */
+	height: string,
+};
+
+/**  A slot as the settings page edits it. */
+export type WindowSlotFields = WindowSlotFields_Serialize | WindowSlotFields_Deserialize;
+
+/**  A slot as the settings page edits it. */
+export type WindowSlotFields_Deserialize = {
+	/**  `app`, `file` or `url`. */
+	kind: string,
+	/**  The application, file or URL. */
+	target: string,
+	/**  A part of the window's title; empty for any window. */
+	title?: string,
+	/**  `current`, `primary` or a display number. */
+	display: string,
+	/**  A built-in layout's name, or empty for the region. */
+	position?: string,
+	/**  The region, when `position` is empty. */
+	region?: WindowRegionFields,
+};
+
+/**  A slot as the settings page edits it. */
+export type WindowSlotFields_Serialize = {
+	/**  `app`, `file` or `url`. */
+	kind: string,
+	/**  The application, file or URL. */
+	target: string,
+	/**  A part of the window's title; empty for any window. */
+	title: string,
+	/**  `current`, `primary` or a display number. */
+	display: string,
+	/**  A built-in layout's name, or empty for the region. */
+	position: string,
+	/**  The region, when `position` is empty. */
+	region: WindowRegionFields,
 };
 
 /* Tauri Specta runtime */

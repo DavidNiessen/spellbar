@@ -95,6 +95,10 @@ pub fn apply(app: &AppHandle) {
         state.windows.manager.set_preferences(WindowPreferences {
             gap: settings.window_management.gap,
         });
+        state
+            .windows
+            .menus
+            .set_in_root(settings.window_management.menu_items_in_root);
     }
     if changed(|a, b| a.clipboard == b.clipboard) {
         state.apply_clipboard(&settings.clipboard);

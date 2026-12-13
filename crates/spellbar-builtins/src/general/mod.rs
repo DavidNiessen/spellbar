@@ -188,6 +188,7 @@ mod keys {
     pub const CALENDAR_FOLDERS: (&str, &str) = ("calendar", "folders");
     pub const HIDDEN_CALENDARS: (&str, &str) = ("calendar", "hidden");
     pub const GAP: (&str, &str) = ("window-management", "gap");
+    pub const MENU_ITEMS_IN_ROOT: (&str, &str) = ("window-management", "menu-items-in-root");
     pub const NOTES_FOLDER: (&str, &str) = ("notes", "folder");
     pub const NOTES_IN_ROOT: (&str, &str) = ("notes", "in-root");
     pub const FOCUS_MINUTES: (&str, &str) = ("focus", "default-minutes");
@@ -254,6 +255,7 @@ mod keys {
         CALENDAR_FOLDERS,
         HIDDEN_CALENDARS,
         GAP,
+        MENU_ITEMS_IN_ROOT,
         NOTES_FOLDER,
         NOTES_IN_ROOT,
         FOCUS_MINUTES,
@@ -735,13 +737,15 @@ impl Default for CalendarSettings {
     }
 }
 
-/// Window management (WIN-1).
+/// Window management (WIN-1, WIN-3) and menu search (MENU-1).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct WindowManagement {
     /// Pixels between windows and around the screen's edges.
     pub gap: u32,
+    /// The menu items of the app in front in root search. Off by default.
+    pub menu_items_in_root: bool,
 }
 
 /// Notes (NOTE-1).
@@ -1063,6 +1067,8 @@ pub enum SettingChange {
     HiddenCalendars(Vec<String>),
     /// The gap around windows.
     WindowGap(u32),
+    /// The front app's menu items in root search.
+    MenuItemsInRoot(bool),
     /// The notes folder; empty for the default.
     NotesFolder(String),
     /// Notes in root search.
@@ -1154,6 +1160,7 @@ impl SettingChange {
             Self::CalendarFolders(_) => keys::CALENDAR_FOLDERS,
             Self::HiddenCalendars(_) => keys::HIDDEN_CALENDARS,
             Self::WindowGap(_) => keys::GAP,
+            Self::MenuItemsInRoot(_) => keys::MENU_ITEMS_IN_ROOT,
             Self::NotesFolder(_) => keys::NOTES_FOLDER,
             Self::NotesInRoot(_) => keys::NOTES_IN_ROOT,
             Self::FocusMinutes(_) => keys::FOCUS_MINUTES,
@@ -1203,6 +1210,7 @@ impl SettingChange {
             | Self::ContextAwareness(on)
             | Self::HyperKey(on)
             | Self::NotesInRoot(on)
+            | Self::MenuItemsInRoot(on)
             | Self::FocusDoNotDisturb(on)
             | Self::FocusBar(on) => Value::from(*on),
             Self::FocusBlockedApps(action) => Value::from(action.as_str()),
@@ -1519,6 +1527,7 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
         calendar: read_calendar(&mut reader),
         window_management: WindowManagement {
             gap: reader.whole(keys::GAP, 0, MAX_GAP).unwrap_or_default(),
+            menu_items_in_root: reader.boolean(keys::MENU_ITEMS_IN_ROOT).unwrap_or_default(),
         },
         notes: read_notes(&mut reader),
         focus: read_focus(&mut reader),

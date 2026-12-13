@@ -35,6 +35,10 @@ struct MenuAddress {
 }
 
 /// A node of a dbusmenu layout.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "the flags of a dbusmenu item, as the protocol names them"
+)]
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct Node {
     id: i32,
@@ -317,9 +321,7 @@ fn empty_submenus(node: &Node, out: &mut Vec<i32>) {
 fn graft(node: &mut Node, filled: Node) -> Option<Node> {
     let mut filled = Some(filled);
     for child in &mut node.children {
-        let Some(candidate) = filled.take() else {
-            return None;
-        };
+        let candidate = filled.take()?;
         if child.id == candidate.id {
             child.children = candidate.children;
             return None;
@@ -458,14 +460,15 @@ mod tests {
         }
     }
 
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "D-Bus methods take their arguments by value"
+    )]
     #[zbus::interface(name = "com.canonical.dbusmenu")]
     impl FakeMenu {
-        fn get_layout(
-            &self,
-            parent: i32,
-            _depth: i32,
-            _properties: Vec<String>,
-        ) -> (u32, RawLayout) {
+        fn get_layout(&self, parent: i32, depth: i32, names: Vec<String>) -> (u32, RawLayout) {
+            // The whole tree, with every property, is what Spellbar asks for.
+            assert_eq!((depth, names.len()), (-1, 0));
             let (id, properties, children) = self.tree();
             if parent == 0 {
                 return (1, (id, properties, children));
@@ -473,7 +476,7 @@ mod tests {
             // A submenu: the child with that ID, as a layout of its own.
             let found = children
                 .iter()
-                .filter_map(|child| node_value_parts(child))
+                .filter_map(node_value_parts)
                 .find(|(child_id, ..)| *child_id == parent)
                 .expect("a known submenu");
             (1, found)
@@ -484,7 +487,9 @@ mod tests {
             true
         }
 
-        fn event(&self, id: i32, event: String, _data: OwnedValue, _timestamp: u32) {
+        fn event(&self, id: i32, event: String, data: OwnedValue, timestamp: u32) {
+            assert!(timestamp > 0, "the event carries the time");
+            assert_eq!(&*data, &Value::from(""));
             self.clicked.lock().expect("clicked").push((id, event));
         }
     }

@@ -1,6 +1,6 @@
 //! Window management in the desktop app: the window commands, the switcher, custom commands
-//! and layouts (WIN-3), wired to the bar, the HUD, the installed applications and the
-//! window layouts file.
+//! and layouts (WIN-3) and menu search (MENU-1), wired to the bar, the HUD, the installed
+//! applications and the window layouts file.
 
 use std::sync::Arc;
 
@@ -8,6 +8,7 @@ use serde::Serialize;
 use spellbar_builtins::window::custom::{
     CommandFields, CustomWindows, CustomWindowsProvider, LayoutFields, Problem, WindowLayoutStore,
 };
+use spellbar_builtins::window::menus::{MenuItemsProvider, MenuSearch, SystemMenus};
 use spellbar_builtins::window::{
     AppLook, SystemWindows, WindowHost, WindowManager, is_installed_app, positions,
 };
@@ -32,6 +33,9 @@ pub struct WindowRuntime {
     pub manager: Arc<WindowManager>,
     /// Custom commands and layouts; `None` when the config folder could not be found.
     pub custom: Option<Arc<CustomWindows>>,
+    /// Menu search, and the menu items of the app in front in root search when the settings
+    /// ask for them.
+    pub menus: Arc<MenuSearch>,
     _layouts_watch: Option<FileWatch>,
 }
 
@@ -70,7 +74,10 @@ pub fn start(
             .ok()
     });
     let custom = store.map(|store| CustomWindows::new(store, Arc::clone(&manager)));
-    let mut extra = Vec::new();
+    let menus = MenuSearch::new(Arc::clone(&manager), Arc::new(SystemMenus));
+    menus.follow_front_window();
+    engine.register(Arc::new(MenuItemsProvider::new(&menus)));
+    let mut extra = spellbar_builtins::window::menus::commands(&menus);
     if let Some(custom) = &custom {
         engine.register(Arc::new(CustomWindowsProvider::new(custom)));
         extra.extend(spellbar_builtins::window::custom::commands(custom));
@@ -85,6 +92,7 @@ pub fn start(
     WindowRuntime {
         manager,
         custom,
+        menus,
         _layouts_watch: layouts_watch,
     }
 }
