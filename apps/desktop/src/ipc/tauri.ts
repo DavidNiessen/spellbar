@@ -1,4 +1,5 @@
 import type { Platform } from "@spellbar/ui";
+import { barPreferences } from "../env";
 import { type Backend, deferUnlisten } from "./backend";
 import { commands, events } from "./bindings.gen";
 import { isMediaPath } from "./media";
@@ -18,6 +19,7 @@ export function createTauriBackend(platform: Platform): Backend {
     completeScope: (text) => commands.completeScope(text),
     openScope: (scope, query) => commands.openScope(scope, query),
     emptyState: () => commands.emptyState(),
+    searchHistory: () => commands.searchHistory(),
     runAction: (request) => commands.runAction(request),
     rememberedArguments: (itemId) => commands.rememberedArguments(itemId),
     viewSearch: (viewId, query) => commands.viewSearch(viewId, query),
@@ -44,6 +46,13 @@ export function createTauriBackend(platform: Platform): Backend {
       await commands.openSettings(page);
     },
     hideBar: () => commands.hideBar(),
+    setBarExpanded: (expanded, animate) => commands.setBarExpanded(expanded, animate),
+    onBarPreferencesChanged: (listener) =>
+      deferUnlisten(
+        events.settingsChanged.listen((event) =>
+          listener(barPreferences(event.payload.settings.bar)),
+        ),
+      ),
     hudDone: () => commands.hudDone(),
     onPickerStarted: (listener) => {
       let active = true;

@@ -53,7 +53,7 @@ impl PermissionKind {
         }
     }
 
-    fn from_platform(permission: Permission) -> Option<Self> {
+    pub(crate) fn from_platform(permission: Permission) -> Option<Self> {
         match permission {
             Permission::Accessibility => Some(Self::Accessibility),
             Permission::InputMonitoring => Some(Self::InputMonitoring),
@@ -194,6 +194,7 @@ pub async fn finish_onboarding(app: AppHandle, then: FinishWith) -> Result<(), C
     super::finish(&app, then == FinishWith::OpenBar);
     if then == FinishWith::Restart {
         crate::settings::remember_placement(&app);
+        crate::hyper::stop(&app);
         app.restart();
     }
     Ok(())

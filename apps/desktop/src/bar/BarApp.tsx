@@ -9,9 +9,10 @@ import {
   useRef,
   useState,
 } from "react";
+import { type BarPreferences, DEFAULT_BAR_PREFERENCES } from "../env";
 import type { Backend } from "../ipc/backend";
 import { errorMessage } from "../ipc/backend";
-import type { ActionSpec, PluginQuestion, ViewId, WidgetPlacement } from "../ipc/types";
+import type { ActionSpec, Icon, PluginQuestion, ViewId, WidgetPlacement } from "../ipc/types";
 import { useWidgetRow } from "../widgets/useWidgetRow";
 import { ActionPanel } from "./ActionPanel";
 import styles from "./BarApp.module.css";
@@ -23,6 +24,7 @@ import { QuestionDialog } from "./QuestionDialog";
 import { optionId, ResultList } from "./ResultList";
 import { SearchField } from "./SearchField";
 import { useBar } from "./useBar";
+import { useCompact } from "./useCompact";
 import { DetailPane } from "./views/DetailPane";
 import { FIELD_ATTRIBUTE, FormPane, fieldControls } from "./views/FormPane";
 import { TileGrid } from "./views/TileGrid";
@@ -36,6 +38,8 @@ export interface BarAppProps {
   vibrancy: boolean;
   /** Start visible (browser development) instead of waiting for the hotkey. */
   startShown?: boolean;
+  /** The bar's preferences when the window was created; changes arrive from the backend. */
+  preferences?: BarPreferences;
 }
 
 /** Results per page for Page Up / Page Down. */
@@ -43,10 +47,21 @@ const PAGE = 8;
 /** Pixels an arrow key scrolls a detail view. */
 const SCROLL_STEP = 48;
 const ROOT_LABEL = "Search for apps and commands";
+const HISTORY_ICON: Icon = { type: "glyph", name: "history" };
 
 /** The launcher bar. */
-export function BarApp({ backend, platform, vibrancy, startShown = false }: BarAppProps) {
+export function BarApp({
+  backend,
+  platform,
+  vibrancy,
+  startShown = false,
+  preferences: initialPreferences = DEFAULT_BAR_PREFERENCES,
+}: BarAppProps) {
   const bar = useBar(backend, { startShown });
+  const [preferences, setPreferences] = useState(initialPreferences);
+  useEffect(() => backend.onBarPreferencesChanged(setPreferences), [backend]);
+  /** In compact mode, ↓ on an empty search shows what is below the search field. */
+  const [peek, setPeek] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const argumentRefs = useRef<(HTMLInputElement | HTMLSelectElement | null)[]>([]);
   const detailRef = useRef<HTMLDivElement>(null);
@@ -102,6 +117,25 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
   const rowShown = !top && !bar.scope && !bar.query && !customizing;
   const widgets = useWidgetRow(backend, rowShown || customizing);
   const rowActive = rowShown && widgets.row.length > 0 && rowSelected !== null;
+  // Compact mode (BAR-11): only the search field until there is something to show below it.
+  const quiet =
+    !top &&
+    !bar.query &&
+    !bar.scope &&
+    !customizing &&
+    !bar.pending &&
+    !question &&
+    !bar.panelOpen &&
+    !bar.toast;
+  useEffect(() => {
+    if (!quiet || bar.phase === "hidden") setPeek(false);
+  }, [quiet, bar.phase]);
+  const compact = useCompact(backend, {
+    enabled: preferences.compact,
+    wanted: !quiet || peek,
+    native: vibrancy,
+  });
+  const collapsed = compact === "collapsed";
   // The row gives the keyboard back when it goes away or shrinks.
   useEffect(() => {
     if (!rowShown || !widgets.row.length) setRowSelected(null);
@@ -149,6 +183,8 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
         break;
       }
       case "ArrowUp":
+        // Above the widget row are earlier searches (BAR-12).
+        if (bar.recallHistory(true)) setRowSelected(null);
         break;
       case "ArrowDown":
       case "Escape":
@@ -415,21 +451,27 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
-        if (detail) scrollDetail(SCROLL_STEP);
+        if (bar.history) bar.recallHistory(false);
+        else if (collapsed || compact === "collapsing") setPeek(true);
+        else if (detail) scrollDetail(SCROLL_STEP);
         else if (grid) bar.moveGrid("down");
         else if (mod) bar.jumpSection(1);
         else bar.move(1);
         return;
-      case "ArrowUp":
+      case "ArrowUp": {
         event.preventDefault();
+        const atTop = bar.selected === 0 || bar.count === 0 || collapsed;
         if (detail) scrollDetail(-SCROLL_STEP);
         else if (grid) bar.moveGrid("up");
         else if (mod) bar.jumpSection(-1);
-        else if (rowShown && widgets.row.length && (bar.selected === 0 || bar.count === 0))
+        else if (bar.history) bar.recallHistory(true);
+        else if (rowShown && widgets.row.length && atTop && !collapsed)
           // ↑ from the first result enters the widget row.
           setRowSelected(0);
-        else bar.move(-1);
+        // Above the first result are earlier searches (BAR-12).
+        else if (!(atTop && bar.recallHistory(true))) bar.move(-1);
         return;
+      }
       case "ArrowLeft":
       case "ArrowRight":
         if (grid) {
@@ -699,7 +741,13 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
 
   return (
     <div className={styles.window} data-vibrancy={vibrancy || undefined} data-platform={platform}>
-      <main className={styles.panel} data-phase={bar.phase} aria-label="Spellbar">
+      <main
+        className={styles.panel}
+        data-phase={bar.phase}
+        data-compact={compact === "full" ? undefined : compact}
+        data-native={vibrancy || undefined}
+        aria-label="Spellbar"
+      >
         <SearchField
           ref={inputRef}
           value={bar.query}
@@ -740,16 +788,31 @@ export function BarApp({ backend, platform, vibrancy, startShown = false }: BarA
             }
           }}
         />
-        <div className={styles.body} key={top?.id ?? "root"} data-depth={bar.stackTitles.length}>
+        <div
+          className={styles.body}
+          key={top?.id ?? "root"}
+          data-depth={bar.stackTitles.length}
+          hidden={collapsed}
+        >
           {body}
         </div>
         <Footer
+          hidden={collapsed}
           platform={platform}
           primaryAction={actions[0]}
           primaryShortcut={isForm ? "mod+Enter" : "Enter"}
           hasActions={actions.length > 0}
           toast={bar.toast}
-          location={top ? { title: top.title, icon: top.icon } : null}
+          location={
+            top
+              ? { title: top.title, icon: top.icon }
+              : bar.history
+                ? {
+                    title: `Search History · ${bar.history.index + 1} of ${bar.history.count}`,
+                    icon: HISTORY_ICON,
+                  }
+                : null
+          }
           iconUrl={backend.iconUrl}
           onRunPrimary={() => runSelected(0)}
           onOpenActions={() => bar.setPanelOpen(true)}
