@@ -557,20 +557,39 @@
 .listItem:focus-visible,
 .button:focus-visible,
 .iconButton:focus-visible,
-.linkButton:focus-visible {
+.linkButton:focus-visible,
+.presetSelect:focus-visible {
   outline: 2px solid var(--g-accent);
   outline-offset: 1px;
 }
 
-.presetSelect {
+/* The preset picker looks like the settings' selects: a raised field with a chevron. */
+.presetWrap {
+  position: relative;
+  display: inline-flex;
   flex: none;
+  align-items: center;
   max-width: 180px;
+  color: var(--g-text-secondary);
+}
+
+.presetWrap > svg {
+  position: absolute;
+  right: var(--g-space-2);
+  pointer-events: none;
+}
+
+.presetSelect {
+  width: 100%;
   height: 28px;
-  padding: 0 var(--g-space-2);
-  border: 1px solid var(--g-border);
+  padding: 0 var(--g-space-8) 0 var(--g-space-3);
+  border: none;
   border-radius: var(--g-radius-sm);
-  background: var(--g-surface);
+  background: var(--g-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--g-panel-border);
   color: var(--g-text-primary);
   font: inherit;
   font-size: var(--g-text-sm);
+  appearance: none;
+  cursor: pointer;
 }
