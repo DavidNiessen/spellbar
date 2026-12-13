@@ -101,6 +101,22 @@
 //! log-level = "info"
 //! ```
 //!
+//! Any of these tables can be overridden for one operating system under `[os.macos]`,
+//! `[os.windows]` or `[os.linux]` (SET-3). A key there wins over the same key in the shared
+//! table on that system, and other systems' overrides are kept but not used:
+//!
+//! ```toml
+//! [bar]
+//! hotkey = "Alt+Space"
+//!
+//! [os.macos.bar]
+//! hotkey = "Super+Space"      # only on macOS
+//! ```
+//!
+//! The settings window edits a key where its value comes from: the override for this system
+//! when there is one, else the shared table; it marks overridden settings and can remove the
+//! override.
+//!
 //! Reading never fails as a whole once the TOML parses: a setting with a problem keeps its
 //! default and the problem is reported with the setting's key, so the settings window can
 //! show it next to the control. Unknown keys are kept and reported. Edits change one value in
@@ -135,6 +151,20 @@ pub const MAX_MAX_ITEMS: u32 = 100_000;
 pub const MAX_GAP: u32 = 64;
 /// The theme windows show until the user picks another one.
 pub const DEFAULT_THEME_ID: &str = "spellbar.default";
+
+/// The table of per-OS overrides.
+const OS: &str = "os";
+/// The systems that can have overrides.
+pub const SYSTEMS: [&str; 3] = ["macos", "windows", "linux"];
+
+/// The system this build runs on, as its override table is named.
+pub const CURRENT_OS: &str = if cfg!(target_os = "macos") {
+    "macos"
+} else if cfg!(windows) {
+    "windows"
+} else {
+    "linux"
+};
 
 /// Header of a new settings file.
 const HEADER: &str = "\
@@ -1313,6 +1343,10 @@ pub struct SettingsFile {
     document: DocumentMut,
     settings: Settings,
     problems: Vec<Problem>,
+    /// The system whose overrides apply.
+    os: &'static str,
+    /// The keys (`bar.hotkey`) whose value comes from this system's override.
+    overrides: Vec<String>,
 }
 
 impl Default for SettingsFile {
@@ -1349,12 +1383,79 @@ impl ConfigDocument for SettingsFile {
 
 impl SettingsFile {
     fn from_document(document: DocumentMut) -> Self {
-        let (settings, problems) = read(&document);
+        Self::from_document_for(document, CURRENT_OS)
+    }
+
+    fn from_document_for(document: DocumentMut, os: &'static str) -> Self {
+        let read = read(&document, os);
         Self {
             document,
-            settings,
-            problems,
+            settings: read.settings,
+            problems: read.problems,
+            os,
+            overrides: read.overrides,
         }
+    }
+
+    /// Parses the file as `os` (one of [`SYSTEMS`]) would read it, with that system's
+    /// overrides.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the text is not valid TOML.
+    pub fn parse_for(text: &str, os: &'static str) -> Result<Self, String> {
+        text.parse::<DocumentMut>()
+            .map(|document| Self::from_document_for(document, os))
+            .map_err(|error| error.to_string())
+    }
+
+    /// The system whose overrides apply, one of [`SYSTEMS`].
+    pub fn os(&self) -> &'static str {
+        self.os
+    }
+
+    /// The settings whose value comes from this system's override, as `table.key`.
+    pub fn overrides(&self) -> &[String] {
+        &self.overrides
+    }
+
+    /// Removes this system's override of `key` (`bar.hotkey`), so the shared value applies
+    /// again. Empty override tables go with it. Returns whether there was one.
+    ///
+    /// # Errors
+    ///
+    /// Fails for a key Spellbar does not know.
+    pub fn remove_override(&mut self, key: &str) -> Result<bool, EditError> {
+        let (table, name) = keys::ALL
+            .iter()
+            .find(|(table, name)| format!("{table}.{name}") == key)
+            .copied()
+            .ok_or_else(|| EditError::Invalid(format!("`{key}` is not a setting")))?;
+        let os = self.os;
+        let mut document = self.document.clone();
+        let Some(systems) = document.get_mut(OS).and_then(Item::as_table_like_mut) else {
+            return Ok(false);
+        };
+        let Some(system) = systems.get_mut(os).and_then(Item::as_table_like_mut) else {
+            return Ok(false);
+        };
+        let Some(section) = system.get_mut(table).and_then(Item::as_table_like_mut) else {
+            return Ok(false);
+        };
+        if section.remove(name).is_none() {
+            return Ok(false);
+        }
+        if section.is_empty() {
+            system.remove(table);
+        }
+        if system.is_empty() {
+            systems.remove(os);
+        }
+        if systems.is_empty() {
+            document.remove(OS);
+        }
+        *self = Self::from_document_for(document, os);
+        Ok(true)
     }
 
     /// The settings, with defaults where the file has none or a wrong value.
@@ -1376,7 +1477,14 @@ impl SettingsFile {
     pub fn apply(&mut self, change: &SettingChange) -> Result<(), EditError> {
         let (table, key) = change.location();
         let mut document = self.document.clone();
-        let section = table_mut(&mut document, table)?;
+        // A setting overridden for this system is changed in its override, where its value
+        // comes from.
+        let overridden = self.overrides.iter().any(|at| *at == change.key());
+        let section = if overridden {
+            override_table_mut(&mut document, self.os, table)?
+        } else {
+            table_mut(&mut document, table)?
+        };
         match change.value() {
             Some(mut value) => {
                 match section.get_mut(key) {
@@ -1394,14 +1502,15 @@ impl SettingsFile {
                 section.remove(key);
             }
         }
-        let (settings, problems) = read(&document);
+        let read = read(&document, self.os);
         let full_key = change.key();
-        if let Some(problem) = problems.iter().find(|problem| problem.key == full_key) {
+        if let Some(problem) = read.problems.iter().find(|problem| problem.key == full_key) {
             return Err(EditError::Invalid(problem.message.clone()));
         }
         self.document = document;
-        self.settings = settings;
-        self.problems = problems;
+        self.settings = read.settings;
+        self.problems = read.problems;
+        self.overrides = read.overrides;
         Ok(())
     }
 }
@@ -1434,6 +1543,26 @@ fn table_mut<'a>(
         })
 }
 
+/// The override table `[os.<os>.<name>]`, which must exist already.
+fn override_table_mut<'a>(
+    document: &'a mut DocumentMut,
+    os: &str,
+    name: &str,
+) -> Result<&'a mut dyn TableLike, EditError> {
+    document
+        .get_mut(OS)
+        .and_then(Item::as_table_like_mut)
+        .and_then(|systems| systems.get_mut(os))
+        .and_then(Item::as_table_like_mut)
+        .and_then(|system| system.get_mut(name))
+        .and_then(Item::as_table_like_mut)
+        .ok_or_else(|| {
+            EditError::Malformed(format!(
+                "`{OS}.{os}.{name}` in the settings file is not a table; fix it by hand first"
+            ))
+        })
+}
+
 /// Whether `text` is a theme ID: reverse-DNS like plugin IDs (`acme.midnight`).
 pub fn is_theme_id(text: &str) -> bool {
     let slug = |part: &str| {
@@ -1461,11 +1590,22 @@ fn string_array(items: &[String]) -> Array {
     array
 }
 
-/// Reads the settings from a document, collecting problems instead of failing.
-fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
+/// What [`read`] found.
+struct Read {
+    settings: Settings,
+    problems: Vec<Problem>,
+    overrides: Vec<String>,
+}
+
+/// Reads the settings from a document as `os` sees them, collecting problems instead of
+/// failing.
+fn read(document: &DocumentMut, os: &'static str) -> Read {
     let mut reader = Reader {
         document,
         problems: Vec::new(),
+        os,
+        overrides: Vec::new(),
+        from_override: false,
     };
     let defaults = Settings::default();
     let settings = Settings {
@@ -1547,7 +1687,11 @@ fn read(document: &DocumentMut) -> (Settings, Vec<Problem>) {
         },
     };
     reader.unknown_keys();
-    (settings, reader.problems)
+    Read {
+        settings,
+        problems: reader.problems,
+        overrides: reader.overrides,
+    }
 }
 
 fn read_notes(reader: &mut Reader<'_>) -> NotesSettings {
@@ -1734,12 +1878,39 @@ fn read_calendar(reader: &mut Reader<'_>) -> CalendarSettings {
 struct Reader<'a> {
     document: &'a DocumentMut,
     problems: Vec<Problem>,
+    /// The system whose overrides apply.
+    os: &'static str,
+    /// Keys whose value came from the override.
+    overrides: Vec<String>,
+    /// Whether the value [`Reader::value`] returned last came from the override, for
+    /// [`Reader::report`].
+    from_override: bool,
 }
 
-impl Reader<'_> {
-    /// The value at `table.key`, reporting a table that is not one (once).
-    fn value(&mut self, (table, key): (&str, &str)) -> Option<&Value> {
-        let section = self.document.get(table)?;
+impl<'a> Reader<'a> {
+    /// The value at `table.key`: this system's override (`[os.<os>.<table>]`) when it has
+    /// the key, else the shared table's. Reports a table that is not one (once).
+    fn value(&mut self, (table, key): (&str, &str)) -> Option<&'a Value> {
+        self.from_override = false;
+        let document: &'a DocumentMut = self.document;
+        let overriding = document
+            .get(OS)
+            .and_then(Item::as_table_like)
+            .and_then(|systems| systems.get(self.os))
+            .and_then(Item::as_table_like)
+            .and_then(|system| system.get(table))
+            .and_then(Item::as_table_like)
+            .and_then(|section| section.get(key))
+            .and_then(Item::as_value);
+        if let Some(value) = overriding {
+            self.from_override = true;
+            let full = format!("{table}.{key}");
+            if !self.overrides.contains(&full) {
+                self.overrides.push(full);
+            }
+            return Some(value);
+        }
+        let section = document.get(table)?;
         let Some(section) = section.as_table_like() else {
             if !self.problems.iter().any(|problem| problem.key == table) {
                 self.problems.push(Problem {
@@ -1753,6 +1924,11 @@ impl Reader<'_> {
     }
 
     fn report(&mut self, (table, key): (&str, &str), message: String) {
+        let message = if self.from_override {
+            format!("in [{OS}.{}.{table}]: {message}", self.os)
+        } else {
+            message
+        };
         self.problems.push(Problem {
             key: format!("{table}.{key}"),
             message,
@@ -1934,9 +2110,14 @@ impl Reader<'_> {
         }
     }
 
-    /// Reports keys Spellbar does not know, in known tables and at the top.
+    /// Reports keys Spellbar does not know, in known tables, at the top and in the
+    /// overrides of every system.
     fn unknown_keys(&mut self) {
         for (name, item) in self.document.iter() {
+            if name == OS {
+                self.unknown_override_keys(item);
+                continue;
+            }
             let Some(table) = item.as_table_like() else {
                 if !keys::ALL.iter().any(|(table, _)| *table == name) {
                     self.problems.push(Problem {
@@ -1959,6 +2140,59 @@ impl Reader<'_> {
                             )
                         },
                     });
+                }
+            }
+        }
+    }
+}
+
+impl Reader<'_> {
+    /// Reports what `[os]` holds besides `[os.macos]`, `[os.windows]` and `[os.linux]` tables
+    /// of known tables, and keys in them Spellbar does not know.
+    fn unknown_override_keys(&mut self, item: &Item) {
+        let unknown = "is not a setting Spellbar knows; it is kept as it is";
+        let Some(systems) = item.as_table_like() else {
+            self.problems.push(Problem {
+                key: OS.to_owned(),
+                message: "must hold [os.macos], [os.windows] or [os.linux] tables".into(),
+            });
+            return;
+        };
+        for (system, item) in systems.iter() {
+            let at = format!("{OS}.{system}");
+            if !SYSTEMS.contains(&system) {
+                self.problems.push(Problem {
+                    key: at,
+                    message: "is not a system Spellbar knows (macos, windows or linux); it is \
+                              kept as it is"
+                        .into(),
+                });
+                continue;
+            }
+            let Some(tables) = item.as_table_like() else {
+                self.problems.push(Problem {
+                    key: at,
+                    message: format!(
+                        "must be a table of settings tables, such as [{OS}.{system}.bar]"
+                    ),
+                });
+                continue;
+            };
+            for (name, item) in tables.iter() {
+                let Some(table) = item.as_table_like() else {
+                    self.problems.push(Problem {
+                        key: format!("{at}.{name}"),
+                        message: unknown.into(),
+                    });
+                    continue;
+                };
+                for (key, _) in table.iter() {
+                    if !keys::ALL.contains(&(name, key)) {
+                        self.problems.push(Problem {
+                            key: format!("{at}.{name}.{key}"),
+                            message: unknown.into(),
+                        });
+                    }
                 }
             }
         }
