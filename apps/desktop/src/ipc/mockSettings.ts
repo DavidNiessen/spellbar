@@ -8,10 +8,12 @@ import type {
   FallbackRow,
   FileIndexStatus,
   HotkeyMode,
+  HyperKeyStatus,
   Icon,
   LibrarySummary,
   PimStatus,
   Problem,
+  QuickKeyRow,
   SettingChange,
   Settings,
   SettingsState,
@@ -114,7 +116,15 @@ function initialGroups(): CommandGroup[] {
 const DEFAULT_SETTINGS: Settings = {
   general: { launchAtLogin: false, showInTray: true },
   appearance: { theme: "system", themeId: "spellbar.default", reduceMotion: false },
-  bar: { hotkey: "Alt+Space", popToRootAfter: 90 },
+  bar: {
+    hotkey: "Alt+Space",
+    popToRootAfter: 90,
+    size: "default",
+    compact: false,
+    searchHistory: true,
+    contextAwareness: true,
+  },
+  hyperKey: { enabled: false, key: "capsLock", quickPress: "escape" },
   fallbacks: { order: [], disabled: [] },
   clipboard: {
     history: true,
@@ -153,6 +163,13 @@ const KEYS: Record<SettingChange["setting"], string> = {
   themeId: "appearance.theme-id",
   hotkey: "bar.hotkey",
   popToRootAfter: "bar.pop-to-root-after",
+  barSize: "bar.size",
+  compactBar: "bar.compact",
+  searchHistory: "bar.search-history",
+  contextAwareness: "bar.context-awareness",
+  hyperKey: "hyper-key.enabled",
+  hyperTrigger: "hyper-key.key",
+  hyperQuickPress: "hyper-key.quick-press",
   fallbackOrder: "fallbacks.order",
   disabledFallbacks: "fallbacks.disabled",
   clipboardHistory: "clipboard.history",
@@ -266,6 +283,27 @@ function apply(settings: Settings, change: SettingChange): Settings {
       break;
     case "popToRootAfter":
       next.bar.popToRootAfter = change.value;
+      break;
+    case "barSize":
+      next.bar.size = change.value;
+      break;
+    case "compactBar":
+      next.bar.compact = change.value;
+      break;
+    case "searchHistory":
+      next.bar.searchHistory = change.value;
+      break;
+    case "contextAwareness":
+      next.bar.contextAwareness = change.value;
+      break;
+    case "hyperKey":
+      next.hyperKey.enabled = change.value;
+      break;
+    case "hyperTrigger":
+      next.hyperKey.key = change.value;
+      break;
+    case "hyperQuickPress":
+      next.hyperKey.quickPress = change.value;
       break;
     case "fallbackOrder":
       next.fallbacks.order = change.value;
@@ -455,6 +493,8 @@ export interface MockSettingsOptions {
   settings?: Partial<Settings>;
   /** Installed models, AI commands and how fast downloads go. */
   ai?: MockAiOptions;
+  /** Why the hyper key does not work while it is on, if it does not (BAR-14). */
+  hyperProblem?: Pick<HyperKeyStatus, "problem" | "permission">;
 }
 
 /** The in-memory settings backend for the browser preview, tests and screenshots. */
@@ -552,6 +592,7 @@ export function createMockSettingsBackend({
   latencyMs = 0,
   settings: overrides = {},
   ai: aiOptions = {},
+  hyperProblem,
 }: MockSettingsOptions = {}): SettingsBackend & {
   /** Simulates a hand edit of settings.toml: new values, problems or a syntax error. */
   handEdit(edit: { settings?: Settings; problems?: Problem[]; error?: string | null }): void;
@@ -615,6 +656,28 @@ export function createMockSettingsBackend({
     for (const listener of commandListeners) listener();
   };
   const allRows = () => groups.flatMap((group) => group.commands);
+  // Quick keys the mock suggests while the command has no alias and was not dismissed.
+  const quickKeys: QuickKeyRow[] = [
+    {
+      id: "apps:org.keepassxc.KeePassXC.desktop",
+      title: "KeePassXC",
+      subtitle: null,
+      icon: app("org.keepassxc.KeePassXC.desktop"),
+      alias: "ke",
+      typed: "keepass",
+      picks: 14,
+    },
+    {
+      id: "spellbar:emoji",
+      title: "Search Emoji & Symbols",
+      subtitle: null,
+      icon: glyph("smile"),
+      alias: "ses",
+      typed: "emoji",
+      picks: 9,
+    },
+  ];
+  const dismissedQuickKeys = new Set<string>();
   const findRow = (itemId: string) => {
     const found = allRows().find((candidate) => candidate.id === itemId);
     if (!found) throw { kind: "notFound", message: `Nothing found for “${itemId}”` };
@@ -675,6 +738,18 @@ export function createMockSettingsBackend({
         target.alias = trimmed;
       }
       queueMicrotask(announceCommands);
+    },
+    async quickKeySuggestions() {
+      await wait();
+      return quickKeys.filter(
+        (row) =>
+          !dismissedQuickKeys.has(row.id) &&
+          !allRows().some((candidate) => candidate.id === row.id && candidate.alias),
+      );
+    },
+    async dismissQuickKey(itemId) {
+      await wait();
+      dismissedQuickKeys.add(itemId);
     },
     async setHotkey(itemId, hotkey, mode: HotkeyMode) {
       await wait();
@@ -813,6 +888,18 @@ export function createMockSettingsBackend({
     },
     async resetAllRanking() {
       await wait();
+    },
+    async hyperKeyStatus() {
+      await wait();
+      if (!state.settings.hyperKey.enabled)
+        return { active: false, problem: null, permission: null };
+      return hyperProblem
+        ? { active: false, ...hyperProblem }
+        : { active: true, problem: null, permission: null };
+    },
+    async requestPermission(permission) {
+      await wait();
+      return { permission, granted: false, restartNeeded: false };
     },
     async extensionList() {
       await wait();

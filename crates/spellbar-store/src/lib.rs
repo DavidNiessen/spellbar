@@ -80,6 +80,7 @@
 mod arguments;
 mod clipboard;
 mod clock;
+mod context;
 mod error;
 mod frecency;
 mod history;
@@ -99,6 +100,7 @@ pub use clipboard::{
     NewClip, TEXT_FORMAT,
 };
 pub use clock::{Clock, ManualClock, SystemClock};
+pub use context::ContextEntry;
 pub use error::{Error, Result};
 pub use frecency::{
     FrecencyEntry, ItemUsage, MAX_PREFIX_CHARS, decay, normalize_query, query_prefixes,

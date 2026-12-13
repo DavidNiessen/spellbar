@@ -44,6 +44,8 @@ pub struct AppState {
     pub clipboard: Option<Arc<ClipboardService>>,
     /// Window commands and the switcher; told about the window in front when the bar opens.
     pub windows: Arc<WindowManager>,
+    /// The hyper key (BAR-14), started and stopped as the settings ask.
+    pub hyper: crate::hyper::HyperRuntime,
     /// The file index and its ignore file; `None` when the index could not start.
     pub files: Option<FilesRuntime>,
     /// The snippets file, keyword expansion and its watcher; `None` when the snippets file
@@ -100,6 +102,7 @@ impl std::fmt::Debug for AppState {
 
 impl AppState {
     /// Opens the store, builds the engine and starts loading providers in the background.
+    #[allow(clippy::too_many_lines)] // Every runtime, built once in the order they depend on.
     pub fn initialize(app: &AppHandle) -> Result<Self, Box<dyn std::error::Error>> {
         let data_dir = app.path().app_data_dir()?;
         std::fs::create_dir_all(&data_dir)?;
@@ -188,6 +191,7 @@ impl AppState {
             output,
             clipboard,
             windows,
+            hyper: crate::hyper::HyperRuntime::default(),
             files,
             snippets,
             quicklinks,

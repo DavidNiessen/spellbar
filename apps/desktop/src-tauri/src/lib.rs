@@ -15,6 +15,7 @@ mod client;
 mod clipboard;
 mod color_picker;
 mod commands;
+mod context;
 mod control;
 mod customize;
 mod desktop_widgets;
@@ -24,6 +25,7 @@ mod dictionary;
 mod error;
 mod files;
 mod hud;
+mod hyper;
 mod icons;
 mod ipc;
 mod links;
@@ -151,8 +153,14 @@ fn run(initial: Option<cli::Invocation>) {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("failed to start the Tauri application");
+        .build(tauri::generate_context!())
+        .expect("failed to start the Tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                // The hyper key's key goes back to what it was.
+                hyper::stop(app);
+            }
+        });
 }
 
 /// Carries over the folders, keys and login item an earlier name of the app left (see

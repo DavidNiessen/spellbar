@@ -26,6 +26,14 @@ export interface Appearance {
   themeId: string;
 }
 
+/** How the bar behaves, from the `[bar]` table of the settings file. */
+export interface BarPreferences {
+  /** Only the search field until there is something to show below it (BAR-11). */
+  compact: boolean;
+}
+
+export const DEFAULT_BAR_PREFERENCES: BarPreferences = { compact: false };
+
 /** Facts about the host, injected by the main process before the first paint. */
 export interface SpellbarEnv {
   view: View;
@@ -36,6 +44,8 @@ export interface SpellbarEnv {
   appearance: Appearance;
   /** The file of the theme in use when it is not built in, for the first paint. */
   themeSource: string | null;
+  /** The bar's preferences when the window was created. */
+  bar: BarPreferences;
   /** The settings page to open first (settings window only). */
   page: string | null;
   /** The placement a desktop widget's window shows. */
@@ -50,6 +60,7 @@ interface Injected {
   platform: Platform;
   vibrancy: boolean;
   appearance?: Appearance;
+  bar?: Partial<BarPreferences>;
   themeSource?: string | null;
   extra?: { page?: string | null; instance?: string | null } | null;
 }
@@ -80,6 +91,7 @@ export function readEnv(location: Location = window.location): SpellbarEnv {
       vibrancy: injected.vibrancy,
       appearance: { ...DEFAULT_APPEARANCE, ...injected.appearance },
       themeSource: injected.themeSource ?? null,
+      bar: barPreferences(injected.bar),
       page: injected.extra?.page ?? null,
       instance: injected.extra?.instance ?? null,
       host: "tauri",
@@ -103,10 +115,16 @@ export function readEnv(location: Location = window.location): SpellbarEnv {
       themeId: params.get("themeId") ?? DEFAULT_THEME_ID,
     },
     themeSource: null,
+    bar: { ...DEFAULT_BAR_PREFERENCES, compact: params.get("compact") === "1" },
     page: params.get("page"),
     instance: params.get("instance"),
     host: "browser",
   };
+}
+
+/** The bar's preferences from the settings, with defaults for what is missing. */
+export function barPreferences(bar: Partial<BarPreferences> | undefined): BarPreferences {
+  return { compact: bar?.compact ?? DEFAULT_BAR_PREFERENCES.compact };
 }
 
 function viewOf(pathname: string, asked: string | null): View {

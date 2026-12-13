@@ -86,3 +86,7 @@
     transform: translateY(6px);
   }
 }
+
+.footer[hidden] {
+  display: none;
+}

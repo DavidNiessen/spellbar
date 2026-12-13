@@ -61,6 +61,7 @@
 //! like every other item. Asynchronous providers (plugins) are not part of this crate yet.
 
 pub mod brand;
+mod context;
 mod customize;
 mod engine;
 mod form;
@@ -68,6 +69,7 @@ mod item;
 mod matching;
 mod provider;
 pub mod providers;
+pub mod quick_keys;
 pub mod ranking;
 mod response;
 mod scope;
@@ -77,6 +79,7 @@ pub mod views;
 /// The serialisable view and argument types shared with plugins.
 pub use spellbar_protocol as protocol;
 
+pub use context::{ContextApp, ContextKey, ContextRepository, SearchContext};
 pub use customize::{Customizations, Customizer, UserAction};
 pub use engine::{FallbackOrder, SearchEngine};
 pub use item::{Accessory, ActionSpec, ActionStyle, Icon, Item, ItemId, ItemKind};
@@ -84,6 +87,7 @@ pub use provider::{
     ActionContext, ActionError, ActionOutcome, Confirmation, Outcome, Provider, SectionKind,
     StaticProvider, ToastStyle,
 };
+pub use quick_keys::QuickKeySuggestion;
 pub use ranking::{MatchedField, RankingSettings, ScoreBreakdown, Weights};
 pub use response::{ScoredItem, SearchResponse, Section};
 pub use scope::{ScopeInfo, ScopeMatch, ScopeSpec, ScopeTarget, builtin_scopes};

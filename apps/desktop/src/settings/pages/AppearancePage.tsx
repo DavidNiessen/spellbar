@@ -17,7 +17,7 @@ import { duplicateTheme, type GalleryTheme, galleryThemes, themeText } from "../
 import { ThemeCard } from "../themes/ThemeCard";
 import { ThemeEditor } from "../themes/ThemeEditor";
 import styles from "../themes/themes.module.css";
-import type { Theme, ThemeFileState } from "../types";
+import type { BarSize, Theme, ThemeFileState } from "../types";
 import { useField } from "../useField";
 import { showStoreThemes } from "./StorePage";
 
@@ -25,6 +25,13 @@ const MODES: readonly { value: Theme; label: string; glyph: string }[] = [
   { value: "system", label: "System", glyph: "sun-moon" },
   { value: "light", label: "Light", glyph: "palette" },
   { value: "dark", label: "Dark", glyph: "moon" },
+];
+
+/** The bar's interface sizes (BAR-11), as wide as the design spec has them. */
+const SIZES: readonly { value: BarSize; label: string }[] = [
+  { value: "default", label: "Default" },
+  { value: "large", label: "Large" },
+  { value: "larger", label: "Larger" },
 ];
 
 const KIND_BADGE: Record<GalleryTheme["kind"], string | null> = {
@@ -41,6 +48,8 @@ export function AppearancePage() {
   const { backend, settings, openPage } = useSettings();
   const mode = useField("appearance.theme");
   const motion = useField("appearance.reduce-motion");
+  const size = useField("bar.size");
+  const compact = useField("bar.compact");
   const chosen = useField("appearance.theme-id");
   const [files, setFiles] = useState<ThemeFileState[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -146,6 +155,35 @@ export function AppearancePage() {
             checked={settings.appearance.reduceMotion}
             describedBy="appearance-motion-description"
             onChange={(value) => void motion.save({ setting: "reduceMotion", value })}
+          />
+        </SettingRow>
+      </Section>
+      <Section title="Bar">
+        <SettingRow
+          id="bar-size"
+          label="Interface Size"
+          description="Makes the whole bar larger, its text included."
+          problem={size.problem}
+        >
+          <Segmented
+            label="Interface Size"
+            value={settings.bar.size}
+            options={SIZES}
+            onChange={(value) => void size.save({ setting: "barSize", value })}
+          />
+        </SettingRow>
+        <SettingRow
+          id="compact-bar"
+          label="Compact Mode"
+          description="Shows only the search field until you type. Press ↓ to see your favorites and recent items."
+          controlId="appearance-compact"
+          problem={compact.problem}
+        >
+          <Switch
+            id="appearance-compact"
+            checked={settings.bar.compact}
+            describedBy="appearance-compact-description"
+            onChange={(value) => void compact.save({ setting: "compactBar", value })}
           />
         </SettingRow>
       </Section>

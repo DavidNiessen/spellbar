@@ -193,6 +193,17 @@ export interface BarModel {
   fail(message: string): void;
   /** Increases every time the bar is shown, so views can refocus and reset. */
   showCount: number;
+  /**
+   * Search history (BAR-12): while ↑ and ↓ go through earlier searches, the place of the one
+   * shown (0 the newest) and how many there are; `null` otherwise.
+   */
+  history: { index: number; count: number } | null;
+  /**
+   * Shows an earlier search (`older`) or a later one at root search, starting with the newest
+   * from an empty search; going later than the newest returns to the empty search. Returns
+   * whether there was one to go to.
+   */
+  recallHistory(older: boolean): boolean;
 }
 
 /** The item ID of a detail or form view's actions, which belong to no row. */
@@ -242,6 +253,9 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
   const rootAutomatic = useRef(true);
   /** When the query on screen first showed results, which starts its settle window. */
   const rootShownAt = useRef(0);
+  /** Earlier searches, newest first, read when the bar shows (BAR-12). */
+  const historyEntries = useRef<string[]>([]);
+  const [historyIndex, setHistoryIndex] = useState<number | null>(null);
 
   const top = stack.at(-1);
   const results = useMemo(() => flatResults(response), [response]);
@@ -329,6 +343,7 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
 
   const setQuery = useCallback(
     (next: string) => {
+      setHistoryIndex(null);
       setToast(null);
       setPanelOpen(false);
       presentedResults.current = false;
@@ -427,11 +442,13 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
       if (current.length) void backend.closeAllViews();
       return [];
     });
+    setHistoryIndex(null);
     resetRoot("");
   }, [backend, resetRoot]);
 
   const onShown = useEffectEvent(({ view: presented, search, reset }: BarShown) => {
     setLinkQuestion(null);
+    setHistoryIndex(null);
     if (search) {
       // A link, the command line or an item hotkey opened the bar at root search; it
       // replaces whatever was showing.
@@ -1101,6 +1118,45 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     [resetRoot],
   );
 
+  // Earlier searches (BAR-12), read whenever the bar shows: the last session may have added
+  // one, and the setting may have changed.
+  useEffect(() => {
+    if (phase !== "shown") return;
+    backend
+      .searchHistory()
+      .then((entries) => {
+        historyEntries.current = entries;
+      })
+      .catch(() => {});
+  }, [backend, phase]);
+
+  const recallHistory = useCallback(
+    (older: boolean): boolean => {
+      if (top) return false;
+      const entries = historyEntries.current;
+      const next = historyIndex === null ? (older ? 0 : -1) : historyIndex + (older ? 1 : -1);
+      if (historyIndex === null && (!older || rootQuery || scopeRef.current)) return false;
+      if (next >= entries.length) return historyIndex !== null;
+      setToast(null);
+      setPanelOpen(false);
+      if (next < 0) {
+        setHistoryIndex(null);
+        resetRoot("");
+        return true;
+      }
+      const text = entries[next] ?? "";
+      setHistoryIndex(next);
+      setRootQuery(text);
+      searchRoot(text);
+      return true;
+    },
+    [historyIndex, resetRoot, rootQuery, searchRoot, top],
+  );
+
+  // Going through history ends where a view opens.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the top view is the trigger.
+  useEffect(() => setHistoryIndex(null), [top?.id]);
+
   const [scopes, setScopes] = useState<ScopeInfo[]>([]);
   useEffect(() => {
     if (phase !== "shown") return;
@@ -1205,6 +1261,9 @@ export function useBar(backend: Backend, { startShown }: { startShown: boolean }
     applyOutcome,
     fail,
     showCount,
+    history:
+      historyIndex === null ? null : { index: historyIndex, count: historyEntries.current.length },
+    recallHistory,
   };
 }
 

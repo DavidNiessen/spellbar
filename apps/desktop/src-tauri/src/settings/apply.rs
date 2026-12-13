@@ -14,6 +14,31 @@ use super::SettingsChanged;
 use crate::state::AppState;
 use crate::{bar, hud, tray};
 
+/// The bar's size and compact mode, search history, context awareness and the hyper key.
+fn apply_bar(app: &AppHandle, state: &AppState, settings: &Settings, before: Option<&Settings>) {
+    let changed = |same: fn(&Settings, &Settings) -> bool| {
+        before.is_none_or(|before| !same(before, settings))
+    };
+    if changed(|a, b| a.bar.size == b.bar.size && a.bar.compact == b.bar.compact) {
+        bar::set_layout(app, settings.bar.size, settings.bar.compact);
+    }
+    if changed(|a, b| a.bar.search_history == b.bar.search_history)
+        && let Err(error) = state.engine.set_search_history(settings.bar.search_history)
+    {
+        log::warn!("could not forget the search history: {error}");
+    }
+    if changed(|a, b| a.bar.context_awareness == b.bar.context_awareness)
+        && let Err(error) = state
+            .engine
+            .set_context_awareness(settings.bar.context_awareness)
+    {
+        log::warn!("could not forget what was learned in contexts: {error}");
+    }
+    if changed(|a, b| a.hyper_key == b.hyper_key) {
+        state.hyper.apply(settings.hyper_key);
+    }
+}
+
 /// Applies the settings file as it is now. Does nothing before the app state exists.
 pub fn apply(app: &AppHandle) {
     let Some(state) = app.try_state::<AppState>() else {
@@ -37,6 +62,7 @@ pub fn apply(app: &AppHandle) {
             hud::show_failure(app, &message);
         }
     }
+    apply_bar(app, &state, &settings, before.as_ref());
     // The tray menu shows the hotkey.
     if changed(|a, b| {
         a.general.show_in_tray == b.general.show_in_tray && a.bar.hotkey == b.bar.hotkey

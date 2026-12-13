@@ -25,8 +25,8 @@ translucent, soft-cornered, sharp type, and motion that confirms rather than dec
 
 | Property | Value |
 | --- | --- |
-| Width | 760 px (Default), 840 px (Large), 920 px (Larger) |
-| Height | 480 px, fixed in the default mode so the window never resizes under the pointer; compact mode shows only the search bar until there is a query, then grows to fit the results (up to 480 px) |
+| Width | 760 px (Default), 840 px (Large), 920 px (Larger); the larger sizes zoom the whole bar, type and icons included, by the same factor (BAR-11) |
+| Height | 480 px at Default (scaled with the size), fixed so the window never resizes under the pointer; compact mode shows only the search bar (56 px) until there is a query (or ↓), then grows to the full height at once rather than to fit the results, so it does not resize again with every keystroke, and collapses when the query is cleared |
 | Position | horizontally centred, top edge at 22 % of the screen height |
 | Corner radius | 14 px panel, 8 px rows and controls |
 | List / detail split | 40 % / 60 % when a detail pane is shown |
@@ -67,7 +67,7 @@ reduce-motion setting.
 | --- | --- |
 | Bar appears | 120 ms, opacity 0 → 1, scale 0.98 → 1, ease-out `cubic-bezier(0.2, 0.8, 0.2, 1)` |
 | Bar hides | 90 ms, opacity 1 → 0, scale 1 → 0.99, ease-in |
-| Height change (compact mode only) | spring, stiffness 520, damping 42, animated on the native window; content never reflows mid-animation |
+| Height change (compact mode only) | spring, stiffness 520, damping 42, animated on the native window where it has a material of its own (macOS, Windows); on Linux the window takes its new size at once and the panel reveals or hides its lower part with a 240 ms clip (collapse: clip first, then shrink). Content never reflows mid-animation; instant with reduced motion |
 | Selection move | highlight slides between rows in 80 ms; instant when holding an arrow key |
 | Push view | new view slides in 12 px from the right with fade, 140 ms; pop reverses |
 | Action panel | 110 ms scale 0.96 → 1 from the bottom-right anchor |
@@ -90,6 +90,8 @@ above 100 items, and no animation may delay input handling.
 | Esc | Close the panel, clear the query, pop the view, then hide the bar |
 | ⌘Esc or Shift+Esc | Pop to root |
 | ↑ / ↓, Ctrl+N / Ctrl+P, Ctrl+J / Ctrl+K (optional) | Move selection |
+| ↑ on an empty query (from the first row; after the widget row when one is shown) | Previous searches, newest first; ↓ goes back toward the newest and past it to the empty query; editing ends it; the footer shows "Search History · n of m" (BAR-12) |
+| ↓ in compact mode, collapsed | Expand without typing |
 | ⌘↑ / ⌘↓ | Previous / next section |
 | Page Up / Page Down | Page through the list |
 | Tab | Next argument field; on a plain query, ask AI; in a form, next field (Shift+Tab: previous) |

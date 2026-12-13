@@ -1,4 +1,5 @@
 import { COPY_DEEP_LINK } from "../bar/model";
+import { type BarPreferences, DEFAULT_BAR_PREFERENCES } from "../env";
 import type { Backend } from "./backend";
 import { isHexColor, isMediaPath } from "./media";
 import { type MockCommand, type MockScripts, type MockView, mockCommands } from "./mockCommands";
@@ -225,6 +226,8 @@ function scored(item: Item, score: number, ranges: { start: number; end: number 
       frecency: null,
       usage: null,
       favorite: null,
+      context: null,
+      contextReason: null,
       matchedField: "title",
       aliasExact: false,
       titleExact: false,
@@ -401,6 +404,10 @@ export interface MockOptions {
   widgets?: WidgetPlacement[];
   /** Desktop widgets and the dock. */
   widgetLayout?: Omit<MockWidgetLayout, "row">;
+  /** The bar's preferences from the settings file. */
+  bar?: Partial<BarPreferences>;
+  /** Searches the user ran before, newest first (BAR-12). */
+  history?: string[];
 }
 
 /** Creates the in-memory backend. */
@@ -409,7 +416,13 @@ export function createMockBackend({
   favorites = [],
   widgets: initialWidgets = [],
   widgetLayout = {},
+  bar: initialBar = {},
+  history: initialHistory = [],
 }: MockOptions = {}): Backend & {
+  /** Every request to expand (`true`) or collapse the bar in compact mode, in order. */
+  expansions(): { expanded: boolean; animate: boolean }[];
+  /** Simulates a change of the bar's preferences in the settings file. */
+  setBarPreferences(preferences: Partial<BarPreferences>): void;
   /** Number of views the UI has open, to check that it closes them. */
   openViews(): number;
   /** The pages the settings window was opened at, in order (`null`: its last page). */
@@ -505,6 +518,10 @@ export function createMockBackend({
   const questions = new Map<number, (choice: string | null) => void>();
   let lastQuestionId = 0;
   const settingsOpened: (string | null)[] = [];
+  const expansions: { expanded: boolean; animate: boolean }[] = [];
+  let barPreferences: BarPreferences = { ...DEFAULT_BAR_PREFERENCES, ...initialBar };
+  const barListeners = new Set<(preferences: BarPreferences) => void>();
+  let history = [...initialHistory];
   const recent: string[] = [];
   const scripts: MockScripts = { output: [], running: false, inline: "Sunny, 21°" };
   const commands: MockCommand[] = mockCommands(scripts);
@@ -761,7 +778,15 @@ export function createMockBackend({
           text: `spellbar://commands/${encodeURIComponent(provider ?? "")}/${encodeURIComponent(key.join(":"))}${query}`,
         });
       }
-      return runActionMock(request);
+      const outcome = await runActionMock(request);
+      // Like the engine, remember what was searched once the action went through.
+      const query = request.query.trim();
+      if (query && outcome.type !== "confirm" && !request.actionId.startsWith("user."))
+        history = [query, ...history.filter((entry) => entry !== query)];
+      return outcome;
+    },
+    async searchHistory() {
+      return [...history];
     },
     async rememberedArguments(itemId) {
       return rememberedValues.get(itemId) ?? [];
@@ -816,6 +841,15 @@ export function createMockBackend({
     },
     async hideBar() {
       hideWindow();
+    },
+    async setBarExpanded(expanded, animate) {
+      expansions.push({ expanded, animate });
+    },
+    onBarPreferencesChanged: (listener) => listen(barListeners, listener),
+    expansions: () => [...expansions],
+    setBarPreferences(next) {
+      barPreferences = { ...barPreferences, ...next };
+      for (const listener of barListeners) listener(barPreferences);
     },
     async hudDone() {},
     onPickerStarted(listener) {

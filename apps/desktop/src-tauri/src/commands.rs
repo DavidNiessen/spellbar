@@ -176,6 +176,16 @@ fn copy_deep_link(
     Ok(ActionOutcome::CopyText { text: link })
 }
 
+/// Most searches ↑ goes back through (BAR-12).
+const HISTORY_LIMIT: usize = 100;
+
+/// The searches the user ran from root search, newest first, for ↑ on an empty search
+/// (BAR-12); empty while search history is off.
+#[tauri::command]
+pub async fn search_history(state: State<'_, AppState>) -> Result<Vec<String>, CommandError> {
+    Ok(state.engine.search_history(HISTORY_LIMIT))
+}
+
 /// The values an item's inline arguments last ran with, to prefill its fields.
 #[tauri::command]
 pub async fn remembered_arguments(
@@ -432,6 +442,17 @@ pub async fn reset_ranking(
 )]
 pub fn hide_bar(app: AppHandle) {
     bar::hide(&app);
+}
+
+/// In compact mode, shows the whole bar or only its search field (BAR-11); `animate` moves the
+/// window's edge with a spring, for platforms whose window material the page cannot animate.
+#[tauri::command]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects the handle by value"
+)]
+pub fn set_bar_expanded(app: AppHandle, expanded: bool, animate: bool) {
+    bar::set_expanded(&app, expanded, animate);
 }
 
 /// How the bar is showing: `None` while it is hidden. The UI asks once it listens for

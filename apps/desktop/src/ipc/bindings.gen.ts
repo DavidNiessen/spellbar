@@ -84,6 +84,21 @@ export const commands = {
 	/** Hides the bar. The UI calls this after its hide animation. */
 	hideBar: (options?: InvokeOptions) => __TAURI_INVOKE<void>("hide_bar", undefined, options),
 	/**
+	 * In compact mode, shows the whole bar or only its search field (BAR-11); `animate` moves the
+	 * window's edge with a spring, for platforms whose window material the page cannot animate.
+	 */
+	setBarExpanded: (expanded: boolean, animate: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_bar_expanded", { expanded, animate }, options),
+	/**
+	 * The searches the user ran from root search, newest first, for ↑ on an empty search
+	 * (BAR-12); empty while search history is off.
+	 */
+	searchHistory: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("search_history", undefined, options),
+	/**
+	 * Whether the hyper key works (BAR-14). Asked again every few seconds while the setting is
+	 * shown, which also starts it once a missing permission was granted.
+	 */
+	hyperKeyStatus: (options?: InvokeOptions) => __TAURI_INVOKE<HyperKeyStatus_Serialize>("hyper_key_status", undefined, options),
+	/**
 	 * How the bar is showing: `None` while it is hidden. The UI asks once it listens for
 	 * [`crate::ipc::BarShown`], because the bar can be shown (by `spellbar toggle`, a link, an
 	 * early hotkey press or a typed snippet keyword) before its page has loaded, and that event
@@ -127,6 +142,10 @@ export const commands = {
 	setCommandHotkey: (itemId: string, hotkey: string | null, mode: HotkeyMode, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_command_hotkey", { itemId, hotkey, mode }, options),
 	/** Shows or hides an item in root search. */
 	setCommandEnabled: (itemId: string, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_command_enabled", { itemId, enabled }, options),
+	/** The quick keys worth suggesting now, most used items first (BAR-16). */
+	quickKeySuggestions: (options?: InvokeOptions) => __TAURI_INVOKE<QuickKeyRow_Serialize[]>("quick_key_suggestions", undefined, options),
+	/** Stops suggesting a quick key for an item, until ranking is reset (BAR-16). */
+	dismissQuickKey: (itemId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("dismiss_quick_key", { itemId }, options),
 	/** The fallback list (BAR-7) as the settings file orders it. */
 	fallbackList: (options?: InvokeOptions) => __TAURI_INVOKE<FallbackList_Serialize>("fallback_list", undefined, options),
 	/** How many clips the history holds and whether it records copies. */
@@ -1229,6 +1248,17 @@ export type Bar = {
 	 *  starts over (BAR-10).
 	 */
 	popToRootAfter: number | null,
+	/**  How large the bar is drawn (BAR-11). */
+	size: BarSize,
+	/**  Show only the search field until there is something to show below it (BAR-11). */
+	compact: boolean,
+	/**  Remember searches for ↑ on an empty search (BAR-12). */
+	searchHistory: boolean,
+	/**
+	 *  Learn which items are picked in which application, web site, repository or with a
+	 *  selection, and rank and suggest by it (BAR-15).
+	 */
+	contextAwareness: boolean,
 };
 
 /**  The bar was hidden, by the user or because it lost focus. */
@@ -1282,6 +1312,15 @@ export type BarShown_Serialize = {
 	 */
 	reset: boolean,
 };
+
+/**  How large the bar is drawn (BAR-11): its window and everything in it, text included. */
+export type BarSize = 
+/**  760 by 480 logical pixels. */
+"default" | 
+/**  840 pixels wide, everything about a tenth larger. */
+"large" | 
+/**  920 pixels wide, everything about a fifth larger. */
+"larger";
 
 /**  A browser profile Spellbar reads bookmarks from. */
 export type BrowserSource = BrowserSource_Serialize | BrowserSource_Deserialize;
@@ -3061,6 +3100,57 @@ export type HudMessage = {
 	failed: boolean,
 };
 
+/**  The hyper key (BAR-14). */
+export type HyperKeySettings = {
+	/**  Turn the key into the hyper key. */
+	enabled: boolean,
+	/**  The key. */
+	key: HyperTriggerKey,
+	/**  What a quick press alone does. */
+	quickPress: HyperQuickPress,
+};
+
+/**  Whether the hyper key works, for the settings window. */
+export type HyperKeyStatus = HyperKeyStatus_Serialize | HyperKeyStatus_Deserialize;
+
+/**  Whether the hyper key works, for the settings window. */
+export type HyperKeyStatus_Deserialize = {
+	/**  It is on and works. */
+	active: boolean,
+	/**  Why it does not work, for the user; `None` when it works or is off. */
+	problem?: string | null,
+	/**  The permission it waits for, to offer granting it. */
+	permission?: PermissionKind | null,
+};
+
+/**  Whether the hyper key works, for the settings window. */
+export type HyperKeyStatus_Serialize = {
+	/**  It is on and works. */
+	active: boolean,
+	/**  Why it does not work, for the user; `None` when it works or is off. */
+	problem: string | null,
+	/**  The permission it waits for, to offer granting it. */
+	permission: PermissionKind | null,
+};
+
+/**  What pressing the hyper key alone, briefly, does (BAR-14). */
+export type HyperQuickPress = 
+/**  Nothing. */
+"none" | 
+/**  Escape. */
+"escape";
+
+/**  The key that becomes the hyper key (BAR-14). */
+export type HyperTriggerKey = 
+/**  Caps Lock. */
+"capsLock" | 
+/**  The right Control key. */
+"rightControl" | 
+/**  The right Option (Alt) key. */
+"rightAlt" | 
+/**  The right Command (Windows, Super) key. */
+"rightMeta";
+
 /**  How to draw an item's icon. The UI resolves each variant to an image. */
 export type Icon = 
 /**  No icon; the UI shows the default for the item's kind. */
@@ -4295,6 +4385,45 @@ export type ProvidersState_Serialize = {
 	error: string | null,
 };
 
+/**  A short alias Spellbar suggests for an item the user often finds by typing (BAR-16). */
+export type QuickKeyRow = QuickKeyRow_Serialize | QuickKeyRow_Deserialize;
+
+/**  A short alias Spellbar suggests for an item the user often finds by typing (BAR-16). */
+export type QuickKeyRow_Deserialize = {
+	/**  Item ID. */
+	id: string,
+	/**  Title. */
+	title: string,
+	/**  The line under the title in the bar. */
+	subtitle?: string | null,
+	/**  Icon. */
+	icon: Icon,
+	/**  The suggested alias. */
+	alias: string,
+	/**  What the user usually types to find the item. */
+	typed: string,
+	/**  How many times the user picked it. */
+	picks: number,
+};
+
+/**  A short alias Spellbar suggests for an item the user often finds by typing (BAR-16). */
+export type QuickKeyRow_Serialize = {
+	/**  Item ID. */
+	id: string,
+	/**  Title. */
+	title: string,
+	/**  The line under the title in the bar. */
+	subtitle: string | null,
+	/**  Icon. */
+	icon: Icon,
+	/**  The suggested alias. */
+	alias: string,
+	/**  What the user usually types to find the item. */
+	typed: string,
+	/**  How many times the user picked it. */
+	picks: number,
+};
+
 export type Range<T> = {
 	start: T,
 	end: T,
@@ -4449,7 +4578,13 @@ export type ScopeMatch_Serialize = {
  *  How a result's score came about, for the "why is this first?" view. The numeric
  *  components add up to the score.
  */
-export type ScoreBreakdown = {
+export type ScoreBreakdown = ScoreBreakdown_Serialize | ScoreBreakdown_Deserialize;
+
+/**
+ *  How a result's score came about, for the "why is this first?" view. The numeric
+ *  components add up to the score.
+ */
+export type ScoreBreakdown_Deserialize = {
 	/**  Points for an exact or prefix alias match. */
 	alias: number | null,
 	/**  Points for the title match, including exact, prefix, acronym and length adjustments. */
@@ -4464,6 +4599,51 @@ export type ScoreBreakdown = {
 	usage: number | null,
 	/**  Points for being a favorite. */
 	favorite: number | null,
+	/**  Points for being picked before in the current context (BAR-15). */
+	context: number | null,
+	/**  The context those points come from, such as "in Firefox". */
+	contextReason?: string | null,
+	/**  Which text matched. */
+	matchedField: MatchedField,
+	/**  The query equals the alias. */
+	aliasExact: boolean,
+	/**  The title equals the query. */
+	titleExact: boolean,
+	/**  The title starts with the query. */
+	titlePrefix: boolean,
+	/**  Every query word starts a later word of the title. */
+	titleWordPrefix: boolean,
+	/**  The query matched the title's word initials. */
+	acronym: boolean,
+	/**  Decayed number of times the item was picked for this query prefix. */
+	learnedSelections: number | null,
+	/**  Decayed number of times the item was picked with any query. */
+	totalSelections: number | null,
+};
+
+/**
+ *  How a result's score came about, for the "why is this first?" view. The numeric
+ *  components add up to the score.
+ */
+export type ScoreBreakdown_Serialize = {
+	/**  Points for an exact or prefix alias match. */
+	alias: number | null,
+	/**  Points for the title match, including exact, prefix, acronym and length adjustments. */
+	title: number | null,
+	/**  Points for a keyword match. */
+	keywords: number | null,
+	/**  Points for a subtitle match. */
+	subtitle: number | null,
+	/**  Points learned for this query prefix. */
+	frecency: number | null,
+	/**  Points from global usage. */
+	usage: number | null,
+	/**  Points for being a favorite. */
+	favorite: number | null,
+	/**  Points for being picked before in the current context (BAR-15). */
+	context: number | null,
+	/**  The context those points come from, such as "in Firefox". */
+	contextReason: string | null,
 	/**  Which text matched. */
 	matchedField: MatchedField,
 	/**  The query equals the alias. */
@@ -4495,7 +4675,7 @@ export type ScoredItem_Deserialize = {
 	/**  Combined score; higher is better. 0 for empty-state items. */
 	score: number | null,
 	/**  How the score came about. */
-	explanation: ScoreBreakdown,
+	explanation: ScoreBreakdown_Deserialize,
 	/**
 	 *  Parts of the title to highlight, as half-open ranges of Unicode scalar values (chars),
 	 *  sorted and non-overlapping. In JavaScript, index `Array.from(title)`. Each range covers
@@ -4514,7 +4694,7 @@ export type ScoredItem_Serialize = {
 	/**  Combined score; higher is better. 0 for empty-state items. */
 	score: number | null,
 	/**  How the score came about. */
-	explanation: ScoreBreakdown,
+	explanation: ScoreBreakdown_Serialize,
 	/**
 	 *  Parts of the title to highlight, as half-open ranges of Unicode scalar values (chars),
 	 *  sorted and non-overlapping. In JavaScript, index `Array.from(title)`. Each range covers
@@ -4634,6 +4814,8 @@ export type SectionKind =
 "topResult" | 
 /**  Pinned items (empty state). */
 "favorites" | 
+/**  Items the user picks in the current context (empty state, BAR-15). */
+"suggested" | 
 /**  Recently used items (empty state). */
 "recent" | 
 /**  Applications. */
@@ -4771,6 +4953,20 @@ export type SettingChange =
 { setting: "hotkey"; value: string } | 
 /**  Seconds before the bar starts over. */
 { setting: "popToRootAfter"; value: number | null } | 
+/**  How large the bar is drawn. */
+{ setting: "barSize"; value: BarSize } | 
+/**  Compact mode. */
+{ setting: "compactBar"; value: boolean } | 
+/**  Remember searches. */
+{ setting: "searchHistory"; value: boolean } | 
+/**  Rank by context. */
+{ setting: "contextAwareness"; value: boolean } | 
+/**  Turn the hyper key on. */
+{ setting: "hyperKey"; value: boolean } | 
+/**  The key that becomes the hyper key. */
+{ setting: "hyperTrigger"; value: HyperTriggerKey } | 
+/**  What a quick press of the hyper key does. */
+{ setting: "hyperQuickPress"; value: HyperQuickPress } | 
 /**  Fallbacks, in order. */
 { setting: "fallbackOrder"; value: string[] } | 
 /**  Fallbacks turned off. */
@@ -4846,6 +5042,8 @@ export type Settings = {
 	appearance: Appearance,
 	/**  The bar. */
 	bar: Bar,
+	/**  The hyper key. */
+	hyperKey: HyperKeySettings,
 	/**  Fallback commands. */
 	fallbacks: Fallbacks,
 	/**  Clipboard history. */

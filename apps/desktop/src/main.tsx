@@ -22,6 +22,7 @@ const backend: Backend =
     : createMockBackend({
         latencyMs: 20,
         favorites: ["apps:terminal", "apps:web-browser"],
+        bar: env.bar,
         widgets: [
           { instance: "w1", widget: "builtin:clock", size: "small" },
           { instance: "w2", widget: "builtin:calendar", size: "medium" },
@@ -86,6 +87,7 @@ createRoot(container).render(
         platform={env.platform}
         vibrancy={env.vibrancy}
         startShown={env.host === "browser"}
+        preferences={env.bar}
       />
     )}
   </StrictMode>,

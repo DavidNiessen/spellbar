@@ -7,6 +7,7 @@ import { useSettings } from "../context";
 import { rowAnchor, Switch } from "../controls";
 import type { CommandGroup, CommandRow } from "../types";
 import styles from "./pages.module.css";
+import { QuickKeys } from "./QuickKeys";
 
 /** Lower case without accents. */
 const fold = (text: string) =>
@@ -67,6 +68,7 @@ export function CommandsPage() {
         Give commands an alias to find them by a short name, a hotkey to run them from any app, or
         hide the ones you never use. Everything here is saved in <code>commands.toml</code>.
       </p>
+      <QuickKeys />
       <label className={styles.filter}>
         <Search size={15} aria-hidden="true" />
         <input

@@ -17,7 +17,7 @@ pub struct Usage {
 pub struct DataUsage {
     /// Clips and their content.
     pub clipboard: Usage,
-    /// What ranking learned: picks per query prefix and per item.
+    /// What ranking learned: picks per query prefix, per item and per context.
     pub frecency: Usage,
     /// Searches typed in root search.
     pub search_history: Usage,
@@ -53,6 +53,10 @@ impl Store {
         )?;
         let items =
             usage("SELECT COUNT(*), COALESCE(SUM(length(item_id) + 16), 0) FROM item_usage")?;
+        let contexts = usage(
+            "SELECT COUNT(*), COALESCE(SUM(length(context) + length(item_id) + 16), 0) \
+             FROM context_usage",
+        )?;
         let search_history =
             usage("SELECT COUNT(*), COALESCE(SUM(length(query) + 8), 0) FROM search_history")?;
         let arguments = usage(
@@ -75,8 +79,8 @@ impl Store {
                 bytes: clips.bytes + content.bytes,
             },
             frecency: Usage {
-                rows: prefixes.rows,
-                bytes: prefixes.bytes + items.bytes,
+                rows: prefixes.rows + contexts.rows,
+                bytes: prefixes.bytes + items.bytes + contexts.bytes,
             },
             search_history,
             arguments,

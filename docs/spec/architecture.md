@@ -410,6 +410,39 @@ schema and audited with the client's name.
 Frecency is stored per (query prefix, item) with exponential decay, so typing "te" learns
 "Terminal" separately from "Text Editor".
 
+**Context** (BAR-15). Each time the bar opens from hidden, the app reads a `SearchContext`
+for the engine (`SearchEngine::set_context`): the frontmost application and, within a 40 ms
+budget before the bar takes the focus, whether text is selected (`selected_text` with
+`Fallback::Never`; only the yes/no is kept). On a background thread it then reads the front
+window's title and tells from it the web site (matched against the browser history the
+browsers provider reads, when the front app is a browser) or the git repository (a project
+folder name of the developer provider as a whole word of the title), and refreshes the results
+(`ResultsChanged`). Nothing asks the browser or the editor, so no permission is needed beyond
+the selection's. The context becomes keys, most specific first (`repo:<path>`,
+`host:<host>`, `selection`, `app:<id>`); every pick is learned under each key in the store's
+`context_usage` table (decayed like frecency). Ranking adds `context` points, `24 · s / (s +
+2)` with `s` the decayed picks under the item's strongest key, and names that key in the
+breakdown (`contextReason`, "in Firefox"). The empty state lists items picked at least twice
+under a key (and not faded below 0.5) in a **Suggested** section after the favorites, titled
+by the strongest key ("Suggested in the spellbar repository"). `[bar] context-awareness =
+false` stops reading and learning and clears `context_usage`; resetting ranking clears it
+too. The browser URL itself is never read: a page the history does not have yet, or a private
+window, is not recognised.
+
+**Search history** (BAR-12). Picks with a non-empty query push the query to
+`search_history` (newest wins, 500 kept). The bar fetches the newest 100 when it shows and
+walks them on ↑/↓ itself. `[bar] search-history = false` stops recording and clears it.
+
+**Quick Keys** (BAR-16). `SearchEngine::quick_key_suggestions` looks at items picked at least
+five times (`item_usage`) that have no alias and were not dismissed
+(`dismissed_quick_keys`). The typical query is the longest learned prefix at least half of
+the picks went through; when it is three or more characters, the first candidate shorter than
+it that collides with nothing is suggested: the title's word initials, then its first two and
+three letters. A candidate collides with an alias in effect when one starts the other, and
+with a scope keyword it equals. Settings › Commands lists the suggestions; accepting saves an
+ordinary alias through `commands.toml` with the usual conflict check, dismissing records the
+item until ranking is reset.
+
 6. **Fallbacks** (BAR-7) are listed after the results of every query under "Use “…” with"
    and run with the query as their argument. The user chooses and orders them in
    `settings.toml` (`[fallbacks] order` and `disabled`, item IDs): listed items come first,
@@ -516,7 +549,8 @@ optional OS permissions request them lazily with a deep link to the right settin
 
 | Service | macOS | Windows | Linux X11 | Linux Wayland |
 | --- | --- | --- | --- | --- |
-| Global hotkey | Carbon hot keys; event tap for double-tap and Hyper | `RegisterHotKey`; low-level hook for Win-key combos and Hyper | `XGrabKey` | GlobalShortcuts desktop portal; fallback `spellbar toggle` bound in the compositor |
+| Global hotkey | Carbon hot keys; event tap for double-tap | `RegisterHotKey`; low-level hook for Win-key combos | `XGrabKey` | GlobalShortcuts desktop portal; fallback `spellbar toggle` bound in the compositor |
+| Hyper key (BAR-14) | `hidutil` maps the key to F18 while Spellbar runs (restored on exit); an active event tap swallows F18 and sets ⌃⌥⇧⌘ on other keys while it is held; quick press posts Esc | Low-level keyboard hook swallows the key and `SendInput`s the four modifiers (marked as Spellbar's own); a masking key keeps a lone Win from opening Start | The key's keysyms and modifier mapping are cleared while it is on (restored on exit, re-applied after other clients change the mapping); XRecord watches its presses, XTEST sends the modifiers | Not possible: no protocol lets a client watch or remap keys; the setting says so and suggests a system-level remapper |
 | Overlay window | Non-activating panel at status level, all Spaces | Tool window, topmost | Override-redirect | `wlr-layer-shell` where available; GNOME companion extension otherwise |
 | Translucency | Native vibrancy | Mica (11) / acrylic (10) | Compositor blur hint | Compositor blur via layer rules |
 | Clipboard watch | Change-count polling (250 ms) | Sequence-number polling (250 ms) | XFixes selection events | Through Xwayland for now; `ext-data-control-v1` / `wlr-data-control` next |

@@ -3,17 +3,20 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
 use spellbar_protocol::ArgumentKind;
-use spellbar_store::{FrecencyEntry, Store, decay, normalize_query};
+use spellbar_store::{ContextEntry, FrecencyEntry, Store, decay, normalize_query};
 
 use crate::Result;
+use crate::context::{ContextKey, SearchContext};
 use crate::customize::{self, Customizations, Customizer, ItemState, UserAction};
 use crate::item::{Item, ItemId, ItemKind};
 use crate::matching::{Candidate, Ctx, Entry, Index, SCRATCH, Scratch, self_score};
 use crate::provider::{ActionContext, ActionError, ActionOutcome, Provider, SectionKind};
+use crate::quick_keys::{self, QuickKeySuggestion};
 use crate::ranking::{RankingSettings, ScoreBreakdown};
 use crate::response::{ScoredItem, SearchResponse, Section};
 use crate::scope::{self, ScopeInfo, ScopeMatch, ScopeSpec, ScopeTarget};
@@ -22,6 +25,17 @@ use crate::views::ViewHost;
 
 /// Score given to inline answers, which always come first.
 const ANSWER_SCORE: f64 = 10_000.0;
+
+/// Most items in the empty state's "Suggested" section (BAR-15).
+const SUGGESTED_LIMIT: usize = 4;
+
+/// Picks in a context (counted, not decayed) before an item is suggested in it: one pick
+/// may be chance, two are a habit.
+const SUGGESTED_MIN_PICKS: u32 = 2;
+
+/// Decayed picks below which an item is no longer suggested: about two weeks without a
+/// pick with the default half-life.
+const SUGGESTED_MIN_SCORE: f64 = 0.5;
 
 /// Root search over registered [`Provider`]s.
 ///
@@ -43,6 +57,12 @@ pub struct SearchEngine {
     views: ViewHost,
     /// Carries out the actions that change favorites, aliases and hotkeys.
     customizer: RwLock<Option<Arc<dyn Customizer>>>,
+    /// Whether searches the user ran are remembered for ↑ (BAR-12).
+    history: AtomicBool,
+    /// Whether ranking learns and uses the context the bar opened in (BAR-15).
+    context_aware: AtomicBool,
+    /// The context the bar opened in last.
+    context: RwLock<SearchContext>,
 }
 
 impl fmt::Debug for SearchEngine {
@@ -116,6 +136,9 @@ impl SearchEngine {
             fallbacks: Mutex::new(Vec::new()),
             views,
             customizer: RwLock::new(None),
+            history: AtomicBool::new(true),
+            context_aware: AtomicBool::new(true),
+            context: RwLock::new(SearchContext::default()),
         }
     }
 
@@ -546,6 +569,11 @@ impl SearchEngine {
             .map(|e: &FrecencyEntry| (e.item_id.as_str(), e.score))
             .collect();
         let usage = read(&self.usage);
+        let (context_labels, context) = self.context_picks();
+        let context: HashMap<&str, (f64, usize)> = context
+            .iter()
+            .map(|(id, picks)| (id.as_str(), *picks))
+            .collect();
         let pattern = Pattern::new(
             &query.text,
             CaseMatching::Smart,
@@ -564,6 +592,8 @@ impl SearchEngine {
                 self_score,
                 frecency: &frecency,
                 usage: &usage,
+                context: &context,
+                context_labels: &context_labels,
                 now: self.store.now(),
                 half_life_ms: half_life_ms(&self.store),
             };
@@ -734,9 +764,10 @@ impl SearchEngine {
         found
     }
 
-    /// What the bar shows before anything is typed: favorites in their order, then recently
-    /// used items, newest first, without the favorites. Items that no provider knows (an
-    /// uninstalled app) are skipped.
+    /// What the bar shows before anything is typed: favorites in their order, then what the
+    /// user picks in the current context (BAR-15), then recently used items, newest first,
+    /// without the ones above. Items that no provider knows (an uninstalled app) are
+    /// skipped.
     pub fn empty_state(&self) -> SearchResponse {
         let settings = self.settings();
         let providers = read(&self.providers).clone();
@@ -771,11 +802,45 @@ impl SearchEngine {
             });
         }
 
+        // What the user picks in this context, explained like a search result's context
+        // points, under a heading that names the strongest context.
+        let mut suggested_ids: Vec<ItemId> = Vec::new();
+        let mut suggested_title = None;
+        let suggested: Vec<ScoredItem> = self
+            .suggestions()
+            .into_iter()
+            .filter(|(id, _, _)| !favorites.contains(id))
+            .filter_map(|(id, picks, label)| {
+                let (item, entry) = lookup(&id).filter(|(_, entry)| !entry.disabled)?;
+                suggested_title.get_or_insert_with(|| format!("Suggested {label}"));
+                suggested_ids.push(id);
+                let explanation = ScoreBreakdown {
+                    context: settings.weights.context_points(picks),
+                    context_reason: Some(label),
+                    ..ScoreBreakdown::default()
+                };
+                Some(result(item, entry, explanation, Vec::new(), decor))
+            })
+            .take(SUGGESTED_LIMIT)
+            .collect();
+        suggested_ids.truncate(suggested.len());
+        if let Some(title) = suggested_title.filter(|_| !suggested.is_empty()) {
+            sections.push(Section {
+                kind: SectionKind::Suggested,
+                title,
+                items: suggested,
+            });
+        }
+
         let limit = settings.recent_limit;
         if limit > 0 {
             let recent = self
                 .store
-                .recent_items(limit.saturating_mul(2).saturating_add(favorites.len()))
+                .recent_items(
+                    limit
+                        .saturating_mul(2)
+                        .saturating_add(favorites.len() + suggested_ids.len()),
+                )
                 .unwrap_or_else(|err| {
                     log::warn!("cannot read recent items: {err}");
                     Vec::new()
@@ -783,7 +848,7 @@ impl SearchEngine {
             let recent_items: Vec<ScoredItem> = recent
                 .into_iter()
                 .map(|usage| ItemId::from(usage.item_id))
-                .filter(|id| !favorites.contains(id))
+                .filter(|id| !favorites.contains(id) && !suggested_ids.contains(id))
                 .filter_map(|id| lookup(&id))
                 .filter(|(_, entry)| !entry.disabled)
                 .take(limit)
@@ -812,7 +877,17 @@ impl SearchEngine {
         // Normalise like `search` does, so NFD input learns the same prefixes.
         let query = PreparedQuery::new(query).text;
         self.store.record_selection(&query, item_id.as_str())?;
-        self.store.push_history(&query)?;
+        if self.history.load(AtomicOrdering::Relaxed) {
+            self.store.push_history(&query)?;
+        }
+        if self.context_aware.load(AtomicOrdering::Relaxed) {
+            let keys: Vec<String> = read(&self.context)
+                .keys()
+                .into_iter()
+                .map(|key| key.key)
+                .collect();
+            self.store.record_context(&keys, item_id.as_str())?;
+        }
         let now = self.store.now();
         let half_life = half_life_ms(&self.store);
         let mut usage = write(&self.usage);
@@ -824,6 +899,223 @@ impl SearchEngine {
             now.max(entry.1),
         );
         Ok(())
+    }
+
+    /// Remembers searches for ↑ on an empty search from now on, or stops (BAR-12). Turning it
+    /// off also forgets the searches remembered so far.
+    pub fn set_search_history(&self, on: bool) -> Result<()> {
+        let was = self.history.swap(on, AtomicOrdering::Relaxed);
+        if was && !on {
+            self.store.clear_history()?;
+        }
+        Ok(())
+    }
+
+    /// The searches the user ran, newest first, at most `limit`; none while search history
+    /// is off (BAR-12).
+    pub fn search_history(&self, limit: usize) -> Vec<String> {
+        if !self.history.load(AtomicOrdering::Relaxed) {
+            return Vec::new();
+        }
+        self.store.history(limit).map_or_else(
+            |err| {
+                log::warn!("cannot read the search history: {err}");
+                Vec::new()
+            },
+            |entries| entries.into_iter().map(|entry| entry.query).collect(),
+        )
+    }
+
+    /// Tells the engine what the user was doing when the bar opened (BAR-15): picks from now
+    /// on are learned in this context, and items picked in it before rank higher and are
+    /// suggested in the empty state. Ignored while context awareness is off.
+    pub fn set_context(&self, context: SearchContext) {
+        if self.context_aware.load(AtomicOrdering::Relaxed) {
+            *write(&self.context) = context;
+        }
+    }
+
+    /// Whether context awareness is on (BAR-15): only then is the context worth reading.
+    pub fn context_awareness(&self) -> bool {
+        self.context_aware.load(AtomicOrdering::Relaxed)
+    }
+
+    /// The context the bar opened in last; empty while context awareness is off.
+    pub fn context(&self) -> SearchContext {
+        read(&self.context).clone()
+    }
+
+    /// Turns context awareness on or off (BAR-15). Turning it off also forgets the current
+    /// context and everything learned in contexts.
+    pub fn set_context_awareness(&self, on: bool) -> Result<()> {
+        let was = self.context_aware.swap(on, AtomicOrdering::Relaxed);
+        if was && !on {
+            *write(&self.context) = SearchContext::default();
+            self.store.clear_contexts()?;
+        }
+        Ok(())
+    }
+
+    /// The labels of the current context's keys, and per item the picks under the key it was
+    /// picked most under with the index of that key's label. Empty while context awareness
+    /// is off or nothing is known about the context.
+    fn context_picks(&self) -> (Vec<String>, HashMap<String, (f64, usize)>) {
+        let keys = read(&self.context).keys();
+        if keys.is_empty() || !self.context_aware.load(AtomicOrdering::Relaxed) {
+            return (Vec::new(), HashMap::new());
+        }
+        let mut picks: HashMap<String, (f64, usize)> = HashMap::new();
+        // Strongest first, so the first entry of an item is its strongest context.
+        for (entry, label) in self.context_entries(&keys) {
+            picks.entry(entry.item_id).or_insert((entry.score, label));
+        }
+        let labels = keys.into_iter().map(|key| key.label).collect();
+        (labels, picks)
+    }
+
+    /// What was learned under `keys`, each entry with the index of its key: highest score
+    /// first, and on equal scores the more specific key first.
+    fn context_entries(&self, keys: &[ContextKey]) -> Vec<(ContextEntry, usize)> {
+        let names: Vec<String> = keys.iter().map(|key| key.key.clone()).collect();
+        let entries = self.store.context_entries(&names).unwrap_or_else(|err| {
+            log::warn!("cannot read what was learned in this context: {err}");
+            Vec::new()
+        });
+        let mut ranked: Vec<(ContextEntry, usize)> = entries
+            .into_iter()
+            .filter_map(|entry| {
+                let key = names.iter().position(|name| *name == entry.context)?;
+                Some((entry, key))
+            })
+            .collect();
+        ranked.sort_by(|(a, a_key), (b, b_key)| {
+            b.score
+                .total_cmp(&a.score)
+                .then(a_key.cmp(b_key))
+                .then_with(|| a.item_id.cmp(&b.item_id))
+        });
+        ranked
+    }
+
+    /// The empty state's suggestions (BAR-15): the items picked most in the current context,
+    /// with the label of the context they were picked most in.
+    fn suggestions(&self) -> Vec<(ItemId, f64, String)> {
+        let keys = read(&self.context).keys();
+        if keys.is_empty() || !self.context_aware.load(AtomicOrdering::Relaxed) {
+            return Vec::new();
+        }
+        let mut seen = HashSet::new();
+        self.context_entries(&keys)
+            .into_iter()
+            .filter(|(entry, _)| {
+                entry.count >= SUGGESTED_MIN_PICKS && entry.score >= SUGGESTED_MIN_SCORE
+            })
+            .filter(|(entry, _)| seen.insert(entry.item_id.clone()))
+            .map(|(entry, key)| {
+                (
+                    ItemId::from(entry.item_id),
+                    entry.score,
+                    keys[key].label.clone(),
+                )
+            })
+            .collect()
+    }
+
+    /// Short aliases worth giving the items the user picks most (BAR-16), most picked first,
+    /// at most `limit`. See [`quick_keys`](crate::quick_keys) for when an item gets one and
+    /// which key. Only items of the providers' snapshots get suggestions.
+    pub fn quick_key_suggestions(&self, limit: usize) -> Vec<QuickKeySuggestion> {
+        if limit == 0 {
+            return Vec::new();
+        }
+        let frequent = self
+            .store
+            .frequent_items(quick_keys::MIN_PICKS, limit.saturating_mul(8).max(32))
+            .unwrap_or_else(|err| {
+                log::warn!("cannot read item usage: {err}");
+                Vec::new()
+            });
+        if frequent.is_empty() {
+            return Vec::new();
+        }
+        let dismissed = self.store.dismissed_quick_keys().unwrap_or_else(|err| {
+            log::warn!("cannot read dismissed quick keys: {err}");
+            HashSet::new()
+        });
+        let providers = read(&self.providers).clone();
+        let indexes: Vec<Arc<Index>> = providers.iter().map(|p| self.index(p)).collect();
+        // Every alias in effect and every scope keyword: a key must not collide with any.
+        let mut taken: Vec<String> = indexes
+            .iter()
+            .flat_map(|index| index.entries.iter())
+            .filter_map(|entry| entry.alias_fold.as_deref().map(str::to_owned))
+            .collect();
+        let keywords: Vec<String> = self
+            .scopes()
+            .into_iter()
+            .flat_map(|scope| scope.keywords)
+            .map(|keyword| fold(&keyword))
+            .collect();
+        let customizable = read(&self.customizer).is_some();
+        let user = read(&self.user);
+        let decor = customizable.then_some(&*user);
+
+        let mut suggestions = Vec::new();
+        for usage in frequent {
+            if suggestions.len() == limit {
+                break;
+            }
+            if dismissed.contains(&usage.item_id) {
+                continue;
+            }
+            let id = ItemId::from(usage.item_id);
+            let Some((item, entry)) = providers
+                .iter()
+                .zip(&indexes)
+                .filter(|(p, _)| p.id == id.provider())
+                .find_map(|(_, index)| index.get(&id))
+            else {
+                continue;
+            };
+            if entry.disabled || entry.alias_fold.is_some() {
+                continue;
+            }
+            let learned: Vec<(String, u32)> = self
+                .store
+                .frecency_for_item(id.as_str())
+                .unwrap_or_default()
+                .into_iter()
+                .map(|e| (e.query_prefix, e.count))
+                .collect();
+            let Some(typed) = quick_keys::typical_query(&learned, usage.count) else {
+                continue;
+            };
+            let typed_chars = typed.chars().count();
+            if typed_chars < quick_keys::MIN_TYPED_CHARS {
+                continue;
+            }
+            let Some(alias) = quick_keys::candidates(&item.title).into_iter().find(|key| {
+                key.chars().count() < typed_chars
+                    && !keywords.contains(key)
+                    && !taken.iter().any(|other| quick_keys::conflicts(key, other))
+            }) else {
+                continue;
+            };
+            taken.push(alias.clone());
+            let shown = result(item, entry, ScoreBreakdown::default(), Vec::new(), decor).item;
+            suggestions.push(QuickKeySuggestion {
+                item: shown,
+                alias,
+                typed,
+                picks: usage.count,
+            });
+        }
+        suggestions
+    }
+
+    /// Stops suggesting a quick key for an item (BAR-16), until ranking is reset.
+    pub fn dismiss_quick_key(&self, item_id: &ItemId) -> Result<()> {
+        Ok(self.store.dismiss_quick_key(item_id.as_str())?)
     }
 
     /// Forgets everything learned about every item: ranking starts over as on a new install.

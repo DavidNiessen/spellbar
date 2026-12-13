@@ -124,7 +124,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 
 ## M9 · 1.0 polish ⏳
 
-- Hyper key, compact mode, search history, context awareness, quick keys (BAR-11, 12, 14, 15, 16)
+- ✅ Hyper key, compact mode, search history, context awareness, quick keys (BAR-11, 12, 14, 15, 16). Three interface sizes and compact mode in Settings › Appearance; ↑/↓ search history on an empty query, capped at 500 and cleared with its setting or from the privacy dashboard; the hyper key on macOS (`hidutil` + event tap), Windows (low-level hook) and X11 (keymap + XRecord/XTEST), not on Wayland, where no protocol allows it; context from the front app, a selection, the web site (told from the window title and the browser history, not read from the browser) and the git repository (from the window title and the project folders), shown as "Suggested in …" and in ranking explanations; quick key suggestions in Settings › Commands. The macOS and Windows hyper key backends have only been built by CI, not yet tried on a real keyboard
 - Content search and OCR (FILE-3, FILE-5, CLIP-3)
 - Notes, focus, run dialog, custom window layouts, menu item search (NOTE-1, FOCUS-1, RUN-1, WIN-3, MENU-1)
 - Workflows (FLOW-1)

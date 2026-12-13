@@ -85,6 +85,30 @@
 //! );
 //! ```
 //!
+//! # Version 4
+//!
+//! ```sql
+//! -- Context learning (BAR-15): how often and how recently an item was picked in a context,
+//! -- such as an application in front ("app:org.mozilla.firefox"), a web site
+//! -- ("host:github.com"), a git repository ("repo:/home/me/code/app") or with text selected
+//! -- ("selection"). Decays like frecency.
+//! CREATE TABLE context_usage (
+//!     context   TEXT    NOT NULL,
+//!     item_id   TEXT    NOT NULL,
+//!     score     REAL    NOT NULL,  -- decayed score as of last_used
+//!     last_used INTEGER NOT NULL,  -- Unix ms
+//!     count     INTEGER NOT NULL,
+//!     PRIMARY KEY (context, item_id)
+//! ) WITHOUT ROWID;
+//! CREATE INDEX context_usage_by_item ON context_usage (item_id);
+//!
+//! -- Quick key suggestions the user dismissed (BAR-16): not suggested again for the item.
+//! CREATE TABLE dismissed_quick_keys (
+//!     item_id      TEXT    NOT NULL PRIMARY KEY,
+//!     dismissed_at INTEGER NOT NULL  -- Unix ms
+//! ) WITHOUT ROWID;
+//! ```
+//!
 //! Design notes:
 //!
 //! - `frecency` is keyed by prefix first, so the one lookup per keystroke
@@ -173,6 +197,23 @@ const MIGRATIONS: &[&str] = &[
         id    INTEGER PRIMARY KEY CHECK (id = 1),
         value BLOB    NOT NULL
     );
+    ",
+    // 4: context learning and dismissed quick key suggestions.
+    "
+    CREATE TABLE context_usage (
+        context   TEXT    NOT NULL,
+        item_id   TEXT    NOT NULL,
+        score     REAL    NOT NULL,
+        last_used INTEGER NOT NULL,
+        count     INTEGER NOT NULL,
+        PRIMARY KEY (context, item_id)
+    ) WITHOUT ROWID;
+    CREATE INDEX context_usage_by_item ON context_usage (item_id);
+
+    CREATE TABLE dismissed_quick_keys (
+        item_id      TEXT    NOT NULL PRIMARY KEY,
+        dismissed_at INTEGER NOT NULL
+    ) WITHOUT ROWID;
     ",
 ];
 

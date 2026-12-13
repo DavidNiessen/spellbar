@@ -12,6 +12,7 @@
 
 pub mod chromium;
 pub mod firefox;
+mod front_page;
 pub mod locations;
 pub mod safari;
 mod sqlite;
@@ -31,6 +32,7 @@ use spellbar_core::{
     SectionKind, ViewNotifier,
 };
 
+pub use front_page::is_browser;
 pub use locations::{Browser, Engine, Folders, Os, Profile};
 pub use tabs::Tab;
 pub use view::{BookmarksView, HistoryView, TabsView};

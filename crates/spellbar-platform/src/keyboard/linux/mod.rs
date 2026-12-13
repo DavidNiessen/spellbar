@@ -5,9 +5,12 @@
 //! session it would see only what goes to X applications through Xwayland, so the backend
 //! refuses to run there instead of missing most typing.
 
+mod hyper;
 mod keymap;
 mod suppress;
 mod translate;
+
+pub(super) use hyper::Hyper;
 
 use std::sync::Arc;
 use std::sync::mpsc::{self, Sender};

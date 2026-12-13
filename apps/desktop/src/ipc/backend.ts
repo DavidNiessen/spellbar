@@ -1,4 +1,4 @@
-import type { Appearance } from "../env";
+import type { Appearance, BarPreferences } from "../env";
 import type {
   ActionOutcome,
   Alert,
@@ -46,6 +46,8 @@ export interface Backend {
   /** Opens a scope that searches a command's view, with `query` as its search text. */
   openScope(scope: string, query: string): Promise<ActionOutcome>;
   emptyState(): Promise<SearchResponse>;
+  /** Searches the user ran, newest first, for ↑ on an empty search; empty when off (BAR-12). */
+  searchHistory(): Promise<string[]>;
   /** Runs an action of a root search result. */
   runAction(request: RunAction): Promise<ActionOutcome>;
   /** The values an item's arguments last ran with, by position. */
@@ -82,6 +84,14 @@ export interface Backend {
   /** Opens the settings window at a page (its last page when `null`); the bar hides. */
   openSettings(page: string | null): Promise<void>;
   hideBar(): Promise<void>;
+  /**
+   * In compact mode (BAR-11), shows the whole bar or only its search field; `animate` lets the
+   * main process move the window's edge with a spring, where the page cannot animate the
+   * window's material itself.
+   */
+  setBarExpanded(expanded: boolean, animate: boolean): Promise<void>;
+  /** Calls `listener` with the bar's preferences whenever the settings file changes. */
+  onBarPreferencesChanged(listener: (preferences: BarPreferences) => void): Unlisten;
   hudDone(): Promise<void>;
   /**
    * Calls `listener` with every screen capture the color picker window is to show, and once
