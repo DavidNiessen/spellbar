@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolveSpec, sdkWorkspace, writePlugin } from "./create";
+import { nameFromFolder, resolveSpec, sdkWorkspace, writePlugin } from "./create";
 import { tempFolder } from "./fixtures.test-utils";
 import { checkProject } from "./lint";
 import { pngSize } from "./png";
@@ -64,6 +64,12 @@ describe("create", () => {
       template: "list",
       commandTitle: "Search Fruit",
     });
+    expect(nameFromFolder("plugins/weather-radar")).toBe("Weather Radar");
+    expect(nameFromFolder("café_crème")).toBe("Café Crème");
+    expect(nameFromFolder("---")).toBe("My Plugin");
+    expect(nameFromFolder(undefined)).toBe("My Plugin");
+    const named = await resolveSpec({ yes: true, folder: "weather-radar" }, null);
+    expect(named).toMatchObject({ id: "me.weather-radar", name: "Weather Radar" });
   });
 
   it("asks for what the flags leave out", async () => {
