@@ -291,7 +291,7 @@ export function SettingsApp({ backend, platform, initialPage = null }: SettingsA
             autoComplete="off"
           />
         </label>
-        <nav aria-label="Settings pages">
+        <nav className={styles.pages} aria-label="Settings pages">
           <ul className={styles.nav}>
             {PAGES.map((entry, index) => (
               <li key={entry.id}>
