@@ -62,8 +62,8 @@ sessions with today's, this week's and all-time totals; ↵ starts a session aga
 
 A small bar floats at the top of the screen with your goal, the time left and buttons to
 pause, add five minutes and end the session (ending asks first). Drag it anywhere. When a
-blocked app or site comes to the front, a note opens under it with **Quit**, **Allow** for
-the rest of the session and **Back to Work**. Turn the bar off in Settings › Focus and the
+blocked app or site comes to the front, a note opens under it with **Allow** for the rest of
+the session, **Quit** (for an app whose window is still open) and **Back to Work**. Turn the bar off in Settings › Focus and the
 reminders appear as a short message instead. When a session runs its full length, Spellbar
 sends a notification.
 
