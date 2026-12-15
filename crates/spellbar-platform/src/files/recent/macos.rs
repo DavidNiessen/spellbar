@@ -123,6 +123,8 @@ fn parse_date(text: &str) -> Option<i64> {
 mod tests {
     use super::*;
 
+    // The paths are macOS ones, which are absolute only where paths start at `/`.
+    #[cfg(unix)]
     #[test]
     fn reads_paths_and_dates() {
         let output = "\
