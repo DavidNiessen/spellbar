@@ -166,7 +166,7 @@ function mockAudit(): AuditRow[] {
     lastTime: null,
   });
   // Newest first, by when each entry began, as the log keeps them.
-  return rows.sort((a, b) => b.time - a.time);
+  return rows.sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
 }
 
 function mockStores(): DataStore[] {

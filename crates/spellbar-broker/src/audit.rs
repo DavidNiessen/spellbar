@@ -112,7 +112,10 @@ const fn one() -> u32 {
     1
 }
 
-#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde passes a reference")]
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
 const fn is_one(count: &u32) -> bool {
     *count == 1
 }
@@ -456,7 +459,9 @@ fn room_for_repeats(entry: &AuditEntry) -> io::Result<usize> {
         last_time: Some(u64::MAX),
         ..entry.clone()
     };
-    let full = serde_json::to_vec(&largest).map_err(io::Error::other)?.len();
+    let full = serde_json::to_vec(&largest)
+        .map_err(io::Error::other)?
+        .len();
     let single = serde_json::to_vec(&AuditEntry {
         count: 1,
         last_time: None,
@@ -674,9 +679,13 @@ mod tests {
         // The file holds one line per entry, each still valid JSON.
         let text = fs::read_to_string(&path).expect("file");
         assert_eq!(text.lines().count(), 6);
-        assert!(text.lines().next().expect("line").trim_end().ends_with(
-            r#""allowed":true,"count":3,"lastTime":7000}"#
-        ));
+        assert!(
+            text.lines()
+                .next()
+                .expect("line")
+                .trim_end()
+                .ends_with(r#""allowed":true,"count":3,"lastTime":7000}"#)
+        );
 
         // The dashboard sees when it last happened; a query from after the first poll still
         // finds the entry.
@@ -697,7 +706,8 @@ mod tests {
 
         // The export carries the count and the last time.
         let mut out = Vec::new();
-        log.export(&AuditFilter::default(), &mut out).expect("export");
+        log.export(&AuditFilter::default(), &mut out)
+            .expect("export");
         let exported: Vec<AuditEntry> = serde_json::from_slice(&out).expect("json");
         assert_eq!(exported[0].count, 3);
         assert_eq!(exported[0].last_time, Some(7_000));

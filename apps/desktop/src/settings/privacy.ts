@@ -136,8 +136,9 @@ export interface AuditRepeats {
 export function auditRepeats(row: AuditRow, now: number): AuditRepeats | null {
   const count = row.count ?? 1;
   if (count <= 1) return null;
-  const first = new Date(row.time);
-  const last = new Date(Math.max(row.time, row.lastTime ?? row.time));
+  const time = row.time ?? 0;
+  const first = new Date(time);
+  const last = new Date(Math.max(time, row.lastTime ?? time));
   const clock: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
   const today = last.toDateString() === new Date(now).toDateString();
   const until = today

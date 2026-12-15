@@ -198,7 +198,7 @@ describe("privacy wording", () => {
   });
 
   it("names how often coalesced repeats came, and until when", () => {
-    expect(auditRepeats(row, row.time)).toBeNull();
+    expect(auditRepeats(row, 0)).toBeNull();
     const now = new Date(2026, 11, 15, 14, 0).getTime();
     const repeats = auditRepeats(
       {
