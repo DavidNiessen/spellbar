@@ -73,8 +73,9 @@
 
 /* A narrow row, such as a list beside its detail pane: tags that other accessories (a date,
    a count) follow give way to the title, as the detail pane shows them; the last accessory
-   stays. */
-@container (max-width: 300px) {
+   stays. The title takes precedence over the subtitle: the subtitle gives up its room first,
+   and the title is cut only once the subtitle is gone. */
+@container (max-width: 420px) {
   .accessoryTag:has(~ *) {
     display: none;
   }
@@ -82,5 +83,9 @@
   .title {
     flex: 0 1 auto;
     max-width: none;
+  }
+
+  .subtitle {
+    flex: 0 1000 auto;
   }
 }
