@@ -74,9 +74,10 @@ together, a combination no application uses, so every hotkey you give it is free
 Terminal, hyper+B for your browser, and so on. Pressed and released alone, quickly, it does
 something else: Esc by default.
 
-Turn it on in Settings › General › Hyper Key › **Use a Hyper Key** and choose the key (Caps Lock, Right
-Control, Right Option/Alt or Right Command/Super) and what a quick press does (Esc or
-nothing). In `settings.toml`:
+Turn it on in Settings › General › Hyper Key › **Use a Hyper Key**, then choose the
+**Trigger Key** (Caps Lock, Right Control, Right Option/Alt or Right Command/Super) and what a
+**Quick Press** does (Esc or nothing); both can be chosen once the hyper key is on. In
+`settings.toml`:
 
 ```toml
 [hyper-key]

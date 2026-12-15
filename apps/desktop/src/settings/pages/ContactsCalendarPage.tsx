@@ -63,7 +63,6 @@ export function ContactsCalendarPage() {
           <Switch
             id="contacts-enabled-switch"
             checked={settings.contacts.enabled}
-            describedBy="contacts-enabled-switch-description"
             onChange={(value) => void contactsEnabled.save({ setting: "contactsEnabled", value })}
           />
         </SettingRow>
@@ -97,7 +96,6 @@ export function ContactsCalendarPage() {
           <Switch
             id="calendar-enabled-switch"
             checked={settings.calendar.enabled}
-            describedBy="calendar-enabled-switch-description"
             onChange={(value) => void calendarEnabled.save({ setting: "calendarEnabled", value })}
           />
         </SettingRow>

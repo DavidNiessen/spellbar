@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { ItemIcon } from "../../bar/ItemIcon";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
@@ -47,7 +47,7 @@ function QuickKey({ row, onDone }: { row: QuickKeyRow; onDone(): void }) {
   const [alias, setAlias] = useState(row.alias);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const problemId = `quick-key-${row.id}-problem`;
+  const problemId = useId();
   const inputId = `quick-key-${row.id}`;
 
   const run = async (task: () => Promise<void>) => {

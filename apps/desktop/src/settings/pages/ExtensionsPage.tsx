@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { ItemIcon } from "../../bar/ItemIcon";
 import { fieldErrors, formInputs, formValues } from "../../bar/model";
 import { FormPane } from "../../bar/views/FormPane";
@@ -352,7 +352,7 @@ function SearchSettings({
   const { backend } = useSettings();
   const [problem, setProblem] = useState<string | null>(null);
   const base = `extension-${extension.id}-${row.id}`;
-  const problemId = `${base}-problem`;
+  const problemId = useId();
   const run = async (task: Promise<void>) => {
     try {
       await task;

@@ -3,15 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../ipc/backend";
 import { AppPicker } from "../AppPicker";
 import { useSettings } from "../context";
-import {
-  Button,
-  ConfirmDialog,
-  describedBy,
-  NumberField,
-  Section,
-  SettingRow,
-  Switch,
-} from "../controls";
+import { Button, ConfirmDialog, NumberField, Section, SettingRow, Switch } from "../controls";
 import type { ClipboardStatus, OcrStatus } from "../types";
 import { useField } from "../useField";
 import styles from "./pages.module.css";
@@ -81,7 +73,6 @@ export function ClipboardPage() {
           <Switch
             id="clipboard-history-switch"
             checked={clipboard.history}
-            describedBy="clipboard-history-switch-description"
             onChange={(value) => void history.save({ setting: "clipboardHistory", value })}
           />
         </SettingRow>
@@ -100,7 +91,6 @@ export function ClipboardPage() {
             max={3650}
             unit="days"
             invalid={Boolean(keepDays.problem)}
-            {...ariaDescribed("clipboard-keep-days", keepDays.problem)}
             onProblem={keepDays.setRefused}
             onCommit={(value) => keepDays.save({ setting: "keepDays", value })}
           />
@@ -120,7 +110,6 @@ export function ClipboardPage() {
             max={100000}
             unit="clips"
             invalid={Boolean(maxItems.problem)}
-            {...ariaDescribed("clipboard-max-items", maxItems.problem)}
             onProblem={maxItems.setRefused}
             onCommit={(value) => maxItems.save({ setting: "maxItems", value })}
           />
@@ -136,7 +125,6 @@ export function ClipboardPage() {
           <Switch
             id="clipboard-recognize"
             checked={clipboard.recognizeText}
-            describedBy="clipboard-recognize-description"
             onChange={(value) => void recognize.save({ setting: "recognizeClipText", value })}
           />
         </SettingRow>
@@ -171,7 +159,6 @@ export function ClipboardPage() {
           <Switch
             id="clipboard-passwords"
             checked={clipboard.ignorePasswords}
-            describedBy="clipboard-passwords-description"
             onChange={(value) => void passwords.save({ setting: "ignorePasswords", value })}
           />
         </SettingRow>
@@ -240,11 +227,6 @@ export function ClipboardPage() {
       )}
     </>
   );
-}
-
-function ariaDescribed(id: string, problem: string | null) {
-  const attributes = describedBy(id, { description: true, problem });
-  return { describedBy: attributes["aria-describedby"] };
 }
 
 /** What reading copied images does, and why text recognition may be missing. */

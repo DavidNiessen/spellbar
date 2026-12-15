@@ -6,7 +6,6 @@ import { useSettings } from "../context";
 import {
   Button,
   ConfirmDialog,
-  describedBy,
   NumberField,
   Path,
   rowAnchor,
@@ -92,11 +91,6 @@ export function FocusPage() {
             max={MAX_MINUTES}
             unit="min"
             invalid={Boolean(minutes.problem)}
-            describedBy={
-              describedBy("focus-minutes-field", { description: true, problem: minutes.problem })[
-                "aria-describedby"
-              ]
-            }
             onProblem={minutes.setRefused}
             onCommit={(value) => minutes.save({ setting: "focusMinutes", value })}
           />
@@ -113,7 +107,6 @@ export function FocusPage() {
             id="focus-preset-select"
             value={focus.preset}
             options={presetOptions}
-            describedBy="focus-preset-select-description"
             onChange={(value) => void preset.save({ setting: "focusPreset", value })}
           />
         </SettingRow>
@@ -147,7 +140,6 @@ export function FocusPage() {
             id="focus-dnd-switch"
             checked={focus.doNotDisturb && dndWorks}
             disabled={!dndWorks}
-            describedBy="focus-dnd-switch-description"
             onChange={(value) => void dnd.save({ setting: "focusDoNotDisturb", value })}
           />
         </SettingRow>
@@ -162,7 +154,6 @@ export function FocusPage() {
           <Switch
             id="focus-bar-switch"
             checked={focus.focusBar}
-            describedBy="focus-bar-switch-description"
             onChange={(value) => void bar.save({ setting: "focusBar", value })}
           />
         </SettingRow>

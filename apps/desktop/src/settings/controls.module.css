@@ -525,3 +525,14 @@
 .row[data-disabled] .label {
   color: var(--g-text-secondary);
 }
+
+/* A select or number field in a row that is disabled, dimmed like a disabled switch. */
+.select:disabled,
+.number:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.selectWrap:has(.select:disabled) > svg {
+  opacity: 0.45;
+}

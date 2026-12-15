@@ -4,6 +4,7 @@ import {
   type KeyboardEvent,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -34,6 +35,7 @@ export function FallbacksPage() {
   const [refused, setRefused] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [dragging, setDragging] = useState<number | null>(null);
+  const helpId = useId();
   const rows = useRef<(HTMLLIElement | null)[]>([]);
   const focusAfter = useRef<number | null>(null);
 
@@ -143,7 +145,7 @@ export function FallbacksPage() {
               // biome-ignore lint/a11y/noNoninteractiveTabindex: a focusable row is how the list is reordered from the keyboard.
               tabIndex={0}
               aria-label={`${row.title}, position ${index + 1} of ${fallbacks.length}${row.enabled ? "" : ", off"}`}
-              aria-describedby="fallbacks-help"
+              aria-describedby={helpId}
               data-disabled={row.enabled ? undefined : true}
               data-dragging={dragging === index || undefined}
               draggable
@@ -208,7 +210,7 @@ export function FallbacksPage() {
           ))}
         </ol>
       </Section>
-      <p id="fallbacks-help" className={styles.visuallyHidden}>
+      <p id={helpId} className={styles.visuallyHidden}>
         Alt+Up and Alt+Down move the command. Space turns it on or off. Delete removes a command you
         added.
       </p>

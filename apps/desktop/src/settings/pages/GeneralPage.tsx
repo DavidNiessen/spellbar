@@ -1,6 +1,6 @@
 import { HotkeyRecorder } from "@spellbar/ui";
 import { useSettings } from "../context";
-import { Button, describedBy, Section, Select, SettingRow, Switch } from "../controls";
+import { Button, RowAria, Section, Select, SettingRow, Switch } from "../controls";
 import { useField } from "../useField";
 import { HotkeySupportNote } from "./HotkeySupportNote";
 import { HyperKeySection } from "./HyperKeySection";
@@ -54,18 +54,22 @@ export function GeneralPage() {
           problem={hotkey.problem}
           setting={hotkey.key}
         >
-          <HotkeyRecorder
-            control={{
-              id: "general-hotkey",
-              ...describedBy("general-hotkey", { description: true, problem: hotkey.problem }),
-            }}
-            label="Spellbar Hotkey"
-            value={settings.bar.hotkey}
-            placeholder="None"
-            required={false}
-            platform={platform}
-            onChange={(value) => void hotkey.save({ setting: "hotkey", value })}
-          />
+          <RowAria>
+            {(hotkeyAria) => (
+              <HotkeyRecorder
+                control={{
+                  id: "general-hotkey",
+                  ...hotkeyAria,
+                }}
+                label="Spellbar Hotkey"
+                value={settings.bar.hotkey}
+                placeholder="None"
+                required={false}
+                platform={platform}
+                onChange={(value) => void hotkey.save({ setting: "hotkey", value })}
+              />
+            )}
+          </RowAria>
           {settings.bar.hotkey && (
             <Button
               variant="quiet"
@@ -87,11 +91,6 @@ export function GeneralPage() {
           <Switch
             id="general-login"
             checked={settings.general.launchAtLogin}
-            describedBy={
-              describedBy("general-login", { description: true, problem: login.problem })[
-                "aria-describedby"
-              ]
-            }
             onChange={(value) => void login.save({ setting: "launchAtLogin", value })}
           />
         </SettingRow>
@@ -106,7 +105,6 @@ export function GeneralPage() {
           <Switch
             id="general-tray"
             checked={settings.general.showInTray}
-            describedBy="general-tray-description"
             onChange={(value) => void tray.save({ setting: "showInTray", value })}
           />
         </SettingRow>
@@ -126,11 +124,6 @@ export function GeneralPage() {
               label: option.label,
             }))}
             invalid={Boolean(popToRoot.problem)}
-            describedBy={
-              describedBy("general-pop", { description: true, problem: popToRoot.problem })[
-                "aria-describedby"
-              ]
-            }
             onChange={(value) =>
               void popToRoot.save({ setting: "popToRootAfter", value: Number(value) })
             }
@@ -147,7 +140,6 @@ export function GeneralPage() {
           <Switch
             id="general-history"
             checked={settings.bar.searchHistory}
-            describedBy="general-history-description"
             onChange={(value) => void history.save({ setting: "searchHistory", value })}
           />
         </SettingRow>
@@ -162,7 +154,6 @@ export function GeneralPage() {
           <Switch
             id="general-context"
             checked={settings.bar.contextAwareness}
-            describedBy="general-context-description"
             onChange={(value) => void context.save({ setting: "contextAwareness", value })}
           />
         </SettingRow>

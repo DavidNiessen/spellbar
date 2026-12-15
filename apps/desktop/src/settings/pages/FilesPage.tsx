@@ -2,7 +2,7 @@ import { RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
-import { Button, describedBy, NumberField, Path, Section, SettingRow, Switch } from "../controls";
+import { Button, NumberField, Path, RowAria, Section, SettingRow, Switch } from "../controls";
 import { IndexedFolders, useIndexedFolders } from "../IndexedFolders";
 import type { ContentPhase, FileIndexStatus, IndexPhase, OwnContentIndexStatus } from "../types";
 import { useField } from "../useField";
@@ -195,7 +195,6 @@ export function FilesPage() {
           <Switch
             id="files-hidden"
             checked={settings.files.includeHidden}
-            describedBy="files-hidden-description"
             onChange={(value) => void hidden.save({ setting: "includeHiddenFiles", value })}
           />
         </SettingRow>
@@ -211,26 +210,30 @@ export function FilesPage() {
           controlId="files-ignore"
           stacked
         >
-          <textarea
-            id="files-ignore"
-            className={styles.textarea}
-            value={rules ?? ""}
-            disabled={rules === null}
-            rows={8}
-            wrap="off"
-            spellCheck={false}
-            aria-describedby="files-ignore-description"
-            onChange={(event) => {
-              setRules(event.target.value);
-              setRulesNote(null);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                void saveRules();
-              }
-            }}
-          />
+          <RowAria>
+            {(rowAria) => (
+              <textarea
+                id="files-ignore"
+                className={styles.textarea}
+                value={rules ?? ""}
+                disabled={rules === null}
+                rows={8}
+                wrap="off"
+                spellCheck={false}
+                {...rowAria}
+                onChange={(event) => {
+                  setRules(event.target.value);
+                  setRulesNote(null);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                    event.preventDefault();
+                    void saveRules();
+                  }
+                }}
+              />
+            )}
+          </RowAria>
           <div className={styles.buttonRow}>
             <Button
               variant="primary"
@@ -264,7 +267,6 @@ export function FilesPage() {
           <Switch
             id="files-contents"
             checked={files.contentsInRoot}
-            describedBy="files-contents-description"
             onChange={(value) => void contents.save({ setting: "contentsInRoot", value })}
           />
         </SettingRow>
@@ -279,7 +281,6 @@ export function FilesPage() {
           <Switch
             id="files-system-contents"
             checked={files.systemContentSearch}
-            describedBy="files-system-contents-description"
             onChange={(value) =>
               void systemContents.save({ setting: "systemContentSearch", value })
             }
@@ -298,7 +299,6 @@ export function FilesPage() {
           <Switch
             id="files-content-index"
             checked={files.contentIndex}
-            describedBy="files-content-index-description"
             onChange={(value) => void contentIndex.save({ setting: "contentIndex", value })}
           />
         </SettingRow>
@@ -365,11 +365,6 @@ export function FilesPage() {
             max={1024}
             unit="MB"
             invalid={Boolean(maxMb.problem)}
-            describedBy={
-              describedBy("files-content-max-mb", { description: true, problem: maxMb.problem })[
-                "aria-describedby"
-              ]
-            }
             onProblem={maxMb.setRefused}
             onCommit={(value) => maxMb.save({ setting: "contentMaxMb", value })}
           />
@@ -385,7 +380,6 @@ export function FilesPage() {
           <Switch
             id="files-pause-on-battery"
             checked={files.pauseOnBattery}
-            describedBy="files-pause-on-battery-description"
             onChange={(value) => void battery.save({ setting: "pauseOnBattery", value })}
           />
         </SettingRow>

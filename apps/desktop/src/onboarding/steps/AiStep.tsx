@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { PRODUCT_NAME } from "../../brand";
 import { useSettings } from "../../settings/context";
 import { Switch } from "../../settings/controls";
@@ -16,6 +16,7 @@ import { StepHeader } from "./StepHeader";
 export function AiStep() {
   const { settings, backend } = useSettings();
   const field = useField("ai.download-model");
+  const descriptionId = useId();
   const [ai, setAi] = useState<AiState | null>(null);
   const [progress, setProgress] = useState<ModelProgress | null>(null);
 
@@ -58,11 +59,11 @@ export function AiStep() {
           <Switch
             id="onboarding-model"
             checked={settings.ai.downloadModel}
-            describedBy="onboarding-model-description"
+            describedBy={descriptionId}
             onChange={(value) => void field.save({ setting: "downloadModel", value })}
           />
         </div>
-        <p className={styles.fieldHint} id="onboarding-model-description">
+        <p className={styles.fieldHint} id={descriptionId}>
           {recommended
             ? `${PRODUCT_NAME} downloads the ${recommended.title} model (${formatBytes(recommended.size ?? 0)}), which suits ${ai?.memoryGb ? `this computer's ${ai.memoryGb} GB of memory` : "this computer"}, in the background. You can change models in Settings › AI.`
             : `${PRODUCT_NAME} downloads the model that suits this computer's memory in the background. You can change models in Settings › AI.`}

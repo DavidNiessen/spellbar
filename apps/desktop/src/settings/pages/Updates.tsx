@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Markdown } from "../../bar/views/Markdown";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
-import { Button, describedBy, Section, SettingRow, Switch } from "../controls";
+import { Button, Section, SettingRow, Switch } from "../controls";
 import type { UpdateState } from "../types";
 import { useField } from "../useField";
 import { formatBytes } from "./AiPage";
@@ -137,12 +137,6 @@ export function UpdateRows({
           <Switch
             id="about-auto-update"
             checked={settings.general.checkForUpdates}
-            describedBy={
-              describedBy("about-auto-update", {
-                description: true,
-                problem: automatic.problem,
-              })["aria-describedby"]
-            }
             onChange={(value) => void automatic.save({ setting: "checkForUpdates", value })}
           />
         </SettingRow>

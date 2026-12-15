@@ -155,7 +155,6 @@ export function AppearancePage() {
           <Switch
             id="appearance-motion"
             checked={settings.appearance.reduceMotion}
-            describedBy="appearance-motion-description"
             onChange={(value) => void motion.save({ setting: "reduceMotion", value })}
           />
         </SettingRow>
@@ -186,7 +185,6 @@ export function AppearancePage() {
           <Switch
             id="appearance-compact"
             checked={settings.bar.compact}
-            describedBy="appearance-compact-description"
             onChange={(value) => void compact.save({ setting: "compactBar", value })}
           />
         </SettingRow>

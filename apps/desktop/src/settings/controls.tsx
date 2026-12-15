@@ -60,7 +60,44 @@ export interface SettingRowProps {
    * `[os.<os>.<table>]` or `[machine.<name>.<table>]` table overrides it here (SET-3, SET-4).
    */
   setting?: string;
+  /**
+   * Why the row's controls can't be used now, such as a feature that is off. The controls
+   * are disabled and the reason shows under the description.
+   */
+  disabledReason?: string | null;
   children?: ReactNode;
+}
+
+/** Hands `useRowAria()` to a control that does not read the row itself (a hotkey recorder). */
+export function RowAria({
+  children,
+}: {
+  children(aria: ReturnType<typeof useRowAria>): ReactNode;
+}) {
+  return <>{children(useRowAria())}</>;
+}
+
+/** What a row tells the controls in it: what describes them, and their state. */
+interface RowState {
+  /** IDs of the description, the disabled reason and the problem, for `aria-describedby`. */
+  describedBy: string | undefined;
+  invalid: boolean;
+  disabled: boolean;
+}
+
+const RowContext = createContext<RowState | null>(null);
+
+/**
+ * ARIA attributes linking a control to the description, disabled reason and problem of the
+ * row it is in, by the IDs the row generated. Switch, Select and NumberField use them on
+ * their own; other controls in a row spread these.
+ */
+export function useRowAria() {
+  const row = useContext(RowContext);
+  return {
+    "aria-describedby": row?.describedBy,
+    "aria-invalid": row?.invalid ? true : undefined,
+  } as const;
 }
 
 const SYSTEM_NAMES: Record<string, string> = {
@@ -112,7 +149,8 @@ function OverrideNote({ setting }: { setting: string }) {
 
 /**
  * One setting: label and description on the left, its control on the right, and a problem
- * under them. The problem's ID is `<controlId>-problem`, for `aria-describedby`.
+ * under them. The controls in it are described by the row's description, disabled reason and
+ * problem through generated IDs (`useRowAria`), so screen readers announce all three.
  */
 export function SettingRow({
   id,
@@ -122,10 +160,32 @@ export function SettingRow({
   problem,
   stacked = false,
   setting,
+  disabledReason,
   children,
 }: SettingRowProps) {
+  const descriptionId = useId();
+  const disabledId = useId();
+  const problemId = useId();
+  const describedBy =
+    [
+      description ? descriptionId : null,
+      disabledReason ? disabledId : null,
+      problem ? problemId : null,
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined;
+  const row: RowState = {
+    describedBy,
+    invalid: Boolean(problem),
+    disabled: Boolean(disabledReason),
+  };
   return (
-    <div className={styles.row} id={rowAnchor(id)} data-stacked={stacked || undefined}>
+    <div
+      className={styles.row}
+      id={rowAnchor(id)}
+      data-stacked={stacked || undefined}
+      data-disabled={disabledReason ? true : undefined}
+    >
       <div className={styles.text}>
         <span className={styles.labelLine}>
           {controlId ? (
@@ -138,39 +198,27 @@ export function SettingRow({
           {setting && <OverrideNote setting={setting} />}
         </span>
         {description && (
-          <p className={styles.description} id={controlId ? `${controlId}-description` : undefined}>
+          <p className={styles.description} id={descriptionId}>
             {description}
           </p>
         )}
+        {disabledReason && (
+          <p className={styles.disabledReason} id={disabledId}>
+            {disabledReason}
+          </p>
+        )}
       </div>
-      <div className={styles.control}>{children}</div>
+      <div className={styles.control}>
+        <RowContext.Provider value={row}>{children}</RowContext.Provider>
+      </div>
       {problem && (
-        <p
-          className={styles.problem}
-          id={controlId ? `${controlId}-problem` : undefined}
-          role="alert"
-        >
+        <p className={styles.problem} id={problemId} role="alert">
           <CircleAlert size={13} aria-hidden="true" />
           {problem}
         </p>
       )}
     </div>
   );
-}
-
-/** ARIA attributes linking a control to its row's description and problem. */
-export function describedBy(
-  controlId: string,
-  { description = false, problem = null }: { description?: boolean; problem?: string | null },
-) {
-  const ids = [
-    description ? `${controlId}-description` : null,
-    problem ? `${controlId}-problem` : null,
-  ].filter(Boolean);
-  return {
-    "aria-describedby": ids.length ? ids.join(" ") : undefined,
-    "aria-invalid": problem ? true : undefined,
-  } as const;
 }
 
 export interface SwitchProps {
@@ -185,6 +233,7 @@ export interface SwitchProps {
 
 /** An on/off switch: a button with the switch role, toggled with Space or Enter. */
 export function Switch({ id, checked, label, disabled, onChange, describedBy }: SwitchProps) {
+  const row = useContext(RowContext);
   return (
     <button
       id={id}
@@ -192,8 +241,8 @@ export function Switch({ id, checked, label, disabled, onChange, describedBy }: 
       role="switch"
       aria-checked={checked}
       aria-label={label}
-      aria-describedby={describedBy}
-      disabled={disabled}
+      aria-describedby={describedBy ?? row?.describedBy}
+      disabled={disabled || row?.disabled}
       className={styles.switch}
       onClick={() => onChange(!checked)}
     >
@@ -210,6 +259,7 @@ export interface SelectProps<T extends string> {
   label?: string;
   invalid?: boolean;
   describedBy?: string | undefined;
+  disabled?: boolean;
 }
 
 /** A native dropdown in the bar's style. */
@@ -221,16 +271,19 @@ export function Select<T extends string>({
   label,
   invalid,
   describedBy,
+  disabled,
 }: SelectProps<T>) {
+  const row = useContext(RowContext);
   return (
     <span className={styles.selectWrap}>
       <select
         id={id}
         className={styles.select}
         value={value}
+        disabled={disabled || row?.disabled}
         aria-label={label}
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedBy}
+        aria-invalid={(invalid ?? row?.invalid) || undefined}
+        aria-describedby={describedBy ?? row?.describedBy}
         onChange={(event) => onChange(event.target.value as T)}
       >
         {options.map((option) => (
@@ -323,6 +376,7 @@ export interface NumberFieldProps {
   onCommit(value: number): Promise<string | null>;
   describedBy?: string | undefined;
   invalid?: boolean;
+  disabled?: boolean;
   /** Reports a local problem (out of range) or clears it. */
   onProblem?(message: string | null): void;
 }
@@ -341,8 +395,10 @@ export function NumberField({
   onCommit,
   describedBy,
   invalid,
+  disabled,
   onProblem,
 }: NumberFieldProps) {
+  const row = useContext(RowContext);
   const [text, setText] = useState(String(value));
   const editing = useRef(false);
   useEffect(() => {
@@ -372,8 +428,9 @@ export function NumberField({
         inputMode="numeric"
         value={text}
         aria-label={label}
-        aria-describedby={describedBy}
-        aria-invalid={invalid || undefined}
+        disabled={disabled || row?.disabled}
+        aria-describedby={describedBy ?? row?.describedBy}
+        aria-invalid={(invalid ?? row?.invalid) || undefined}
         onChange={(event) => {
           editing.current = true;
           setText(event.target.value);

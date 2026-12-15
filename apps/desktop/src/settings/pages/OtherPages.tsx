@@ -127,7 +127,6 @@ export function ScriptsPage() {
             <Switch
               id="automations-shortcuts"
               checked={settings.automations.shortcutsInRoot}
-              describedBy="automations-shortcuts-description"
               onChange={(value) => void shortcuts.save({ setting: "shortcutsInRoot", value })}
             />
           </SettingRow>
@@ -222,7 +221,6 @@ export function AdvancedPage() {
             id="advanced-log-level"
             value={settings.advanced.logLevel}
             options={LOG_LEVELS}
-            describedBy="advanced-log-level-description"
             onChange={(value) => void logLevel.save({ setting: "logLevel", value })}
           />
           <Button variant="quiet" onClick={() => open("logs", "reveal")}>

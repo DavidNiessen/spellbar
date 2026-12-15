@@ -76,7 +76,6 @@ export function NotesPage() {
         <Switch
           id="notes-in-root-switch"
           checked={settings.notes.inRoot}
-          describedBy="notes-in-root-switch-description"
           onChange={(value) => void inRoot.save({ setting: "notesInRoot", value })}
         />
       </SettingRow>

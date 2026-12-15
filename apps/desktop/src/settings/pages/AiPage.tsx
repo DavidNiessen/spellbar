@@ -330,7 +330,6 @@ export function AiPage() {
           <Switch
             id="ai-download"
             checked={settings.ai.downloadModel}
-            describedBy="ai-download-description"
             onChange={(value) => void download.save({ setting: "downloadModel", value })}
           />
         </SettingRow>

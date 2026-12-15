@@ -97,7 +97,6 @@ export function WindowManagementPage() {
             max={64}
             unit="px"
             invalid={Boolean(gap.problem)}
-            describedBy="window-gap-description"
             onProblem={gap.setRefused}
             onCommit={(value) => gap.save({ setting: "windowGap", value })}
           />
@@ -130,7 +129,6 @@ export function WindowManagementPage() {
           <Switch
             id="menu-items-in-root-switch"
             checked={settings.windowManagement.menuItemsInRoot}
-            describedBy="menu-items-in-root-switch-description"
             onChange={(value) => void inRoot.save({ setting: "menuItemsInRoot", value })}
           />
         </SettingRow>

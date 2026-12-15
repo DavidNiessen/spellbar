@@ -114,6 +114,21 @@ export const SETTINGS: readonly SettingEntry[] = [
     "keyboard",
     "escape",
   ]),
+  entry("general", "hyper-key-key", "Trigger Key", [
+    "hyper key",
+    "caps lock",
+    "right control",
+    "right alt",
+    "right option",
+    "right command",
+    "key",
+  ]),
+  entry("general", "hyper-key-quick-press", "Quick Press", [
+    "hyper key",
+    "escape",
+    "tap",
+    "press alone",
+  ]),
   entry("appearance", "theme", "Appearance", ["dark", "light", "mode", "system"]),
   entry("appearance", "reduce-motion", "Reduce Motion", ["animation", "accessibility", "motion"]),
   entry("appearance", "bar-size", "Interface Size", [
