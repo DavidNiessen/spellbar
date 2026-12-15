@@ -2094,7 +2094,9 @@ covers the same path from `bar::show` and can be measured the same way by hand.
 - Updates: the Tauri updater (`tauri-plugin-updater`, `src-tauri/src/updates.rs`) reads
   `latest.json` from the latest GitHub release, picks the entry for its platform and installer
   (`<os>-<arch>-<app|nsis|msi|appimage|deb|rpm>`), checks the minisign signature against the
-  public key in `tauri.conf.json` and installs. Settings › About shows the state (`UpdateState`,
+  public key in `tauri.conf.json` and installs. Each platform entry also carries the package's
+  `size` in bytes (`scripts/release-assets.mjs`), which the available state passes on so
+  Settings › About says how much there is to download. Settings › About shows the state (`UpdateState`,
   `UpdateChanged` event; commands `update_state`, `update_check`, `update_install`,
   `update_restart`). Development builds, builds without a public key and copies a package
   manager installed (a `package-manager` file next to the executable or in

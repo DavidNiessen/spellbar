@@ -74,6 +74,8 @@ pub enum UpdateState {
         notes: Option<String>,
         /// When it was released, in milliseconds since 1970.
         released_at: Option<f64>,
+        /// Bytes to download, when the release manifest says (its platform's `size`).
+        size: Option<f64>,
     },
     /// Downloading the new version.
     Downloading {
@@ -308,6 +310,22 @@ fn tell(app: &AppHandle, version: &str) {
     );
 }
 
+/// The size of the update package for `target`, from the release manifest (`latest.json`):
+/// `platforms.<target>.size`, written by the release workflow. Older manifests have none.
+fn download_size(manifest: &serde_json::Value, target: &str) -> Option<f64> {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "update packages stay far below 2^53 bytes"
+    )]
+    manifest
+        .get("platforms")?
+        .get(target)?
+        .get("size")?
+        .as_u64()
+        .filter(|size| *size > 0)
+        .map(|size| size as f64)
+}
+
 /// Asks the release server for a newer version, and returns the new state.
 async fn check(app: &AppHandle) -> UpdateState {
     if let unavailable @ UpdateState::Unavailable { .. } = current(app) {
@@ -334,6 +352,7 @@ async fn check(app: &AppHandle) -> UpdateState {
                 released_at: update
                     .date
                     .map(|date| (date.unix_timestamp_nanos() / 1_000_000) as f64),
+                size: download_size(&update.raw_json, &update.target),
             };
             if let Some(updates) = updates(app) {
                 updates.lock().found = Some(update);
@@ -492,6 +511,20 @@ mod tests {
                 PathBuf::from("/usr/lib/spellbar/package-manager"),
             ]
         );
+    }
+
+    #[test]
+    fn the_download_size_comes_from_the_manifest_when_it_has_one() {
+        let manifest = serde_json::json!({
+            "version": "1.2.0",
+            "platforms": {
+                "linux-x86_64": { "url": "https://x", "signature": "s", "size": 18_500_000 },
+                "darwin-aarch64": { "url": "https://y", "signature": "s" },
+            },
+        });
+        assert_eq!(download_size(&manifest, "linux-x86_64"), Some(18_500_000.0));
+        assert_eq!(download_size(&manifest, "darwin-aarch64"), None);
+        assert_eq!(download_size(&manifest, "windows-x86_64"), None);
     }
 
     #[test]

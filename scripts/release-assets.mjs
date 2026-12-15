@@ -210,17 +210,29 @@ export function updaterKeys(name) {
  * @param {string} options.notes release notes, Markdown
  * @param {string} options.pubDate RFC 3339
  * @param {Map<string, string>} options.signatures update package name → its signature
+ * @param {Map<string, number>} [options.sizes] update package name → its size in bytes, which
+ *   the app shows next to "available" (an extra field the updater passes on)
  * @param {string} [options.repository]
  */
-export function latestJson({ version, tag, notes, pubDate, signatures, repository = REPOSITORY }) {
-  /** @type {Record<string, { signature: string, url: string }>} */
+export function latestJson({
+  version,
+  tag,
+  notes,
+  pubDate,
+  signatures,
+  sizes = new Map(),
+  repository = REPOSITORY,
+}) {
+  /** @type {Record<string, { signature: string, url: string, size?: number }>} */
   const platforms = {};
   for (const [name, signature] of [...signatures].sort(([a], [b]) => a.localeCompare(b))) {
     for (const key of updaterKeys(name)) {
       if (platforms[key]) throw new Error(`two update packages for ${key}: ${name}`);
+      const size = sizes.get(name);
       platforms[key] = {
         signature: signature.trim(),
         url: `https://github.com/${repository}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`,
+        ...(size === undefined ? {} : { size }),
       };
     }
   }
@@ -318,12 +330,14 @@ function main() {
   if (command === "latest-json") {
     const dir = need("dir");
     const signatures = new Map();
+    const sizes = new Map();
     for (const name of readdirSync(dir)) {
       if (!name.endsWith(".sig")) continue;
       const asset = name.slice(0, -4);
       if (!existsSync(join(dir, asset))) throw new Error(`${name} has no ${asset}`);
       if (updaterKeys(asset).length) {
         signatures.set(asset, readFileSync(join(dir, name), "utf8"));
+        sizes.set(asset, statSync(join(dir, asset)).size);
       }
     }
     const notesFile = values["notes-file"];
@@ -333,6 +347,7 @@ function main() {
       notes: notesFile ? readFileSync(notesFile, "utf8").trim() : "",
       pubDate: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
       signatures,
+      sizes,
     });
     writeFileSync(join(dir, "latest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
     process.stdout.write(`latest.json: ${Object.keys(manifest.platforms).join(", ")}\n`);

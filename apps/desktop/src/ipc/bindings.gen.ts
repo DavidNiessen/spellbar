@@ -8408,7 +8408,9 @@ version: string;
 /**  The release notes, Markdown. */
 notes?: string | null; 
 /**  When it was released, in milliseconds since 1970. */
-releasedAt?: number | null } | 
+releasedAt?: number | null; 
+/**  Bytes to download, when the release manifest says (its platform's `size`). */
+size?: number | null } | 
 /**  Downloading the new version. */
 { state: "downloading"; 
 /**  The new version. */
@@ -8449,7 +8451,9 @@ version: string;
 /**  The release notes, Markdown. */
 notes: string | null; 
 /**  When it was released, in milliseconds since 1970. */
-releasedAt: number | null } | 
+releasedAt: number | null; 
+/**  Bytes to download, when the release manifest says (its platform's `size`). */
+size: number | null } | 
 /**  Downloading the new version. */
 { state: "downloading"; 
 /**  The new version. */
