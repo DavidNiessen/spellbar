@@ -46,6 +46,12 @@ export function conflictText(conflict: ItemConflict): string {
 
 const keyId = (key: ItemKey) => `${key.kind}:${key.id}`;
 
+/** A pack author's text as a sentence, so the next one does not run on from it. */
+export function sentence(text: string): string {
+  const trimmed = text.trim();
+  return /[.!?…:)"”]$/u.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
 const isRestored = (plan: RemovalPlan, key: ItemKey) =>
   plan.restored.some((other) => keyId(other) === keyId(key));
 
@@ -243,7 +249,7 @@ export function PacksPanel() {
           wide
           title={`${preview.update ? "Update" : "Install"} ${preview.manifest.title}?`}
           message={[
-            preview.manifest.description,
+            preview.manifest.description ? sentence(preview.manifest.description) : null,
             preview.manifest.author ? `By ${preview.manifest.author}.` : null,
             `${preview.source}${preview.commit ? ` at ${preview.commit}` : ""}.`,
             "A backup is made first.",

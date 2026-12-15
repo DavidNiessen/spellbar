@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSettingsBackend } from "../../ipc/mockSettings";
 import { SettingsApp } from "../SettingsApp";
-import { conflictText, removalMessage } from "./PacksPanel";
+import { conflictText, removalMessage, sentence } from "./PacksPanel";
 import { outcomeText } from "./SyncPage";
 
 afterEach(cleanup);
@@ -110,6 +110,11 @@ describe("sync and backup settings", () => {
 });
 
 describe("packs", () => {
+  it("ends a pack's description as a sentence", () => {
+    expect(sentence("Links for the team")).toBe("Links for the team.");
+    expect(sentence("Links for the team!")).toBe("Links for the team!");
+  });
+
   it("explains each kind of conflict", () => {
     expect(conflictText({ kind: "ownedBy", pack: "Design" })).toContain('"Design"');
     expect(conflictText({ kind: "changedLocally" })).toContain("You changed this item");
