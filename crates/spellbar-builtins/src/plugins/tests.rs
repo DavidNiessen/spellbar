@@ -421,7 +421,7 @@ fn denying_is_remembered_and_can_be_changed_in_the_settings() {
     *lock(&fixture.ui.answers) = vec![Some("deny")];
     assert_eq!(
         copy().expect_err("denied").message,
-        "the user turned off clipboard for this plugin"
+        "clipboard is turned off for this plugin in Settings › Extensions"
     );
     // Not asked again.
     assert!(copy().is_err());
