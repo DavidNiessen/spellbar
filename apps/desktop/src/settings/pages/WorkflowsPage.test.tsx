@@ -130,7 +130,7 @@ describe("workflows settings", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "Trigger to add" }), "schedule");
     await user.click(screen.getByRole("button", { name: /Add Trigger/ }));
     const schedule = screen.getByRole("group", { name: "Trigger 3" });
-    await user.click(within(schedule).getByRole("radio", { name: "Time of Day" }));
+    await user.click(within(schedule).getByRole("radio", { name: "Time of day" }));
     await user.click(within(schedule).getByRole("checkbox", { name: "Fri" }));
 
     await user.click(save);

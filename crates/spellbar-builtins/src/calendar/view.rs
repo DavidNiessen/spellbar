@@ -128,7 +128,7 @@ impl ScheduleView {
                 filtering: true,
                 dropdown: (calendars.len() > 1).then(|| SearchDropdown {
                     tooltip: "Calendar".into(),
-                    options: std::iter::once(DropdownOption::new(ALL, "All Calendars"))
+                    options: std::iter::once(DropdownOption::new(ALL, "All calendars"))
                         .chain(calendars.iter().map(|calendar| {
                             DropdownOption::new(calendar.id.clone(), calendar.title.clone())
                         }))

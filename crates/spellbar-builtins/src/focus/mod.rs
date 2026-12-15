@@ -851,7 +851,7 @@ fn commands(focus: &Focus) -> CommandsProvider {
             .iter()
             .map(|preset| DropdownOption::new(preset.id.clone(), preset.name.clone())),
     );
-    choices.push(DropdownOption::new(NO_PRESET, "No Blocking"));
+    choices.push(DropdownOption::new(NO_PRESET, "No blocking"));
 
     // The handlers only name what to do; `FocusProvider` does it.
     let noop = |_: &str, _: &ActionContext| Ok(ActionOutcome::Close.into());

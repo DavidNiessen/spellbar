@@ -68,20 +68,20 @@ export const STEP_TYPES: readonly { value: StepType; label: string; hint: string
 ];
 
 const COMPARE_OPS = [
-  { value: "not-empty", label: "Is Not Empty" },
-  { value: "empty", label: "Is Empty" },
+  { value: "not-empty", label: "Is not empty" },
+  { value: "empty", label: "Is empty" },
   { value: "equals", label: "Equals" },
   { value: "contains", label: "Contains" },
-  { value: "starts-with", label: "Starts With" },
-  { value: "ends-with", label: "Ends With" },
-  { value: "matches", label: "Matches Pattern" },
-  { value: "greater", label: "Is Greater Than" },
-  { value: "less", label: "Is Less Than" },
+  { value: "starts-with", label: "Starts with" },
+  { value: "ends-with", label: "Ends with" },
+  { value: "matches", label: "Matches pattern" },
+  { value: "greater", label: "Is greater than" },
+  { value: "less", label: "Is less than" },
 ] as const;
 
 const REGEX_MODES = [
-  { value: "match", label: "First Match" },
-  { value: "all", label: "All Matches" },
+  { value: "match", label: "First match" },
+  { value: "all", label: "All matches" },
   { value: "replace", label: "Replace" },
   { value: "split", label: "Split" },
   { value: "test", label: "Test" },
@@ -1173,7 +1173,7 @@ function TriggerCard({
                 value={kind}
                 options={[
                   { value: "every", label: "Interval" },
-                  { value: "at", label: "Time of Day" },
+                  { value: "at", label: "Time of day" },
                   { value: "cron", label: "Cron" },
                 ]}
                 onChange={(next) =>
@@ -1573,7 +1573,7 @@ function StepCard({
               label="Otherwise"
               value={(step.otherwise || "stop") as "stop" | "fail"}
               options={[
-                { value: "stop", label: "Stop Quietly" },
+                { value: "stop", label: "Stop quietly" },
                 { value: "fail", label: "Fail" },
               ]}
               onChange={(otherwise) => onChange({ otherwise })}

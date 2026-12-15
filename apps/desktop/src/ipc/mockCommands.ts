@@ -340,7 +340,7 @@ export function clipboardView(): MockView {
             tooltip: "Type",
             value: filter,
             options: [
-              { value: "all", title: "All Types" },
+              { value: "all", title: "All types" },
               { value: "texts", title: "Text" },
               { value: "links", title: "Links" },
               { value: "colors", title: "Colors" },

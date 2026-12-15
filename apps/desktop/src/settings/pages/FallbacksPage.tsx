@@ -218,7 +218,7 @@ export function FallbacksPage() {
             label="Add a fallback command"
             value=""
             options={[
-              { value: "", label: "Add Command…" },
+              { value: "", label: "Add a command…" },
               ...list.candidates.map((row) => ({
                 value: row.id,
                 label: row.subtitle ? `${row.title} (${row.subtitle})` : row.title,

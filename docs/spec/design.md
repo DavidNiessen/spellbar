@@ -196,3 +196,16 @@ with tinted square tiles for commands and real icons for apps, files and website
   onboarding, the bar's forms), through one helper (`apps/desktop/src/paths.ts`, home folder
   injected by the main process); the full path stays in the tooltip, and copy actions and
   anything sent back to the main process use the full path.
+- **Capitalisation.** Title case (major words capitalised; short articles, conjunctions and
+  prepositions lower case unless first) for anything that names a thing or an act: setting
+  labels, buttons and menu items, commands, page and section titles, dialog titles that are
+  not questions, tags, and the names of kinds such as workflow trigger and step types
+  ("Keyword in the Bar", "Run Command"), which also serve as card titles. Sentence case for
+  anything that reads as a phrase or a sentence: select, segmented and radio options ("Only
+  remind", "Last 7 days", "Default application"), questions ("Reset ranking?"),
+  descriptions, hints, prose placeholders, notices, errors and empty states. Proper names
+  (Caps Lock, Do Not Disturb, Spellbar) keep their capitals everywhere. The bar's dropdown
+  options follow the same rule; accessible names that are never shown (the `aria-label` of a
+  select) read like the visible label they stand for.
+- **Terms.** A workflow's keyword trigger is "Keyword in the Bar" wherever it is named;
+  placeholders show a real example ("translate"), not an abbreviation.

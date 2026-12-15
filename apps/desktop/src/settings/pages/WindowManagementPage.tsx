@@ -144,8 +144,8 @@ const FINE_STEP = 0.01;
 
 function displayOptions(displays: readonly LayoutDisplay[], value: string, current: boolean) {
   const options = [
-    ...(current ? [{ value: "current", label: "Current Display" }] : []),
-    { value: "primary", label: "Primary Display (1)" },
+    ...(current ? [{ value: "current", label: "Current display" }] : []),
+    { value: "primary", label: "Primary display (1)" },
     ...displays
       .filter((display) => display.number > 1)
       .map((display) => ({ value: String(display.number), label: `Display ${display.number}` })),
@@ -311,7 +311,7 @@ function PositionSelect({
   onChange(value: string): void;
 }) {
   const options = [
-    { value: "", label: "Custom Region" },
+    { value: "", label: "Custom region" },
     ...positions.map((position) => ({ value: position.name, label: position.title })),
   ];
   if (value && !options.some((option) => option.value === value)) {

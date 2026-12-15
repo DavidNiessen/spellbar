@@ -38,7 +38,7 @@ interface Selection {
 const DECISIONS: readonly { value: CapabilityDecision; label: string }[] = [
   { value: "allow", label: "Allow" },
   { value: "ask", label: "Ask" },
-  { value: "deny", label: "Don't Allow" },
+  { value: "deny", label: "Don't allow" },
 ];
 
 const MODES: Record<string, string> = {

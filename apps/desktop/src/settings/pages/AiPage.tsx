@@ -259,7 +259,7 @@ export function AiPage() {
         <SettingRow
           id="ai-model"
           label="Model"
-          description="The installed model that answers. Best Installed picks the largest one that fits this computer's memory."
+          description="The installed model that answers. Best installed picks the largest one that fits this computer's memory."
           controlId="ai-model-select"
           problem={model.problem}
           setting={model.key}
@@ -268,7 +268,7 @@ export function AiPage() {
             id="ai-model-select"
             value={settings.ai.model}
             options={[
-              { value: "", label: "Best Installed" },
+              { value: "", label: "Best installed" },
               ...(installed ?? []).map((entry) => ({ value: entry.id, label: entry.title })),
               ...(settings.ai.model && !installed?.some((entry) => entry.id === settings.ai.model)
                 ? [{ value: settings.ai.model, label: `${settings.ai.model} (not installed)` }]

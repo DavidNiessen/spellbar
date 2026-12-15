@@ -183,10 +183,10 @@ export function storeSummary(kind: DataStoreKind, entries: number | null, bytes:
 
 /** The periods the audit log can be narrowed to, in milliseconds back from now. */
 export const PERIODS = [
-  { value: "hour", label: "Last Hour", ms: 3_600_000 },
-  { value: "day", label: "Last 24 Hours", ms: 86_400_000 },
-  { value: "week", label: "Last 7 Days", ms: 7 * 86_400_000 },
-  { value: "all", label: "All Time", ms: null },
+  { value: "hour", label: "Last hour", ms: 3_600_000 },
+  { value: "day", label: "Last 24 hours", ms: 86_400_000 },
+  { value: "week", label: "Last 7 days", ms: 7 * 86_400_000 },
+  { value: "all", label: "All time", ms: null },
 ] as const;
 
 export type Period = (typeof PERIODS)[number]["value"];

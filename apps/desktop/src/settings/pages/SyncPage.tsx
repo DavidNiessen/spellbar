@@ -560,8 +560,8 @@ export function ConflictResolver({
       {conflicts.map((conflict) => {
         const choice = choices[conflict.path];
         const options: { value: Choice; label: string }[] = [
-          { value: "ours", label: "Keep This Computer's" },
-          { value: "theirs", label: "Take the Other's" },
+          { value: "ours", label: "Keep this computer's" },
+          { value: "theirs", label: "Take the other's" },
           ...(conflict.binary || conflict.marked === null
             ? []
             : [{ value: "edited" as const, label: "Edit" }]),

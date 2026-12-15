@@ -27,7 +27,7 @@ const MAX_MINUTES = 720;
 const BLOCKED_APPS: { value: BlockedApps; label: string }[] = [
   { value: "minimize", label: "Minimize" },
   { value: "quit", label: "Quit" },
-  { value: "warn", label: "Only Remind" },
+  { value: "warn", label: "Only remind" },
 ];
 
 const BLOCKED_APPS_HINTS: Record<BlockedApps, string> = {
@@ -38,8 +38,8 @@ const BLOCKED_APPS_HINTS: Record<BlockedApps, string> = {
 };
 
 const MODES: { value: FocusMode; label: string }[] = [
-  { value: "block", label: "Block What's Listed" },
-  { value: "allow", label: "Allow Only What's Listed" },
+  { value: "block", label: "Block what's listed" },
+  { value: "allow", label: "Allow only what's listed" },
 ];
 
 /** Focus sessions (FOCUS-1): length, preset, what happens to distractions, and the presets. */

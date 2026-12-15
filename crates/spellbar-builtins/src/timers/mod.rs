@@ -611,8 +611,8 @@ fn commands(timers: &Arc<Timers>) -> CommandsProvider {
                 .with_kind(ArgumentKind::Dropdown {
                     options: vec![
                         DropdownOption::new("focus", "Focus · 25 min"),
-                        DropdownOption::new("short-break", "Short Break · 5 min"),
-                        DropdownOption::new("long-break", "Long Break · 15 min"),
+                        DropdownOption::new("short-break", "Short break · 5 min"),
+                        DropdownOption::new("long-break", "Long break · 15 min"),
                     ],
                 }),
         )

@@ -271,7 +271,7 @@ export function StorePage() {
                 label="Category"
                 value={category}
                 options={[
-                  { value: "", label: "All Categories" },
+                  { value: "", label: "All categories" },
                   ...catalogue.categories.map((value) => ({ value, label: categoryTitle(value) })),
                 ]}
                 onChange={setCategory}

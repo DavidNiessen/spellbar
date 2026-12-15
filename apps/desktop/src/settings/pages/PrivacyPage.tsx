@@ -549,7 +549,7 @@ function AuditLog({
           label="Plugin"
           value={plugin}
           options={[
-            { value: "", label: "All Plugins" },
+            { value: "", label: "All plugins" },
             ...plugins.map((entry) => ({ value: entry.id, label: entry.name })),
           ]}
           onChange={setPlugin}
@@ -558,7 +558,7 @@ function AuditLog({
           label="Capability"
           value={capability}
           options={[
-            { value: "", label: "All Capabilities" },
+            { value: "", label: "All capabilities" },
             ...keys.map((key) => ({ value: key, label: capabilityTitle(key) })),
           ]}
           onChange={setCapability}

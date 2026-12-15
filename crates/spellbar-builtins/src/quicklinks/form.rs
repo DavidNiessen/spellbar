@@ -91,7 +91,7 @@ impl QuicklinkForm {
             .with_sections(vec![
                 DropdownSection {
                     title: None,
-                    options: vec![DropdownOption::new(DEFAULT_APP, "Default Application")],
+                    options: vec![DropdownOption::new(DEFAULT_APP, "Default application")],
                 },
                 DropdownSection {
                     title: Some("Applications".into()),
