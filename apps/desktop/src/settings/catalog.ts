@@ -328,6 +328,15 @@ export const SETTINGS: readonly SettingEntry[] = [
     "lm studio",
     "external",
   ]),
+  entry("ai", "ai-provider-chat", "Answer With", [
+    "ai",
+    "provider",
+    "feature",
+    "on-device",
+    "chat",
+    "quick ai",
+    "translate",
+  ]),
   entry("ai", "ai-tools", "Tools", ["ai", "tools", "function calling", "permissions", "allow"]),
   entry("ai", "mcp-servers", "MCP Servers", ["ai", "mcp", "model context protocol", "tools"]),
   entry("ai", "mcp-local-server", "Spellbar as an MCP Server", [
