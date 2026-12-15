@@ -87,7 +87,8 @@ quick-press = "escape" # "none"
 
 A press counts as quick when nothing else was pressed meanwhile and the key was released within
 0.4 seconds. While the hyper key is on, the key no longer does its usual job (Caps Lock no
-longer locks capitals); turning it off or quitting Spellbar gives it back.
+longer locks capitals); turning it off or quitting Spellbar gives it back, and so does stopping
+it from a terminal or a service manager (`SIGTERM`, `SIGINT` or `SIGHUP` on macOS and Linux).
 
 | Platform | How | Needs |
 | --- | --- | --- |
