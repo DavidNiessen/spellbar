@@ -630,6 +630,30 @@ impl HistoryView {
 
 const CLEAR: &str = "clear";
 
+/// A step of a run, as a list item of the history's detail. A step's problem goes on a line of
+/// its own (a hard break, since Markdown would run it into the line above), in place of the
+/// characters it gave, which a failed step has none of.
+pub(super) fn step_line(step: &StepRecord) -> String {
+    let mut line = format!(
+        "- **{}** ({}) {:?} in {} ms",
+        step.label,
+        step.kind.name(),
+        step.status,
+        step.millis
+    );
+    if step.error.is_none() {
+        let _ = write!(line, ", {} characters", step.output_chars);
+    }
+    if let Some(target) = &step.target {
+        let _ = write!(line, " · `{target}`");
+    }
+    if let Some(error) = &step.error {
+        let _ = write!(line, "\\\n  {error}");
+    }
+    line.push('\n');
+    line
+}
+
 impl ViewController for HistoryView {
     fn title(&self) -> String {
         match &self.workflow {
@@ -668,25 +692,7 @@ impl ViewController for HistoryView {
                 row = row.with_accessory(Accessory::Text {
                     text: when(run.started),
                 });
-                let mut markdown = String::new();
-                for step in &run.steps {
-                    let _ = write!(
-                        markdown,
-                        "- **{}** ({}) {:?} in {} ms, {} characters",
-                        step.label,
-                        step.kind.name(),
-                        step.status,
-                        step.millis,
-                        step.output_chars
-                    );
-                    if let Some(target) = &step.target {
-                        let _ = write!(markdown, " · `{target}`");
-                    }
-                    if let Some(error) = &step.error {
-                        let _ = write!(markdown, "\n  {error}");
-                    }
-                    markdown.push('\n');
-                }
+                let markdown: String = run.steps.iter().map(step_line).collect();
                 let mut metadata = vec![Metadata::Label {
                     title: "Took".into(),
                     text: format!("{} ms", run.millis),

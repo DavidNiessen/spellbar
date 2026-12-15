@@ -490,3 +490,29 @@ fn the_workflows_command_lists_them_and_opens_the_editor() {
 }
 
 use spellbar_core::Accessory;
+
+#[test]
+fn the_history_puts_a_steps_problem_on_a_line_of_its_own() {
+    let step = |error: Option<&str>| spellbar_flows::StepRecord {
+        id: "ask".into(),
+        label: "Step 1".into(),
+        kind: StepType::Ai,
+        status: if error.is_some() {
+            StepStatus::Failed
+        } else {
+            StepStatus::Succeeded
+        },
+        error: error.map(str::to_owned),
+        millis: 2,
+        output_chars: if error.is_some() { 0 } else { 12 },
+        target: None,
+    };
+    assert_eq!(
+        view::step_line(&step(None)),
+        "- **Step 1** (ai) Succeeded in 2 ms, 12 characters\n"
+    );
+    assert_eq!(
+        view::step_line(&step(Some("The provider answered 500"))),
+        "- **Step 1** (ai) Failed in 2 ms\\\n  The provider answered 500\n"
+    );
+}
