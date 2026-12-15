@@ -581,7 +581,7 @@ export function mockCommands(scripts?: MockScripts): MockCommand[] {
     {
       item: commandItem("ai:ask", "Ask AI", {
         glyph: "sparkles",
-        subtitle: "On-device model · or press Tab on any search",
+        subtitle: "AI · or press Tab on any search",
         keywords: ["ai", "question", "assistant"],
         actions: [{ id: "open", title: "Ask", shortcut: "Enter", style: "regular" }],
         arguments: [
