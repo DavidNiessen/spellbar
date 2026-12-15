@@ -182,6 +182,8 @@ export const commands = {
 	developerTools: (options?: InvokeOptions) => __TAURI_INVOKE<DeveloperTools_Serialize>("developer_tools", undefined, options),
 	/** The browser profiles bookmarks were read from at the last reading. */
 	browserSources: (options?: InvokeOptions) => __TAURI_INVOKE<BrowserSource_Serialize[]>("browser_sources", undefined, options),
+	/** The browsers Spellbar reads on this system, by name, whether installed or not. */
+	readableBrowsers: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("readable_browsers", undefined, options),
 	/** The sources of contacts and calendars as read last, and every calendar. */
 	pimStatus: (options?: InvokeOptions) => __TAURI_INVOKE<PimStatus_Serialize>("pim_status", undefined, options),
 	/**

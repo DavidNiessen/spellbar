@@ -1042,6 +1042,23 @@ export function createMockSettingsBackend({
         ocr: { engine: "Tesseract", available: true, problem: null },
       };
     },
+    async readableBrowsers() {
+      await wait();
+      const all = [
+        "Google Chrome",
+        "Safari",
+        "Firefox",
+        "Microsoft Edge",
+        "Brave",
+        "Arc",
+        "Vivaldi",
+        "Chromium",
+      ];
+      return all.filter(
+        (name) =>
+          (name !== "Safari" || state.os === "macos") && (name !== "Arc" || state.os !== "linux"),
+      );
+    },
     async browserSources() {
       await wait();
       return [

@@ -121,6 +121,8 @@ export interface SettingsBackend {
   fileIndexStatus(): Promise<FileIndexStatus>;
   /** The browser profiles bookmarks were read from. */
   browserSources(): Promise<BrowserSource[]>;
+  /** The browsers Spellbar reads on this system, by name, installed or not. */
+  readableBrowsers(): Promise<string[]>;
   /** The editor and terminal developer commands use, and the usual project folders. */
   developerTools(): Promise<DeveloperTools>;
   /** Where contacts and calendars come from, and every calendar. */
@@ -464,6 +466,7 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     fileIndexStatus: () => commands.fileIndexStatus(),
     developerTools: () => commands.developerTools(),
     browserSources: () => commands.browserSources(),
+    readableBrowsers: () => commands.readableBrowsers(),
     pimStatus: () => commands.pimStatus(),
     requestPimAccess: (kind) => commands.requestPimAccess(kind),
     rebuildFileIndex: async () => {

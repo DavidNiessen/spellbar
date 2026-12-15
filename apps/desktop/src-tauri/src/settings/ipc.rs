@@ -726,6 +726,16 @@ pub async fn browser_sources(
         .collect())
 }
 
+/// The browsers Spellbar reads on this system, by name, whether installed or not.
+#[tauri::command]
+pub async fn readable_browsers() -> Result<Vec<String>, CommandError> {
+    Ok(
+        spellbar_builtins::browsers::Browser::on(spellbar_builtins::browsers::Os::current())
+            .map(|browser| browser.name().to_owned())
+            .collect(),
+    )
+}
+
 /// Whether Spellbar may read a source of contacts or calendars.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
