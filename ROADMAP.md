@@ -44,7 +44,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Recent files (FILE-8)
 - ✅ Script commands: header with arguments and four output modes, script folders followed live, create from templates (SCRIPT-1)
 - ✅ Fallback commands, web search and command arguments with remembered values (BAR-6, BAR-7)
-- ✅ Fallback order in settings (BAR-7)
+- ✅ Fallback order in settings (BAR-7); Search the Web and Search Files (with the query) are the default fallbacks
 - ✅ Deep links (SET-6)
 - ✅ Command line: `spellbar toggle`, `run`, `search` and `choose` for choices from stdin, through a per-user control socket (SET-7)
 

@@ -26,7 +26,7 @@
 //! quick-press = "escape"      # "none": what pressing it alone, briefly, does
 //!
 //! [fallbacks]
-//! order = ["web:search"]      # "Use … with" commands, first to last
+//! order = ["web:search", "search-files:search"]  # "Use … with" commands, first to last
 //! disabled = []
 //!
 //! [clipboard]
@@ -727,6 +727,22 @@ pub struct Fallbacks {
     pub order: Vec<String>,
     /// Item IDs of fallbacks the user turned off.
     pub disabled: Vec<String>,
+}
+
+/// Fallbacks that became defaults after users could order their own: Search Files.
+pub const LATER_DEFAULT_FALLBACKS: &[&str] = &["search-files:search"];
+
+impl Fallbacks {
+    /// The default fallbacks left out for this user: those of [`LATER_DEFAULT_FALLBACKS`]
+    /// that an order of the user's own does not name. Someone who chose the order before they
+    /// existed keeps the list they chose and can add them like any other command; a list only
+    /// turned on and off is no order of one's own.
+    pub fn withheld(&self) -> impl Iterator<Item = &'static str> + '_ {
+        LATER_DEFAULT_FALLBACKS
+            .iter()
+            .copied()
+            .filter(|id| !self.order.is_empty() && !self.order.iter().any(|listed| listed == id))
+    }
 }
 
 /// Clipboard history (CLIP-2).

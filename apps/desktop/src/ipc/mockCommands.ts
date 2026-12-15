@@ -50,6 +50,8 @@ export interface MockView {
   select?(itemId: string | null): void;
   /** The bar scrolled to the end of a paginated list or grid. */
   loadMore?(): void;
+  /** The search text it opens with, as Search Files run as a fallback. */
+  initialQuery?: string;
 }
 
 export interface MockCommand {

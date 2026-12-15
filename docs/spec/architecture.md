@@ -450,7 +450,12 @@ item until ranking is reset.
    and run with the query as their argument. The user chooses and orders them in
    `settings.toml` (`[fallbacks] order` and `disabled`, item IDs): listed items come first,
    in that order; built-in fallbacks the list leaves out follow in their default order; any
-   root item whose first argument is text can be listed; disabled ones are left out.
+   root item whose first argument is text can be listed; disabled ones are left out. The
+   built-in fallbacks are Search the Web, then Search Files (its optional text argument is
+   the name the screen starts with: a view can open with search text,
+   `ViewController::initial_query`). Search Files became a default later, so an order the
+   user chose before (a non-empty `order` that does not name it) leaves it out until they add
+   it (`Fallbacks::withheld`).
 
 7. **Scopes** (BAR-17) narrow root search to one source. Providers declare them
    (`Provider::scopes`), the engine adds the ones that span providers (Commands, `cmd`), and

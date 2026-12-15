@@ -68,8 +68,11 @@ pub struct ViewHandle {
     pub id: ViewId,
     /// Navigation title, shown while the view is on top.
     pub title: String,
-    /// The view, rendered for an empty query.
+    /// The view, rendered for [`query`](Self::query).
     pub view: View,
+    /// The search text the view opened with ([`ViewController::initial_query`]); usually
+    /// empty. The bar puts it in the search field.
+    pub query: String,
 }
 
 /// The state and behaviour of one view.
@@ -109,6 +112,12 @@ pub trait ViewController: Send {
     /// Called once when the view opens, before its first rendering. Controllers whose content
     /// changes without the user acting keep `notifier` and call it after each change.
     fn attach(&mut self, _notifier: ViewNotifier) {}
+
+    /// The search text the view opens with, such as the query a fallback command ran with.
+    /// Asked once, after [`attach`](Self::attach).
+    fn initial_query(&self) -> String {
+        String::new()
+    }
 }
 
 /// Called with the ID of a view whose content changed on its own.
@@ -272,7 +281,8 @@ impl ViewHost {
         self.len() == 0
     }
 
-    /// Opens a view and renders it for an empty query.
+    /// Opens a view and renders it for its initial query
+    /// ([`ViewController::initial_query`]), usually empty.
     pub fn open(&self, mut controller: Box<dyn ViewController>) -> ViewHandle {
         let id = ViewId(self.next_id.fetch_add(1, Ordering::Relaxed));
         let stale = Arc::new(AtomicBool::new(false));
@@ -293,7 +303,12 @@ impl ViewHost {
             selection_reported: false,
             stale,
         };
-        let view = Self::present(&mut slot, view);
+        let mut view = Self::present(&mut slot, view);
+        let query = slot.controller.initial_query();
+        if !query.is_empty() {
+            query.clone_into(&mut slot.query);
+            view = self.current(&mut slot);
+        }
         let mut views = lock(&self.views);
         while views.len() >= MAX_OPEN_VIEWS {
             let Some((&oldest, _)) = views.first_key_value() else {
@@ -303,7 +318,12 @@ impl ViewHost {
             views.remove(&oldest);
         }
         views.insert(id, Arc::new(Mutex::new(slot)));
-        ViewHandle { id, title, view }
+        ViewHandle {
+            id,
+            title,
+            view,
+            query,
+        }
     }
 
     /// The view for a new search text.
@@ -589,6 +609,7 @@ mod tests {
         renders: Arc<AtomicU32>,
         filtering: bool,
         extra: Vec<&'static str>,
+        initial: &'static str,
     }
 
     impl Fruit {
@@ -598,6 +619,7 @@ mod tests {
                 renders: Arc::clone(&renders),
                 filtering,
                 extra: Vec::new(),
+                initial: "",
             });
             (fruit, renders)
         }
@@ -606,6 +628,10 @@ mod tests {
     impl ViewController for Fruit {
         fn title(&self) -> String {
             "Fruit".into()
+        }
+
+        fn initial_query(&self) -> String {
+            self.initial.into()
         }
 
         fn render(&mut self, query: &str) -> View {
@@ -734,6 +760,26 @@ mod tests {
             panic!("list")
         };
         assert!(all.empty.is_some());
+    }
+
+    #[test]
+    fn views_open_with_their_initial_query() {
+        let host = ViewHost::default();
+        for filtering in [false, true] {
+            let (mut fruit, _) = Fruit::boxed(filtering);
+            fruit.initial = "ban";
+            let handle = host.open(fruit);
+            assert_eq!(handle.query, "ban");
+            assert_eq!(
+                titles(&handle.view).concat(),
+                ["Banana"],
+                "filtering: {filtering}"
+            );
+            // Later searches start from there.
+            let view = host.search(handle.id, "").expect("search");
+            assert_eq!(titles(&view).concat().len(), 4);
+        }
+        assert_eq!(host.open(Fruit::boxed(false).0).query, "");
     }
 
     #[test]

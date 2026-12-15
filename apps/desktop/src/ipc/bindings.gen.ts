@@ -8525,8 +8525,13 @@ export type ViewHandle_Deserialize = {
 	id: ViewId,
 	/**  Navigation title, shown while the view is on top. */
 	title: string,
-	/**  The view, rendered for an empty query. */
+	/**  The view, rendered for [`query`](Self::query). */
 	view: View_Deserialize,
+	/**
+	 *  The search text the view opened with ([`ViewController::initial_query`]); usually
+	 *  empty. The bar puts it in the search field.
+	 */
+	query: string,
 };
 
 /**  A newly opened view, for the app to show. */
@@ -8535,8 +8540,13 @@ export type ViewHandle_Serialize = {
 	id: ViewId,
 	/**  Navigation title, shown while the view is on top. */
 	title: string,
-	/**  The view, rendered for an empty query. */
+	/**  The view, rendered for [`query`](Self::query). */
 	view: View_Serialize,
+	/**
+	 *  The search text the view opened with ([`ViewController::initial_query`]); usually
+	 *  empty. The bar puts it in the search field.
+	 */
+	query: string,
 };
 
 /**  Identifies an open view. */

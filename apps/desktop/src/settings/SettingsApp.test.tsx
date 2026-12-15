@@ -446,7 +446,7 @@ describe("fallback commands page", () => {
     first?.focus();
     await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
     await waitFor(() =>
-      expect(backend.current().fallbacks.order).toEqual(["files:search", "web:search"]),
+      expect(backend.current().fallbacks.order).toEqual(["search-files:search", "web:search"]),
     );
     const rows = within(list).getAllByRole("listitem");
     expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
@@ -472,7 +472,7 @@ describe("fallback commands page", () => {
     await waitFor(() =>
       expect(backend.current().fallbacks.order).toEqual([
         "web:search",
-        "files:search",
+        "search-files:search",
         "quicklinks:github-search",
       ]),
     );

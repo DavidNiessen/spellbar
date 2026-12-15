@@ -557,8 +557,9 @@ export function createMockBackend({
 
   const openView = (view: MockView): ViewHandle => {
     const id = nextViewId++;
-    views.set(id, { ...view, query: "" });
-    return { id, title: view.title, view: view.render("") };
+    const query = view.initialQuery ?? "";
+    views.set(id, { ...view, query });
+    return { id, title: view.title, view: view.render(query), query };
   };
   const viewOf = (id: number) => views.get(id) ?? notFound(id);
   /** Carries out what the main process would: hide the window, confirm copies. */

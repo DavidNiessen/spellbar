@@ -592,9 +592,9 @@ const BUILT_IN_FALLBACKS: FallbackRow[] = [
     builtIn: true,
   },
   {
-    id: "files:search",
+    id: "search-files:search",
     title: "Search Files",
-    subtitle: null,
+    subtitle: "Find files and folders by name",
     icon: glyph("file-search"),
     enabled: true,
     builtIn: true,
