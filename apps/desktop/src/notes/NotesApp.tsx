@@ -10,7 +10,8 @@ import styles from "./NotesApp.module.css";
 /** Quiet time after the last keystroke before a note is saved. */
 export const SAVE_DELAY_MS = 600;
 
-type Status = "saved" | "editing" | "saving" | "failed";
+/** Where saving stands; `held` while a banner asks which version to keep. */
+type Status = "saved" | "editing" | "saving" | "failed" | "held";
 
 /** What a change on disk means for the open note. */
 type Banner = { kind: "changed"; disk: string } | { kind: "removed" } | null;
@@ -79,6 +80,13 @@ export function NotesApp({ backend, platform }: NotesAppProps) {
   const savedRef = useRef("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saving = useRef<Promise<void> | null>(null);
+  // While a banner asks about the disk, nothing is written, so the other program's version
+  // stays on disk until the user picks one.
+  const bannerRef = useRef<Banner>(null);
+  const showBanner = useCallback((next: Banner) => {
+    bannerRef.current = next;
+    setBanner(next);
+  }, []);
 
   const say = useCallback((text: string) => {
     setMessage(text);
@@ -102,6 +110,10 @@ export function NotesApp({ backend, platform }: NotesAppProps) {
     if (saving.current) await saving.current;
     const id = idRef.current;
     const text = textRef.current;
+    if (bannerRef.current) {
+      if (id !== null && text !== savedRef.current) setStatus("held");
+      return;
+    }
     if (id === null || text === savedRef.current) {
       if (id !== null) setStatus("saved");
       return;
@@ -141,14 +153,14 @@ export function NotesApp({ backend, platform }: NotesAppProps) {
         setLoaded((before) => before ?? { id: file.summary.id, text: file.text });
         editor.current?.load(file.text);
         setStatus("saved");
-        setBanner(null);
+        showBanner(null);
         setPreview(false);
         await backend.showing(file.summary.id);
       } catch (error) {
         say(errorMessage(error));
       }
     },
-    [backend, save, say],
+    [backend, save, say, showBanner],
   );
 
   const create = useCallback(
@@ -204,7 +216,8 @@ export function NotesApp({ backend, platform }: NotesAppProps) {
         const id = idRef.current;
         if (id === null) return;
         if (changes.removed.includes(id) && !changes.changed.includes(id)) {
-          setBanner({ kind: "removed" });
+          showBanner({ kind: "removed" });
+          setStatus((now) => (now === "saved" ? now : "held"));
           return;
         }
         if (!changes.changed.includes(id)) return;
@@ -226,10 +239,11 @@ export function NotesApp({ backend, platform }: NotesAppProps) {
           setText(disk);
           editor.current?.setText(disk);
         } else {
-          setBanner({ kind: "changed", disk });
+          showBanner({ kind: "changed", disk });
+          setStatus("held");
         }
       }),
-    [backend, refreshList],
+    [backend, refreshList, showBanner],
   );
 
   // Unsaved text is saved when the window closes or hides.
@@ -247,7 +261,7 @@ export function NotesApp({ backend, platform }: NotesAppProps) {
     (next: string) => {
       textRef.current = next;
       setText(next);
-      setStatus("editing");
+      setStatus(bannerRef.current ? "held" : "editing");
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => void save(), SAVE_DELAY_MS);
     },
@@ -417,7 +431,11 @@ export function NotesApp({ backend, platform }: NotesAppProps) {
         ? "Edited"
         : status === "failed"
           ? "Not saved"
-          : "Saved";
+          : status === "held"
+            ? banner?.kind === "changed"
+              ? "Not saved until you choose a version"
+              : "Not saved"
+            : "Saved";
 
   return (
     <div className={styles.window} data-sidebar={sidebar ? "open" : "closed"}>
@@ -610,7 +628,7 @@ export function NotesApp({ backend, platform }: NotesAppProps) {
                     setText(banner.disk);
                     editor.current?.setText(banner.disk);
                     setStatus("saved");
-                    setBanner(null);
+                    showBanner(null);
                   }}
                 >
                   Use Disk Version
@@ -619,7 +637,7 @@ export function NotesApp({ backend, platform }: NotesAppProps) {
                   type="button"
                   onClick={() => {
                     savedRef.current = banner.disk;
-                    setBanner(null);
+                    showBanner(null);
                     void save();
                   }}
                 >
@@ -633,7 +651,7 @@ export function NotesApp({ backend, platform }: NotesAppProps) {
                   type="button"
                   onClick={() => {
                     savedRef.current = "";
-                    setBanner(null);
+                    showBanner(null);
                     void save();
                   }}
                 >
