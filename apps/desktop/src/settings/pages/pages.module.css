@@ -647,6 +647,16 @@
   align-items: start;
 }
 
+/* The tree stays in view while a plugin's settings scroll, and scrolls on its own when it
+   is longer than the window, so a plugin far down the list still shows its settings. */
+.extensionTree {
+  position: sticky;
+  top: var(--g-space-4);
+  max-height: calc(100vh - 2 * var(--g-space-4));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .extensionTree ul {
   margin: 0;
   padding: 0;
@@ -862,6 +872,12 @@
 
   .extensions {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Above the settings rather than beside them: a short scrolling list. */
+  .extensionTree {
+    position: static;
+    max-height: 40vh;
   }
 }
 
