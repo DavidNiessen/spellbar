@@ -126,6 +126,12 @@ pub enum Request {
         /// Values for its arguments.
         arguments: Vec<ArgumentValue>,
     },
+    /// Open a plugin's settings (preferences, permissions, its commands) in Settings ›
+    /// Extensions.
+    PluginSettings {
+        /// The plugin's ID, such as `acme.weather`.
+        plugin: String,
+    },
     /// Open the store (EXT-7) in Settings, at a marketplace's tab or a plugin's page.
     Store {
         /// The marketplace's name, such as `spellbar`.
@@ -211,8 +217,11 @@ pub enum LinkError {
     /// A command link without provider or key.
     #[error("The link names no command")]
     MissingItem,
-    /// An extension link without publisher, plugin and command.
-    #[error("The link names no plugin command")]
+    /// An extension link without a plugin ID, or without a command after publisher and
+    /// plugin.
+    #[error(
+        "The link names no plugin: use extensions/<publisher>.<plugin>, with /<command> to run one"
+    )]
     MissingExtension,
     /// A parameter the route does not take.
     #[error("Unknown link parameter “{0}”")]
@@ -352,11 +361,21 @@ fn arguments(parameters: Vec<(String, String)>) -> Vec<ArgumentValue> {
         .collect()
 }
 
-/// `extensions/<publisher>/<plugin>/<command>` or `extensions/<plugin-id>/<command>`.
+/// `extensions/<publisher>/<plugin>/<command>` or `extensions/<plugin-id>/<command>` runs a
+/// command; `extensions/<plugin-id>` opens the plugin's settings.
 fn extension_request(
     tail: &[String],
     parameters: Vec<(String, String)>,
 ) -> Result<Request, LinkError> {
+    if let [id] = tail {
+        no_parameters(&parameters)?;
+        return match id.rsplit_once('.') {
+            Some((publisher, plugin)) if !publisher.is_empty() && !plugin.is_empty() => {
+                Ok(Request::PluginSettings { plugin: id.clone() })
+            }
+            _ => Err(LinkError::MissingExtension),
+        };
+    }
     let (publisher, plugin, command) = match tail {
         [publisher, plugin, command] => (publisher.clone(), plugin.clone(), command),
         // `<plugin-id>/<command>`: the publisher is the ID up to its last dot.
@@ -840,9 +859,25 @@ mod tests {
                 arguments: vec![],
             })
         );
+        // Two parts read as plugin ID and command, as above.
         assert_eq!(
             parse("spellbar://extensions/acme/github"),
             Err(LinkError::MissingExtension)
+        );
+        // The plugin alone opens its settings.
+        assert_eq!(
+            parse("spellbar://extensions/acme.github"),
+            Ok(Request::PluginSettings {
+                plugin: "acme.github".into()
+            })
+        );
+        assert_eq!(
+            parse("spellbar://extensions/github"),
+            Err(LinkError::MissingExtension)
+        );
+        assert_eq!(
+            parse("spellbar://extensions/acme.github?x=1"),
+            Err(LinkError::UnknownParameter("x".into()))
         );
         assert_eq!(
             parse("spellbar://extensions/a/b/c/d"),

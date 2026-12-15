@@ -118,6 +118,7 @@ development builds and AppImages register it at start (`tauri-plugin-deep-link`)
 | `spellbar://settings` or `spellbar://settings/<page>` | Opens the settings window, at a page (section 8.1). |
 | `spellbar://onboarding` | Opens the onboarding window at its first step (section 8.1). |
 | `spellbar://extensions/<publisher>/<plugin>/<command>?<arguments>` | Runs the plugin command `plugins:<publisher>.<plugin>/<command>`; `extensions/<plugin-id>/<command>` works too. From a link it always asks first, like script commands. |
+| `spellbar://extensions/<plugin-id>` | Opens the plugin's settings in Settings › Extensions (`ShowSettingsPage` with the row `plugin-<id>`); a plugin that is not installed is a failure HUD. |
 | `spellbar://store`, `spellbar://store/<marketplace>[/<plugin-id>]` | Opens Settings › Store, at a marketplace's tab or a plugin's page (extensions spec, section 7). Never installs by itself. |
 
 Path parts and values are percent-encoded, `+` is a space in values, and the key is the rest

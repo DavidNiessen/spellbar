@@ -98,17 +98,26 @@ export interface SettingsAppProps {
   platform: Platform;
   /** The page to open first: from a link or the command line; else the last page shown. */
   initialPage?: string | null;
+  /** A row of the first page to scroll to, by its anchor, as a link asks. */
+  initialRow?: string | null;
 }
 
 /** The settings window (SET-1): a sidebar of pages with search, and the page. */
-export function SettingsApp({ backend, platform, initialPage = null }: SettingsAppProps) {
+export function SettingsApp({
+  backend,
+  platform,
+  initialPage = null,
+  initialRow = null,
+}: SettingsAppProps) {
   const [state, setState] = useState<SettingsState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [page, setPageState] = useState<PageId>(() =>
     isPageId(initialPage) ? initialPage : lastPage(),
   );
   const [query, setQuery] = useState("");
-  const [target, setTarget] = useState<string | null>(null);
+  const [target, setTarget] = useState<string | null>(() =>
+    isPageId(initialPage) ? initialRow : null,
+  );
   const searchRef = useRef<HTMLInputElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const navRefs = useRef<Partial<Record<PageId, HTMLButtonElement | null>>>({});
@@ -143,10 +152,12 @@ export function SettingsApp({ backend, platform, initialPage = null }: SettingsA
         if (!cancelled) setLoadError(errorMessage(error));
       });
     const stopSettings = backend.onSettingsChanged(setState);
-    const stopPages = backend.onShowPage((next) => {
+    const stopPages = backend.onShowPage((next, row) => {
       if (isPageId(next)) {
         setQuery("");
         setPage(next);
+        // A link to a plugin's settings names its row in Extensions.
+        if (row) setTarget(row);
       }
     });
     return () => {

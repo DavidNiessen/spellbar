@@ -760,7 +760,7 @@ export function createMockSettingsBackend({
   /** The current settings, as the file has them. */
   current(): Settings;
   /** The pages the window was asked to show. */
-  showPage(page: string): void;
+  showPage(page: string, row?: string | null): void;
   /** Simulates a `spellbar://store/…` link. */
   openStoreTarget(target: StoreTarget): void;
   /** Simulates Edit Workflow in the bar. */
@@ -810,7 +810,7 @@ export function createMockSettingsBackend({
   ];
   const settingsListeners = new Set<(state: SettingsState) => void>();
   const commandListeners = new Set<() => void>();
-  const pageListeners = new Set<(page: string) => void>();
+  const pageListeners = new Set<(page: string, row: string | null) => void>();
   const wait = () =>
     latencyMs ? new Promise((resolve) => setTimeout(resolve, latencyMs)) : Promise.resolve();
   const updates = createMockUpdates(() => wait().then(() => undefined), updateOptions);
@@ -1369,8 +1369,8 @@ export function createMockSettingsBackend({
       announceCommands();
     },
     current: () => state.settings,
-    showPage(page) {
-      for (const listener of pageListeners) listener(page);
+    showPage(page, row = null) {
+      for (const listener of pageListeners) listener(page, row);
     },
   };
 }

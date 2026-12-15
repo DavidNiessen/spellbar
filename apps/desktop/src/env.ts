@@ -50,6 +50,8 @@ export interface SpellbarEnv {
   bar: BarPreferences;
   /** The settings page to open first (settings window only). */
   page: string | null;
+  /** A row of that page to scroll to, by its anchor, such as a plugin in Extensions. */
+  row: string | null;
   /** The placement a desktop widget's window shows. */
   instance: string | null;
   /** "tauri" inside the app; "browser" when the UI runs in a plain browser for development. */
@@ -64,7 +66,7 @@ interface Injected {
   appearance?: Appearance;
   bar?: Partial<BarPreferences>;
   themeSource?: string | null;
-  extra?: { page?: string | null; instance?: string | null } | null;
+  extra?: { page?: string | null; row?: string | null; instance?: string | null } | null;
 }
 
 declare global {
@@ -95,6 +97,7 @@ export function readEnv(location: Location = window.location): SpellbarEnv {
       themeSource: injected.themeSource ?? null,
       bar: barPreferences(injected.bar),
       page: injected.extra?.page ?? null,
+      row: injected.extra?.row ?? null,
       instance: injected.extra?.instance ?? null,
       host: "tauri",
     };
@@ -119,6 +122,7 @@ export function readEnv(location: Location = window.location): SpellbarEnv {
     themeSource: null,
     bar: { ...DEFAULT_BAR_PREFERENCES, compact: params.get("compact") === "1" },
     page: params.get("page"),
+    row: params.get("row"),
     instance: params.get("instance"),
     host: "browser",
   };

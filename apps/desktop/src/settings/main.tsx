@@ -27,6 +27,11 @@ if (!container) throw new Error("Root element #root is missing from settings.htm
 
 createRoot(container).render(
   <StrictMode>
-    <SettingsApp backend={backend} platform={env.platform} initialPage={env.page} />
+    <SettingsApp
+      backend={backend}
+      platform={env.platform}
+      initialPage={env.page}
+      initialRow={env.row}
+    />
   </StrictMode>,
 );

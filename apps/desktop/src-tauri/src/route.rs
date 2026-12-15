@@ -104,6 +104,7 @@ pub fn handle(app: &AppHandle, request: Request, origin: Origin) -> Result<(), S
             );
             run_item(app, &item, &arguments, origin)
         }
+        Request::PluginSettings { plugin } => open_plugin_settings(app, &plugin),
         Request::Store {
             marketplace,
             plugin,
@@ -161,6 +162,28 @@ fn run_item(
             carry_out(app, &state, &item, context.arguments, outcome)
         }
     }
+}
+
+/// Opens a loaded plugin's settings, waiting while the app is still loading its plugins.
+fn open_plugin_settings(app: &AppHandle, id: &str) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let plugins = state
+        .plugins
+        .as_ref()
+        .ok_or("Plugins are not available in this copy of Spellbar")?;
+    let started = *STARTED.get_or_init(Instant::now);
+    while !plugins
+        .extensions()
+        .iter()
+        .any(|extension| extension.id.to_string() == id)
+    {
+        if started.elapsed() > STARTUP_GRACE {
+            return Err(format!("No plugin “{id}” is installed"));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    crate::settings::open_at(app, Some("extensions"), Some(&format!("plugin-{id}")));
+    Ok(())
 }
 
 /// The item, waiting while the app is still loading its items.

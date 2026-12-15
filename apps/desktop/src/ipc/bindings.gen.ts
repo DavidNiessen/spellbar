@@ -728,7 +728,7 @@ export const events = {
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	showChat: makeEvent<ShowChat, ShowChat>("show-chat"),
 	showNote: makeEvent<ShowNote, ShowNote>("show-note"),
-	showSettingsPage: makeEvent<ShowSettingsPage, ShowSettingsPage>("show-settings-page"),
+	showSettingsPage: makeEvent<ShowSettingsPage_Serialize, ShowSettingsPage_Deserialize>("show-settings-page"),
 	showTranslator: makeEvent<ShowTranslator, ShowTranslator>("show-translator"),
 	showWorkflow: makeEvent<ShowWorkflow, ShowWorkflow>("show-workflow"),
 	storeChanged: makeEvent<StoreChanged, StoreChanged>("store-changed"),
@@ -6745,9 +6745,28 @@ export type ShowChat = null;
 export type ShowNote = null;
 
 /**  Ask the open settings window to show a page. */
-export type ShowSettingsPage = {
+export type ShowSettingsPage = ShowSettingsPage_Serialize | ShowSettingsPage_Deserialize;
+
+/**  Ask the open settings window to show a page. */
+export type ShowSettingsPage_Deserialize = {
 	/**  The page, one of [`PAGES`]. */
 	page: string,
+	/**
+	 *  A row of the page to scroll to and focus, by its anchor (as settings search does),
+	 *  such as `plugin-acme.weather` in Extensions.
+	 */
+	row?: string | null,
+};
+
+/**  Ask the open settings window to show a page. */
+export type ShowSettingsPage_Serialize = {
+	/**  The page, one of [`PAGES`]. */
+	page: string,
+	/**
+	 *  A row of the page to scroll to and focus, by its anchor (as settings search does),
+	 *  such as `plugin-acme.weather` in Extensions.
+	 */
+	row: string | null,
 };
 
 /**  The window should show what [`translator_take_target`] answers. */

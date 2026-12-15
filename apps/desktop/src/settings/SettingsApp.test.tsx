@@ -140,6 +140,36 @@ describe("settings search", () => {
     expect(await screen.findByRole("button", { name: /^Issues\s*Extensions$/ })).toBeTruthy();
   });
 
+  it("opens a plugin's settings when a link asks", async () => {
+    const { backend } = setup("about");
+    await screen.findByText(/Version/);
+    act(() => backend.showPage("extensions", "plugin-spellbar.issues"));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Extensions");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Issues" })).toHaveAttribute(
+        "aria-current",
+        "true",
+      ),
+    );
+  });
+
+  it("opens at a plugin when the window starts with one", async () => {
+    render(
+      <SettingsApp
+        backend={createMockSettingsBackend()}
+        platform="linux"
+        initialPage="extensions"
+        initialRow="plugin-spellbar.issues"
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Issues" })).toHaveAttribute(
+        "aria-current",
+        "true",
+      ),
+    );
+  });
+
   it("opens the first result with Enter and clears with Escape", async () => {
     const { user } = setup();
     const search = await screen.findByRole("searchbox", { name: "Search settings" });
