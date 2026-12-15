@@ -115,6 +115,16 @@ fn fixture(text: &str) -> Fixture {
 }
 
 impl Fixture {
+    /// The first content of `instance`. The render thread starts with the widgets, before
+    /// the fixture listens, so the first render may be done (and its event gone) already.
+    fn first_render(&self, instance: &str) -> WidgetContent {
+        let cached = self.widgets.contents(&[instance.to_owned()]);
+        match cached.into_iter().next().and_then(|cached| cached.content) {
+            Some(content) => content,
+            None => self.rendered(instance),
+        }
+    }
+
     /// Waits for new content of `instance`.
     fn rendered(&self, instance: &str) -> WidgetContent {
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -158,9 +168,10 @@ fn placements_render_once_and_on_request() {
     let f = fixture(ROW);
     let first = f.widgets.contents(&["a".into(), "b".into()]);
     assert_eq!(first.len(), 2);
-    assert_eq!(label(&f.rendered("a")), "count small hi false");
+    assert_eq!(label(&f.first_render("a")), "count small hi false");
     f.widgets.refresh("a");
-    assert_eq!(label(&f.rendered("a")), "count small hi true");
+    // The first render's event may still be waiting; the fresh one follows it.
+    while label(&f.rendered("a")) != "count small hi true" {}
     // Without an interval nothing renders on its own.
     let renders = f.source.renders.load(Ordering::SeqCst);
     std::thread::sleep(Duration::from_millis(200));
@@ -262,7 +273,7 @@ fn customize_mode_saves_the_row_and_keeps_options() {
 #[test]
 fn removed_placements_are_released() {
     let f = fixture(ROW);
-    f.rendered("b");
+    f.first_render("b");
     f.widgets.remove("b").expect("removed");
     assert_eq!(f.widgets.row().len(), 1);
     assert_eq!(*f.source.released.lock().expect("lock"), ["b"]);
@@ -271,7 +282,7 @@ fn removed_placements_are_released() {
 #[test]
 fn row_widgets_render_on_their_interval_only_while_visible() {
     let f = fixture("[[row]]\nid = \"f\"\nwidget = \"test:fast\"\n");
-    f.rendered("f");
+    f.first_render("f");
     // Hidden: due or not, nothing renders.
     let renders = f.source.renders.load(Ordering::SeqCst);
     std::thread::sleep(Duration::from_millis(100));
