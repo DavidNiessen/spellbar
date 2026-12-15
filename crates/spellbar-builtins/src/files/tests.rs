@@ -35,8 +35,10 @@ pub(crate) struct Fixture {
 }
 
 impl Fixture {
+    /// The path of `name` (`/`-separated) in the folder, with the system's separators.
     pub(crate) fn path(&self, name: &str) -> PathBuf {
-        self.dir.path().join(name)
+        name.split('/')
+            .fold(self.dir.path().to_path_buf(), |path, part| path.join(part))
     }
 }
 

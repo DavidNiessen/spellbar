@@ -69,11 +69,20 @@ fn expands_home_and_variables() {
 
 #[test]
 fn classifies_links_paths_and_commands() {
-    let home = Some(Path::new("/home/me"));
-    let fs = |path: &Path| match path.to_str() {
-        Some("/home/me/Documents" | "/home/me/notes.txt") => Some(false),
-        Some("/usr/bin/htop") => Some(true),
-        _ => None,
+    // Absolute paths: Windows ones start with a drive.
+    let root = if cfg!(windows) { "C:" } else { "" };
+    let absolute = |path: &str| PathBuf::from(format!("{root}{path}"));
+    let home = absolute("/home/me");
+    let home = Some(home.as_path());
+    let vars = |name: &str| (name == "HOME").then(|| format!("{root}/home/me"));
+    let fs = |path: &Path| {
+        if path == absolute("/home/me/Documents") || path == absolute("/home/me/notes.txt") {
+            Some(false)
+        } else if path == absolute("/usr/bin/htop") {
+            Some(true)
+        } else {
+            None
+        }
     };
     let target = |line: &str| classify(line, home, &vars, &fs);
     assert_eq!(
@@ -95,16 +104,14 @@ fn classifies_links_paths_and_commands() {
     );
     assert_eq!(
         target("~/Documents"),
-        Target::Path("/home/me/Documents".into())
+        Target::Path(absolute("/home/me/Documents"))
     );
     assert_eq!(
         target("$HOME/notes.txt"),
-        Target::Path("/home/me/notes.txt".into())
+        Target::Path(absolute("/home/me/notes.txt"))
     );
-    assert_eq!(
-        target("/usr/bin/htop"),
-        Target::Command("/usr/bin/htop".into())
-    );
+    let htop = format!("{root}/usr/bin/htop");
+    assert_eq!(target(&htop), Target::Command(htop.clone()));
     assert_eq!(target("ls -la"), Target::Command("ls -la".into()));
     assert_eq!(target("~/missing"), Target::Command("~/missing".into()));
 }
