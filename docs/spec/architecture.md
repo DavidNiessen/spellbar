@@ -466,7 +466,10 @@ item until ranking is reset.
    through the scopes; Backspace on an empty query removes the chip and leaves the keyword,
    Escape removes it. Default keywords: `a` applications, `f` files, `c` clipboard, `e` emoji,
    `s` snippets, `q` quicklinks, `b` bookmarks, `os` system settings, `cmd` commands, `>` run,
-   `fc` file contents.
+   `fc` file contents. A scope may set its own placeholder for the search field, in
+   sentence case ("Search files…"); without one the bar builds it from the title ("Search
+   Files…"), keeping the title's capitals, which may be a proper noun. The built-in scopes
+   all set one.
 8. **Claimed queries**: a provider may claim a query meant for it alone
    (`Provider::claim_query`), such as one with file search operators (`kind:pdf invoice`).
    Root search then searches only that provider, hands it the whole query, and ranks its items

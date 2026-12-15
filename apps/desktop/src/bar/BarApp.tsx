@@ -611,7 +611,7 @@ export function BarApp({
   const searchable = !view || searchBar !== null;
   const placeholder = !top
     ? bar.scope
-      ? searchPlaceholder(bar.scope.title)
+      ? (bar.scope.placeholder ?? searchPlaceholder(bar.scope.title))
       : `${ROOT_LABEL}…`
     : searchable
       ? (searchBar?.placeholder ?? searchPlaceholder(top.title))

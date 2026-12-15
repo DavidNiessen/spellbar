@@ -28,12 +28,15 @@ impl Provider for Apps {
         self.0.items()
     }
     fn scopes(&self) -> Vec<ScopeSpec> {
-        vec![ScopeSpec::new(
-            "apps",
-            "Applications",
-            &["a", "apps"],
-            ScopeTarget::provider("apps"),
-        )]
+        vec![
+            ScopeSpec::new(
+                "apps",
+                "Applications",
+                &["a", "apps"],
+                ScopeTarget::provider("apps"),
+            )
+            .with_placeholder("Search applications…"),
+        ]
     }
 }
 
@@ -136,6 +139,21 @@ fn providers_and_the_engine_declare_scopes() {
     let engine = engine();
     let ids: Vec<String> = engine.scopes().into_iter().map(|s| s.id).collect();
     assert_eq!(ids, ["apps", "files", "clipboard", "commands"]);
+}
+
+#[test]
+fn scopes_carry_their_placeholder() {
+    let engine = engine();
+    let scopes = engine.scopes();
+    let placeholder = |id: &str| {
+        scopes
+            .iter()
+            .find(|s| s.id == id)
+            .and_then(|s| s.placeholder.clone())
+    };
+    assert_eq!(placeholder("apps").as_deref(), Some("Search applications…"));
+    // The engine's own scope is set in sentence case too.
+    assert_eq!(placeholder("commands").as_deref(), Some("Search commands…"));
 }
 
 #[test]

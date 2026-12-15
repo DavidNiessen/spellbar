@@ -108,6 +108,7 @@ pub fn spellbar_commands_with(
         )
         .with_icon(spellbar_core::Icon::Glyph {
             name: "smile".into(),
-        }),
+        })
+        .with_placeholder("Search emoji and symbols…"),
     )
 }

@@ -342,7 +342,8 @@ impl Provider for ApplicationsProvider {
                 &["a"],
                 ScopeTarget::provider(PROVIDER_ID),
             )
-            .with_icon(Icon::Glyph { name: "app".into() }),
+            .with_icon(Icon::Glyph { name: "app".into() })
+            .with_placeholder("Search applications…"),
         ]
     }
 

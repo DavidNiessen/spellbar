@@ -672,7 +672,8 @@ pub fn commands(service: &Arc<ContentSearch>) -> CommandsProvider {
         )
         .with_icon(Icon::Glyph {
             name: "file-text".into(),
-        }),
+        })
+        .with_placeholder("Search file contents…"),
     )
 }
 

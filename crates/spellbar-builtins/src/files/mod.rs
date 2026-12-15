@@ -225,7 +225,8 @@ impl Provider for FileSearch {
             )
             .with_icon(Icon::Glyph {
                 name: "file-search".into(),
-            }),
+            })
+            .with_placeholder("Search files…"),
         ]
     }
 

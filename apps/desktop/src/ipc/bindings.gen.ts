@@ -6083,6 +6083,11 @@ export type ScopeInfo_Deserialize = {
 	 *  searches the view it opens.
 	 */
 	command?: ItemId | null,
+	/**
+	 *  The search field's placeholder while the scope is on; without one the bar derives it
+	 *  from the title.
+	 */
+	placeholder?: string | null,
 };
 
 /**  A scope as the bar shows it. */
@@ -6100,6 +6105,11 @@ export type ScopeInfo_Serialize = {
 	 *  searches the view it opens.
 	 */
 	command: ItemId | null,
+	/**
+	 *  The search field's placeholder while the scope is on; without one the bar derives it
+	 *  from the title.
+	 */
+	placeholder: string | null,
 };
 
 /**  A query that starts with a scope keyword. */

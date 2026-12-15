@@ -29,7 +29,8 @@ fn provider(pages: &[SettingsPageInfo]) -> CommandsProvider {
         )
         .with_icon(Icon::Glyph {
             name: "settings".into(),
-        }),
+        })
+        .with_placeholder("Search system settings…"),
     )
 }
 

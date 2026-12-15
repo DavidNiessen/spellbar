@@ -478,7 +478,8 @@ impl Provider for NotesProvider {
                 &["n"],
                 ScopeTarget::Command(ItemId::new(COMMANDS_PROVIDER, "search")),
             )
-            .with_icon(glyph("sticky-note")),
+            .with_icon(glyph("sticky-note"))
+            .with_placeholder("Search notes…"),
         ]
     }
 

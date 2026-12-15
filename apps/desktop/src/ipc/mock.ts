@@ -38,6 +38,7 @@ const SCOPES: ScopeInfo[] = [
     keywords: ["a"],
     icon: { type: "glyph", name: "app" },
     command: null,
+    placeholder: "Search applications…",
   },
   {
     id: "clipboard",
@@ -45,6 +46,7 @@ const SCOPES: ScopeInfo[] = [
     keywords: ["c"],
     icon: { type: "glyph", name: "clipboard" },
     command: "clipboard:history",
+    placeholder: "Search clipboard history…",
   },
   {
     id: "emoji",
@@ -52,6 +54,7 @@ const SCOPES: ScopeInfo[] = [
     keywords: ["e"],
     icon: { type: "glyph", name: "smile" },
     command: "spellbar:emoji",
+    placeholder: "Search emoji and symbols…",
   },
   {
     id: "commands",
@@ -59,6 +62,7 @@ const SCOPES: ScopeInfo[] = [
     keywords: ["cmd"],
     icon: { type: "glyph", name: "command" },
     command: null,
+    placeholder: null,
   },
 ];
 
