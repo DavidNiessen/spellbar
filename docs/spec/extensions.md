@@ -337,9 +337,9 @@ names) and reads at most 10 MB.
 
 ### 4.4 AI tools (AI-5)
 
-A tool is a typed function the on-device model may call in chat. It is declared in the
-manifest's `tools` (§2.1) and implemented in `src/tools/<name>.ts`, built to
-`dist/tools/<name>.js`:
+A tool is a typed function Spellbar's AI model (on-device unless the user picked a provider)
+may call in chat. It is declared in the manifest's `tools` (§2.1) and implemented in
+`src/tools/<name>.ts`, built to `dist/tools/<name>.js`:
 
 ```ts
 import { defineTool } from "@spellbar/api";
