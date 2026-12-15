@@ -740,10 +740,12 @@ test("shows the plugin's details", async () => {
 ",
   "src/show-details.tsx": "import { Action, ActionPanel, Detail, environment } from "@spellbar/api";
 
+const PLATFORMS: Record<string, string> = { macos: "macOS", windows: "Windows", linux: "Linux" };
+
 export default function Command() {
   const markdown = \`# Todo
 
-Plugins render **Markdown** with code, tables and links:
+Plugins render **Markdown** with \\\`code\\\`, tables and [links](https://davidniessen.github.io/spellbar/docs/plugins/components/):
 
 | Key | Value |
 | --- | --- |
@@ -755,7 +757,10 @@ Plugins render **Markdown** with code, tables and links:
       markdown={markdown}
       metadata={
         <Detail.Metadata>
-          <Detail.Metadata.Label title="Platform" text={environment.platform} />
+          <Detail.Metadata.Label
+            title="Platform"
+            text={PLATFORMS[environment.platform] ?? environment.platform}
+          />
           <Detail.Metadata.Label title="API" text={environment.apiVersion} />
         </Detail.Metadata>
       }
@@ -1136,14 +1141,15 @@ interface Fruit {
   id: string;
   name: string;
   color: string;
+  season: string;
   emoji: string;
 }
 
 const fruits: Fruit[] = [
-  { id: "apple", name: "Apple", color: "Red", emoji: "🍎" },
-  { id: "banana", name: "Banana", color: "Yellow", emoji: "🍌" },
-  { id: "cherry", name: "Cherry", color: "Red", emoji: "🍒" },
-  { id: "kiwi", name: "Kiwi", color: "Green", emoji: "🥝" },
+  { id: "apple", name: "Apple", color: "Red", season: "Autumn", emoji: "🍎" },
+  { id: "banana", name: "Banana", color: "Yellow", season: "All year", emoji: "🍌" },
+  { id: "cherry", name: "Cherry", color: "Red", season: "Summer", emoji: "🍒" },
+  { id: "kiwi", name: "Kiwi", color: "Green", season: "Winter", emoji: "🥝" },
 ];
 
 export default function Command() {
@@ -1156,8 +1162,8 @@ export default function Command() {
             id={fruit.id}
             icon={fruit.emoji}
             title={fruit.name}
-            subtitle={fruit.color}
-            keywords={[fruit.color]}
+            subtitle={fruit.season}
+            keywords={[fruit.color, fruit.season]}
             accessories={[{ tag: fruit.color }]}
             actions={
               <ActionPanel>

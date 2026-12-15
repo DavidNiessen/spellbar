@@ -297,14 +297,15 @@ interface Fruit {
   id: string;
   name: string;
   color: string;
+  season: string;
   emoji: string;
 }
 
 const fruits: Fruit[] = [
-  { id: "apple", name: "Apple", color: "Red", emoji: "🍎" },
-  { id: "banana", name: "Banana", color: "Yellow", emoji: "🍌" },
-  { id: "cherry", name: "Cherry", color: "Red", emoji: "🍒" },
-  { id: "kiwi", name: "Kiwi", color: "Green", emoji: "🥝" },
+  { id: "apple", name: "Apple", color: "Red", season: "Autumn", emoji: "🍎" },
+  { id: "banana", name: "Banana", color: "Yellow", season: "All year", emoji: "🍌" },
+  { id: "cherry", name: "Cherry", color: "Red", season: "Summer", emoji: "🍒" },
+  { id: "kiwi", name: "Kiwi", color: "Green", season: "Winter", emoji: "🥝" },
 ];
 
 export default function Command() {
@@ -317,8 +318,8 @@ export default function Command() {
             id={fruit.id}
             icon={fruit.emoji}
             title={fruit.name}
-            subtitle={fruit.color}
-            keywords={[fruit.color]}
+            subtitle={fruit.season}
+            keywords={[fruit.color, fruit.season]}
             accessories={[{ tag: fruit.color }]}
             actions={
               <ActionPanel>
@@ -367,10 +368,12 @@ function detailCommand(spec: PluginSpec): [string, string] {
   return [
     `import { Action, ActionPanel, Detail, environment } from "${SDK_PACKAGE}";
 
+const PLATFORMS: Record<string, string> = { macos: "macOS", windows: "Windows", linux: "Linux" };
+
 export default function Command() {
   const markdown = \`# ${spec.name}
 
-Plugins render **Markdown** with code, tables and links:
+Plugins render **Markdown** with \\\`code\\\`, tables and [links](${SCHEMA_URL.replace(/schemas\/.*$/, "docs/plugins/components/")}):
 
 | Key | Value |
 | --- | --- |
@@ -382,7 +385,10 @@ Plugins render **Markdown** with code, tables and links:
       markdown={markdown}
       metadata={
         <Detail.Metadata>
-          <Detail.Metadata.Label title="Platform" text={environment.platform} />
+          <Detail.Metadata.Label
+            title="Platform"
+            text={PLATFORMS[environment.platform] ?? environment.platform}
+          />
           <Detail.Metadata.Label title="API" text={environment.apiVersion} />
         </Detail.Metadata>
       }
