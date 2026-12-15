@@ -96,7 +96,14 @@
   list-style: none;
 }
 
+/* Cards in a row are as tall as the tallest, with their actions along the bottom. */
+.gallery > li {
+  display: flex;
+}
+
 .card {
+  flex: 1;
+  min-width: 0;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -222,6 +229,7 @@
 .cardActions {
   display: flex;
   flex-wrap: wrap;
+  margin-top: auto;
   gap: var(--g-space-1);
   padding: 0 var(--g-space-1) var(--g-space-1);
 }
@@ -318,7 +326,11 @@
   flex-direction: column;
   gap: var(--g-space-2);
   padding: var(--g-space-2) 0;
-  background: var(--g-panel);
+  /* The panel color three times over, so the rows scrolling under it do not show through
+     a translucent panel (relative colors, which could drop the alpha, are not everywhere). */
+  background:
+    linear-gradient(var(--g-panel), var(--g-panel)),
+    linear-gradient(var(--g-panel), var(--g-panel)), var(--g-panel);
 }
 
 .previewControls {

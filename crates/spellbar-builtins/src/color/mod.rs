@@ -191,7 +191,7 @@ fn commands(colors: &Arc<Colors>) -> CommandsProvider {
                 }
             },
         )
-        .with_subtitle("HEX, RGB, HSL, OKLCH, `SwiftUI` and CSS, with contrast")
+        .with_subtitle("HEX, RGB, HSL, OKLCH, SwiftUI and CSS, with contrast")
         .with_icon(glyph("contrast"))
         .with_keywords(&["colour", "hex", "rgb", "hsl", "oklch", "contrast", "wcag"])
         .with_argument(ArgumentSpec::text("color", "#ff8800"))

@@ -168,6 +168,7 @@ export function RegionPicker({
   display,
   regions,
   active,
+  selected = active,
   label,
   onChange,
   onSelect,
@@ -176,6 +177,8 @@ export function RegionPicker({
   regions: { label: string; shares: Shares | null }[];
   /** Which of `regions` the drag sets; `null` when none can be drawn (a built-in position). */
   active: number | null;
+  /** Which of `regions` is highlighted as the one being edited; `active` unless given. */
+  selected?: number | null;
   label: string;
   onChange(region: WindowRegionFields): void;
   onSelect?(index: number): void;
@@ -231,7 +234,7 @@ export function RegionPicker({
               // biome-ignore lint/suspicious/noArrayIndexKey: regions have no IDs; two windows can share a label.
               key={`${region.label}-${index}`}
               className={own.region}
-              data-active={index === active || undefined}
+              data-active={index === selected || undefined}
               style={{
                 left: `${shares.x * 100}%`,
                 top: `${shares.y * 100}%`,
@@ -918,6 +921,7 @@ function LayoutEditor({
             display={shown}
             regions={regions}
             active={slot.position ? null : index}
+            selected={index}
             label={`Where window ${index + 1} goes`}
             onChange={(region) => setSlot({ ...slot, position: "", region })}
             onSelect={setActive}

@@ -20,6 +20,15 @@ body {
   user-select: none;
 }
 
+/* Native checkboxes, radio buttons, sliders and progress bars take the theme's accent in
+   every window, not the engine's default blue. */
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"],
+progress {
+  accent-color: var(--g-accent);
+}
+
 /* Inputs keep normal text selection. */
 input,
 textarea {

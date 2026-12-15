@@ -414,11 +414,21 @@ impl PreparedItems {
 
     /// The items matching `query`, best first, as (position in the input, title match
     /// ranges). An empty query keeps every item in its original order.
+    ///
+    /// A view's rows come in an order of their own (most recent first, numeric, by
+    /// importance), so matches that are equally good keep it: title length is not counted
+    /// here, unlike in root search, where a shorter title is the likelier pick. `400 Bad
+    /// Request` stays above `409 Conflict` for `40`.
     pub(crate) fn rank(
         &self,
         query: &str,
         weights: &Weights,
     ) -> Vec<(usize, Vec<std::ops::Range<u32>>)> {
+        let weights = &Weights {
+            length_penalty_per_char: 0.0,
+            length_penalty_max: 0.0,
+            ..weights.clone()
+        };
         let query = PreparedQuery::new(query);
         if query.text.is_empty() {
             return (0..self.index.items.len())
@@ -455,13 +465,7 @@ impl PreparedItems {
                 .enumerate()
                 .filter_map(|(i, (item, entry))| Some((i, ctx.evaluate(item, entry, scratch)?)))
                 .collect();
-            matches.sort_by(|(ia, a), (ib, b)| {
-                let (ea, eb) = (&self.index.entries[*ia], &self.index.entries[*ib]);
-                b.total()
-                    .total_cmp(&a.total())
-                    .then_with(|| ea.title.len.cmp(&eb.title.len))
-                    .then_with(|| ia.cmp(ib))
-            });
+            matches.sort_by(|(ia, a), (ib, b)| b.total().total_cmp(&a.total()).then(ia.cmp(ib)));
             matches
                 .into_iter()
                 .map(|(i, b)| {
@@ -471,5 +475,42 @@ impl PreparedItems {
                 })
                 .collect()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ranked(titles: &[&str], query: &str) -> Vec<String> {
+        let items = titles
+            .iter()
+            .enumerate()
+            .map(|(i, title)| Item::new(format!("item-{i}"), *title))
+            .collect();
+        PreparedItems::new(items)
+            .rank(query, &Weights::default())
+            .into_iter()
+            .map(|(i, _)| titles[i].to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn views_keep_their_order_for_equally_good_matches() {
+        let codes = [
+            "400 Bad Request",
+            "401 Unauthorized",
+            "409 Conflict",
+            "500 Error",
+        ];
+        assert_eq!(
+            ranked(&codes, "40"),
+            ["400 Bad Request", "401 Unauthorized", "409 Conflict"]
+        );
+        // Better matches still come first: exact over prefix over word prefix over fuzzy.
+        assert_eq!(
+            ranked(&["Pineapple", "Apple pie", "Apple"], "apple"),
+            ["Apple", "Apple pie", "Pineapple"]
+        );
     }
 }

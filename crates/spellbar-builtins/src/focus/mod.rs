@@ -1004,26 +1004,47 @@ impl Provider for FocusProvider {
     }
 
     fn answer(&self, query: &str) -> Option<Item> {
+        // “focus hist” is someone typing Focus History, not a session about “hist”: ↵ would
+        // start a session instead of opening the command.
+        let typed = query.trim().to_lowercase();
+        if self
+            .items()
+            .iter()
+            .any(|item| item.title.to_lowercase().starts_with(&typed))
+        {
+            return None;
+        }
         let (goal, ms) = answer_query(query)?;
         let planned = ms.unwrap_or_else(|| u64::from(self.0.options().default_minutes) * 60_000);
-        let title = if goal.is_empty() {
-            "Focus".to_owned()
+        // Like a timer's answer: “45 min Focus · write the report” ends at 10:45, with the
+        // preset that will apply under the question.
+        let end = crate::format::local(
+            self.0
+                .now()
+                .saturating_add(i64::try_from(planned).unwrap_or(i64::MAX)),
+        )?;
+        let question = format!("{} Focus", model::describe(planned));
+        let subtitle = if goal.is_empty() {
+            question
         } else {
-            goal
+            format!("{question} · {goal}")
         };
         let preset = self
             .0
             .resolve_preset(None)
             .ok()
             .flatten()
-            .map_or_else(|| "no blocking".to_owned(), |preset| preset.name);
-        let mut item = Item::new(ItemId::from(ANSWER_ID), title)
-            .with_subtitle(format!("{} · {preset}", model::describe(planned)))
-            .with_kind(ItemKind::Answer)
-            .with_icon(glyph("target"))
-            .with_action(Action::new("start", "Start Focus Session").with_shortcut("Enter"));
+            .map_or_else(|| "No Blocking".to_owned(), |preset| preset.name);
+        let mut item = Item::new(
+            ItemId::from(ANSWER_ID),
+            format!("Ends at {}", end.strftime("%H:%M")),
+        )
+        .with_subtitle(subtitle)
+        .with_kind(ItemKind::Answer)
+        .with_icon(glyph("target"))
+        .with_action(Action::new("start", "Start Focus Session").with_shortcut("Enter"));
         item.accessories.push(Accessory::Tag {
-            text: "Focus".into(),
+            text: format!("Focus · {preset}"),
         });
         item.payload = Some(query.into());
         Some(item)

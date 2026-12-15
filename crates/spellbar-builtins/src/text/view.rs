@@ -8,6 +8,7 @@ use spellbar_core::{ActionContext, ActionError, ActionOutcome, Outcome, ViewCont
 
 use super::transforms::{Group, Transform};
 use super::{Input, Source, group_glyph, stats, stats_metadata};
+use crate::format::count;
 
 const PASTE: &str = "paste";
 const COPY: &str = "copy";
@@ -90,8 +91,10 @@ impl ViewController for TransformView {
         let counted = stats::count(&self.input.text);
         let statistics = ListItem::new(STATS, "Statistics")
             .with_subtitle(format!(
-                "{} words · {} characters · {} lines",
-                counted.words, counted.characters, counted.lines
+                "{} · {} · {}",
+                count(counted.words, "word"),
+                count(counted.characters, "character"),
+                count(counted.lines, "line")
             ))
             .with_icon(Icon::Glyph {
                 name: "text-lines".into(),

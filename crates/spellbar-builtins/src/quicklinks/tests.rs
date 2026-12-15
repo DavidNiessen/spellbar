@@ -350,3 +350,34 @@ fn quicklinks_open_by_name_without_the_bar() {
     assert!(selection.is_err_and(|error| error.contains("selected text")));
     assert!(setup.quicklinks.open_named("Nothing", &[]).is_err());
 }
+
+#[test]
+fn an_empty_list_offers_to_create_a_quicklink_or_browse_presets() {
+    let setup = setup("empty-view", "");
+    let mut view = QuicklinksView::new(Arc::clone(&setup.quicklinks));
+    for query in ["", "nothing like this"] {
+        let View::List(list) = view.render(query) else {
+            panic!("a list")
+        };
+        let rows: Vec<&str> = list.sections[0]
+            .items
+            .iter()
+            .map(|item| item.title.as_str())
+            .collect();
+        assert_eq!(rows, ["Create Quicklink", "Browse Quicklink Presets"]);
+        assert!(!list.show_detail, "nothing to preview");
+        assert_eq!(
+            list.sections[0].items[0].actions[0].shortcut.as_deref(),
+            Some("mod+n")
+        );
+    }
+    let context = ActionContext::default();
+    assert!(matches!(
+        view.perform("create", "create", &context),
+        Ok(Outcome::Push(_))
+    ));
+    assert!(matches!(
+        view.perform("browse-presets", "browse-presets", &context),
+        Ok(Outcome::Push(_))
+    ));
+}

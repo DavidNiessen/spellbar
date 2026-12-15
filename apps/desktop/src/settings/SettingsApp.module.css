@@ -16,6 +16,12 @@
   background: var(--g-surface);
 }
 
+/* The sidebar scrolls when the window is shorter than its pages; its parts keep their
+   heights instead of shrinking to fit (a flex column shrinks its children by default). */
+.sidebar > * {
+  flex: none;
+}
+
 .search {
   display: flex;
   gap: var(--g-space-2);

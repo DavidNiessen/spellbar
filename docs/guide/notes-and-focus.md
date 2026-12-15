@@ -19,9 +19,10 @@ Space to search inside your notes instead.
 ### The note window
 
 The editor formats Markdown as you type: headings grow, `**bold**`, `*italic*` and `` `code` ``
-look the part while their marks stay visible, and task boxes (`- [ ]`) can be ticked with a
-click. Notes save as you type; the title is the first line, and a new note's file is named
-after it on its first save.
+look the part while their marks stay visible, and task boxes (`- [ ]`) take the place of the
+bullet and can be ticked with a click. Notes save as you type; the title is the first line,
+and a new note's file is named after it on its first save. A new note you leave empty is
+deleted when you close its window or open another note, so it does not linger in the list.
 
 | Keys | Action |
 | --- | --- |
@@ -50,7 +51,7 @@ A focus session is a goal and a length of time, with distracting apps and sites 
 the way. Start one from the bar:
 
 - type `focus 45m write the report`, `focus 1h30 slides` or `focus on the budget`; the bar
-  answers with the length and preset, and ↵ starts it;
+  answers with the length, the goal, when it ends and the preset, and ↵ starts it;
 - or run **Start Focus Session** with a goal, an optional length (25 minutes unless you set
   another default) and a preset.
 

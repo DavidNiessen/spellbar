@@ -17,7 +17,8 @@ letters to search it directly.
 ## Text and QR codes in images
 
 Spellbar reads the text in images you copy, such as a screenshot, so you can find the clip by
-a word in it. The preview shows the text under the image, and **Copy Text** (⌘⇧C / Ctrl+Shift+C)
+a word in it. Its row is titled with the start of that text (or the image size while there is
+none), the preview shows the text under the image, and **Copy Text** (⌘⇧C / Ctrl+Shift+C)
 copies it. When an image holds a QR code, the preview shows what it says, with **Open QR Code
 Link** (⌘O / Ctrl+O) for a link and **Copy QR Code Content** (⌘⇧Q / Ctrl+Shift+Q).
 

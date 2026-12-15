@@ -40,7 +40,7 @@ These shortcuts mean the same in every command and plugin.
 | Key | Action |
 | --- | --- |
 | ⌘O | Open |
-| ⌘⇧O | Reveal in the file manager |
+| ⌘⇧F | Reveal in the file manager |
 | ⌘E | Edit |
 | ⌘D | Duplicate |
 | Ctrl+X | Delete |

@@ -141,7 +141,9 @@ export function FilesPage() {
           description={
             status && status.phase !== "unavailable"
               ? [
-                  `${status.entries.toLocaleString()} files and folders`,
+                  status.entries === 1
+                    ? "1 file or folder"
+                    : `${status.entries.toLocaleString()} files and folders`,
                   status.watching ? "watching for changes" : "not watching for changes",
                   status.limitReached ? "the index is full, so some files are left out" : null,
                 ]

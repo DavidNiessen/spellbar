@@ -4,7 +4,7 @@
   "models": [
     {
       "id": "chat-small",
-      "title": "Compact (recommended for 8 GB RAM)",
+      "title": "Compact",
       "family": "Qwen3.5 2B",
       "description": "Writing help, summaries and quick answers on most laptops.",
       "license": "Apache-2.0",
@@ -24,7 +24,7 @@
     },
     {
       "id": "chat-mini",
-      "title": "Mini (for 4 GB RAM)",
+      "title": "Mini",
       "family": "Qwen3.5 0.8B",
       "description": "The smallest model: fast on any computer, best for short fixes and rewrites.",
       "license": "Apache-2.0",
