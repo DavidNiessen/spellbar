@@ -141,10 +141,6 @@ impl Error {
         Self::Unsupported(what.into())
     }
 
-    #[allow(
-        clippy::needless_pass_by_value,
-        reason = "accepts errors and strings alike"
-    )]
     /// A helper program that could not be started: missing, or failing otherwise.
     #[cfg(target_os = "linux")]
     pub(crate) fn helper(program: &str, error: &io::Error) -> Self {
@@ -158,6 +154,10 @@ impl Error {
         }
     }
 
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "accepts errors and strings alike"
+    )]
     pub(crate) fn launch(target: impl Into<String>, message: impl ToString) -> Self {
         Self::Launch {
             target: target.into(),
