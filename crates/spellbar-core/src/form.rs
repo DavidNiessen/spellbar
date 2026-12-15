@@ -309,11 +309,17 @@ mod tests {
             ],
             vec![ActionSpec::new("save", "Save")],
         );
+        // Absolute where the tests run: Windows paths start with a drive.
+        let file = if cfg!(windows) {
+            r"C:\Users\ada\notes.md"
+        } else {
+            "/home/ada/notes.md"
+        };
         let good = FormValues::new()
             .with("day", "2028-02-29")
             .with("at", "2026-12-24T18:30")
             .with("tags", vec!["b".to_owned(), "a".to_owned()])
-            .with("file", vec!["/home/ada/notes.md".to_owned()]);
+            .with("file", vec![file.to_owned()]);
         let values = check(&form, Some(&good), "save").expect("valid");
         assert_eq!(
             values.list("tags"),

@@ -127,7 +127,11 @@ impl Changes {
         }
         let content = match event.kind {
             EventKind::Access(_) => return,
-            EventKind::Modify(ModifyKind::Data(_) | ModifyKind::Metadata(_)) => true,
+            // Windows does not say what changed (`Modify(Any)`); renames come as their own
+            // events there, so it is a write.
+            EventKind::Modify(ModifyKind::Data(_) | ModifyKind::Metadata(_) | ModifyKind::Any) => {
+                true
+            }
             _ => false,
         };
         for path in &event.paths {
@@ -192,6 +196,11 @@ mod tests {
             [&PathBuf::from("/r/a/x")],
             "writes are noted for contents"
         );
+        // How Windows reports a write.
+        changes.add(&event(EventKind::Modify(ModifyKind::Any), &["/r/a/y"]));
+        assert!(changes.written.contains(&PathBuf::from("/r/a/y")));
+        assert!(changes.folders.is_empty());
+        changes.written.clear();
 
         changes.add(&event(EventKind::Create(CreateKind::File), &["/r/a/new"]));
         changes.add(&event(

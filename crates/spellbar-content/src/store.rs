@@ -362,10 +362,15 @@ impl Store {
             Some((Occur::Must, Box::new(BooleanQuery::new(options))))
         };
         must.extend(any_of(fields.ext, query.clean_extensions()));
+        // Folders are indexed as the system writes them; a folder from a query may be
+        // written with the other separator (`C:\Users\me/Work` on Windows) or end in one.
         let folders = query
             .folders
             .iter()
-            .filter_map(|folder| folder.to_str().map(str::to_owned))
+            .filter_map(|folder| {
+                let folder: PathBuf = folder.components().collect();
+                folder.to_str().map(str::to_owned)
+            })
             .collect();
         must.extend(any_of(fields.folder, folders));
         Some(BooleanQuery::new(must))

@@ -168,8 +168,17 @@ mod tests {
             link,
             &Fixed,
             &Arguments::new().with(1, argument),
-            Some(Path::new("/home/ada")),
+            Some(&absolute("/home/ada")),
         )
+    }
+
+    /// An absolute path: Windows ones start with a drive.
+    fn absolute(path: &str) -> PathBuf {
+        PathBuf::from(if cfg!(windows) {
+            format!("C:{path}")
+        } else {
+            path.to_owned()
+        })
     }
 
     #[test]
@@ -201,19 +210,23 @@ mod tests {
     fn paths_are_rendered_as_written() {
         assert_eq!(
             resolve_with("~/Notes/{argument}.md", "a b"),
-            Ok(Target::Path("/home/ada/Notes/a b.md".into()))
+            Ok(Target::Path(absolute("/home/ada/Notes/a b.md")))
         );
-        assert_eq!(resolve_with("~", ""), Ok(Target::Path("/home/ada".into())));
+        assert_eq!(
+            resolve_with("~", ""),
+            Ok(Target::Path(absolute("/home/ada")))
+        );
         assert!(resolve_with("notes/{argument}", "x").is_err());
         assert!(resolve_with("{argument}", "").is_err());
     }
 
     #[test]
     fn fixed_paths_have_no_placeholders() {
-        let home = Some(Path::new("/home/ada"));
+        let home = absolute("/home/ada");
+        let home = Some(home.as_path());
         assert_eq!(
             fixed_path("~/Documents", home),
-            Some(PathBuf::from("/home/ada/Documents"))
+            Some(absolute("/home/ada/Documents"))
         );
         assert_eq!(fixed_path("~/Notes/{argument}", home), None);
         assert_eq!(fixed_path("https://a.b", home), None);

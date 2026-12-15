@@ -502,8 +502,8 @@ mod tests {
         let mut found = names(&tree, "report");
         found.sort();
         let expected = [
-            root.join("docs/report.pdf"),
-            root.join("repo/src/report.rs"),
+            root.join("docs").join("report.pdf"),
+            root.join("repo").join("src").join("report.rs"),
         ];
         assert_eq!(
             found,

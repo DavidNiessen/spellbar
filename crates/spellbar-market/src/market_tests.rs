@@ -758,7 +758,10 @@ fn locations_resolve_against_their_catalogue() {
     );
     assert_eq!(
         resolve_location("/cache/acme/index.json", "./assets/icon.png"),
-        Path::new("/cache/acme/assets/icon.png").to_string_lossy()
+        Path::new("/cache/acme")
+            .join("assets")
+            .join("icon.png")
+            .to_string_lossy()
     );
 }
 

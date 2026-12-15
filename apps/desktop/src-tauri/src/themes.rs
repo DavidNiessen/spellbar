@@ -608,7 +608,7 @@ mod tests {
             screenshots: vec![png.clone(), png],
         };
         let written = ThemesRuntime::prepare_submission(dir.path(), &submission).expect("written");
-        let folder = dir.path().join("themes/acme.midnight");
+        let folder = dir.path().join("themes").join("acme.midnight");
         assert_eq!(written.folder, folder.display().to_string());
         assert_eq!(
             written.entry,

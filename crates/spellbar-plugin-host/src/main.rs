@@ -9,6 +9,7 @@
 //! When the host crashes (a bug in native code, an abort), only this process goes away; the
 //! app restarts it and disables a plugin that keeps taking it down.
 
+mod memory;
 mod worker;
 
 use std::collections::HashMap;

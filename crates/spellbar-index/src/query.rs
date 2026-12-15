@@ -672,9 +672,17 @@ mod tests {
 
     use super::*;
 
+    /// The drive absolute paths start with on Windows.
+    const DRIVE: &str = if cfg!(windows) { "C:" } else { "" };
+
+    /// An absolute path from a Unix-style one.
+    fn absolute(path: &str) -> PathBuf {
+        PathBuf::from(format!("{DRIVE}{path}"))
+    }
+
     fn tree() -> Tree {
         let mut tree = Tree::default();
-        let root = tree.add_root(Path::new("/home/invoices")).expect("root");
+        let root = tree.add_root(&absolute("/home/invoices")).expect("root");
         let invoices = tree.add(root, b"Invoices", true).expect("folder");
         let year = tree.add(invoices, b"2026", true).expect("year");
         tree.add(year, b"march.pdf", false);
@@ -740,7 +748,7 @@ mod tests {
     fn deleted_nodes_do_not_match() {
         let mut tree = tree();
         let id = tree
-            .lookup(Path::new("/home/invoices/invoice"))
+            .lookup(&absolute("/home/invoices/invoice"))
             .expect("file");
         tree.remove(id);
         assert!(!names(&tree, &Query::new("invoice")).contains(&"invoice".to_owned()));
@@ -757,7 +765,7 @@ mod tests {
     fn highlights_ascii_names() {
         let tree = tree();
         let id = tree
-            .lookup(Path::new("/home/invoices/my-invoice-draft.txt"))
+            .lookup(&absolute("/home/invoices/my-invoice-draft.txt"))
             .expect("file");
         assert_eq!(
             match_ranges(&tree, id, &Query::new("draft invoice")),
@@ -772,7 +780,7 @@ mod tests {
             .at(15, 30, 0, 0)
             .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .expect("now");
-        Query::from_parsed(&operators::parse(text), &now, Some(Path::new("/home")))
+        Query::from_parsed(&operators::parse(text), &now, Some(&absolute("/home")))
     }
 
     #[test]
@@ -797,9 +805,12 @@ mod tests {
             names(&tree, &with("march in:~/invoices/Invoices")),
             ["march.pdf"]
         );
-        assert_eq!(names(&tree, &with("march in:/home")), ["march.pdf"]);
         assert_eq!(
-            names(&tree, &with("march in:/elsewhere")),
+            names(&tree, &with(&format!("march in:{DRIVE}/home"))),
+            ["march.pdf"]
+        );
+        assert_eq!(
+            names(&tree, &with(&format!("march in:{DRIVE}/elsewhere"))),
             Vec::<String>::new()
         );
         assert_eq!(names(&tree, &with("ext:txt in:invoices")).len(), 2);

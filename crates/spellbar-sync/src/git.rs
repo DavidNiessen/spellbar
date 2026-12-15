@@ -44,6 +44,8 @@ pub const DEFAULT_BRANCH: &str = "main";
 /// The remote's name.
 const REMOTE: &str = "origin";
 const GITIGNORE: &str = ".gitignore";
+/// The email of commits when git has none configured.
+const FALLBACK_EMAIL: &str = "spellbar@localhost";
 
 /// Why a sync failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -150,8 +152,9 @@ impl GitSync {
     }
 
     fn open(&self) -> Result<Repository, GitError> {
-        gix::open(&self.dir)
-            .map_err(|cause| fail("The config folder is not a git repository", cause))
+        let repo = gix::open(&self.dir)
+            .map_err(|cause| fail("The config folder is not a git repository", cause))?;
+        with_identity(repo, &format!("Spellbar on {}", self.machine))
     }
 
     /// Makes the config folder a repository (when it is not one) whose `origin` is `url`
@@ -411,10 +414,9 @@ impl GitSync {
             || format!("Spellbar on {}", self.machine),
             |name| name.to_string(),
         );
-        let email = config.string("user.email").map_or_else(
-            || "spellbar@localhost".to_owned(),
-            |email| email.to_string(),
-        );
+        let email = config
+            .string("user.email")
+            .map_or_else(|| FALLBACK_EMAIL.to_owned(), |email| email.to_string());
         let seconds = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(0));
@@ -640,6 +642,15 @@ fn token_outcome(
     }
 }
 
+/// `repo`, committing as `name` when git has no identity configured (no `user.name` and
+/// `user.email`, as on a fresh computer). Fetching and moving branches write reflog entries
+/// that need a committer, and without one they fail.
+fn with_identity(mut repo: Repository, name: &str) -> Result<Repository, GitError> {
+    repo.committer_or_set_fallback(name, FALLBACK_EMAIL)
+        .map_err(|cause| fail("Could not set the committer", cause))?;
+    Ok(repo)
+}
+
 fn remote_url(repo: &Repository) -> Option<String> {
     repo.config_snapshot()
         .string(format!("remote.{REMOTE}.url").as_str())
@@ -758,6 +769,7 @@ pub fn commit_folder(dir: &Path, message: &str, author: &str) -> Result<Option<S
         .map_err(|cause| fail("Could not set the branch", cause))?;
     }
     let repo = gix::open(dir).map_err(|cause| fail(dir.display(), cause))?;
+    let repo = with_identity(repo, &format!("Spellbar on {author}"))?;
     let head = repo.head_id().ok().map(gix::Id::detach);
     let committed = match head {
         Some(head) => read_commit(&repo, head)?,
@@ -792,6 +804,7 @@ pub fn commit_folder(dir: &Path, message: &str, author: &str) -> Result<Option<S
 /// the push.
 pub fn publish(dir: &Path, credentials: &Credentials) -> Result<bool, GitError> {
     let repo = gix::open(dir).map_err(|cause| fail(dir.display(), cause))?;
+    let repo = with_identity(repo, "Spellbar")?;
     let Some(url) = remote_url(&repo) else {
         return Ok(false);
     };
@@ -1308,6 +1321,34 @@ mod tests {
         crate::pack::install(&mine, &plan, &std::collections::BTreeSet::new(), None, 1)
             .expect("installed");
         assert!(read(&mine, "snippets.toml").contains("Sig"));
+    }
+
+    #[test]
+    fn moving_branches_works_without_a_configured_identity() {
+        // A computer where git never learned the user's name: no global or system config.
+        let dir = tempfile::tempdir().expect("tempdir");
+        gix::init(dir.path()).expect("init");
+        let repo = gix::open_opts(dir.path(), gix::open::Options::isolated()).expect("open");
+        assert!(repo.committer().is_none());
+        let tree = write_tree(&repo, &Tree::new()).expect("tree");
+        let signature = gix::actor::Signature {
+            name: "Someone".into(),
+            email: "someone@example.com".into(),
+            time: gix::date::Time::new(0, 0),
+        };
+        let mut buffer = gix::date::parse::TimeBuf::default();
+        let signature = signature.to_ref(&mut buffer);
+        let commit = repo
+            .new_commit_as(signature, signature, "first", tree, Vec::<ObjectId>::new())
+            .expect("commit")
+            .id;
+        assert!(set_branch(&repo, "refs/remotes/origin/main", commit).is_err());
+
+        let repo = with_identity(repo, "Spellbar on laptop").expect("identity");
+        set_branch(&repo, "refs/remotes/origin/main", commit).expect("moved");
+        let committer = repo.committer().expect("committer").expect("valid");
+        assert_eq!(committer.name, "Spellbar on laptop");
+        assert_eq!(committer.email, FALLBACK_EMAIL);
     }
 
     #[test]

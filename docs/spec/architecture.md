@@ -1311,8 +1311,10 @@ output, and plugin code reaches nothing else.
   call. QuickJS's interrupt handler stops a script that ran for longer than the slice
   without waiting for the app, or past the timeout; the interrupt cannot be caught by the
   script. Time spent waiting for a host API answer does not count against the slice but
-  does against the timeout. A runtime that ran out of memory is dropped and the next run
-  starts a fresh one; the host itself keeps running.
+  does against the timeout. The runtime's allocator keeps the heap limit and notes when it
+  refused memory, so running out is reported as `outOfMemory` however QuickJS surfaces it
+  (an `InternalError`, or a thrown `null` when not even that fits). A runtime that ran out
+  of memory is dropped and the next run starts a fresh one; the host itself keeps running.
 - **Host APIs** are native functions in each context. Synchronous ones (rendering a pushed
   view, `navigation.pop`, `form.reject`) block for the `apiReply`; the others send the call
   and resolve their promise when the reply arrives as a job, so a plugin keeps running timers

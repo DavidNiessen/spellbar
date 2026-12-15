@@ -202,7 +202,7 @@ mod tests {
     #[test]
     fn folders_of_single_events_and_exported_files_are_calendars() {
         let root = tempfile::tempdir().expect("temp dir");
-        let work = root.path().join("account/work");
+        let work = root.path().join("account").join("work");
         std::fs::create_dir_all(&work).expect("folder");
         std::fs::write(work.join("displayname"), "Work\n").expect("name");
         std::fs::write(work.join("color"), "#FF8800\n").expect("color");
