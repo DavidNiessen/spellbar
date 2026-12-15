@@ -42,7 +42,7 @@ The rest of this page writes a to-do plugin by hand to show what the files conta
   "author": "acme",
   "engine": "^1.0.0",
   "preferences": [
-    { "name": "owner", "type": "text", "title": "Your name", "required": true }
+    { "name": "owner", "type": "text", "title": "Your Name", "required": true }
   ],
   "commands": [
     { "name": "todos", "title": "Show To-dos", "mode": "view" },
