@@ -89,6 +89,10 @@ impl Hyper {
 
 impl Hyper {
     /// Nothing to put back: the hooks ended with the process.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the same signature as on the platforms that change system state"
+    )]
     pub(in crate::keyboard) fn recover(_saved: &serde_json::Value) -> Result<bool> {
         Ok(false)
     }
