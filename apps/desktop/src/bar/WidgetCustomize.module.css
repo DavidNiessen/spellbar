@@ -27,6 +27,7 @@
   flex: none;
   grid-auto-columns: calc((100% - 11 * var(--row-gap)) / 12);
   grid-auto-flow: column;
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--row-gap);
   height: 128px;
   margin: 0 var(--g-space-3);
@@ -48,6 +49,7 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  min-height: 0;
 }
 
 .slot > :first-child {

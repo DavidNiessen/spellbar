@@ -4,6 +4,9 @@
   flex: none;
   grid-auto-columns: calc((100% - 11 * var(--row-gap)) / 12);
   grid-auto-flow: column;
+  /* One row as tall as the strip: a card with more content than fits clips inside its own
+     border instead of growing past the strip. */
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--row-gap);
   height: 112px;
   padding: var(--g-space-2) var(--g-space-3);
@@ -18,6 +21,7 @@
 
 .slot {
   min-width: 0;
+  min-height: 0;
   scroll-snap-align: start;
   cursor: default;
 }
