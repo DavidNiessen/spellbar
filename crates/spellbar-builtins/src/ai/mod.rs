@@ -174,7 +174,7 @@ impl Ai {
             Arc::clone(&self.assistant),
             Arc::clone(&self.host),
         )
-        .with_preset(preset.id.clone())
+        .with_preset(preset.id.clone(), preset.name.clone())
     }
 
     /// The user's commands.

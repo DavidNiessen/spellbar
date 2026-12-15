@@ -147,8 +147,8 @@ impl Error {
     )]
     /// A helper program that could not be started: missing, or failing otherwise.
     #[cfg(target_os = "linux")]
-    pub(crate) fn helper(program: &str, error: &std::io::Error) -> Self {
-        if error.kind() == std::io::ErrorKind::NotFound {
+    pub(crate) fn helper(program: &str, error: &io::Error) -> Self {
+        if error.kind() == io::ErrorKind::NotFound {
             Self::MissingProgram {
                 program: program.to_owned(),
                 detail: error.to_string(),
