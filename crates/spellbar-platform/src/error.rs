@@ -26,12 +26,24 @@ pub enum Error {
         message: String,
     },
     /// An application or helper program could not be started.
-    #[error("failed to launch {target}: {message}")]
+    #[error("Couldn't start {target} ({message})")]
     Launch {
         /// The application name, program or file that was launched.
         target: String,
         /// Why it failed.
         message: String,
+    },
+    /// A program Spellbar runs to do something for it, such as `xdg-open` for opening links
+    /// and files on Linux, is not installed.
+    #[error(
+        "Spellbar needs {program} for this, and it isn't installed.{} ({detail})",
+        install_hint(program)
+    )]
+    MissingProgram {
+        /// The program, such as `xdg-open`.
+        program: String,
+        /// What the system said, for those who want to know.
+        detail: String,
     },
     /// An image could not be decoded, rendered or encoded.
     #[error("icon error: {0}")]
@@ -133,6 +145,19 @@ impl Error {
         clippy::needless_pass_by_value,
         reason = "accepts errors and strings alike"
     )]
+    /// A helper program that could not be started: missing, or failing otherwise.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn helper(program: &str, error: &std::io::Error) -> Self {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            Self::MissingProgram {
+                program: program.to_owned(),
+                detail: error.to_string(),
+            }
+        } else {
+            Self::launch(program, error)
+        }
+    }
+
     pub(crate) fn launch(target: impl Into<String>, message: impl ToString) -> Self {
         Self::Launch {
             target: target.into(),
@@ -149,5 +174,13 @@ impl Error {
             api,
             message: message.to_string(),
         }
+    }
+}
+
+/// How to install a missing helper program, where one package is the usual answer.
+fn install_hint(program: &str) -> &'static str {
+    match program {
+        "xdg-open" => " Install the xdg-utils package, then try again.",
+        _ => "",
     }
 }
