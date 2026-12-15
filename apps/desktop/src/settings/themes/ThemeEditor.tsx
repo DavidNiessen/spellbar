@@ -37,6 +37,12 @@ import { ScaledStage } from "./ThemeCard";
 import { ThemePreview } from "./ThemePreview";
 import styles from "./themes.module.css";
 
+/** The appearance windows show for the Light and Dark setting: a preview starts there. */
+export function preferredAppearance(setting: string): Appearance {
+  if (setting === "light" || setting === "dark") return setting;
+  return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
+}
+
 /** The natural size of the editor's preview: the bar and a form side by side. */
 export const PREVIEW_SIZE = { width: 1120, height: 520 } as const;
 
@@ -258,14 +264,7 @@ export function ThemeEditor({ initial, savedId, taken, onClose }: ThemeEditorPro
     text: savedId ? themeText(initial) : "",
   });
   const appearances = themeAppearances(theme);
-  const preferred: Appearance =
-    settings.appearance.theme === "light"
-      ? "light"
-      : settings.appearance.theme === "dark"
-        ? "dark"
-        : window.matchMedia?.("(prefers-color-scheme: light)").matches
-          ? "light"
-          : "dark";
+  const preferred = preferredAppearance(settings.appearance.theme);
   const [appearance, setShownAppearance] = useState<Appearance>(
     appearances.includes(preferred) ? preferred : (appearances[0] ?? "dark"),
   );

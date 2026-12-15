@@ -134,6 +134,18 @@ describe("store page", () => {
     expect(fetchedText(0, 3 * 3_600_000)).toBe("Fetched 3 h ago");
   });
 
+  it("previews a theme in the appearance windows show", async () => {
+    const { user, backend } = setup();
+    await backend.update({ setting: "theme", value: "dark" });
+    await user.click(await screen.findByRole("radio", { name: /^Themes/ }));
+    await user.click(await screen.findByRole("button", { name: "Lagoon by Acme" }));
+    const page = await screen.findByRole("article", { name: "Lagoon" });
+    const shown = within(page).getByRole("radiogroup", { name: "Preview appearance" });
+    expect(within(shown).getByRole("radio", { name: "Dark" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+  });
+
   it("installs, uses, updates and uninstalls themes", async () => {
     const { user, backend } = setup();
     await user.click(await screen.findByRole("radio", { name: /^Themes/ }));
