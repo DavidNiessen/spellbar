@@ -150,6 +150,13 @@ export const SETTINGS: readonly SettingEntry[] = [
     "accent",
     "font",
   ]),
+  entry("commands", "quick-keys", "Suggested Quick Keys", [
+    "alias",
+    "abbreviation",
+    "shortcut",
+    "suggestions",
+    "keystrokes",
+  ]),
   entry("commands", "commands", "Aliases and Hotkeys", [
     "alias",
     "hotkey",
