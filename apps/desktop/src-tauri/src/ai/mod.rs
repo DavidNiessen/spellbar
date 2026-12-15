@@ -169,7 +169,7 @@ pub fn start(
     let mcp = mcp::start(app, &config_dir, &data_dir, &tools);
     let providers = Arc::new(providers::ProviderRuntime::open(
         &config_dir,
-        spellbar_platform::secrets::Secrets::new(app.config().identifier.clone()),
+        crate::secrets::app_secrets(app, &data_dir),
     ));
     let chats = open_chats(&chats_path, settings.keep_chats);
     let presets = presets::PresetStore::open(&config_dir);

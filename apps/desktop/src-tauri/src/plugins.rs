@@ -84,12 +84,11 @@ pub fn start(
     let _ = INSTALLED.set(data_dir.join(INSTALLED_FOLDER));
     let program = host_program();
     log::info!("plugin host: {}", program.display());
-    let secrets = Arc::new(DesktopSecrets {
-        keychain: Secrets::new(app.config().identifier.clone()),
-        file: data_dir.join("plugin-secrets.json"),
-        lock: Mutex::new(()),
-        legacy: Some(LegacySecrets::new(Arc::new(OsKeychain))),
-    });
+    let secrets = Arc::new(DesktopSecrets::open(
+        crate::secrets::app_secrets(app, &data_dir),
+        &data_dir.join("plugin-secrets.json"),
+        Some(LegacySecrets::new(Arc::new(OsKeychain))),
+    ));
     let plugins = Plugins::new(
         HostConfig::new(program),
         Arc::clone(&broker),
@@ -298,45 +297,54 @@ impl PluginUi for DesktopUi {
 }
 
 /// `password` preferences in the OS credential store; where there is none (a Linux session
-/// without a secret service), in a file only the user can read.
+/// without a secret service), in the encrypted secrets file (see [`Secrets::with_file`]).
 struct DesktopSecrets {
     keychain: Secrets,
-    file: PathBuf,
-    lock: Mutex<()>,
     /// Entries of earlier names of the app, copied over when first read.
     legacy: Option<LegacySecrets>,
 }
 
 impl DesktopSecrets {
-    fn read_file(&self) -> BTreeMap<String, String> {
-        fs::read(&self.file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+    /// The secrets, after moving those of the private plain file earlier versions kept
+    /// without a credential store, `plain_file`, to where secrets go now.
+    fn open(keychain: Secrets, plain_file: &Path, legacy: Option<LegacySecrets>) -> Self {
+        let secrets = Self { keychain, legacy };
+        secrets.move_plain_file(plain_file);
+        secrets
     }
 
-    fn write_file(&self, values: &BTreeMap<String, String>) -> Result<(), String> {
-        let json = serde_json::to_vec_pretty(values).map_err(|error| error.to_string())?;
-        if let Some(parent) = self.file.parent() {
-            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    fn move_plain_file(&self, path: &Path) {
+        let bytes = match fs::read(path) {
+            Ok(bytes) => zeroize::Zeroizing::new(bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+            Err(error) => {
+                log::warn!("could not read {}: {error}", path.display());
+                return;
+            }
+        };
+        let values: BTreeMap<String, String> = match serde_json::from_slice(&bytes) {
+            Ok(values) => values,
+            Err(error) => {
+                log::warn!("{} cannot be read: {error}", path.display());
+                return;
+            }
+        };
+        let mut moved = true;
+        for (name, value) in &values {
+            if let Err(error) = self.keychain.set(name, value.as_bytes()) {
+                log::warn!(
+                    "could not move a plugin secret out of {}: {error}",
+                    path.display()
+                );
+                moved = false;
+            }
         }
-        let mut options = fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file = options.open(&self.file).map_err(|e| e.to_string())?;
-        std::io::Write::write_all(&mut file, &json).map_err(|error| error.to_string())
-    }
-
-    fn edit_file(&self, edit: impl FnOnce(&mut BTreeMap<String, String>)) -> Result<(), String> {
-        let _guard = lock(&self.lock);
-        let mut values = self.read_file();
-        let before = values.clone();
-        edit(&mut values);
-        if values == before {
-            return Ok(());
+        if moved {
+            match fs::remove_file(path) {
+                Ok(()) => log::info!("moved the plugin secrets of {}", path.display()),
+                Err(error) => log::warn!("could not remove {}: {error}", path.display()),
+            }
         }
-        self.write_file(&values)
     }
 }
 
@@ -345,14 +353,7 @@ impl SecretStore for DesktopSecrets {
         match self.keychain.get(name) {
             Ok(Some(secret)) => return Ok(Some(String::from_utf8_lossy(&secret).into_owned())),
             Ok(None) => {}
-            Err(error) => log::debug!("credential store: {error}"),
-        }
-        let stored = {
-            let _guard = lock(&self.lock);
-            self.read_file().get(name).cloned()
-        };
-        if stored.is_some() {
-            return Ok(stored);
+            Err(error) => return Err(error.to_string()),
         }
         let Some(secret) = self.legacy.as_ref().and_then(|legacy| legacy.find(name)) else {
             return Ok(None);
@@ -366,30 +367,19 @@ impl SecretStore for DesktopSecrets {
     }
 
     fn set(&self, name: &str, value: &str) -> Result<(), String> {
-        match self.keychain.set(name, value.as_bytes()) {
-            Ok(()) => self.edit_file(|values| {
-                values.remove(name);
-            }),
-            Err(error) => {
-                log::warn!("no credential store ({error}); keeping the secret in a private file");
-                self.edit_file(|values| {
-                    values.insert(name.to_owned(), value.to_owned());
-                })
-            }
-        }
+        self.keychain
+            .set(name, value.as_bytes())
+            .map_err(|error| error.to_string())
     }
 
     fn delete(&self, name: &str) -> Result<(), String> {
-        if let Err(error) = self.keychain.delete(name) {
-            log::debug!("credential store: {error}");
-        }
         // Or it would come back from there.
         if let Some(legacy) = &self.legacy {
             legacy.delete(name);
         }
-        self.edit_file(|values| {
-            values.remove(name);
-        })
+        self.keychain
+            .delete(name)
+            .map_err(|error| error.to_string())
     }
 }
 
@@ -651,6 +641,9 @@ pub struct ExtensionSettings {
     pub preferences: FormView,
     /// Its commands.
     pub commands: Vec<ExtensionCommand>,
+    /// Whether `password` preferences are kept in an encrypted file because no keyring is
+    /// available.
+    pub secrets_in_file: bool,
 }
 
 /// A command of a plugin with its settings.
@@ -773,6 +766,7 @@ pub async fn extension_list(
                     preferences: command.preferences,
                 })
                 .collect(),
+            secrets_in_file: crate::secrets::in_file(),
         })
         .collect())
 }
@@ -817,16 +811,20 @@ pub async fn set_extension_capability(
 mod tests {
     use super::*;
 
+    /// Secrets as the tests see them: no credential store answers for a service nothing
+    /// uses, so they go to the encrypted file in `dir`.
+    fn test_secrets(dir: &Path) -> Secrets {
+        Secrets::with_file("spellbar-test-unused", dir)
+    }
+
     #[test]
-    fn secrets_fall_back_to_a_private_file() {
+    fn secrets_fall_back_to_an_encrypted_file() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let secrets = DesktopSecrets {
-            // No credential store in tests: a service name nothing uses.
-            keychain: Secrets::new("spellbar-test-unused"),
-            file: dir.path().join("plugin-secrets.json"),
-            lock: Mutex::new(()),
-            legacy: None,
-        };
+        let secrets = DesktopSecrets::open(
+            test_secrets(dir.path()),
+            &dir.path().join("plugin-secrets.json"),
+            None,
+        );
         secrets.set("plugin/a.b//token", "s3cret").expect("set");
         assert_eq!(
             secrets.get("plugin/a.b//token").expect("get").as_deref(),
@@ -834,6 +832,19 @@ mod tests {
         );
         secrets.delete("plugin/a.b//token").expect("delete");
         assert_eq!(secrets.get("plugin/a.b//token").expect("get"), None);
+    }
+
+    #[test]
+    fn secrets_of_the_plain_file_move_to_where_secrets_go_now() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let plain = dir.path().join("plugin-secrets.json");
+        fs::write(&plain, r#"{"plugin/a.b//token":"s3cret"}"#).expect("write");
+        let secrets = DesktopSecrets::open(test_secrets(dir.path()), &plain, None);
+        assert!(!plain.exists());
+        assert_eq!(
+            secrets.get("plugin/a.b//token").expect("get").as_deref(),
+            Some("s3cret")
+        );
     }
 
     #[test]
@@ -845,15 +856,14 @@ mod tests {
             b"s3cret",
         )]);
         let old = Arc::new(old);
-        let secrets = DesktopSecrets {
-            keychain: Secrets::new("spellbar-test-unused"),
-            file: dir.path().join("plugin-secrets.json"),
-            lock: Mutex::new(()),
-            legacy: Some(LegacySecrets::with_services(
+        let secrets = DesktopSecrets::open(
+            test_secrets(dir.path()),
+            &dir.path().join("plugin-secrets.json"),
+            Some(LegacySecrets::with_services(
                 old.clone(),
                 vec!["io.example.old"],
             )),
-        };
+        );
         assert_eq!(
             secrets.get("plugin/a.b//token").expect("get").as_deref(),
             Some("s3cret")

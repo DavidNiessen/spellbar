@@ -47,6 +47,7 @@ mod rebrand;
 mod route;
 mod run;
 mod scripts;
+mod secrets;
 mod settings;
 #[cfg(unix)]
 mod signals;

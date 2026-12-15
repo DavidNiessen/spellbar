@@ -14,7 +14,7 @@ use spellbar_ai::providers::{self, Calls, Provider, ProviderKind, ProvidersConfi
 use spellbar_ai::{Sink, StreamEvent};
 use spellbar_broker::AuditEntry;
 use spellbar_config::{ConfigStore, FileWatch, UserFile};
-use spellbar_platform::secrets::Secrets;
+use spellbar_platform::secrets::{Secrets, Storage};
 use tauri::State;
 
 use super::ipc::{blocking, failed, runtime};
@@ -215,13 +215,13 @@ impl ProviderRuntime {
             Some(key) => self
                 .secrets
                 .set(&key_name(&id), key.as_bytes())
-                .map_err(|error| format!("Could not keep the API key in the keychain: {error}"))?,
+                .map_err(|error| format!("Could not keep the API key: {error}"))?,
         }
         Ok(id)
     }
 
-    /// Adds a provider, keeping its API key first: when the keychain refuses the key, nothing
-    /// is added, so the form can be sent again without making a second provider.
+    /// Adds a provider, keeping its API key first: when the key cannot be kept, nothing is
+    /// added, so the form can be sent again without making a second provider.
     fn add(&self, fields: &ProviderFields, key: Option<&str>) -> Result<String, String> {
         let id = self.store.read(|config| config.new_id(&fields.name));
         let provider = fields.provider(id.clone());
@@ -231,7 +231,7 @@ impl ProviderRuntime {
         if let Some(key) = key {
             self.secrets
                 .set(&key_name(&id), key.as_bytes())
-                .map_err(|error| format!("Could not keep the API key in the keychain: {error}"))?;
+                .map_err(|error| format!("Could not keep the API key: {error}"))?;
         }
         let saved = self.change(|config| {
             if config.provider(&id).is_some() {
@@ -318,6 +318,7 @@ impl ProviderRuntime {
                 })
                 .collect(),
             error: self.store.error(),
+            keys_in_file: self.secrets.storage() == Storage::EncryptedFile,
             kinds: ProviderKind::ALL
                 .iter()
                 .map(|kind| KindInfo {
@@ -427,6 +428,8 @@ pub struct ProvidersState {
     pub kinds: Vec<KindInfo>,
     /// Why `ai-providers.json` cannot be read; the last good providers stay in use.
     pub error: Option<String>,
+    /// Whether API keys are kept in an encrypted file because no keyring is available.
+    pub keys_in_file: bool,
 }
 
 fn provider_runtime(state: &AppState) -> Result<Arc<ProviderRuntime>, CommandError> {
@@ -553,12 +556,32 @@ mod tests {
                 assert!(runtime.config().provider(&id).is_some());
                 runtime.remove(&id).expect("remove");
             }
-            // Without one, nothing is added, so sending the form again makes no duplicate.
+            // Without one, and without a file to fall back to, nothing is added, so sending
+            // the form again makes no duplicate.
             Err(error) => {
-                assert!(error.contains("keychain"), "{error}");
+                assert!(error.contains("API key"), "{error}");
                 assert!(runtime.config().providers.is_empty());
             }
         }
+    }
+
+    #[test]
+    fn without_a_keychain_keys_are_kept_in_the_encrypted_file() {
+        let dir = tempfile::tempdir().expect("dir");
+        let secrets = Secrets::with_file("spellbar-test-file", &dir.path().join("data"));
+        let runtime = ProviderRuntime::open(dir.path(), secrets.clone());
+        let id = runtime
+            .save(&fields(None, "http://localhost:11434/v1"), Some("sk-test"))
+            .expect("added");
+        assert_eq!(runtime.key(&id).as_deref(), Some("sk-test"));
+        let state = runtime.state();
+        assert!(state.providers[0].has_key);
+        assert_eq!(
+            state.keys_in_file,
+            secrets.storage() == Storage::EncryptedFile
+        );
+        runtime.remove(&id).expect("remove");
+        assert_eq!(runtime.key(&id), None);
     }
 
     #[test]

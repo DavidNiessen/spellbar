@@ -59,5 +59,8 @@ from files that are on your disk anyway, in Spellbar's data folder, and turning 
 it.
 The workflow run history (`workflow-runs.jsonl`) keeps how each run and step went, never
 the text a workflow handled.
-Passwords that plugins ask for are kept in the credential store too, never in files. See
+Passwords that plugins ask for, and the API keys of AI providers, are kept in the credential
+store too. On a Linux system without a keyring (no Secret Service), they are stored in an
+encrypted file in the data folder instead, with its key in a file only you can read, the way
+the clipboard history's key is kept there; Settings says so beside those fields. See
 [Settings](settings.md#where-files-live) for where everything is.

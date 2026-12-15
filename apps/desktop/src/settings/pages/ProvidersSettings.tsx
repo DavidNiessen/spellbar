@@ -90,6 +90,7 @@ export function ProvidersSettings() {
   };
 
   if (!state) return null;
+  const keyPlace = state.keysInFile ? "an encrypted file" : "the keychain";
   const newDraft = (): Draft => {
     const kind = state.kinds[0];
     return {
@@ -123,7 +124,11 @@ export function ProvidersSettings() {
     <>
       <Section
         title="Providers"
-        description="Models outside Spellbar: a service compatible with the OpenAI or Anthropic API, or Ollama and LM Studio on this computer. Nothing uses a provider until you pick it for a feature below. API keys are kept in the system keychain."
+        description={`Models outside Spellbar: a service compatible with the OpenAI or Anthropic API, or Ollama and LM Studio on this computer. Nothing uses a provider until you pick it for a feature below. ${
+          state.keysInFile
+            ? "API keys are stored in an encrypted file because no keyring is available."
+            : "API keys are kept in the system keychain."
+        }`}
       >
         <div id={rowAnchor("ai-providers")}>
           {state.error && (
@@ -150,7 +155,7 @@ export function ProvidersSettings() {
                   </span>
                 ) : (
                   <span className={styles.toolCapabilities}>
-                    {row.hasKey ? "API key in the keychain" : "No API key"}
+                    {row.hasKey ? `API key in ${keyPlace}` : "No API key"}
                   </span>
                 )}
               </div>
@@ -181,6 +186,7 @@ export function ProvidersSettings() {
             <ProviderEditor
               draft={draft}
               kinds={state.kinds}
+              keyPlace={keyPlace}
               problem={problem}
               onChange={setDraft}
               onCancel={() => {
@@ -250,7 +256,7 @@ export function ProvidersSettings() {
       {removing && (
         <ConfirmDialog
           title={`Remove “${removing.provider.name}”?`}
-          message="Its API key is deleted from the keychain, and the features that used it answer on this computer again."
+          message={`Its API key is deleted from ${keyPlace}, and the features that used it answer on this computer again.`}
           confirmLabel="Remove"
           destructive
           onCancel={() => setRemoving(null)}
@@ -268,6 +274,7 @@ export function ProvidersSettings() {
 function ProviderEditor({
   draft,
   kinds,
+  keyPlace,
   problem,
   onChange,
   onCancel,
@@ -275,6 +282,8 @@ function ProviderEditor({
 }: {
   draft: Draft;
   kinds: ProvidersState["kinds"];
+  /** Where API keys are kept: "the keychain" or "an encrypted file". */
+  keyPlace: string;
   problem: string | null;
   onChange(draft: Draft): void;
   onCancel(): void;
@@ -372,7 +381,7 @@ function ProviderEditor({
           value={draft.key}
           placeholder={
             draft.hasKey && !draft.forgetKey
-              ? "Kept in the keychain"
+              ? `Kept in ${keyPlace}`
               : draft.kind === "ollama" || draft.kind === "lmStudio"
                 ? "None (usually not needed)"
                 : "Paste the key from the service"

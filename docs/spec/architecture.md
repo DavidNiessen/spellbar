@@ -19,7 +19,7 @@ This document describes how Spellbar is built and why. Feature IDs refer to
 | File index | `ignore` + `notify`, own in-memory name index; `tantivy` for the content index | Gitignore-aware crawl, live updates; names searched by substring in milliseconds at about 50 bytes per file; file contents searched by words in Spellbar's own full-text index (see 5.1). |
 | Plugin runtime | **QuickJS** (`rquickjs`) in a sidecar process | About 1 MB, millisecond startup, hard memory and CPU limits, no ambient I/O. |
 | AI | `llama.cpp` (`llama-cpp-2`) in a sidecar process | Broadest hardware support (Metal, Vulkan, CUDA, CPU), GGUF models, grammar-constrained output for reliable tool calls. |
-| Secrets | OS keychain (`keyring`) | Never written to config files. |
+| Secrets | OS keychain (`keyring`); an encrypted file where there is none | Never written to config files. |
 | Website | Astro + Starlight | Static output for GitHub Pages; docs, landing and marketplace from one build. |
 | Tooling | pnpm workspaces, Cargo workspace, Biome, rustfmt, clippy, Vitest, Playwright, cargo-nextest | Fast, few tools, one command per job. |
 
@@ -285,8 +285,8 @@ language).
 Providers adds a provider of one of four kinds: OpenAI-compatible (`POST
 {base}/chat/completions`), Anthropic-compatible (`POST {base}/v1/messages`), and Ollama and LM
 Studio on this computer through their OpenAI-compatible APIs. Each has a name, a base URL and
-a model; its API key lives in the system's credential store (`ai-provider-key:<id>`), never
-in a file. Answer With picks the provider per feature (`chat`, `quick-ai`, `commands`,
+a model; its API key lives in the system's credential store (`ai-provider-key:<id>`), or
+where there is none in the encrypted secrets file, never in a config file. Answer With picks the provider per feature (`chat`, `quick-ai`, `commands`,
 `translate`, `extensions` for plugins' `AI.ask`, the request's `feature`); a feature without one uses the on-device model, which
 stays the default. `AiRuntime::generate` sends a request whose feature has a provider to it
 instead of the sidecar: on its own thread, streaming server-sent events into the same `Sink`,
@@ -1412,8 +1412,9 @@ A command whose required preferences have no value opens a form for them first
 (`OnboardingForm`); saving it runs the command, whose view takes the form's place. Values are
 kept per plugin and command in `plugin-preferences.json` in the data folder; `password`
 values go to the OS credential store (`spellbar_platform::secrets`), or where there is none
-(a Linux session without a secret service) to `plugin-secrets.json`, readable only by the
-user. `LocalStorage` (5 MB per plugin, refused beyond) and `Cache` (10 MB, oldest entries
+(a Linux session without a secret service) to the encrypted secrets file (see Secrets in
+section 8). A `plugin-secrets.json` of earlier versions, which kept them in plain text, is
+moved there at startup and deleted. `LocalStorage` (5 MB per plugin, refused beyond) and `Cache` (10 MB, oldest entries
 evicted) are JSON files per plugin in the data and cache folders.
 
 ### 6.4 Views from plugins
@@ -1601,7 +1602,7 @@ search history and remembered arguments).
 | Plugin audit log | data folder, `plugin-audit.log` | JSON lines (section 7); also workflow steps, under `workflow:<id>` |
 | Workflows | config folder, `workflows/<id>.toml` | TOML (section 5.5, `schemas/workflow.v1.json`) |
 | Workflow run history | data folder, `workflow-runs.jsonl` | JSON lines, the 500 newest runs; how each step went, never its text |
-| Secrets (plugin passwords, OAuth tokens, API keys) | OS keychain | — |
+| Secrets (plugin passwords, OAuth tokens, API keys) | OS keychain; where there is none, data folder, `secrets.enc` | `secrets.enc`: one JSON object encrypted with XChaCha20-Poly1305 (a version byte, the 24-byte nonce, the ciphertext), its key in `secrets.key`, readable only by the user, as the clipboard key is kept without a keychain. Settings says "stored in an encrypted file because no keyring is available" beside API keys and plugin passwords |
 | AI models | data folder, `models/<id>/` | GGUF files, `installed.json` with their checksums, the refreshed `manifest.json` |
 | AI chats | data folder, `ai-chats.sqlite` | SQLite |
 

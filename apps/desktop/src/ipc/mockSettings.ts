@@ -660,6 +660,7 @@ function mockExtensions(): ExtensionSettings[] {
       folder: "/home/ada/code/spellbar/examples/plugins/issues",
       icon: { type: "glyph", name: "blocks" },
       disabled: null,
+      secretsInFile: false,
       capabilities: [
         {
           key: "network",
@@ -679,7 +680,7 @@ function mockExtensions(): ExtensionSettings[] {
             id: "token",
             title: "API Token",
             placeholder: "Set",
-            info: "Kept in the system's credential store.",
+            info: null,
             defaultValue: "",
             required: true,
           },

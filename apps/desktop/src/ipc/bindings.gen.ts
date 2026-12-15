@@ -2854,6 +2854,11 @@ export type ExtensionSettings_Deserialize = {
 	preferences: FormView_Deserialize,
 	/**  Its commands. */
 	commands: ExtensionCommand_Deserialize[],
+	/**
+	 *  Whether `password` preferences are kept in an encrypted file because no keyring is
+	 *  available.
+	 */
+	secretsInFile: boolean,
 };
 
 /**  A loaded plugin with its settings. */
@@ -2878,6 +2883,11 @@ export type ExtensionSettings_Serialize = {
 	preferences: FormView_Serialize,
 	/**  Its commands. */
 	commands: ExtensionCommand_Serialize[],
+	/**
+	 *  Whether `password` preferences are kept in an encrypted file because no keyring is
+	 *  available.
+	 */
+	secretsInFile: boolean,
 };
 
 /**  The fallback commands in the user's order, and the commands that could become one. */
@@ -5819,6 +5829,8 @@ export type ProvidersState_Deserialize = {
 	kinds: KindInfo[],
 	/**  Why `ai-providers.json` cannot be read; the last good providers stay in use. */
 	error?: string | null,
+	/**  Whether API keys are kept in an encrypted file because no keyring is available. */
+	keysInFile: boolean,
 };
 
 /**  Everything Settings › AI › Providers shows. */
@@ -5831,6 +5843,8 @@ export type ProvidersState_Serialize = {
 	kinds: KindInfo[],
 	/**  Why `ai-providers.json` cannot be read; the last good providers stay in use. */
 	error: string | null,
+	/**  Whether API keys are kept in an encrypted file because no keyring is available. */
+	keysInFile: boolean,
 };
 
 /**  A short alias Spellbar suggests for an item the user often finds by typing (BAR-16). */

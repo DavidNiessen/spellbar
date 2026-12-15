@@ -45,6 +45,25 @@ describe("Provider settings", () => {
     expect(within(section).getByText("API key in the keychain")).toBeTruthy();
   });
 
+  it("says when API keys are kept in an encrypted file because there is no keyring", async () => {
+    const user = userEvent.setup();
+    const backend = createMockSettingsBackend();
+    const providers = backend.aiProviders.bind(backend);
+    vi.spyOn(backend, "aiProviders").mockImplementation(async () => ({
+      ...(await providers()),
+      keysInFile: true,
+    }));
+    render(<SettingsApp backend={backend} platform="linux" initialPage="ai" />);
+    const section = await screen.findByRole("region", { name: "Providers" });
+    expect(
+      within(section).getByText(
+        /API keys are stored in an encrypted file because no keyring is available\./,
+      ),
+    ).toBeTruthy();
+    await user.click(within(section).getByRole("button", { name: "Add Provider" }));
+    expect(within(section).getByLabelText("API Key")).toBeTruthy();
+  });
+
   it("refuses plain HTTP to another computer", async () => {
     const { user } = setup();
     const section = await screen.findByRole("region", { name: "Providers" });

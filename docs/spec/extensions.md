@@ -127,7 +127,7 @@ name. Each has a `name`, `title`, optional `description`, `placeholder`, `requir
 for `dropdown`; `password` has none); a `checkbox` may have a `label`. Missing required
 values open an onboarding form before the command runs; the values can be changed later in
 Settings › Extensions. `password` values are stored in the OS keychain, or where there is
-none in a file only the user can read. `getPreferenceValues()` returns the plugin's and the running command's values
+none in an encrypted file whose key only the user can read; the form then says so. `getPreferenceValues()` returns the plugin's and the running command's values
 by name.
 
 ## 3. Capabilities
