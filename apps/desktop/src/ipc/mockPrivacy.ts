@@ -22,7 +22,7 @@ function mockPlugins(): PluginPrivacyRow[] {
       name: "Issues",
       version: "0.1.0",
       icon: { type: "glyph", name: "blocks" },
-      folder: "/home/ada/code/spellbar/examples/plugins/issues",
+      folder: "/home/ada/.local/share/spellbar/plugins/spellbar.issues",
       loaded: true,
       userDisabled: false,
       hostDisabled: null,

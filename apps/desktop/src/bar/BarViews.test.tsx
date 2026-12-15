@@ -299,7 +299,7 @@ describe("clipboard history", () => {
     const { user } = setup(backend);
     await search(user, "clipboard history", /^Clipboard History/);
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(selected()?.textContent).toMatch(/^cargo test/));
+    await waitFor(() => expect(selected()?.textContent).toMatch(/^git switch/));
 
     // Pinned clips come first, in their own section.
     expect(screen.getByText("Pinned")).toBeTruthy();

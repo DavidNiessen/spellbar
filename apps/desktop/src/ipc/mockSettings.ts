@@ -657,7 +657,7 @@ function mockExtensions(): ExtensionSettings[] {
       name: "Issues",
       description: "Search, create and count issues of a tracker.",
       version: "0.1.0",
-      folder: "/home/ada/code/spellbar/examples/plugins/issues",
+      folder: "/home/ada/.local/share/spellbar/plugins/spellbar.issues",
       icon: { type: "glyph", name: "blocks" },
       disabled: null,
       secretsInFile: false,
