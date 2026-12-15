@@ -349,15 +349,17 @@ function WorkflowList({
                   <span className={styles.listText}>
                     <span className={styles.listName}>{workflow.name}</span>
                     <span className={styles.listDetail}>
-                      {workflow.description ||
-                        (workflow.triggers.length
-                          ? workflow.triggers.map((type) => triggerTypeLabel(type)).join(", ")
-                          : "No trigger")}
+                      {!workflow.readable
+                        ? "The file has a mistake; open it to see where"
+                        : workflow.description ||
+                          (workflow.triggers.length
+                            ? workflow.triggers.map((type) => triggerTypeLabel(type)).join(", ")
+                            : "No trigger")}
                     </span>
                   </span>
                   <span className={styles.listTags}>
                     {workflow.running && <Tag color="blue">Running</Tag>}
-                    {workflow.errors > 0 && (
+                    {workflow.readable && workflow.errors > 0 && (
                       <Tag color="red">{`${workflow.errors} ${workflow.errors === 1 ? "Error" : "Errors"}`}</Tag>
                     )}
                     {workflow.errors === 0 && workflow.warnings > 0 && (
