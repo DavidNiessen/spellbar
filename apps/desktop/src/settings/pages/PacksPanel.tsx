@@ -225,7 +225,13 @@ export function PacksPanel() {
         plain
         description="A git repository with a spellbar-pack.json: an https or SSH URL, owner/repo on GitHub, or a folder on this computer. Add #branch or #tag to follow one."
       >
-        <div className={pageStyles.sourceRow}>
+        <form
+          className={pageStyles.sourceRow}
+          onSubmit={(event) => {
+            event.preventDefault();
+            run("preview", async () => show(await backend.previewPack(source.trim())));
+          }}
+        >
           <label className={pageStyles.filter}>
             <input
               aria-label="Pack source"
@@ -234,16 +240,10 @@ export function PacksPanel() {
               onChange={(event) => setSource(event.target.value)}
             />
           </label>
-          <Button
-            variant="primary"
-            disabled={!source.trim() || busy === "preview"}
-            onClick={() =>
-              run("preview", async () => show(await backend.previewPack(source.trim())))
-            }
-          >
+          <Button variant="primary" type="submit" disabled={!source.trim() || busy === "preview"}>
             {busy === "preview" ? "Fetching…" : "Preview…"}
           </Button>
-        </div>
+        </form>
       </Section>
       {preview ? (
         <ConfirmDialog

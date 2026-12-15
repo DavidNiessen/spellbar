@@ -735,6 +735,8 @@ function ManageMarketplaces({
       .catch((error: unknown) => setStatus(errorMessage(error)))
       .finally(() => setWorking(null));
   };
+  const addSource = () =>
+    run("add", () => backend.addMarketplace(source).then(() => setSource("")), "Marketplace added");
 
   return (
     <>
@@ -808,7 +810,13 @@ function ManageMarketplaces({
         plain
         description="A git repository with a spellbar-marketplace.json: an https URL, owner/repo on GitHub, or a folder on this computer."
       >
-        <div className={styles.sourceRow}>
+        <form
+          className={styles.sourceRow}
+          onSubmit={(event) => {
+            event.preventDefault();
+            addSource();
+          }}
+        >
           <label className={styles.filter}>
             <input
               aria-label="Marketplace source"
@@ -817,27 +825,23 @@ function ManageMarketplaces({
               onChange={(event) => setSource(event.target.value)}
             />
           </label>
-          <Button
-            variant="primary"
-            disabled={!source.trim() || working === "add"}
-            onClick={() =>
-              run(
-                "add",
-                () => backend.addMarketplace(source).then(() => setSource("")),
-                "Marketplace added",
-              )
-            }
-          >
+          <Button variant="primary" type="submit" disabled={!source.trim() || working === "add"}>
             {working === "add" ? "Fetching…" : "Add"}
           </Button>
-        </div>
+        </form>
       </Section>
       <Section
         title="Install from Source"
         plain
         description="A plugin's git repository (pinned to a tag or commit with #), a folder with a built plugin, or a .spellbar package."
       >
-        <div className={styles.sourceRow}>
+        <form
+          className={styles.sourceRow}
+          onSubmit={(event) => {
+            event.preventDefault();
+            onPrepareDirect(direct);
+          }}
+        >
           <label className={styles.filter}>
             <input
               aria-label="Plugin source"
@@ -846,10 +850,10 @@ function ManageMarketplaces({
               onChange={(event) => setDirect(event.target.value)}
             />
           </label>
-          <Button disabled={!direct.trim() || busy} onClick={() => onPrepareDirect(direct)}>
+          <Button type="submit" disabled={!direct.trim() || busy}>
             {busy ? "Checking…" : "Install…"}
           </Button>
-        </div>
+        </form>
       </Section>
       {status ? (
         <p className={styles.hint} role="status">

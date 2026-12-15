@@ -116,8 +116,8 @@ describe("store page", () => {
       within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }),
     );
     await waitFor(() => expect(screen.queryByRole("tab", { name: "Team Tools" })).toBeNull());
-    await user.type(screen.getByRole("textbox", { name: "Plugin source" }), "~/code/notes");
-    await user.click(screen.getByRole("button", { name: "Install…" }));
+    // ↵ in the field works like the button.
+    await user.type(screen.getByRole("textbox", { name: "Plugin source" }), "~/code/notes{Enter}");
     const dialog = await screen.findByRole("alertdialog", { name: "Install Notes 0.1.0?" });
     expect(within(dialog).getByText(/Nobody reviewed it/)).toBeTruthy();
     expect(within(dialog).getByText("Read files in ~/Notes")).toBeTruthy();
