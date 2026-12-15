@@ -421,11 +421,11 @@ pub fn read_items(files: &dyn Files) -> Result<(Vec<Item>, Vec<String>), PackErr
                         continue;
                     };
                     items.push(Item {
+                        name: file_name_of(kind, &bytes).unwrap_or_else(|| id.clone()),
                         key: ItemKey {
                             kind,
                             id: id.clone(),
                         },
-                        name: id,
                         content: Content::File(File {
                             bytes,
                             executable: kind == PackItemKind::Script,
@@ -1184,6 +1184,28 @@ pub struct LocalItem {
     pub pack: Option<String>,
 }
 
+/// The name a workflow or theme file gives itself (`name = "…"`, `"name": "…"`), so lists
+/// show it rather than the file's ID; `None` for other kinds or a file without one.
+fn file_name_of(kind: PackItemKind, bytes: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let name = match kind {
+        PackItemKind::Workflow => text
+            .parse::<DocumentMut>()
+            .ok()?
+            .get("name")?
+            .as_str()?
+            .to_owned(),
+        PackItemKind::Theme => serde_json::from_str::<serde_json::Value>(text)
+            .ok()?
+            .get("name")?
+            .as_str()?
+            .to_owned(),
+        _ => return None,
+    };
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
 /// The items in the config folder that can go into a pack.
 ///
 /// # Errors
@@ -1369,6 +1391,18 @@ link = \"https://wiki.example.com/?q={query}\"
                 key(PackItemKind::Workflow, "tidy"),
             ]
         );
+        // A workflow is listed by the name in its file, not its file's ID.
+        assert_eq!(local[4].name, "Tidy");
+        assert_eq!(
+            file_name_of(
+                PackItemKind::Theme,
+                br#"{"id": "acme.dusk", "name": "Dusk"}"#
+            )
+            .as_deref(),
+            Some("Dusk")
+        );
+        assert_eq!(file_name_of(PackItemKind::Workflow, b"name = \"\"\n"), None);
+        assert_eq!(file_name_of(PackItemKind::Script, b"#!/bin/sh\n"), None);
         let files = build(
             &author,
             &manifest(),

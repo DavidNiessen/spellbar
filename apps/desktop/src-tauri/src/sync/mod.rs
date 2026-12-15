@@ -33,6 +33,28 @@ use crate::paths::{self, LOCAL_SETTINGS_FILE};
 
 /// The folder of the data folder that holds backups.
 pub const BACKUPS_FOLDER: &str = "backups";
+/// Whether a git remote is reached over the network, where a token may be needed: not a
+/// `file://` URL or a plain path on this computer.
+fn needs_token(url: &str) -> bool {
+    let url = url.trim();
+    if url.starts_with("file://") {
+        return false;
+    }
+    if url.contains("://") {
+        return true;
+    }
+    // `git@host:owner/repo.git` is ssh; a Windows path (`C:\…`, `C:/…`) and any other path
+    // is a folder.
+    let windows_drive = url.len() > 2
+        && url.as_bytes()[1] == b':'
+        && url.as_bytes()[0].is_ascii_alphabetic()
+        && matches!(url.as_bytes()[2], b'\\' | b'/');
+    !windows_drive
+        && url
+            .split_once(':')
+            .is_some_and(|(host, _)| !host.contains('/'))
+}
+
 /// The credential store entry of the git sync token.
 const TOKEN_ENTRY: &str = "git-sync-token";
 /// How often the schedule is looked at.
@@ -341,7 +363,21 @@ impl SyncRuntime {
             .map_err(|error| format!("Could not back up the config folder: {error}"))
     }
 
+    /// The credentials for any remote: the token from the credential store, if there is one.
     fn credentials(&self) -> Credentials {
+        self.credentials_for(None)
+    }
+
+    /// The credentials for `remote`; a remote on this computer gets no token.
+    fn credentials_for(&self, remote: Option<&str>) -> Credentials {
+        if remote.is_some_and(|url| !needs_token(url)) {
+            // A folder on this computer needs no token: don't ask the credential store,
+            // which may not exist (no secret service) and would warn on every sync.
+            return Credentials {
+                username: self.settings().git.username,
+                token: None,
+            };
+        }
         let token = self
             .secrets
             .get(TOKEN_ENTRY)
@@ -363,7 +399,8 @@ impl SyncRuntime {
         scheduled: bool,
     ) -> Result<SyncOutcome, String> {
         let _busy = lock(&self.busy);
-        let credentials = self.credentials();
+        let remote = self.git.status().remote;
+        let credentials = self.credentials_for(remote.as_deref());
         let result = self.git.sync(&credentials, decisions, &mut || {
             self.backup(BackupReason::BeforeSync).map(|_| ())
         });
@@ -804,4 +841,21 @@ pub struct ConflictCopy {
     pub original: String,
     /// How using the copy would change the file.
     pub change: Option<FileChange>,
+}
+
+#[cfg(test)]
+mod token_tests {
+    use super::needs_token;
+
+    #[test]
+    fn only_remotes_over_the_network_need_a_token() {
+        assert!(needs_token("https://github.com/ada/settings.git"));
+        assert!(needs_token("ssh://git@example.com/ada/settings.git"));
+        assert!(needs_token("git@github.com:ada/settings.git"));
+        assert!(!needs_token("file:///home/ada/settings.git"));
+        assert!(!needs_token("/home/ada/settings.git"));
+        assert!(!needs_token("../settings.git"));
+        assert!(!needs_token("C:\\Users\\ada\\settings.git"));
+        assert!(!needs_token("C:/Users/ada/settings.git"));
+    }
 }
