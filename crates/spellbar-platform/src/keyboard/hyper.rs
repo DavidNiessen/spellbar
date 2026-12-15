@@ -13,10 +13,14 @@
 //! Everything is put back when the [`HyperKey`] is dropped: the macOS mapping as it was
 //! (mappings of other keys are kept), the X11 keyboard and modifier maps and auto-repeat.
 //! On X11, if the desktop applies its keyboard layout again (a layout switch, a keyboard
-//! plugged in), the key is taken over again. Should Spellbar end without dropping it (a
-//! crash, a forced quit), the macOS mapping stays until the next login or until Spellbar
-//! starts again, and the X11 one until the desktop applies its layout again
-//! (`setxkbmap` does it by hand).
+//! plugged in), the key is taken over again.
+//!
+//! Should Spellbar end without dropping it (a crash, `SIGKILL`), the key would stay taken
+//! over: the macOS mapping until the next login, the X11 one until the desktop applies its
+//! layout again. A hyper key started with [`HyperKey::start_saving`] therefore writes what it
+//! changed to a journal file before changing it, keeps the file current while the key is
+//! taken over, and deletes it once everything is back; [`recover`] at the next start puts
+//! back what a journal left behind says. Windows needs none: its hooks end with the process.
 //!
 //! # The quick press
 //!
@@ -33,6 +37,9 @@
 //! reach elevated applications unless Spellbar runs elevated. X11 needs none.
 
 use std::fmt;
+use std::fs;
+use std::io;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 #[cfg(doc)]
@@ -96,8 +103,67 @@ impl HyperKey {
     /// `hidutil` missing).
     pub fn start(options: HyperOptions) -> Result<Self> {
         Ok(Self {
-            _backend: super::sys::Hyper::start(options)?,
+            _backend: super::sys::Hyper::start(options, None)?,
         })
+    }
+
+    /// Like [`start`](Self::start), and saves what it changes to `journal` first, so that
+    /// [`recover`] can put it back after Spellbar ended without dropping the key. The file is
+    /// deleted once everything is back.
+    pub fn start_saving(options: HyperOptions, journal: &Path) -> Result<Self> {
+        Ok(Self {
+            _backend: super::sys::Hyper::start(options, Some(journal))?,
+        })
+    }
+}
+
+/// Puts back the key a hyper key left taken over when Spellbar ended without giving it back,
+/// from `journal` (see [`HyperKey::start_saving`]), and deletes the journal. Returns whether
+/// anything was put back; `false` when there is no journal or the key is no longer taken
+/// over (the desktop applied its layout again, a new login). On failure the journal stays, for
+/// the next try.
+pub fn recover(journal: &Path) -> Result<bool> {
+    let text = match fs::read_to_string(journal) {
+        Ok(text) => text,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(crate::Error::io(journal, err)),
+    };
+    let restored = match serde_json::from_str::<serde_json::Value>(&text) {
+        Ok(saved) => super::sys::Hyper::recover(&saved)?,
+        Err(err) => {
+            log::warn!("the hyper key's journal cannot be read: {err}");
+            false
+        }
+    };
+    remove_journal(journal);
+    Ok(restored)
+}
+
+/// Writes `saved` to `journal`: a new file renamed over the old one, so the journal is always
+/// whole.
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos")),
+    allow(dead_code, reason = "only these platforms leave state behind")
+)]
+pub(super) fn save_journal(journal: &Path, saved: &serde_json::Value) -> Result<()> {
+    let partial = journal.with_extension("json.new");
+    let written = journal
+        .parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| fs::write(&partial, saved.to_string()))
+        .and_then(|()| fs::rename(&partial, journal));
+    written.map_err(|err| {
+        let _ = fs::remove_file(&partial);
+        crate::Error::io(journal, err)
+    })
+}
+
+/// Deletes `journal`, which is no longer needed; a failure is logged.
+pub(super) fn remove_journal(journal: &Path) {
+    match fs::remove_file(journal) {
+        Ok(()) => {}
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => log::warn!("could not delete {}: {err}", journal.display()),
     }
 }
 
@@ -219,6 +285,26 @@ pub(super) fn key_mappings_json(mappings: &[(u64, u64)]) -> String {
     format!("{{\"UserKeyMapping\":[{}]}}", entries.join(","))
 }
 
+#[cfg(any(target_os = "macos", test))]
+/// The journal of a hyper key on `source` that found `previous`.
+pub(super) fn hidutil_journal(source: u64, previous: &[(u64, u64)]) -> serde_json::Value {
+    serde_json::json!({ "hidutil": { "source": source, "previous": previous } })
+}
+
+#[cfg(any(target_os = "macos", test))]
+/// The source key and the mappings before it from a journal.
+pub(super) fn parse_hidutil_journal(saved: &serde_json::Value) -> Option<(u64, Vec<(u64, u64)>)> {
+    let saved = saved.get("hidutil")?;
+    let source = saved.get("source")?.as_u64()?;
+    let previous = saved
+        .get("previous")?
+        .as_array()?
+        .iter()
+        .map(|pair| Some((pair.get(0)?.as_u64()?, pair.get(1)?.as_u64()?)))
+        .collect::<Option<Vec<_>>>()?;
+    Some((source, previous))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,6 +398,42 @@ mod tests {
                 quick: None
             })
         );
+    }
+
+    #[test]
+    fn hidutil_journals_round_trip() {
+        let previous = [
+            (0x7_0000_0039, 0x7_0000_0029),
+            (0x7_0000_00E4, 0x7_0000_00E0),
+        ];
+        let saved = hidutil_journal(0x7_0000_0039, &previous);
+        let text = saved.to_string();
+        let read: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(
+            parse_hidutil_journal(&read),
+            Some((0x7_0000_0039, previous.to_vec()))
+        );
+        assert_eq!(
+            parse_hidutil_journal(&serde_json::json!({ "x11": {} })),
+            None
+        );
+    }
+
+    #[test]
+    fn a_journal_is_written_whole_and_recovered_once() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let journal = dir.path().join("hyper-key.json");
+        assert!(!recover(&journal).expect("no journal"));
+        save_journal(&journal, &serde_json::json!({ "other": 1 })).expect("saved");
+        assert!(journal.exists());
+        assert!(!dir.path().join("hyper-key.json.new").exists());
+        // A journal of another platform puts nothing back, and goes.
+        assert!(!recover(&journal).expect("recovered"));
+        assert!(!journal.exists());
+        // So does one that cannot be read.
+        fs::write(&journal, "{").expect("written");
+        assert!(!recover(&journal).expect("recovered"));
+        assert!(!journal.exists());
     }
 
     #[test]

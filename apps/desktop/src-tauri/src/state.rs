@@ -204,7 +204,7 @@ impl AppState {
             output,
             clipboard,
             windows,
-            hyper: crate::hyper::HyperRuntime::default(),
+            hyper: crate::hyper::HyperRuntime::new(&data_dir),
             files,
             snippets,
             quicklinks,

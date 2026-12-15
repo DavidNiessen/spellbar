@@ -102,10 +102,9 @@ pub fn theme_entries(files: &[crate::themes::ThemeFileState]) -> Vec<ThemeEntry>
 /// Light for dark and dark for light; from "system", the opposite of what the system shows.
 pub fn toggled(current: Theme, system_dark: bool) -> Theme {
     match current {
-        Theme::Light => Theme::Dark,
         Theme::Dark => Theme::Light,
         Theme::System if system_dark => Theme::Light,
-        Theme::System => Theme::Dark,
+        Theme::Light | Theme::System => Theme::Dark,
     }
 }
 

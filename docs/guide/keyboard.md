@@ -89,6 +89,8 @@ A press counts as quick when nothing else was pressed meanwhile and the key was 
 0.4 seconds. While the hyper key is on, the key no longer does its usual job (Caps Lock no
 longer locks capitals); turning it off or quitting Spellbar gives it back, and so does stopping
 it from a terminal or a service manager (`SIGTERM`, `SIGINT` or `SIGHUP` on macOS and Linux).
+Should Spellbar end without a chance to give it back (a crash, `kill -9`), the next start does:
+while the key is taken over, what it was is saved in `hyper-key.json` in the data folder.
 
 | Platform | How | Needs |
 | --- | --- | --- |

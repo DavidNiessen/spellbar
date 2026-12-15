@@ -4,6 +4,7 @@
 
 use std::cell::{OnceCell, RefCell};
 use std::ffi::c_void;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::ptr::NonNull;
 use std::sync::Arc;
@@ -22,7 +23,8 @@ use objc2_core_graphics::{
 };
 
 use super::super::hyper::{
-    HyperOptions, HyperTrigger, Machine, QuickPress, key_mappings_json, parse_key_mappings,
+    HyperOptions, HyperTrigger, Machine, QuickPress, hidutil_journal, key_mappings_json,
+    parse_hidutil_journal, parse_key_mappings, remove_journal, save_journal,
 };
 use super::{OWN_EVENT, RunLoop, own_source, post, vk};
 use crate::{Error, Permission, Result};
@@ -63,10 +65,15 @@ pub(in crate::keyboard) struct Hyper {
     thread: Option<JoinHandle<()>>,
     /// The session's mappings before ours, put back on drop.
     previous: Vec<(u64, u64)>,
+    /// Where `previous` is saved while the key is taken over.
+    journal: Option<PathBuf>,
 }
 
 impl Hyper {
-    pub(in crate::keyboard) fn start(options: HyperOptions) -> Result<Self> {
+    pub(in crate::keyboard) fn start(
+        options: HyperOptions,
+        journal: Option<&Path>,
+    ) -> Result<Self> {
         if !CGPreflightListenEventAccess() {
             return Err(Error::PermissionDenied(Permission::InputMonitoring));
         }
@@ -81,7 +88,13 @@ impl Hyper {
             .filter(|(from, _)| *from != source)
             .collect();
         mappings.push((source, F18_USAGE));
-        write_mappings(&mappings)?;
+        if let Some(journal) = journal {
+            save_journal(journal, &hidutil_journal(source, &previous))?;
+        }
+        if let Err(err) = write_mappings(&mappings) {
+            give_back(&previous, journal);
+            return Err(err);
+        }
 
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = Arc::clone(&stop);
@@ -94,7 +107,7 @@ impl Hyper {
         let thread = match thread {
             Ok(thread) => thread,
             Err(err) => {
-                restore(&previous);
+                give_back(&previous, journal);
                 return Err(err);
             }
         };
@@ -104,15 +117,16 @@ impl Hyper {
                 run_loop,
                 thread: Some(thread),
                 previous,
+                journal: journal.map(Path::to_owned),
             }),
             Ok(Err(err)) => {
                 let _ = thread.join();
-                restore(&previous);
+                give_back(&previous, journal);
                 Err(err)
             }
             Err(_) => {
                 let _ = thread.join();
-                restore(&previous);
+                give_back(&previous, journal);
                 Err(Error::os("start the hyper key", "the tap thread ended"))
             }
         }
@@ -128,14 +142,49 @@ impl Drop for Hyper {
         {
             log::warn!("the hyper key panicked");
         }
-        restore(&self.previous);
+        give_back(&self.previous, self.journal.as_deref());
     }
 }
 
-/// Puts the mappings back as they were, logging a failure: there is nobody to tell.
-fn restore(previous: &[(u64, u64)]) {
-    if let Err(err) = write_mappings(previous) {
-        log::warn!("could not give the hyper key back: {err}");
+/// Puts `previous` back and, once it is, deletes the journal.
+fn give_back(previous: &[(u64, u64)], journal: Option<&Path>) {
+    if restore(previous)
+        && let Some(journal) = journal
+    {
+        remove_journal(journal);
+    }
+}
+
+impl Hyper {
+    /// Puts back the mappings a journal saved, if the key is still mapped to F18.
+    pub(in crate::keyboard) fn recover(saved: &serde_json::Value) -> Result<bool> {
+        let Some((source, previous)) = parse_hidutil_journal(saved) else {
+            return Ok(false);
+        };
+        let current = read_mappings()?;
+        if !current.contains(&(source, F18_USAGE)) {
+            return Ok(false);
+        }
+        // Mappings of other keys made since stay; ours goes back to what it was.
+        let mut mappings: Vec<(u64, u64)> = current
+            .into_iter()
+            .filter(|(from, _)| *from != source)
+            .collect();
+        mappings.extend(previous.into_iter().filter(|(from, _)| *from == source));
+        write_mappings(&mappings)?;
+        Ok(true)
+    }
+}
+
+/// Puts the mappings back as they were, logging a failure: there is nobody to tell. Returns
+/// whether it did.
+fn restore(previous: &[(u64, u64)]) -> bool {
+    match write_mappings(previous) {
+        Ok(()) => true,
+        Err(err) => {
+            log::warn!("could not give the hyper key back: {err}");
+            false
+        }
     }
 }
 

@@ -17,8 +17,12 @@ impl Monitor {
 pub(super) enum Hyper {}
 
 impl Hyper {
-    pub(super) fn start(_: super::HyperOptions) -> Result<Self> {
+    pub(super) fn start(_: super::HyperOptions, _: Option<&std::path::Path>) -> Result<Self> {
         Err(Error::unsupported("the hyper key on this platform"))
+    }
+
+    pub(super) fn recover(_: &serde_json::Value) -> Result<bool> {
+        Ok(false)
     }
 }
 
