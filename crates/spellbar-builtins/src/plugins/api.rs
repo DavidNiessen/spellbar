@@ -106,7 +106,7 @@ pub fn permission_question(plugin: &str, request: &Request) -> Question {
         Request::Windows => "see and move your windows".to_owned(),
         Request::Notifications => "show notifications".to_owned(),
         Request::SystemStats => "see how busy your computer is".to_owned(),
-        Request::Ai | Request::AiTools => "use the on-device model".to_owned(),
+        Request::Ai | Request::AiTools => "use Spellbar's AI model".to_owned(),
         Request::OAuth { provider } => format!("sign in with {provider}"),
     };
     Question {

@@ -130,7 +130,7 @@ export function PrivacyPage() {
       {overview.aiTools.length > 0 ? (
         <Section
           title="Model Tools"
-          description="What the on-device model may do in chat, and when it last asked. Calls are in the audit log under Model Tools."
+          description="What the AI model may do in chat, and when it last asked. Calls are in the audit log under Model Tools."
         >
           {overview.aiTools.map((tool) => (
             <AiToolPrivacyRow

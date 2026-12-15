@@ -29,7 +29,7 @@ export const TEMPLATE_DESCRIPTIONS: Record<Template, string> = {
   tray: "a menu in the menu bar or tray",
   widget: "a widget for the bar's widget row, the desktop and the dock",
   "canvas-widget": "a widget drawn with your own HTML, CSS and JavaScript",
-  "ai-tool": "a tool the on-device model may call in chat",
+  "ai-tool": "a tool Spellbar's AI model may call in chat",
 };
 
 /** Templates that make a widget instead of a command. */
@@ -263,7 +263,7 @@ ${spec.description}
 
 ${
   spec.template === "ai-tool"
-    ? "This plugin offers tools to the on-device model (`ai.tools`); it asks for nothing else."
+    ? "This plugin offers tools to Spellbar's AI model (`ai.tools`); it asks for nothing else."
     : "This plugin asks for no capabilities."
 }
 

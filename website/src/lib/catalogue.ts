@@ -167,10 +167,13 @@ const CAPABILITY_TEXT: Record<string, [string, string]> = {
   windows: ["Reads and moves windows", "The windows on your screens."],
   notifications: ["Shows notifications", "System notifications."],
   "system.stats": ["Reads how busy the computer is", "CPU, memory and network use."],
-  ai: ["Uses the on-device AI", "Sends prompts to the local model; nothing leaves the computer."],
+  ai: [
+    "Uses Spellbar's AI",
+    "Prompts go to the model chosen in Settings › AI: on this computer unless a provider is picked.",
+  ],
   "ai.tools": [
     "Offers tools to the AI",
-    "Functions the local model may call, checked like the rest.",
+    "Functions Spellbar's AI model may call in chat, approved like the rest.",
   ],
   oauth: ["Signs in with a provider", "Through your browser, with these providers:"],
 };

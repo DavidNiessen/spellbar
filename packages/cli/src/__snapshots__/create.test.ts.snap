@@ -19,11 +19,11 @@ To-dos in the bar.
 
 ## AI Tools
 
-- **Count Text**: a tool the on-device model may call in chat.
+- **Count Text**: a tool Spellbar's AI model may call in chat.
 
 ## Permissions
 
-This plugin offers tools to the on-device model (\`ai.tools\`); it asks for nothing else.
+This plugin offers tools to Spellbar's AI model (\`ai.tools\`); it asks for nothing else.
 
 ## Development
 
