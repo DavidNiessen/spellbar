@@ -1370,6 +1370,12 @@ pub async fn open_config_file(
     result.map_err(failed)
 }
 
+/// Puts `text` on the clipboard, such as a path the settings window shows as `~/…`.
+#[tauri::command]
+pub async fn copy_text(state: State<'_, AppState>, text: String) -> Result<(), CommandError> {
+    state.output.copy_text(&text).map_err(failed)
+}
+
 /// Forgets everything Spellbar learned about which results the user picks (BAR-3).
 #[tauri::command]
 pub async fn reset_all_ranking(state: State<'_, AppState>) -> Result<(), CommandError> {

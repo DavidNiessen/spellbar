@@ -10,6 +10,12 @@ type its **keyword** in any app and Spellbar replaces the keyword with the text.
 Snippets live in `snippets.toml`, which you can also edit by hand; Spellbar keeps your
 comments and order.
 
+**Settings › Snippets** lists them with a search field. Click one to change its name, keyword
+or text, or **New Snippet** to add one; the form explains the placeholders and says what to
+fix (an empty name, a keyword another snippet uses, a placeholder that is not closed) before
+anything is saved, and **Delete Snippet…** removes it. **File** shows `snippets.toml` as it
+is, comments and all, to edit it in place; it is saved only when it can be read.
+
 ## Keywords
 
 When you type a keyword in another app, Spellbar removes it and inserts the snippet. Choose
@@ -17,8 +23,9 @@ whether it expands immediately or once you type a space, punctuation, ↵ or Tab
 longest matching keyword wins, and a keyword that starts with a letter only matches at the
 start of a word, so `addr` does not fire inside `mailaddr`.
 
-Keywords never expand in Spellbar's own windows, in password managers or in apps you exclude
-in Settings › Snippets. On macOS expansion needs the Input Monitoring and Accessibility
+Keywords never expand in Spellbar's own windows, in password managers or in apps you list
+under `[expansion] exclude-apps` in `snippets.toml` (the **File** view of Settings ›
+Snippets). On macOS expansion needs the Input Monitoring and Accessibility
 permissions.
 
 ## Placeholders

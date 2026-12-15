@@ -1,0 +1,74 @@
+/* Settings › Snippets and Quicklinks: the toolbar, keywords and form problems. The list,
+   form fields and file view share the Workflows page's styles. */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-2);
+  align-items: center;
+  margin-bottom: var(--g-space-4);
+}
+
+.search {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 160px;
+  padding: var(--g-space-2) var(--g-space-3);
+  border: none;
+  border-radius: var(--g-radius-sm);
+  background: var(--g-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--g-panel-border);
+  color: var(--g-text-primary);
+  font: inherit;
+  font-size: var(--g-text-sm);
+}
+
+.search:focus-visible {
+  outline: 2px solid var(--g-accent);
+  outline-offset: 1px;
+}
+
+.search::placeholder {
+  color: var(--g-text-placeholder);
+}
+
+.tag {
+  max-width: 160px;
+  overflow: hidden;
+  padding: 2px var(--g-space-2);
+  border-radius: var(--g-radius-sm);
+  background: var(--g-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--g-separator);
+  color: var(--g-text-secondary);
+  font-family: var(--g-font-mono);
+  font-size: var(--g-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.problem {
+  margin: 0;
+}
+
+.fieldProblem {
+  margin: 0;
+  color: var(--g-danger);
+  font-size: var(--g-text-xs);
+}
+
+.formButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-space-2);
+  align-items: center;
+  margin: var(--g-space-4) 0 var(--g-space-6);
+}
+
+.sourceBox .formButtons,
+.formButtons:only-child {
+  margin: 0;
+}
+
+.spacer {
+  flex: 1;
+}

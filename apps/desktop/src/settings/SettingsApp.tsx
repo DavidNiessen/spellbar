@@ -34,14 +34,9 @@ import { FallbacksPage } from "./pages/FallbacksPage";
 import { FilesPage } from "./pages/FilesPage";
 import { FocusPage } from "./pages/FocusPage";
 import { GeneralPage } from "./pages/GeneralPage";
+import { QuicklinksPage, SnippetsPage } from "./pages/LibraryEditor";
 import { NotesPage } from "./pages/NotesPage";
-import {
-  AboutPage,
-  AdvancedPage,
-  QuicklinksPage,
-  ScriptsPage,
-  SnippetsPage,
-} from "./pages/OtherPages";
+import { AboutPage, AdvancedPage, ScriptsPage } from "./pages/OtherPages";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { StorePage } from "./pages/StorePage";
 import { SyncPage } from "./pages/SyncPage";

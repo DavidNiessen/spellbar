@@ -293,8 +293,21 @@ export const SETTINGS: readonly SettingEntry[] = [
   entry("focus", "focus-dnd", "Do Not Disturb", ["notifications", "quiet", "silence"]),
   entry("focus", "focus-bar", "Focus Bar", ["floating", "timer", "overlay"]),
   entry("focus", "focus-presets", "Presets", ["categories", "block", "allow", "sites", "apps"]),
-  entry("snippets", "snippets-file", "Snippets File", ["text expansion", "keywords"]),
-  entry("quicklinks", "quicklinks-file", "Quicklinks File", ["links", "urls", "bookmarks"]),
+  entry("snippets", "snippets-list", "Your Snippets", [
+    "text expansion",
+    "keywords",
+    "new snippet",
+    "edit snippet",
+    "snippets.toml",
+  ]),
+  entry("quicklinks", "quicklinks-list", "Your Quicklinks", [
+    "links",
+    "urls",
+    "bookmarks",
+    "new quicklink",
+    "edit quicklink",
+    "quicklinks.toml",
+  ]),
   entry("scripts", "script-folders", "Script Folders", ["scripts", "directories", "commands"]),
   entry("scripts", "automations", "Automations", [
     "shortcuts",

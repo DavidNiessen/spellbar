@@ -28,6 +28,7 @@ import type {
   WindowLayouts,
 } from "../settings/types";
 import { createMockAi, type MockAiOptions } from "./mockAi";
+import { createMockLibrary } from "./mockLibrary";
 import { createMockPrivacy } from "./mockPrivacy";
 import { createMockStore } from "./mockStore";
 import { createMockSync } from "./mockSync";
@@ -767,6 +768,8 @@ export function createMockSettingsBackend({
   showWorkflow(id: string | null): void;
   /** Makes the next git sync find a conflict. */
   conflictNext(): void;
+  /** What the window put on the clipboard, oldest first. */
+  copied(): string[];
 } {
   let state: SettingsState = {
     settings: { ...structuredClone(DEFAULT_SETTINGS), ...overrides },
@@ -805,6 +808,7 @@ export function createMockSettingsBackend({
   let focusPresets: FocusPreset[] = structuredClone(FOCUS_PRESETS);
   let windowCommands: WindowCommandFields[] = structuredClone(WINDOW_COMMANDS);
   let windowLayouts: WindowLayoutFields[] = structuredClone(WINDOW_LAYOUTS);
+  const copied: string[] = [];
   const scriptFolders = [
     { path: "/home/ada/.config/spellbar/scripts", isDefault: true, problem: null },
   ];
@@ -815,6 +819,10 @@ export function createMockSettingsBackend({
     latencyMs ? new Promise((resolve) => setTimeout(resolve, latencyMs)) : Promise.resolve();
   const updates = createMockUpdates(() => wait().then(() => undefined), updateOptions);
   const workflows = createMockWorkflows(() => wait().then(() => undefined));
+  const library = createMockLibrary(
+    () => wait().then(() => undefined),
+    () => announceCommands(),
+  );
   const sync = createMockSync(() => wait().then(() => undefined));
   const listen = <T>(set: Set<T>, listener: T) => {
     set.add(listener);
@@ -1210,12 +1218,16 @@ export function createMockSettingsBackend({
     async librarySummary(): Promise<LibrarySummary> {
       await wait();
       return {
-        snippets: 12,
-        quicklinks: 7,
+        snippets: library.snippetCount(),
+        quicklinks: library.quicklinkCount(),
         scripts: 4,
         scriptFolders: structuredClone(scriptFolders),
         problems: [],
       };
+    },
+    async copyText(text) {
+      await wait();
+      copied.push(text);
     },
     async addScriptFolder(path) {
       await wait();
@@ -1339,6 +1351,7 @@ export function createMockSettingsBackend({
     restartToUpdate: updates.restartToUpdate,
     onUpdateChanged: updates.onUpdateChanged,
     updateRestarts: updates.restarts,
+    copied: () => [...copied],
     ...store,
     ...ai,
     async setToolPolicy(key, policy) {
@@ -1349,6 +1362,7 @@ export function createMockSettingsBackend({
     },
     ...themes,
     ...workflows,
+    ...library,
     ...sync,
     async pinSettingsTable(table, pinned) {
       await wait();

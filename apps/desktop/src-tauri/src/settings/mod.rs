@@ -7,6 +7,7 @@
 
 mod apply;
 pub mod ipc;
+pub mod library;
 mod placement;
 
 use std::sync::{Arc, Mutex, PoisonError};

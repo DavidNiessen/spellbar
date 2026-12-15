@@ -41,6 +41,9 @@ pub fn start(
 ) -> Result<SnippetsRuntime, Box<dyn std::error::Error>> {
     let path = snippets_path()?;
     let store = SnippetStore::open(UserFile::new(path));
+    // The settings window's editor and counts follow the file, hand edits included.
+    let handle = app.clone();
+    store.on_change(move || crate::settings::ipc::commands_changed(&handle));
     let file_watch = store
         .watch()
         .inspect_err(|error| log::warn!("not watching the snippets file: {error}"))

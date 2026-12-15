@@ -38,7 +38,7 @@ use crate::placeholders::PlaceholderSources;
 
 pub use expander::{Expander, KeywordMatcher, Match};
 pub use file::{ExpansionSettings, Problem, Snippet, SnippetFields, Trigger};
-pub use form::SnippetForm;
+pub use form::{PLACEHOLDER_HELP, SnippetForm, placeholder_problem};
 pub use store::{ImportReport, SnippetStore, StoreError};
 pub use view::SnippetsView;
 

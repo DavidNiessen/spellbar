@@ -206,6 +206,22 @@ export const commands = {
 	pickFolder: (title: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("pick_folder", { title }, options),
 	/** Counts of snippets, quicklinks and scripts, and the script folders. */
 	librarySummary: (options?: InvokeOptions) => __TAURI_INVOKE<LibrarySummary_Serialize>("library_summary", undefined, options),
+	/** The snippets file and its snippets. */
+	snippetsDocument: (options?: InvokeOptions) => __TAURI_INVOKE<SnippetsDocument_Serialize>("snippets_document", undefined, options),
+	/** Adds a snippet (`id` is `null`) or changes snippet `id`. */
+	snippetsSave: (id: string | null, input: SnippetInput, options?: InvokeOptions) => __TAURI_INVOKE<LibrarySave_Serialize>("snippets_save", { id, input }, options),
+	/** Deletes snippet `id`. */
+	snippetsDelete: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("snippets_delete", { id }, options),
+	/** Saves the snippets file as typed in the file view, when it can be read. */
+	snippetsSaveSource: (source: string, options?: InvokeOptions) => __TAURI_INVOKE<LibrarySave_Serialize>("snippets_save_source", { source }, options),
+	/** The quicklinks file, its quicklinks and the applications they can open with. */
+	quicklinksDocument: (options?: InvokeOptions) => __TAURI_INVOKE<QuicklinksDocument>("quicklinks_document", undefined, options),
+	/** Adds a quicklink (`id` is `null`) or changes quicklink `id`. */
+	quicklinksSave: (id: string | null, input: QuicklinkInput, options?: InvokeOptions) => __TAURI_INVOKE<LibrarySave_Serialize>("quicklinks_save", { id, input }, options),
+	/** Deletes quicklink `id`. */
+	quicklinksDelete: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("quicklinks_delete", { id }, options),
+	/** Saves the quicklinks file as typed in the file view, when it can be read. */
+	quicklinksSaveSource: (source: string, options?: InvokeOptions) => __TAURI_INVOKE<LibrarySave_Serialize>("quicklinks_save_source", { source }, options),
 	/** Adds a folder of script commands to `scripts.toml`. */
 	addScriptFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_script_folder", { path }, options),
 	/** Removes a folder of script commands from `scripts.toml`; its files stay. */
@@ -215,6 +231,8 @@ export const commands = {
 	 * file that does not exist yet is created empty first, so there is something to show.
 	 */
 	openConfigFile: (file: ConfigFile, mode: OpenMode, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_config_file", { file, mode }, options),
+	/** Puts `text` on the clipboard, such as a path the settings window shows as `~/…`. */
+	copyText: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("copy_text", { text }, options),
 	/** Forgets everything Spellbar learned about which results the user picks (BAR-3). */
 	resetAllRanking: (options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_all_ranking", undefined, options),
 	/** The app's version and folders. */
@@ -4354,6 +4372,29 @@ export type LayoutPosition = {
 	title: string,
 };
 
+/**  What saving from an editor did. */
+export type LibrarySave = LibrarySave_Serialize | LibrarySave_Deserialize;
+
+/**  What saving from an editor did. */
+export type LibrarySave_Deserialize = 
+/**  Saved; the entry's identifier (empty after saving the whole file). */
+{ kind: "saved"; id: string } | 
+/**
+ *  Nothing was saved: what to fix, and in which field (`None` for the form or file as a
+ *  whole).
+ */
+{ kind: "invalid"; field?: string | null; message: string };
+
+/**  What saving from an editor did. */
+export type LibrarySave_Serialize = 
+/**  Saved; the entry's identifier (empty after saving the whole file). */
+{ kind: "saved"; id: string } | 
+/**
+ *  Nothing was saved: what to fix, and in which field (`None` for the form or file as a
+ *  whole).
+ */
+{ kind: "invalid"; field: string | null; message: string };
+
 /**  Snippets, quicklinks and script commands at a glance. */
 export type LibrarySummary = LibrarySummary_Serialize | LibrarySummary_Deserialize;
 
@@ -5865,6 +5906,45 @@ export type QuickKeyRow_Serialize = {
 	picks: number,
 };
 
+/**  An application a quicklink can open with. */
+export type QuicklinkApp = {
+	/**  What `openWith` holds. */
+	value: string,
+	name: string,
+};
+
+/**  A quicklink as the editor shows it. */
+export type QuicklinkEntry = {
+	id: string,
+	name: string,
+	link: string,
+	/**  The application's identifier; empty for the default application. */
+	openWith: string,
+	/**  An emoji; empty for the icon of the link or app. */
+	icon: string,
+};
+
+/**  A new or changed quicklink, as typed. */
+export type QuicklinkInput = {
+	name: string,
+	link: string,
+	/**  Empty for the default application. */
+	openWith: string,
+	icon: string,
+};
+
+/**  The quicklinks file for the editor. */
+export type QuicklinksDocument = {
+	path: string,
+	source: string,
+	quicklinks: QuicklinkEntry[],
+	problems: string[],
+	/**  How a link is written, shown under the link field. */
+	help: string,
+	/**  The installed applications, by name. */
+	apps: QuicklinkApp[],
+};
+
 export type Range<T> = {
 	start: T,
 	end: T,
@@ -6752,6 +6832,71 @@ export type ShowTranslator = null;
 
 /**  The editor should show the workflow [`workflows_take_target`] answers. */
 export type ShowWorkflow = null;
+
+/**  A snippet as the editor shows it. */
+export type SnippetEntry = SnippetEntry_Serialize | SnippetEntry_Deserialize;
+
+/**  A snippet as the editor shows it. */
+export type SnippetEntry_Deserialize = {
+	/**  Its identifier in the file. */
+	id: string,
+	name: string,
+	/**  Empty for none. */
+	keyword: string,
+	text: string,
+	/**  What went wrong reading it, such as a keyword that was dropped. */
+	problem?: string | null,
+};
+
+/**  A snippet as the editor shows it. */
+export type SnippetEntry_Serialize = {
+	/**  Its identifier in the file. */
+	id: string,
+	name: string,
+	/**  Empty for none. */
+	keyword: string,
+	text: string,
+	/**  What went wrong reading it, such as a keyword that was dropped. */
+	problem: string | null,
+};
+
+/**  A new or changed snippet, as typed. */
+export type SnippetInput = {
+	name: string,
+	keyword: string,
+	text: string,
+};
+
+/**  The snippets file for the editor. */
+export type SnippetsDocument = SnippetsDocument_Serialize | SnippetsDocument_Deserialize;
+
+/**  The snippets file for the editor. */
+export type SnippetsDocument_Deserialize = {
+	/**  Where the file is. */
+	path: string,
+	/**  The file's text, for the file view. */
+	source: string,
+	/**  The snippets that could be read, in the order of the file. */
+	snippets: SnippetEntry_Deserialize[],
+	/**  What is wrong with the file or its entries, for the user. */
+	problems: string[],
+	/**  The placeholders a snippet's text may use, shown under the text field. */
+	help: string,
+};
+
+/**  The snippets file for the editor. */
+export type SnippetsDocument_Serialize = {
+	/**  Where the file is. */
+	path: string,
+	/**  The file's text, for the file view. */
+	source: string,
+	/**  The snippets that could be read, in the order of the file. */
+	snippets: SnippetEntry_Serialize[],
+	/**  What is wrong with the file or its entries, for the user. */
+	problems: string[],
+	/**  The placeholders a snippet's text may use, shown under the text field. */
+	help: string,
+};
 
 /**  One big number with a label. */
 export type StatBody = StatBody_Serialize | StatBody_Deserialize;

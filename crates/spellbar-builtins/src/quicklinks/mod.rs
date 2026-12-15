@@ -31,7 +31,7 @@ use crate::arguments::{ArgumentsForm, answers, inline_arguments, needs_form};
 use crate::placeholders::PlaceholderSources;
 
 pub use file::{EditError, Problem, Quicklink, QuicklinkFields, QuicklinkFile};
-pub use form::QuicklinkForm;
+pub use form::{LINK_HELP, QuicklinkForm};
 use link::{LinkKind, Target};
 pub use presets::{Group, PRESETS, Preset};
 pub use view::{PresetsView, QuicklinksView};

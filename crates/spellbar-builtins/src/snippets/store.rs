@@ -55,6 +55,24 @@ impl SnippetStore {
         self.store.path()
     }
 
+    /// The file's text as it is on disk; empty when there is none yet.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file cannot be read.
+    pub fn source(&self) -> std::io::Result<String> {
+        self.store.source()
+    }
+
+    /// Replaces the whole file with `text`, as typed in an editor, when it parses.
+    ///
+    /// # Errors
+    ///
+    /// See [`ConfigStore::save_source`].
+    pub fn save_source(&self, text: &str) -> Result<(), SaveError<std::convert::Infallible>> {
+        self.store.save_source(text)
+    }
+
     /// Every snippet, in the order of the file. The same `Arc` until they change.
     pub fn snippets(&self) -> Arc<[Snippet]> {
         self.store.entries()

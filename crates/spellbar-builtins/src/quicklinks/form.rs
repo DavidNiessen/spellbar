@@ -21,8 +21,8 @@ const ICON: &str = "icon";
 /// The "Open With" value that means the default application.
 const DEFAULT_APP: &str = "@default";
 
-/// Shown under the link field.
-const LINK_HELP: &str = "A URL, an app link or a file or folder path. Placeholders: \
+/// Shown under the link field, here and in the settings window's editor.
+pub const LINK_HELP: &str = "A URL, an app link or a file or folder path. Placeholders: \
 {argument name=\"…\"} asks for a value when it opens, {clipboard}, {selection}, {date}. In URLs \
 their values are encoded; add | raw to insert a value as it is.";
 

@@ -36,6 +36,9 @@ pub fn start(
     let store = Arc::new(QuicklinkStore::open(UserFile::new(
         dir.join(QUICKLINKS_FILE),
     )));
+    // The settings window's editor and counts follow the file, hand edits included.
+    let handle = app.clone();
+    store.on_change(move || crate::settings::ipc::commands_changed(&handle));
     let file_watch = store
         .watch()
         .inspect_err(|error| log::warn!("not watching the quicklinks file: {error}"))
