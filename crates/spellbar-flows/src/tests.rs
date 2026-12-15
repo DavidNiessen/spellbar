@@ -607,8 +607,9 @@ fn history_keeps_the_newest_runs() {
 
 #[test]
 fn hotkeys_are_checked_and_mod_is_the_platform_key() {
+    // Hotkeys are written in their canonical order, with Cmd for Super on macOS.
     let expected = if cfg!(target_os = "macos") {
-        "Super+Shift+K"
+        "Shift+Cmd+K"
     } else {
         "Ctrl+Shift+K"
     };
