@@ -48,4 +48,24 @@ describe("AnswerCard", () => {
     expect(screen.queryByTestId("answer-swatch")).toBeNull();
     expect(screen.getAllByText("Answer").length).toBeGreaterThan(0);
   });
+
+  it("does not label the answer side with a pill", () => {
+    render(
+      <AnswerCard
+        id="a"
+        entry={entry({
+          title: "84",
+          subtitle: "12 * 7",
+          accessories: [{ type: "tag", text: "Math" }],
+        })}
+        index={0}
+        selected={false}
+        onHover={noop}
+        onRun={noop}
+      />,
+    );
+    // The section header names the answer; the card only captions the question.
+    expect(screen.queryByText("Answer")).toBeNull();
+    expect(screen.getByText("Math")).toBeTruthy();
+  });
 });

@@ -1,4 +1,4 @@
-import { Glyph, Tag } from "@spellbar/ui";
+import { Glyph } from "@spellbar/ui";
 import { ArrowRight } from "lucide-react";
 import { isHexColor } from "../ipc/media";
 import styles from "./AnswerCard.module.css";
@@ -67,9 +67,9 @@ export function AnswerCard({ id, entry: item, index, selected, onHover, onRun }:
           ) : null}
           <span className={styles.answerText}>{item.title}</span>
         </span>
-        <span className={styles.caption}>
-          <Tag color="purple">Answer</Tag>
-        </span>
+        {/* An empty caption keeps the answer level with the question; the section is already
+            headed "Answer", so the card needs no label of its own. */}
+        <span className={styles.caption} aria-hidden="true" />
       </div>
     </div>
   );
