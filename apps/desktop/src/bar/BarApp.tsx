@@ -107,15 +107,26 @@ export function BarApp({
     };
   }, [backend]);
 
+  /** Customize mode starts from an empty root search: whatever was typed is cleared. */
+  const { scope, query, leaveScope, setQuery } = bar;
+  const startCustomizing = useCallback(() => {
+    setRowSelected(null);
+    if (scope) leaveScope(false);
+    else if (query) setQuery("");
+    setCustomizing(true);
+  }, [scope, query, leaveScope, setQuery]);
+  const customizeFromMenu = useEffectEvent(startCustomizing);
   useEffect(() => {
-    const unlistenCustomize = backend.onCustomizeWidgets(() => {
-      setRowSelected(null);
-      setCustomizing(true);
-    });
+    const unlistenCustomize = backend.onCustomizeWidgets(() => customizeFromMenu());
     const unlistenHidden = backend.onBarHidden(() => setCustomizing(false));
+    // A link or the command line that opens a search or a view ends customize mode.
+    const unlistenShown = backend.onBarShown((shown) => {
+      if (shown.search || shown.view) setCustomizing(false);
+    });
     return () => {
       unlistenCustomize();
       unlistenHidden();
+      unlistenShown();
     };
   }, [backend]);
 
@@ -204,8 +215,7 @@ export function BarApp({
       case "Enter": {
         if (event.nativeEvent.isComposing) return false;
         if (current === last) {
-          setRowSelected(null);
-          setCustomizing(true);
+          startCustomizing();
           break;
         }
         const placement = widgets.row[current];
@@ -654,7 +664,7 @@ export function BarApp({
             iconUrl={backend.iconUrl}
             onSelect={setRowSelected}
             onAction={runWidgetAction}
-            onCustomize={() => setCustomizing(true)}
+            onCustomize={() => startCustomizing()}
             canvasUrl={backend.canvasUrl}
             canvasCall={backend.canvasCall}
           />

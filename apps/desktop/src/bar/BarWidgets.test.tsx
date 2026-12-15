@@ -155,6 +155,39 @@ describe("customize mode", () => {
     expect(backend.savedRow()).toEqual(ROW);
   });
 
+  it("starts from an empty search and keeps the gallery choice on ↓", async () => {
+    const { user, backend } = setup();
+    await waitFor(() => expect(screen.getByText("Up Next")).toBeTruthy());
+    // Run from root search, as the Customize Widgets command is.
+    await user.type(field(), "customize");
+    act(() => backend.customizeWidgets());
+    await waitFor(() => expect(slots()).toHaveLength(2));
+    expect(field().value).toBe("");
+    const chosen = () =>
+      screen
+        .getByRole("listbox", { name: "Customize widgets" })
+        .getAttribute("aria-activedescendant");
+    await user.keyboard("{ArrowDown}{ArrowRight}");
+    const second = chosen();
+    expect(second).toMatch(/gallery-1$/);
+    await user.keyboard("{ArrowDown}");
+    expect(chosen()).toBe(second);
+    await user.keyboard("{Escape}");
+    // Nothing typed: the row is back.
+    await waitFor(() => expect(row()).not.toBeNull());
+  });
+
+  it("ends when a link opens a search", async () => {
+    const { backend } = setup();
+    await waitFor(() => expect(screen.getByText("Up Next")).toBeTruthy());
+    act(() => backend.customizeWidgets());
+    await waitFor(() => expect(slots()).toHaveLength(2));
+    act(() => backend.presentSearch(""));
+    await waitFor(() =>
+      expect(screen.queryByRole("listbox", { name: "Customize widgets" })).toBeNull(),
+    );
+  });
+
   it("leaves everything as it was on Escape", async () => {
     const { user, backend } = setup();
     await waitFor(() => expect(screen.getByText("Up Next")).toBeTruthy());
