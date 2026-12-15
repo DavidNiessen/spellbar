@@ -381,7 +381,8 @@ impl Run<'_> {
                 system,
                 preset,
             } => {
-                *target = Some(preset.clone().unwrap_or_else(|| "default model".into()));
+                // Which model answers without a preset is up to the host's settings.
+                target.clone_from(preset);
                 let call = AiCall {
                     prompt: self.render(prompt),
                     system: system.as_ref().map(|system| self.render(system)),

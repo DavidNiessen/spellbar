@@ -411,7 +411,7 @@ command = "test:missing"
     let failures = lock(&fixture.app.failures).clone();
     assert_eq!(
         failures,
-        ["Broken: step1: There is no command “test:missing”"]
+        ["Broken: Step 1: There is no command “test:missing”"]
     );
 }
 

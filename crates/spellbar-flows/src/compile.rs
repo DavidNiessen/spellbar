@@ -410,7 +410,11 @@ pub fn compile(spec: &WorkflowSpec) -> (Option<Plan>, Vec<Problem>) {
         if ids.contains(&id) {
             checker.error(format!("Another step has the ID “{id}”"));
         }
-        let compiled = compile_step(&mut checker, step, id.clone());
+        let mut compiled = compile_step(&mut checker, step, id.clone());
+        if step.name.trim().is_empty() && step.id.trim().is_empty() {
+            // Messages and the history name a step without a name or ID by its place.
+            compiled.label = format!("Step {}", index + 1);
+        }
         check_names(&mut checker, &compiled, &ids, &argument_names);
         ids.push(id);
         steps.push(compiled);

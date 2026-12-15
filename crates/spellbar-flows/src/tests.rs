@@ -157,6 +157,8 @@ text = "{{steps.greeting}} -> {{output}}"
     assert_eq!(outcome.record.steps.len(), 5);
     assert_eq!(outcome.record.steps[0].id, "greeting");
     assert_eq!(outcome.record.steps[1].id, "step2");
+    assert_eq!(outcome.record.steps[0].label, "greeting");
+    assert_eq!(outcome.record.steps[1].label, "Step 2");
     assert_eq!(outcome.record.steps[1].output_chars, 20);
 }
 
@@ -340,7 +342,7 @@ type = "hud"
             .record
             .error
             .as_deref()
-            .is_some_and(|error| error.starts_with("step3: Not JSON")),
+            .is_some_and(|error| error.starts_with("Step 3: Not JSON")),
         "{:?}",
         outcome.record.error
     );
