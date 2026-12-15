@@ -391,7 +391,26 @@ pub struct ParseError(pub String);
 ///
 /// When the text is not TOML or a value has the wrong shape.
 pub fn parse(text: &str) -> Result<WorkflowSpec, ParseError> {
-    toml_edit::de::from_str(text).map_err(|error| ParseError(clean(&error.to_string())))
+    toml_edit::de::from_str(text).map_err(|error| ParseError(describe(&error, text)))
+}
+
+/// A TOML error in one line: where it is, then the parser's message without the quoted
+/// source and caret it spreads over several lines.
+fn describe(error: &toml_edit::de::Error, text: &str) -> String {
+    let message = clean(error.message());
+    let Some(span) = error.span() else {
+        return message;
+    };
+    let before = text.get(..span.start).unwrap_or(text);
+    let line = before.matches('\n').count() + 1;
+    let column = before
+        .rsplit('\n')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .count()
+        + 1;
+    format!("Line {line}, column {column}: {message}")
 }
 
 /// The text of a workflow file, as the editor saves it.
@@ -411,4 +430,18 @@ fn clean(message: &str) -> String {
         .filter(|line| !line.is_empty() && !line.starts_with('|') && !line.starts_with('^'))
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+#[cfg(test)]
+mod parse_tests {
+    #[test]
+    fn toml_errors_fit_on_one_line() {
+        let error = super::parse("name = \"Shout\nicon = 1\n").expect_err("not TOML");
+        assert_eq!(
+            error.0,
+            "Line 1, column 14: invalid basic string, expected `\"`"
+        );
+        let error = super::parse("name = 1\n").expect_err("wrong shape");
+        assert!(error.0.starts_with("Line 1, column 8: "), "{}", error.0);
+    }
 }
