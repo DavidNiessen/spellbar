@@ -52,7 +52,7 @@ jobs:
           cargo build --release --locked -p spellbar-perf
       # The newest report from master; none on the first run, which then checks budgets only.
       - name: Restore the master baseline
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: perf-baseline
           key: perf-baseline-${{ github.sha }}
@@ -81,7 +81,7 @@ jobs:
         run: rm -rf perf-baseline && cp -r perf-report perf-baseline
       - name: Save the master baseline
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: perf-baseline
           key: perf-baseline-${{ github.sha }}
