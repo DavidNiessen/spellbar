@@ -2,10 +2,17 @@
 //! in `plugin-audit.log` in the data folder, rotated by size.
 //!
 //! Entries name what was reached (a host, a path, a program, "write" for the clipboard) and,
-//! for web requests, the method, status and size of the answer; never contents. The log is
-//! append-only: entries are never edited, and old ones leave only by rotation, which keeps
-//! the current file and [`AuditLog::KEEP`] older ones of at most [`AuditLog::MAX_BYTES`]
-//! each (`plugin-audit.log.1` is the newest of those).
+//! for web requests, the method, status and size of the answer; never contents. Old entries
+//! leave only by rotation, which keeps the current file and [`AuditLog::KEEP`] older ones of
+//! at most [`AuditLog::MAX_BYTES`] each (`plugin-audit.log.1` is the newest of those).
+//!
+//! Repeats are coalesced: an allowed entry identical to one written less than
+//! [`AuditLog::COALESCE_MS`] before it (same plugin, capability, target and outcome) adds to
+//! that entry's [`count`](AuditEntry::count) and [`last_time`](AuditEntry::last_time) rather
+//! than taking a line of its own, so a widget that polls every few seconds leaves one line an
+//! hour and cannot push the interesting entries out of the log. An allowed entry's line keeps
+//! room for these two fields, and the line is rewritten in place, at the same length; nothing
+//! else in the log is ever edited. Denials are never coalesced.
 //!
 //! The dashboard reads the newest entries first: [`AuditLog::query`] reads the files from
 //! their end, newest file first, and stops as soon as it has enough entries or reaches ones
@@ -22,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use spellbar_plugin::PluginId;
 
 /// One decision.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AuditEntry {
     /// Milliseconds since the Unix epoch.
@@ -52,6 +59,65 @@ pub struct AuditEntry {
     /// server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// How many identical requests this entry stands for: more than one when repeats were
+    /// coalesced, from [`time`](Self::time) to [`last_time`](Self::last_time).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub count: u32,
+    /// When the last of coalesced repeats came; `None` for a single request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_time: Option<u64>,
+}
+
+impl Default for AuditEntry {
+    fn default() -> Self {
+        Self {
+            time: 0,
+            plugin: String::new(),
+            capability: String::new(),
+            detail: String::new(),
+            allowed: false,
+            reason: None,
+            method: None,
+            status: None,
+            bytes: None,
+            error: None,
+            count: 1,
+            last_time: None,
+        }
+    }
+}
+
+impl AuditEntry {
+    /// When the request this entry stands for last came: the last of coalesced repeats.
+    pub fn latest(&self) -> u64 {
+        self.last_time.unwrap_or(self.time).max(self.time)
+    }
+
+    /// Whether `other` repeats this entry, so the two may be coalesced: both allowed, by the
+    /// same plugin, for the same capability and target, with the same outcome.
+    fn repeated_by(&self, other: &Self) -> bool {
+        self.allowed
+            && other.allowed
+            && self.plugin == other.plugin
+            && self.capability == other.capability
+            && self.detail == other.detail
+            && self.method == other.method
+            && self.status == other.status
+            && self.bytes == other.bytes
+            && self.error == other.error
+    }
+}
+
+const fn one() -> u32 {
+    1
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+const fn is_one(count: &u32) -> bool {
+    *count == 1
 }
 
 /// Which entries [`AuditLog::query`] returns.
@@ -76,7 +142,7 @@ impl AuditFilter {
                 .capability
                 .as_ref()
                 .is_none_or(|capability| *capability == entry.capability)
-            && self.since.is_none_or(|since| entry.time >= since)
+            && self.since.is_none_or(|since| entry.latest() >= since)
             && self.before.is_none_or(|before| entry.time < before)
     }
 }
@@ -103,6 +169,17 @@ pub struct AuditLog {
     size: u64,
     /// Built on first use, then kept current by [`append`](Self::append).
     last_uses: Option<LastUses>,
+    /// Allowed entries of the current file that repeats may still be coalesced into.
+    runs: Vec<Run>,
+}
+
+/// An allowed entry in the current file, where its line is and how long it is.
+#[derive(Debug)]
+struct Run {
+    entry: AuditEntry,
+    offset: u64,
+    /// The line's length without its line end, room for later counts included.
+    length: usize,
 }
 
 /// How much of a file is read at a time from its end.
@@ -113,6 +190,8 @@ impl AuditLog {
     pub const MAX_BYTES: u64 = 1024 * 1024;
     /// Rotated files kept besides the current one.
     pub const KEEP: usize = 3;
+    /// How long after an allowed entry identical ones are coalesced into it, in milliseconds.
+    pub const COALESCE_MS: u64 = 60 * 60 * 1000;
 
     /// The log at `path` with the default limits. Nothing is opened until the first entry.
     pub fn new(path: impl Into<PathBuf>) -> Self {
@@ -128,16 +207,59 @@ impl AuditLog {
             file: None,
             size: 0,
             last_uses: None,
+            runs: Vec::new(),
         }
     }
 
-    /// Appends an entry, rotating first when it would not fit.
+    /// Appends an entry, rotating first when it would not fit; an allowed repeat of a recent
+    /// entry is coalesced into it instead.
     pub fn append(&mut self, entry: &AuditEntry) -> io::Result<()> {
-        let mut line = serde_json::to_vec(entry).map_err(io::Error::other)?;
-        line.push(b'\n');
         if self.file.is_none() {
             self.open()?;
         }
+        if !self.coalesce(entry)? {
+            self.write_line(entry)?;
+        }
+        if let Some(uses) = &mut self.last_uses {
+            note_use(uses, entry);
+        }
+        Ok(())
+    }
+
+    /// Adds `entry` to a recent identical entry, rewriting that entry's line in place.
+    /// Answers whether it did.
+    fn coalesce(&mut self, entry: &AuditEntry) -> io::Result<bool> {
+        let time = entry.time;
+        self.runs
+            .retain(|run| time.saturating_sub(run.entry.time) < Self::COALESCE_MS);
+        let Some(index) = self.runs.iter().position(|run| {
+            run.entry.repeated_by(entry) && time >= run.entry.time && run.entry.count < u32::MAX
+        }) else {
+            return Ok(false);
+        };
+        let run = &self.runs[index];
+        let mut updated = run.entry.clone();
+        updated.count += entry.count.max(1);
+        updated.last_time = Some(entry.latest().max(updated.latest()));
+        let Some(line) = padded_line(&updated, run.length)? else {
+            self.runs.remove(index);
+            return Ok(false);
+        };
+        let mut file = OpenOptions::new().write(true).open(&self.path)?;
+        file.seek(SeekFrom::Start(run.offset))?;
+        file.write_all(&line)?;
+        self.runs[index].entry = updated;
+        Ok(true)
+    }
+
+    /// Appends `entry` as a line of its own; an allowed entry's line keeps room for repeats.
+    fn write_line(&mut self, entry: &AuditEntry) -> io::Result<()> {
+        let mut line = serde_json::to_vec(entry).map_err(io::Error::other)?;
+        if entry.allowed {
+            line.resize(line.len() + room_for_repeats(entry)?, b' ');
+        }
+        let length = line.len();
+        line.push(b'\n');
         if self.size > 0 && self.size + line.len() as u64 > self.max_bytes {
             self.rotate()?;
         }
@@ -146,10 +268,14 @@ impl AuditLog {
             None => self.file.insert(Self::open_file(&self.path)?),
         };
         file.write_all(&line)?;
-        self.size += line.len() as u64;
-        if let Some(uses) = &mut self.last_uses {
-            note_use(uses, entry);
+        if entry.allowed {
+            self.runs.push(Run {
+                entry: entry.clone(),
+                offset: self.size,
+                length,
+            });
         }
+        self.size += line.len() as u64;
         Ok(())
     }
 
@@ -181,8 +307,12 @@ impl AuditLog {
                 let Ok(entry) = serde_json::from_slice::<AuditEntry>(line) else {
                     return true;
                 };
-                // Entries are appended in time order, so the rest are older still.
-                if filter.since.is_some_and(|since| entry.time < since) {
+                // Entries are appended in time order, so the rest are older still; coalesced
+                // ones reach at most `COALESCE_MS` past their time.
+                if filter
+                    .since
+                    .is_some_and(|since| entry.time.saturating_add(Self::COALESCE_MS) < since)
+                {
                     older_than_wanted = true;
                     return false;
                 }
@@ -261,6 +391,7 @@ impl AuditLog {
             self.size += 1;
         }
         self.file = Some(file);
+        self.runs.clear();
         Ok(())
     }
 
@@ -274,6 +405,7 @@ impl AuditLog {
     /// `log` → `log.1` → `log.2` …; the oldest beyond `keep` is removed.
     fn rotate(&mut self) -> io::Result<()> {
         self.file = None;
+        self.runs.clear();
         if self.keep == 0 {
             fs::remove_file(&self.path)?;
         } else {
@@ -306,16 +438,49 @@ impl AuditLog {
 }
 
 fn note_use(uses: &mut LastUses, entry: &AuditEntry) {
+    let latest = entry.latest();
     let last = uses
         .entry((entry.plugin.clone(), entry.capability.clone()))
         .or_insert(LastUse {
-            time: entry.time,
+            time: latest,
             allowed: None,
         });
-    last.time = last.time.max(entry.time);
+    last.time = last.time.max(latest);
     if entry.allowed {
-        last.allowed = Some(last.allowed.map_or(entry.time, |time| time.max(entry.time)));
+        last.allowed = Some(last.allowed.map_or(latest, |time| time.max(latest)));
     }
+}
+
+/// The room an allowed entry's line keeps for a count and a last time, in bytes: what the
+/// largest of both would add.
+fn room_for_repeats(entry: &AuditEntry) -> io::Result<usize> {
+    let largest = AuditEntry {
+        count: u32::MAX,
+        last_time: Some(u64::MAX),
+        ..entry.clone()
+    };
+    let full = serde_json::to_vec(&largest)
+        .map_err(io::Error::other)?
+        .len();
+    let single = serde_json::to_vec(&AuditEntry {
+        count: 1,
+        last_time: None,
+        ..entry.clone()
+    })
+    .map_err(io::Error::other)?
+    .len();
+    Ok(full.saturating_sub(single))
+}
+
+/// `entry` as a line of exactly `length` bytes (without its line end), padded with spaces;
+/// `None` when it does not fit.
+fn padded_line(entry: &AuditEntry, length: usize) -> io::Result<Option<Vec<u8>>> {
+    let mut line = serde_json::to_vec(entry).map_err(io::Error::other)?;
+    if line.len() > length {
+        return Ok(None);
+    }
+    line.resize(length, b' ');
+    Ok(Some(line))
 }
 
 fn open_existing(path: &Path) -> io::Result<Option<File>> {
@@ -413,7 +578,7 @@ mod tests {
         assert_eq!(log.read(Some(&one)).expect("read").len(), 2);
         let first = fs::read_to_string(&path).expect("file");
         assert_eq!(
-            first.lines().next(),
+            first.lines().next().map(str::trim_end),
             Some(
                 r#"{"time":0,"plugin":"acme.one","capability":"clipboard","detail":"write","allowed":true}"#
             )
@@ -428,13 +593,17 @@ mod tests {
     fn rotates_by_size_and_keeps_a_few_files() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("audit.log");
-        // Entries of the same length: two-digit times, all allowed.
+        // Entries of the same length: two-digit times, all allowed, none repeating another.
         let allowed = |time| AuditEntry {
             allowed: true,
             reason: None,
+            detail: format!("write {time}"),
             ..entry(time, "acme.one")
         };
-        let line = serde_json::to_vec(&allowed(10)).expect("json").len() as u64 + 1;
+        let single = &allowed(10);
+        let line = (serde_json::to_vec(single).expect("json").len()
+            + room_for_repeats(single).expect("room")) as u64
+            + 1;
         let mut log = AuditLog::with_limits(&path, line * 3, 2);
         for time in 10..40 {
             log.append(&allowed(time)).expect("append");
@@ -454,6 +623,100 @@ mod tests {
             let size = fs::metadata(dir.path().join(file)).expect("meta").len();
             assert!(size <= line * 3, "{file} has {size} bytes");
         }
+    }
+
+    fn stats(time: u64) -> AuditEntry {
+        AuditEntry {
+            time,
+            plugin: "acme.monitor".into(),
+            capability: "system.stats".into(),
+            detail: "cpu".into(),
+            allowed: true,
+            ..AuditEntry::default()
+        }
+    }
+
+    #[test]
+    fn allowed_repeats_are_coalesced_within_the_window() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("audit.log");
+        let mut log = AuditLog::new(&path);
+        let hour = AuditLog::COALESCE_MS;
+        // A poll every few seconds, a web request and a denial in between.
+        log.append(&stats(1_000)).expect("append");
+        log.append(&network(2_000, "acme.monitor")).expect("append");
+        log.append(&stats(4_000)).expect("append");
+        log.append(&entry(5_001, "acme.monitor")).expect("append");
+        log.append(&entry(5_003, "acme.monitor")).expect("append");
+        log.append(&stats(7_000)).expect("append");
+        // Another outcome is another entry.
+        log.append(&AuditEntry {
+            error: Some("The tool failed".into()),
+            ..stats(8_000)
+        })
+        .expect("append");
+        // Past the window, a new entry starts.
+        log.append(&stats(1_000 + hour)).expect("append");
+        log.append(&stats(2_000 + hour)).expect("append");
+
+        let all = log.read(None).expect("read");
+        let rows: Vec<(u64, u32, Option<u64>)> = all
+            .iter()
+            .map(|entry| (entry.time, entry.count, entry.last_time))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (1_000, 3, Some(7_000)),
+                (2_000, 1, None),
+                // Denials are never coalesced.
+                (5_001, 1, None),
+                (5_003, 1, None),
+                (8_000, 1, None),
+                (1_000 + hour, 2, Some(2_000 + hour)),
+            ]
+        );
+        // The file holds one line per entry, each still valid JSON.
+        let text = fs::read_to_string(&path).expect("file");
+        assert_eq!(text.lines().count(), 6);
+        assert!(
+            text.lines()
+                .next()
+                .expect("line")
+                .trim_end()
+                .ends_with(r#""allowed":true,"count":3,"lastTime":7000}"#)
+        );
+
+        // The dashboard sees when it last happened; a query from after the first poll still
+        // finds the entry.
+        let uses = log.last_uses().expect("uses").clone();
+        let monitor = &uses[&("acme.monitor".to_owned(), "system.stats".to_owned())];
+        assert_eq!(monitor.time, 2_000 + hour);
+        let since = AuditFilter {
+            capability: Some("system.stats".into()),
+            since: Some(6_000),
+            before: Some(hour),
+            ..AuditFilter::default()
+        };
+        let found = log.query(&since, 10).expect("query");
+        assert_eq!(
+            found.iter().map(|entry| entry.time).collect::<Vec<_>>(),
+            [8_000, 1_000]
+        );
+
+        // The export carries the count and the last time.
+        let mut out = Vec::new();
+        log.export(&AuditFilter::default(), &mut out)
+            .expect("export");
+        let exported: Vec<AuditEntry> = serde_json::from_slice(&out).expect("json");
+        assert_eq!(exported[0].count, 3);
+        assert_eq!(exported[0].last_time, Some(7_000));
+        assert_eq!(exported[0].latest(), 7_000);
+
+        // A log opened again starts new entries rather than editing old ones.
+        let mut again = AuditLog::new(&path);
+        again.append(&stats(3_000 + hour)).expect("append");
+        assert_eq!(again.read(None).expect("read").len(), 7);
     }
 
     #[test]
@@ -494,9 +757,12 @@ mod tests {
     fn queries_read_the_newest_entries_first_across_files() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("audit.log");
-        let line = serde_json::to_vec(&network(10, "acme.one"))
-            .expect("json")
-            .len() as u64
+        let single = &AuditEntry {
+            detail: "api10.example.com".into(),
+            ..network(10, "acme.one")
+        };
+        let line = (serde_json::to_vec(single).expect("json").len()
+            + room_for_repeats(single).expect("room")) as u64
             + 1;
         // Four entries per file, three files kept.
         let mut log = AuditLog::with_limits(&path, line * 4 + 8, 2);
@@ -507,6 +773,8 @@ mod tests {
                 "acme.one"
             };
             let mut entry = network(time, plugin);
+            // Two-digit times keep the lines the same length; no entry repeats another.
+            entry.detail = format!("api{time}.example.com");
             if time % 4 == 0 {
                 entry.capability = "clipboard".into();
             }
@@ -537,7 +805,13 @@ mod tests {
         assert_eq!(times(log.query(&clipboard, 10).expect("query")), [20, 16]);
         // Network details survive the round trip.
         let newest = log.query(&all, 1).expect("query").remove(0);
-        assert_eq!(newest, network(21, "acme.two"));
+        assert_eq!(
+            newest,
+            AuditEntry {
+                detail: "api21.example.com".into(),
+                ..network(21, "acme.two")
+            }
+        );
     }
 
     #[test]

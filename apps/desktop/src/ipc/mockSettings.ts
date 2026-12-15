@@ -592,9 +592,9 @@ const BUILT_IN_FALLBACKS: FallbackRow[] = [
     builtIn: true,
   },
   {
-    id: "files:search",
+    id: "search-files:search",
     title: "Search Files",
-    subtitle: null,
+    subtitle: "Find files and folders by name",
     icon: glyph("file-search"),
     enabled: true,
     builtIn: true,
@@ -657,9 +657,10 @@ function mockExtensions(): ExtensionSettings[] {
       name: "Issues",
       description: "Search, create and count issues of a tracker.",
       version: "0.1.0",
-      folder: "/home/ada/code/spellbar/examples/plugins/issues",
+      folder: "/home/ada/.local/share/spellbar/plugins/spellbar.issues",
       icon: { type: "glyph", name: "blocks" },
       disabled: null,
+      secretsInFile: false,
       capabilities: [
         {
           key: "network",
@@ -679,7 +680,7 @@ function mockExtensions(): ExtensionSettings[] {
             id: "token",
             title: "API Token",
             placeholder: "Set",
-            info: "Kept in the system's credential store.",
+            info: null,
             defaultValue: "",
             required: true,
           },
@@ -760,7 +761,7 @@ export function createMockSettingsBackend({
   /** The current settings, as the file has them. */
   current(): Settings;
   /** The pages the window was asked to show. */
-  showPage(page: string): void;
+  showPage(page: string, row?: string | null): void;
   /** Simulates a `spellbar://store/…` link. */
   openStoreTarget(target: StoreTarget): void;
   /** Simulates Edit Workflow in the bar. */
@@ -810,7 +811,7 @@ export function createMockSettingsBackend({
   ];
   const settingsListeners = new Set<(state: SettingsState) => void>();
   const commandListeners = new Set<() => void>();
-  const pageListeners = new Set<(page: string) => void>();
+  const pageListeners = new Set<(page: string, row: string | null) => void>();
   const wait = () =>
     latencyMs ? new Promise((resolve) => setTimeout(resolve, latencyMs)) : Promise.resolve();
   const updates = createMockUpdates(() => wait().then(() => undefined), updateOptions);
@@ -1369,8 +1370,8 @@ export function createMockSettingsBackend({
       announceCommands();
     },
     current: () => state.settings,
-    showPage(page) {
-      for (const listener of pageListeners) listener(page);
+    showPage(page, row = null) {
+      for (const listener of pageListeners) listener(page, row);
     },
   };
 }

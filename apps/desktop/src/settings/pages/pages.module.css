@@ -391,6 +391,20 @@
   flex: 1 1 16em;
 }
 
+/* A source field with the button that adds it, under a section's description. The field is
+   as tall as the button, so both line up. */
+.sourceRow {
+  display: flex;
+  gap: var(--g-space-3);
+  align-items: center;
+}
+
+.sourceRow > .filter {
+  flex: 1;
+  height: 30px;
+  margin-bottom: 0;
+}
+
 /* Lists of paths and apps. */
 
 .pathList {
@@ -428,6 +442,20 @@
   gap: var(--g-space-2);
   align-items: center;
   font-size: var(--g-text-sm);
+}
+
+/* A switch with its name beside it, among buttons. */
+.switchChoice {
+  display: inline-flex;
+  gap: var(--g-space-2);
+  align-items: center;
+  margin-right: var(--g-space-2);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+}
+
+.switchChoice label {
+  cursor: pointer;
 }
 
 .chips {
@@ -812,6 +840,15 @@
 
 .auditCell[data-tone="ok"] {
   color: var(--g-text-secondary);
+}
+
+/* Coalesced repeats: until when and how often, under the time and the result. */
+.auditRepeats {
+  display: block;
+  overflow: hidden;
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-xs);
+  text-overflow: ellipsis;
 }
 
 /* Settings › Store: marketplace tabs, the plugin list, a plugin's page and the install dialog. */

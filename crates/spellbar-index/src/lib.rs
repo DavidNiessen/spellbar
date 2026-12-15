@@ -33,4 +33,4 @@ pub use index::{
 };
 pub use prefs::{DEFAULT_EXCLUDED_NAMES, DEFAULT_MAX_ENTRIES, IndexPreferences};
 pub use query::Query;
-pub use text::fold;
+pub use text::{fold, natural_cmp};

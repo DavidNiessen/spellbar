@@ -904,3 +904,21 @@ fn pinning_keeps_what_applies_here_and_removing_an_override_steps_down_one_layer
     assert!(!file.settings().bar.compact);
     assert!(!file.to_text().contains("[os.linux"), "{}", file.to_text());
 }
+
+#[test]
+fn later_default_fallbacks_stay_out_of_an_order_the_user_chose() {
+    let fallbacks = |order: &[&str], disabled: &[&str]| Fallbacks {
+        order: order.iter().map(|id| (*id).to_owned()).collect(),
+        disabled: disabled.iter().map(|id| (*id).to_owned()).collect(),
+    };
+    let withheld = |f: &Fallbacks| f.withheld().collect::<Vec<_>>();
+    // Never ordered, or only turned on and off: Search Files is a default like the others.
+    assert!(withheld(&fallbacks(&[], &[])).is_empty());
+    assert!(withheld(&fallbacks(&[], &["web:search"])).is_empty());
+    // An order chosen before Search Files was a default keeps it out until it is added.
+    assert_eq!(
+        withheld(&fallbacks(&["ai:ask", "web:search"], &[])),
+        ["search-files:search"]
+    );
+    assert!(withheld(&fallbacks(&["web:search", "search-files:search"], &[])).is_empty());
+}

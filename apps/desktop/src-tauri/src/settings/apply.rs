@@ -83,11 +83,13 @@ pub fn apply(app: &AppHandle) {
                 .iter()
                 .map(|id| ItemId::from(id.as_str()))
                 .collect(),
+            // Defaults the user's own order predates count as left out.
             disabled: settings
                 .fallbacks
                 .disabled
                 .iter()
                 .map(|id| ItemId::from(id.as_str()))
+                .chain(settings.fallbacks.withheld().map(ItemId::from))
                 .collect::<HashSet<_>>(),
         });
     }

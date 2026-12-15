@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Backend } from "../ipc/backend";
@@ -220,8 +220,11 @@ describe("BarApp", () => {
     const backend = createMockBackend();
     const onBarShown = vi.spyOn(backend, "onBarShown");
     const { user, input } = setup(backend);
+    // The search and customize mode each listen once.
+    const subscribed = onBarShown.mock.calls.length;
+    expect(subscribed).toBeGreaterThan(0);
     await user.type(input, "calendar");
-    expect(onBarShown).toHaveBeenCalledOnce();
+    expect(onBarShown).toHaveBeenCalledTimes(subscribed);
   });
 
   it("welcomes a first-time user instead of showing an empty list", async () => {
@@ -237,5 +240,39 @@ describe("searchPlaceholder", () => {
     expect(searchPlaceholder("Bookmarks")).toBe("Search Bookmarks…");
     expect(searchPlaceholder("Time In…")).toBe("Search Time In…");
     expect(searchPlaceholder("Time In...")).toBe("Search Time In…");
+  });
+
+  it("keeps the first result selected when the window appears under a resting pointer", async () => {
+    const backend = createMockBackend();
+    setup(backend);
+    await waitFor(() => expect(results()).toHaveLength(5));
+    const last = results().at(-1) as HTMLElement;
+    const at = { screenX: 400, screenY: 300 };
+    // A shown window gets moves that go nowhere: they select nothing.
+    fireEvent.pointerMove(last, at);
+    fireEvent.pointerMove(last, at);
+    expect(selectedTitle()).toMatch(/^Terminal/);
+    // A real move does.
+    fireEvent.pointerMove(last, { screenX: 405, screenY: 300 });
+    fireEvent.pointerMove(last, { screenX: 410, screenY: 300 });
+    await waitFor(() => expect(results().at(-1)?.getAttribute("aria-selected")).toBe("true"));
+
+    // Hidden (the window lost the focus) and shown again: the pointer is forgotten.
+    act(() => {
+      window.dispatchEvent(new Event("blur"));
+      backend.show({ reset: true });
+    });
+    await waitFor(() => expect(selectedTitle()).toMatch(/^Terminal/));
+    fireEvent.pointerMove(results().at(-1) as HTMLElement, { screenX: 410, screenY: 300 });
+    fireEvent.pointerMove(results().at(-1) as HTMLElement, { screenX: 410, screenY: 300 });
+    expect(selectedTitle()).toMatch(/^Terminal/);
+
+    // Some window managers hide the bar without a blur: a pointer that moved before and
+    // rests now still selects nothing when the window comes back under it.
+    fireEvent.pointerMove(results().at(-1) as HTMLElement, { screenX: 415, screenY: 300 });
+    act(() => backend.show({ reset: true }));
+    await waitFor(() => expect(selectedTitle()).toMatch(/^Terminal/));
+    fireEvent.pointerMove(results().at(-1) as HTMLElement, { screenX: 415, screenY: 300 });
+    expect(selectedTitle()).toMatch(/^Terminal/);
   });
 });

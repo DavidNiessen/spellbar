@@ -474,7 +474,14 @@ function PreferencesForm({
           onFocusField={() => {}}
           platform={platform}
           onPickFiles={backend.pickFiles}
+          layout="embedded"
         />
+        {extension.secretsInFile &&
+        formInputs(view).some((input) => input.type === "passwordField") ? (
+          <p className={styles.hint} role="note">
+            Passwords are stored in an encrypted file because no keyring is available.
+          </p>
+        ) : null}
         <div className={styles.buttonRow}>
           <Button variant="primary" onClick={() => void save()}>
             Save

@@ -8,6 +8,7 @@
 //! XKB, since the server sends core mapping notifications only to such clients.
 
 use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -27,7 +28,9 @@ use x11rb::wrapper::ConnectionExt as _;
 use x11rb::x11_utils::TryParse as _;
 use xkeysym::Keysym;
 
-use super::super::hyper::{HyperOptions, HyperTrigger, Machine, QuickPress, Release};
+use super::super::hyper::{
+    HyperOptions, HyperTrigger, Machine, QuickPress, Release, remove_journal, save_journal,
+};
 use super::keymap::Keymap;
 use super::{FROM_SERVER, SCROLL_BUTTONS, START_OF_DATA, START_TIMEOUT, connect, x11};
 use crate::{Error, Result};
@@ -65,6 +68,7 @@ pub(in crate::keyboard) struct Hyper {
 }
 
 /// The key's mapping before the hyper key took it over.
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Original {
     keysyms_per_keycode: u8,
     keysyms: Vec<u32>,
@@ -85,13 +89,18 @@ struct Shared {
     mask: Option<u8>,
     escape: Option<u8>,
     original: Mutex<Original>,
+    /// Where `original` is saved while the key is taken over.
+    journal: Option<PathBuf>,
     machine: Mutex<Machine>,
     /// Key presses this backend sent and has not seen come back yet.
     sent: Mutex<VecDeque<(u8, Instant)>>,
 }
 
 impl Hyper {
-    pub(in crate::keyboard) fn start(options: HyperOptions) -> Result<Self> {
+    pub(in crate::keyboard) fn start(
+        options: HyperOptions,
+        journal: Option<&Path>,
+    ) -> Result<Self> {
         // Refuses Wayland and finds the keys on the XKB keymap.
         let (xkb_conn, _) = connect()?;
         let keymap = Keymap::load(&xkb_conn)?;
@@ -142,10 +151,15 @@ impl Hyper {
             mask,
             escape,
             original: Mutex::new(original),
+            journal: journal.map(Path::to_owned),
             machine: Mutex::new(Machine::new(options.quick_press)),
             sent: Mutex::new(VecDeque::new()),
         });
-        shared.take_over()?;
+        shared.save()?;
+        if let Err(err) = shared.take_over() {
+            shared.give_back();
+            return Err(err);
+        }
 
         let started = Self::record(&shared).and_then(|(context, recorder)| {
             let stop = Arc::new(AtomicBool::new(false));
@@ -299,6 +313,125 @@ fn without(modifiers: &[u8], keycode: u8) -> Vec<u8> {
         .collect()
 }
 
+/// Sets the modifier map, trying again while the server is busy (keys held).
+fn set_modifier_map(conn: &RustConnection, keycodes: &[u8]) -> Result<()> {
+    for _ in 0..MODMAP_ATTEMPTS {
+        let status = conn
+            .set_modifier_mapping(keycodes)
+            .map_err(|err| x11("change the modifier map", err))?
+            .reply()
+            .map_err(|err| x11("change the modifier map", err))?
+            .status;
+        match status {
+            MappingStatus::SUCCESS => return Ok(()),
+            MappingStatus::BUSY => std::thread::sleep(Duration::from_millis(50)),
+            _ => break,
+        }
+    }
+    Err(x11("change the modifier map", "the server refused"))
+}
+
+/// The journal of a hyper key on `trigger` whose mapping was `original`.
+fn journal_entry(trigger: u8, original: &Original) -> serde_json::Value {
+    serde_json::json!({
+        "x11": {
+            "trigger": trigger,
+            "keysymsPerKeycode": original.keysyms_per_keycode,
+            "keysyms": original.keysyms,
+            "modifiers": original.modifiers,
+            "autoRepeat": original.auto_repeat,
+        }
+    })
+}
+
+/// The trigger and its mapping from a journal; `None` for another platform's.
+fn parse_journal(saved: &serde_json::Value) -> Option<(u8, Original)> {
+    let saved = saved.get("x11")?;
+    let byte = |value: &serde_json::Value| u8::try_from(value.as_u64()?).ok();
+    let trigger = byte(saved.get("trigger")?)?;
+    let keysyms = saved
+        .get("keysyms")?
+        .as_array()?
+        .iter()
+        .map(|value| u32::try_from(value.as_u64()?).ok())
+        .collect::<Option<Vec<u32>>>()?;
+    let modifiers = saved
+        .get("modifiers")?
+        .as_array()?
+        .iter()
+        .map(byte)
+        .collect::<Option<Vec<u8>>>()?;
+    Some((
+        trigger,
+        Original {
+            keysyms_per_keycode: byte(saved.get("keysymsPerKeycode")?)?,
+            keysyms,
+            modifiers,
+            auto_repeat: saved.get("autoRepeat")?.as_bool()?,
+        },
+    ))
+}
+
+/// The modifier map `current` with `trigger` back in the modifiers `saved` had it in, where
+/// there is room; `None` when it needs no change.
+fn modifiers_with(current: &[u8], saved: &[u8], trigger: u8) -> Option<Vec<u8>> {
+    if current.contains(&trigger) || !saved.contains(&trigger) {
+        return None;
+    }
+    if current.len() != saved.len() {
+        return Some(saved.to_vec());
+    }
+    // Eight modifiers, the same number of keys each.
+    let width = current.len() / 8;
+    let mut map = current.to_vec();
+    for (index, _) in saved.iter().enumerate().filter(|(_, key)| **key == trigger) {
+        if width == 0 {
+            break;
+        }
+        let row = index / width * width;
+        if let Some(free) = map[row..row + width].iter().position(|key| *key == 0) {
+            map[row + free] = trigger;
+        }
+    }
+    (map != current).then_some(map)
+}
+
+impl Hyper {
+    /// Puts back the mapping a journal saved, if the key is still taken over: no symbols.
+    pub(in crate::keyboard) fn recover(saved: &serde_json::Value) -> Result<bool> {
+        let Some((trigger, original)) = parse_journal(saved) else {
+            return Ok(false);
+        };
+        let (conn, _) = x11rb::connect(None).map_err(|err| x11("connect", err))?;
+        let current = read_original(&conn, trigger)?;
+        if current.keysyms.iter().any(|&sym| sym != 0) {
+            // The desktop gave the key its symbols back already.
+            return Ok(false);
+        }
+        conn.change_keyboard_mapping(1, trigger, original.keysyms_per_keycode, &original.keysyms)
+            .map_err(|err| x11("restore the keyboard map", err))?
+            .check()
+            .map_err(|err| x11("restore the keyboard map", err))?;
+        if let Some(map) = modifiers_with(&current.modifiers, &original.modifiers, trigger) {
+            set_modifier_map(&conn, &map)?;
+        }
+        let mode = if original.auto_repeat {
+            AutoRepeatMode::ON
+        } else {
+            AutoRepeatMode::OFF
+        };
+        conn.change_keyboard_control(
+            &ChangeKeyboardControlAux::new()
+                .key(u32::from(trigger))
+                .auto_repeat_mode(mode),
+        )
+        .map_err(|err| x11("restore the key's auto-repeat", err))?;
+        conn.sync()
+            .map_err(|err| x11("restore the keyboard map", err))?;
+        Ok(true)
+    }
+}
+
 impl Shared {
     /// Clears the key's symbols and modifiers and turns its auto-repeat off.
     fn take_over(&self) -> Result<()> {
@@ -369,28 +502,28 @@ impl Shared {
                     .sync()
                     .map_err(|err| x11("restore the keyboard map", err))
             });
-        if let Err(err) = restored {
-            log::warn!("could not give the hyper key back: {err}");
+        match restored {
+            Ok(()) => {
+                if let Some(journal) = &self.journal {
+                    remove_journal(journal);
+                }
+            }
+            Err(err) => log::warn!("could not give the hyper key back: {err}"),
         }
+    }
+
+    /// Saves the key's mapping before the take-over to the journal, if there is one.
+    fn save(&self) -> Result<()> {
+        let Some(journal) = &self.journal else {
+            return Ok(());
+        };
+        let original = self.original.lock().unwrap_or_else(PoisonError::into_inner);
+        save_journal(journal, &journal_entry(self.trigger, &original))
     }
 
     /// Sets the modifier map, trying again while the server is busy (keys held).
     fn set_modifiers(&self, keycodes: &[u8]) -> Result<()> {
-        for _ in 0..MODMAP_ATTEMPTS {
-            let status = self
-                .conn
-                .set_modifier_mapping(keycodes)
-                .map_err(|err| x11("change the modifier map", err))?
-                .reply()
-                .map_err(|err| x11("change the modifier map", err))?
-                .status;
-            match status {
-                MappingStatus::SUCCESS => return Ok(()),
-                MappingStatus::BUSY => std::thread::sleep(Duration::from_millis(50)),
-                _ => break,
-            }
-        }
-        Err(x11("change the modifier map", "the server refused"))
+        set_modifier_map(&self.conn, keycodes)
     }
 
     /// The desktop changed the keyboard map: when it gave the key its symbols back, take it
@@ -411,6 +544,9 @@ impl Shared {
                 original.keysyms = current.keysyms;
             }
             original.modifiers = current.modifiers;
+        }
+        if let Err(err) = self.save() {
+            log::warn!("could not save the hyper key's journal: {err}");
         }
         if let Err(err) = self.take_over() {
             log::warn!("could not take the hyper key over again: {err}");
@@ -591,6 +727,41 @@ mod tests {
         let map = [50, 62, 66, 0, 37, 105];
         assert_eq!(without(&map, 66), [50, 62, 0, 0, 37, 105]);
         assert_eq!(without(&map, 9), map);
+    }
+
+    #[test]
+    fn journals_round_trip_and_ignore_other_platforms() {
+        let original = Original {
+            keysyms_per_keycode: 2,
+            keysyms: [0xffe5, 0].to_vec(),
+            modifiers: [50, 62, 66, 0, 37, 105].to_vec(),
+            auto_repeat: true,
+        };
+        let text = journal_entry(66, &original).to_string();
+        let read: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(parse_journal(&read), Some((66, original)));
+        assert_eq!(parse_journal(&serde_json::json!({ "hidutil": {} })), None);
+        // Another platform's journal is no reason to reach the X server.
+        assert!(!Hyper::recover(&serde_json::json!({ "hidutil": {} })).expect("nothing"));
+    }
+
+    #[test]
+    fn the_key_goes_back_into_its_modifier_where_there_is_room() {
+        // Two keys per modifier: Shift 50 62, Lock 66 –, Control 37 105, the rest empty.
+        let saved = [50, 62, 66, 0, 37, 105, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let cleared = without(&saved, 66);
+        assert_eq!(
+            modifiers_with(&cleared, &saved, 66).as_deref(),
+            Some(&saved[..])
+        );
+        // The desktop put another key in its place: the other slot of the row is used.
+        let mut moved = cleared.clone();
+        moved[2] = 77;
+        let back = modifiers_with(&moved, &saved, 66).expect("changed");
+        assert_eq!(&back[2..4], [77, 66]);
+        // Already there, or never there: nothing to do.
+        assert_eq!(modifiers_with(&saved, &saved, 66), None);
+        assert_eq!(modifiers_with(&cleared, &cleared, 66), None);
     }
 
     #[test]

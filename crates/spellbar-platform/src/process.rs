@@ -62,7 +62,7 @@ pub(crate) fn spawn_helper(program: &str, args: &[&OsStr]) -> Result<()> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .process_group(0);
-    let child = cmd.spawn().map_err(|err| Error::launch(program, err))?;
+    let child = cmd.spawn().map_err(|err| Error::helper(program, &err))?;
     reap(child);
     Ok(())
 }
@@ -96,6 +96,28 @@ mod tests {
         )
         .expect_err("must fail");
         assert!(matches!(err, Error::Launch { .. }), "{err}");
+    }
+
+    #[test]
+    fn missing_helpers_are_named_with_the_detail() {
+        let err = spawn_helper("spellbar-no-such-helper", &[]).expect_err("must fail");
+        assert!(matches!(err, Error::MissingProgram { .. }), "{err:?}");
+        let text = err.to_string();
+        assert!(
+            text.starts_with(
+                "Spellbar needs spellbar-no-such-helper for this, and it isn't installed. ("
+            ),
+            "{text}"
+        );
+        let xdg = Error::MissingProgram {
+            program: "xdg-open".into(),
+            detail: "No such file or directory (os error 2)".into(),
+        };
+        assert_eq!(
+            xdg.to_string(),
+            "Spellbar needs xdg-open for this, and it isn't installed. Install the xdg-utils \
+             package, then try again. (No such file or directory (os error 2))"
+        );
     }
 
     #[test]

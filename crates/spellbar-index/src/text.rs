@@ -55,6 +55,44 @@ pub(crate) fn os_name(bytes: &[u8]) -> OsString {
     }
 }
 
+/// Natural order: case is ignored, and digit runs compare by value (`item 2` < `item 10`).
+pub fn natural_cmp(left: &str, right: &str) -> std::cmp::Ordering {
+    fn chunks(s: &str) -> Vec<Result<u128, String>> {
+        let mut out = Vec::new();
+        let mut chars = s.chars().peekable();
+        while let Some(&c) = chars.peek() {
+            let digit = c.is_ascii_digit();
+            let mut run = String::new();
+            while let Some(&c) = chars.peek() {
+                if c.is_ascii_digit() != digit {
+                    break;
+                }
+                run.push(c);
+                chars.next();
+            }
+            out.push(if digit {
+                run.parse().map_err(|_| run)
+            } else {
+                Err(run.to_lowercase())
+            });
+        }
+        out
+    }
+    let (lefts, rights) = (chunks(left), chunks(right));
+    for pair in lefts.iter().zip(&rights) {
+        let ordering = match pair {
+            (Ok(mine), Ok(theirs)) => mine.cmp(theirs),
+            (Ok(_), Err(_)) => std::cmp::Ordering::Less,
+            (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
+            (Err(mine), Err(theirs)) => mine.cmp(theirs),
+        };
+        if ordering.is_ne() {
+            return ordering;
+        }
+    }
+    lefts.len().cmp(&rights.len()).then_with(|| left.cmp(right))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,5 +114,12 @@ mod tests {
         let name = OsStr::new("Résumé 2026.pdf");
         let bytes = name_bytes(name).expect("unicode name");
         assert_eq!(os_name(&bytes), name);
+    }
+
+    #[test]
+    fn natural_order_compares_numbers_by_value() {
+        let mut names = vec!["file-33", "File-4", "file-3", "file-100"];
+        names.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(names, ["file-3", "File-4", "file-33", "file-100"]);
     }
 }

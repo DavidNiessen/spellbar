@@ -443,7 +443,8 @@ impl Provider for SnippetsProvider {
             )
             .with_icon(Icon::Glyph {
                 name: "text".into(),
-            }),
+            })
+            .with_placeholder("Search snippets…"),
         ]
     }
 

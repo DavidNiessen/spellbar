@@ -590,47 +590,9 @@ fn collapse(text: &str) -> String {
     out.trim_end().to_owned()
 }
 
-/// Natural order: case is ignored, and digit runs compare by value (`item 2` < `item 10`).
-fn natural_cmp(left: &str, right: &str) -> std::cmp::Ordering {
-    fn chunks(s: &str) -> Vec<Result<u128, String>> {
-        let mut out = Vec::new();
-        let mut chars = s.chars().peekable();
-        while let Some(&c) = chars.peek() {
-            let digit = c.is_ascii_digit();
-            let mut run = String::new();
-            while let Some(&c) = chars.peek() {
-                if c.is_ascii_digit() != digit {
-                    break;
-                }
-                run.push(c);
-                chars.next();
-            }
-            out.push(if digit {
-                run.parse().map_err(|_| run)
-            } else {
-                Err(run.to_lowercase())
-            });
-        }
-        out
-    }
-    let (lefts, rights) = (chunks(left), chunks(right));
-    for pair in lefts.iter().zip(&rights) {
-        let ordering = match pair {
-            (Ok(mine), Ok(theirs)) => mine.cmp(theirs),
-            (Ok(_), Err(_)) => std::cmp::Ordering::Less,
-            (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
-            (Err(mine), Err(theirs)) => mine.cmp(theirs),
-        };
-        if ordering.is_ne() {
-            return ordering;
-        }
-    }
-    lefts.len().cmp(&rights.len()).then_with(|| left.cmp(right))
-}
-
 fn sort_lines(text: &str, descending: bool) -> String {
     map_lines(text, |lines| {
-        lines.sort_by(|a, b| natural_cmp(a, b));
+        lines.sort_by(|a, b| spellbar_index::natural_cmp(a, b));
         if descending {
             lines.reverse();
         }

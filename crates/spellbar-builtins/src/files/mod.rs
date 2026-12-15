@@ -31,7 +31,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 
-use spellbar_core::protocol::Icon;
+use spellbar_core::protocol::{ArgumentSpec, Icon};
 use spellbar_core::providers::{Command, CommandsProvider};
 use spellbar_core::{
     ActionContext, ActionError, Item, ItemId, ItemKind, Outcome, Provider, SectionKind,
@@ -225,12 +225,19 @@ impl Provider for FileSearch {
             )
             .with_icon(Icon::Glyph {
                 name: "file-search".into(),
-            }),
+            })
+            .with_placeholder("Search files…"),
         ]
     }
 
     fn min_query_chars(&self) -> usize {
         MIN_QUERY_CHARS
+    }
+
+    fn ranks_query_items(&self) -> bool {
+        // The index puts equally good matches newest first, then by name, as Search Files
+        // lists them.
+        true
     }
 
     fn query_items(&self, query: &str) -> Vec<Item> {
@@ -298,16 +305,19 @@ pub(crate) fn display_folder(folder: &Path, home: Option<&Path>) -> String {
     folder.to_string_lossy().into_owned()
 }
 
-/// The "Search Files" command.
+/// The "Search Files" command, which takes an optional file name to start with and is one of
+/// the default fallbacks.
 pub fn commands(service: &Arc<FileSearch>) -> CommandsProvider {
     let open = Arc::clone(service);
     let command = Command::new(
         "search",
         "Search Files",
-        move |_: &str, _: &ActionContext| {
-            Ok(Outcome::Push(Box::new(SearchFilesView::new(Arc::clone(
-                &open,
-            )))))
+        move |_: &str, context: &ActionContext| {
+            // As a fallback (BAR-7) it runs with the query, which the screen starts with.
+            let query = context.arguments.first().map_or("", |text| text.trim());
+            Ok(Outcome::Push(Box::new(
+                SearchFilesView::new(Arc::clone(&open)).with_query(query),
+            )))
         },
     )
     .with_subtitle("Find files and folders by name")
@@ -323,7 +333,10 @@ pub fn commands(service: &Arc<FileSearch>) -> CommandsProvider {
         "search",
         "open",
     ])
-    .with_action(spellbar_core::ActionSpec::new("open", "Open Command").with_shortcut("Enter"));
+    .with_argument(ArgumentSpec::text("query", "File name").optional())
+    .with_action(spellbar_core::ActionSpec::new("open", "Open Command").with_shortcut("Enter"))
+    // After Search the Web, which registers first.
+    .as_fallback();
     CommandsProvider::new("search-files", SectionKind::Commands, vec![command])
 }
 

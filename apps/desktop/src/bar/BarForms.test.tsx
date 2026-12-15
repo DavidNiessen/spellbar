@@ -224,6 +224,7 @@ describe("forms", () => {
       view: {
         id: 99,
         title: "Preview",
+        query: "",
         view: { type: "detail", markdown: "Preview", metadata: [], actions: [], loading: false },
       },
     });

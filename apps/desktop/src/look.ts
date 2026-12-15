@@ -15,6 +15,15 @@ export interface LookSource {
   onLookChanged(listener: (look: LookSettings) => void): () => void;
   /** Calls `listener` when theme files changed on disk, were saved, installed or removed. */
   onThemesChanged(listener: () => void): () => void;
+  /**
+   * Calls `listener` with a theme to show for a moment (the bar's Change Theme list previews
+   * the selected theme), or `null` to show the settings' theme again.
+   */
+  onThemePreview?(listener: (themeId: string | null) => void): () => void;
+}
+
+function sameLook(a: LookSettings, b: LookSettings): boolean {
+  return a.theme === b.theme && a.reduceMotion === b.reduceMotion && a.themeId === b.themeId;
 }
 
 /**
@@ -30,6 +39,10 @@ export function followLook(
   root: HTMLElement = document.documentElement,
 ): () => void {
   let settings = initial;
+  // A theme shown for a moment instead of the settings' one; it ends when the settings name it.
+  let preview: string | null = null;
+  const shown = (): LookSettings => (preview ? { ...settings, themeId: preview } : settings);
+  let painted = initial;
   let stop = applyLook(
     {
       preference: initial.theme,
@@ -42,6 +55,7 @@ export function followLook(
   let generation = 0;
   const repaint = async (next: LookSettings) => {
     const mine = ++generation;
+    painted = next;
     let text: string | null = null;
     try {
       text = await source.themeSource(next.themeId || DEFAULT_THEME_ID);
@@ -60,19 +74,25 @@ export function followLook(
       { transition: true },
     );
   };
+  const follow = () => {
+    const target = shown();
+    if (!sameLook(target, painted)) void repaint(target);
+  };
   const offLook = source.onLookChanged((next) => {
-    const same =
-      next.theme === settings.theme &&
-      next.reduceMotion === settings.reduceMotion &&
-      next.themeId === settings.themeId;
     settings = next;
-    if (!same) void repaint(next);
+    if (preview === next.themeId) preview = null;
+    follow();
   });
-  const offThemes = source.onThemesChanged(() => void repaint(settings));
+  const offThemes = source.onThemesChanged(() => void repaint(shown()));
+  const offPreview = source.onThemePreview?.((themeId) => {
+    preview = themeId;
+    follow();
+  });
   return () => {
     generation++;
     offLook();
     offThemes();
+    offPreview?.();
     stop();
   };
 }

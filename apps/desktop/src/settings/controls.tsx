@@ -16,10 +16,13 @@ import styles from "./controls.module.css";
 export function Section({
   title,
   description,
+  plain = false,
   children,
 }: {
   title?: string;
   description?: ReactNode;
+  /** Children without the card around them, such as a field with its button. */
+  plain?: boolean;
   children: ReactNode;
 }) {
   const id = useId();
@@ -31,7 +34,7 @@ export function Section({
         </h2>
       )}
       {description && <p className={styles.sectionDescription}>{description}</p>}
-      <div className={styles.card}>{children}</div>
+      {plain ? children : <div className={styles.card}>{children}</div>}
     </section>
   );
 }

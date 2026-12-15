@@ -70,6 +70,10 @@ pub struct ScopeSpec {
     pub icon: Icon,
     /// What it searches.
     pub target: ScopeTarget,
+    /// The search field's placeholder while the scope is on, in sentence case: "Search
+    /// files…". Without one the bar derives it from the title ("Search Files…"), which keeps
+    /// the title's capitals, since a title may be a proper noun.
+    pub placeholder: Option<String>,
 }
 
 impl ScopeSpec {
@@ -88,7 +92,15 @@ impl ScopeSpec {
                 name: "search".into(),
             },
             target,
+            placeholder: None,
         }
+    }
+
+    /// Sets the search field's placeholder while the scope is on.
+    #[must_use]
+    pub fn with_placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = Some(placeholder.into());
+        self
     }
 
     /// Sets the icon.
@@ -115,6 +127,9 @@ pub struct ScopeInfo {
     /// For scopes that search a command's view: the command to run. The bar runs it and
     /// searches the view it opens.
     pub command: Option<ItemId>,
+    /// The search field's placeholder while the scope is on; without one the bar derives it
+    /// from the title.
+    pub placeholder: Option<String>,
 }
 
 /// A query that starts with a scope keyword.
@@ -142,7 +157,8 @@ pub fn builtin_scopes() -> Vec<ScopeSpec> {
         )
         .with_icon(Icon::Glyph {
             name: "command".into(),
-        }),
+        })
+        .with_placeholder("Search commands…"),
     ]
 }
 
@@ -176,6 +192,7 @@ pub(crate) fn effective(
                 ScopeTarget::Command(id) => Some(id.clone()),
                 ScopeTarget::Search { .. } => None,
             },
+            placeholder: spec.placeholder.clone(),
         };
         scopes.push((spec, info));
     }

@@ -81,6 +81,22 @@ describe("settings search", () => {
     expect(hotkey).toContain("commands");
   });
 
+  it("finds the pages themselves first", () => {
+    const privacy = searchSettings("privacy");
+    expect(privacy[0]).toMatchObject({ page: "privacy", id: "", label: "Privacy" });
+    // The settings that mention privacy follow.
+    expect(privacy.length).toBeGreaterThan(1);
+    expect(searchSettings("appear")[0]).toMatchObject({ page: "appearance", id: "" });
+  });
+
+  it("opens a page found by its title at its top", async () => {
+    const { user } = setup("about");
+    await screen.findByText(/Version/);
+    await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "privacy");
+    await user.click(screen.getByRole("button", { name: /^Privacy\s*Page$/ }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Privacy");
+  });
+
   it("shows results in place of the page and jumps to the setting", async () => {
     const { user } = setup("about");
     await screen.findByText(/Version/);
@@ -122,6 +138,36 @@ describe("settings search", () => {
     // Its commands find it too.
     await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "search issues");
     expect(await screen.findByRole("button", { name: /^Issues\s*Extensions$/ })).toBeTruthy();
+  });
+
+  it("opens a plugin's settings when a link asks", async () => {
+    const { backend } = setup("about");
+    await screen.findByText(/Version/);
+    act(() => backend.showPage("extensions", "plugin-spellbar.issues"));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Extensions");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Issues" })).toHaveAttribute(
+        "aria-current",
+        "true",
+      ),
+    );
+  });
+
+  it("opens at a plugin when the window starts with one", async () => {
+    render(
+      <SettingsApp
+        backend={createMockSettingsBackend()}
+        platform="linux"
+        initialPage="extensions"
+        initialRow="plugin-spellbar.issues"
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Issues" })).toHaveAttribute(
+        "aria-current",
+        "true",
+      ),
+    );
   });
 
   it("opens the first result with Enter and clears with Escape", async () => {
@@ -430,7 +476,7 @@ describe("fallback commands page", () => {
     first?.focus();
     await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
     await waitFor(() =>
-      expect(backend.current().fallbacks.order).toEqual(["files:search", "web:search"]),
+      expect(backend.current().fallbacks.order).toEqual(["search-files:search", "web:search"]),
     );
     const rows = within(list).getAllByRole("listitem");
     expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
@@ -456,7 +502,7 @@ describe("fallback commands page", () => {
     await waitFor(() =>
       expect(backend.current().fallbacks.order).toEqual([
         "web:search",
-        "files:search",
+        "search-files:search",
         "quicklinks:github-search",
       ]),
     );

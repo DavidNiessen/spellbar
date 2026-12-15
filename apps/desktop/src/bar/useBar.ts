@@ -1300,7 +1300,8 @@ function openedEntry(handle: ViewHandle, icon: Icon): ViewEntry {
     title: handle.title,
     icon,
     view: handle.view,
-    query: "",
+    // A view may open with search text, such as Search Files run as a fallback.
+    query: handle.query,
     selected: indexOfId(viewIds(handle.view), selectedId(handle.view)),
     form: EMPTY_FORM,
   };

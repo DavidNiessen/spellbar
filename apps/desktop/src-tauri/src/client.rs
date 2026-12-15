@@ -60,17 +60,16 @@ pub fn main() -> i32 {
                 Request::Invalid { reason } => Some(reason.clone()),
                 _ => None,
             };
-            let code = request_app(
-                &endpoint,
-                &Envelope::new(ClientMessage::Request { request, origin }),
-                &args[1..],
-            );
+            let envelope = Envelope::new(ClientMessage::Request { request, origin });
             match invalid {
+                // The app shows the problem too (starting if need be), for whoever opened the
+                // link without a terminal; it answers with the same reason, printed once here.
                 Some(reason) => {
+                    let _ = request_app(&endpoint, &envelope, &args[1..], Quiet::Failures);
                     eprintln!("spellbar: {reason}");
                     ERROR
                 }
-                None => code,
+                None => request_app(&endpoint, &envelope, &args[1..], Quiet::No),
             }
         }
         Invocation::Choose(options) => {
@@ -96,12 +95,22 @@ pub fn main() -> i32 {
     }
 }
 
+/// Whether [`request_app`] prints what the app says went wrong.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Quiet {
+    No,
+    /// The caller prints it.
+    Failures,
+}
+
 /// Sends a fire-and-forget request; starts the app with it when none runs.
-fn request_app(endpoint: &Endpoint, envelope: &Envelope, args: &[OsString]) -> i32 {
+fn request_app(endpoint: &Endpoint, envelope: &Envelope, args: &[OsString], quiet: Quiet) -> i32 {
     match control::send(endpoint, envelope, Some(REQUEST_TIMEOUT)) {
         Ok(ServerMessage::Done) => SUCCESS,
         Ok(ServerMessage::Failed { message }) => {
-            eprintln!("spellbar: {message}");
+            if quiet == Quiet::No {
+                eprintln!("spellbar: {message}");
+            }
             FAILED
         }
         Ok(other) => {

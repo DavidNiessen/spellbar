@@ -118,6 +118,10 @@ pub struct SearchResults {
 /// alone, which list the newest first.
 pub const METADATA_CANDIDATES: usize = 2_000;
 
+/// Most matches looked at to order equally good ones: up to this many past the limit, so
+/// that the most recently modified of many equal matches still make the cut.
+const TIE_CANDIDATES: usize = 200;
+
 /// Messages to the worker.
 enum Message {
     Fs(notify::Result<notify::Event>),
@@ -233,6 +237,10 @@ impl FileIndex {
 
     /// Searches names and paths. See [`Query`] for how words match.
     ///
+    /// Equally good matches come most recently modified first, then in natural name order
+    /// (`file-2` before `file-10`); their modification times are read from disk, for at most
+    /// [`TIE_CANDIDATES`] matches past `limit`.
+    ///
     /// Filters on time and size (`modified:`, `size:`) look at the best
     /// [`METADATA_CANDIDATES`] name matches on disk, so `total` then counts those that pass.
     /// A query of filters alone lists the newest files first.
@@ -242,7 +250,7 @@ impl FileIndex {
         let fetch = if on_disk {
             METADATA_CANDIDATES.max(limit)
         } else {
-            limit
+            limit.saturating_add(TIE_CANDIDATES.min(limit.saturating_mul(4)))
         };
         let (mut matches, total) = {
             let tree = read(&self.shared.tree);
@@ -264,6 +272,7 @@ impl FileIndex {
             (matches, total)
         };
         if !on_disk {
+            order_ties(&mut matches, limit);
             return SearchResults { matches, total };
         }
         // Looked at without holding the index, which the worker may be waiting for.
@@ -283,7 +292,14 @@ impl FileIndex {
         } else {
             total
         };
-        if !query.has_words() {
+        if query.has_words() {
+            // Best first; equally good ones newest first, then by name.
+            dated.sort_by(|(a, a_time), (b, b_time)| {
+                b.score
+                    .cmp(&a.score)
+                    .then_with(|| newest_then_name((a, *a_time), (b, *b_time)))
+            });
+        } else {
             dated.sort_by_key(|(_, modified)| std::cmp::Reverse(*modified));
         }
         dated.truncate(limit);
@@ -721,6 +737,48 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Orders runs of equally good matches (`matches` is sorted best first) most recently
+/// modified first, then by name, and keeps the best `limit`. Only runs that reach into the
+/// first `limit` are read from disk.
+fn order_ties(matches: &mut Vec<FileMatch>, limit: usize) {
+    let mut start = 0;
+    while start < matches.len().min(limit) {
+        let score = matches[start].score;
+        let end = start
+            + matches[start..]
+                .iter()
+                .take_while(|found| found.score == score)
+                .count();
+        if end - start > 1 {
+            let mut run: Vec<(FileMatch, Option<SystemTime>)> = matches
+                .drain(start..end)
+                .map(|found| {
+                    let modified = std::fs::metadata(&found.path)
+                        .and_then(|metadata| metadata.modified())
+                        .ok();
+                    (found, modified)
+                })
+                .collect();
+            run.sort_by(|(a, a_time), (b, b_time)| newest_then_name((a, *a_time), (b, *b_time)));
+            matches.splice(start..start, run.into_iter().map(|(found, _)| found));
+        }
+        start = end;
+    }
+    matches.truncate(limit);
+}
+
+/// The tie-break for equally good matches: the most recently modified first (unknown times
+/// last), then natural name order, then the path.
+fn newest_then_name(
+    (a, a_time): (&FileMatch, Option<SystemTime>),
+    (b, b_time): (&FileMatch, Option<SystemTime>),
+) -> std::cmp::Ordering {
+    b_time
+        .cmp(&a_time)
+        .then_with(|| crate::natural_cmp(&a.name, &b.name))
+        .then_with(|| a.path.cmp(&b.path))
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -752,6 +810,46 @@ mod tests {
             .into_iter()
             .map(|m| m.path)
             .collect()
+    }
+
+    #[test]
+    fn equal_matches_come_newest_first_then_in_natural_order() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("root");
+        fs::create_dir_all(&root).expect("mkdir");
+        let old = SystemTime::now() - Duration::from_hours(24);
+        for name in ["file-33", "file-100", "file-3", "file-4", "file-38"] {
+            let file = fs::File::create(root.join(name)).expect("create");
+            let modified = if name == "file-38" {
+                SystemTime::now()
+            } else {
+                old
+            };
+            file.set_modified(modified).expect("set time");
+        }
+        fs::write(root.join("a file"), "x").expect("write");
+
+        let index = FileIndex::new(&prefs(&root), "", None);
+        index.start().expect("start");
+        wait_for("the crawl", || index.status().phase == IndexPhase::Ready);
+        let names = |limit| -> Vec<String> {
+            index
+                .search(&Query::new("file"), limit)
+                .matches
+                .into_iter()
+                .map(|m| m.name)
+                .collect()
+        };
+        // Prefix matches, newest first, then by name with numbers by value; the length of the
+        // name does not count. The weaker word match comes last.
+        assert_eq!(
+            names(10),
+            [
+                "file-38", "file-3", "file-4", "file-33", "file-100", "a file"
+            ]
+        );
+        // The newest still makes a tight cut.
+        assert_eq!(names(1), ["file-38"]);
     }
 
     #[test]

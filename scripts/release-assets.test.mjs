@@ -148,6 +148,7 @@ describe("release-assets", () => {
         ["Spellbar_0.2.0_x64-setup.exe", "sig-nsis\n"],
         ["Spellbar_0.2.0_aarch64.app.tar.gz", "sig-mac"],
       ]),
+      sizes: new Map([["Spellbar_0.2.0_x64-setup.exe", 18_500_000]]),
     });
     assert.deepEqual(manifest, {
       version: "0.2.0",
@@ -165,10 +166,12 @@ describe("release-assets", () => {
         "windows-x86_64": {
           signature: "sig-nsis",
           url: "https://github.com/acme/spellbar/releases/download/v0.2.0/Spellbar_0.2.0_x64-setup.exe",
+          size: 18_500_000,
         },
         "windows-x86_64-nsis": {
           signature: "sig-nsis",
           url: "https://github.com/acme/spellbar/releases/download/v0.2.0/Spellbar_0.2.0_x64-setup.exe",
+          size: 18_500_000,
         },
       },
     });

@@ -134,13 +134,19 @@ export function WidgetCustomize({
         else setIndex(Math.min(Math.max(0, current + delta), Math.max(0, count - 1)));
         break;
       }
+      // Switching between the row and the gallery starts at the first widget; within one,
+      // the choice stays where it is.
       case "ArrowUp":
-        setZone("row");
-        setIndex(0);
+        if (zone !== "row") {
+          setZone("row");
+          setIndex(0);
+        }
         break;
       case "ArrowDown":
-        setZone("gallery");
-        setIndex(0);
+        if (zone !== "gallery") {
+          setZone("gallery");
+          setIndex(0);
+        }
         break;
       case "Backspace":
       case "Delete":

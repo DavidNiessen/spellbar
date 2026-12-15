@@ -728,12 +728,13 @@ export const events = {
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	showChat: makeEvent<ShowChat, ShowChat>("show-chat"),
 	showNote: makeEvent<ShowNote, ShowNote>("show-note"),
-	showSettingsPage: makeEvent<ShowSettingsPage, ShowSettingsPage>("show-settings-page"),
+	showSettingsPage: makeEvent<ShowSettingsPage_Serialize, ShowSettingsPage_Deserialize>("show-settings-page"),
 	showTranslator: makeEvent<ShowTranslator, ShowTranslator>("show-translator"),
 	showWorkflow: makeEvent<ShowWorkflow, ShowWorkflow>("show-workflow"),
 	storeChanged: makeEvent<StoreChanged, StoreChanged>("store-changed"),
 	storeTargetChanged: makeEvent<StoreTargetChanged_Serialize, StoreTargetChanged_Deserialize>("store-target-changed"),
 	syncChanged: makeEvent<SyncChanged, SyncChanged>("sync-changed"),
+	themePreview: makeEvent<ThemePreview_Serialize, ThemePreview_Deserialize>("theme-preview"),
 	themesChanged: makeEvent<ThemesChanged, ThemesChanged>("themes-changed"),
 	translatorStream: makeEvent<TranslatorStream_Serialize, TranslatorStream_Deserialize>("translator-stream"),
 	updateChanged: makeEvent<UpdateChanged_Serialize, UpdateChanged_Deserialize>("update-changed"),
@@ -1426,6 +1427,13 @@ export type AuditRow_Deserialize = {
 	bytes?: number | null,
 	/**  Why an allowed request failed. */
 	error?: string | null,
+	/**
+	 *  How many identical requests the row stands for: more than one when repeats within an
+	 *  hour were coalesced.
+	 */
+	count: number,
+	/**  When the last of coalesced repeats came; `time` is the first. */
+	lastTime?: number | null,
 };
 
 /**
@@ -1453,6 +1461,13 @@ export type AuditRow_Serialize = {
 	bytes: number | null,
 	/**  Why an allowed request failed. */
 	error: string | null,
+	/**
+	 *  How many identical requests the row stands for: more than one when repeats within an
+	 *  hour were coalesced.
+	 */
+	count: number,
+	/**  When the last of coalesced repeats came; `time` is the first. */
+	lastTime: number | null,
 };
 
 /**  Automations (SYS-3). */
@@ -2840,6 +2855,11 @@ export type ExtensionSettings_Deserialize = {
 	preferences: FormView_Deserialize,
 	/**  Its commands. */
 	commands: ExtensionCommand_Deserialize[],
+	/**
+	 *  Whether `password` preferences are kept in an encrypted file because no keyring is
+	 *  available.
+	 */
+	secretsInFile: boolean,
 };
 
 /**  A loaded plugin with its settings. */
@@ -2864,6 +2884,11 @@ export type ExtensionSettings_Serialize = {
 	preferences: FormView_Serialize,
 	/**  Its commands. */
 	commands: ExtensionCommand_Serialize[],
+	/**
+	 *  Whether `password` preferences are kept in an encrypted file because no keyring is
+	 *  available.
+	 */
+	secretsInFile: boolean,
 };
 
 /**  The fallback commands in the user's order, and the commands that could become one. */
@@ -5805,6 +5830,8 @@ export type ProvidersState_Deserialize = {
 	kinds: KindInfo[],
 	/**  Why `ai-providers.json` cannot be read; the last good providers stay in use. */
 	error?: string | null,
+	/**  Whether API keys are kept in an encrypted file because no keyring is available. */
+	keysInFile: boolean,
 };
 
 /**  Everything Settings › AI › Providers shows. */
@@ -5817,6 +5844,8 @@ export type ProvidersState_Serialize = {
 	kinds: KindInfo[],
 	/**  Why `ai-providers.json` cannot be read; the last good providers stay in use. */
 	error: string | null,
+	/**  Whether API keys are kept in an encrypted file because no keyring is available. */
+	keysInFile: boolean,
 };
 
 /**  A short alias Spellbar suggests for an item the user often finds by typing (BAR-16). */
@@ -6083,6 +6112,11 @@ export type ScopeInfo_Deserialize = {
 	 *  searches the view it opens.
 	 */
 	command?: ItemId | null,
+	/**
+	 *  The search field's placeholder while the scope is on; without one the bar derives it
+	 *  from the title.
+	 */
+	placeholder?: string | null,
 };
 
 /**  A scope as the bar shows it. */
@@ -6100,6 +6134,11 @@ export type ScopeInfo_Serialize = {
 	 *  searches the view it opens.
 	 */
 	command: ItemId | null,
+	/**
+	 *  The search field's placeholder while the scope is on; without one the bar derives it
+	 *  from the title.
+	 */
+	placeholder: string | null,
 };
 
 /**  A query that starts with a scope keyword. */
@@ -6735,9 +6774,28 @@ export type ShowChat = null;
 export type ShowNote = null;
 
 /**  Ask the open settings window to show a page. */
-export type ShowSettingsPage = {
+export type ShowSettingsPage = ShowSettingsPage_Serialize | ShowSettingsPage_Deserialize;
+
+/**  Ask the open settings window to show a page. */
+export type ShowSettingsPage_Deserialize = {
 	/**  The page, one of [`PAGES`]. */
 	page: string,
+	/**
+	 *  A row of the page to scroll to and focus, by its anchor (as settings search does),
+	 *  such as `plugin-acme.weather` in Extensions.
+	 */
+	row?: string | null,
+};
+
+/**  Ask the open settings window to show a page. */
+export type ShowSettingsPage_Serialize = {
+	/**  The page, one of [`PAGES`]. */
+	page: string,
+	/**
+	 *  A row of the page to scroll to and focus, by its anchor (as settings search does),
+	 *  such as `plugin-acme.weather` in Extensions.
+	 */
+	row: string | null,
 };
 
 /**  The window should show what [`translator_take_target`] answers. */
@@ -7925,6 +7983,30 @@ export type ThemeOrigin =
 "installed";
 
 /**
+ *  The bar shows theme `theme_id` for a moment, or the one the settings name again for
+ *  `None`.
+ */
+export type ThemePreview = ThemePreview_Serialize | ThemePreview_Deserialize;
+
+/**
+ *  The bar shows theme `theme_id` for a moment, or the one the settings name again for
+ *  `None`.
+ */
+export type ThemePreview_Deserialize = {
+	/**  The theme to show; `None` ends the preview. */
+	themeId?: string | null,
+};
+
+/**
+ *  The bar shows theme `theme_id` for a moment, or the one the settings name again for
+ *  `None`.
+ */
+export type ThemePreview_Serialize = {
+	/**  The theme to show; `None` ends the preview. */
+	themeId: string | null,
+};
+
+/**
  *  A theme file changed on disk, was saved, installed or removed. Windows read the file of
  *  their theme again.
  */
@@ -8398,7 +8480,9 @@ version: string;
 /**  The release notes, Markdown. */
 notes?: string | null; 
 /**  When it was released, in milliseconds since 1970. */
-releasedAt?: number | null } | 
+releasedAt?: number | null; 
+/**  Bytes to download, when the release manifest says (its platform's `size`). */
+size?: number | null } | 
 /**  Downloading the new version. */
 { state: "downloading"; 
 /**  The new version. */
@@ -8439,7 +8523,9 @@ version: string;
 /**  The release notes, Markdown. */
 notes: string | null; 
 /**  When it was released, in milliseconds since 1970. */
-releasedAt: number | null } | 
+releasedAt: number | null; 
+/**  Bytes to download, when the release manifest says (its platform's `size`). */
+size: number | null } | 
 /**  Downloading the new version. */
 { state: "downloading"; 
 /**  The new version. */
@@ -8515,8 +8601,13 @@ export type ViewHandle_Deserialize = {
 	id: ViewId,
 	/**  Navigation title, shown while the view is on top. */
 	title: string,
-	/**  The view, rendered for an empty query. */
+	/**  The view, rendered for [`query`](Self::query). */
 	view: View_Deserialize,
+	/**
+	 *  The search text the view opened with ([`ViewController::initial_query`]); usually
+	 *  empty. The bar puts it in the search field.
+	 */
+	query: string,
 };
 
 /**  A newly opened view, for the app to show. */
@@ -8525,8 +8616,13 @@ export type ViewHandle_Serialize = {
 	id: ViewId,
 	/**  Navigation title, shown while the view is on top. */
 	title: string,
-	/**  The view, rendered for an empty query. */
+	/**  The view, rendered for [`query`](Self::query). */
 	view: View_Serialize,
+	/**
+	 *  The search text the view opened with ([`ViewController::initial_query`]); usually
+	 *  empty. The bar puts it in the search field.
+	 */
+	query: string,
 };
 
 /**  Identifies an open view. */

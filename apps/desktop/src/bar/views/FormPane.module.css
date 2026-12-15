@@ -299,6 +299,30 @@
   background: var(--g-separator);
 }
 
+/* A form in a settings section: the section gives the padding, and the rows share one grid
+   whose label column is as wide as the longest label (up to 40%), so labels stay on one line
+   and controls line up. */
+.form[data-layout="embedded"] {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  gap: var(--g-space-3) var(--g-space-4);
+  padding: 0;
+  overflow: visible;
+}
+
+.form[data-layout="embedded"] .row {
+  display: contents;
+}
+
+.form[data-layout="embedded"] .description {
+  grid-column: 2;
+  margin: 0;
+}
+
+.form[data-layout="embedded"] .separator {
+  grid-column: 1 / -1;
+}
+
 @keyframes error-in {
   from {
     opacity: 0;

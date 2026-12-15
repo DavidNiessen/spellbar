@@ -274,7 +274,8 @@ export interface SettingsBackend {
   onSettingsChanged(listener: (state: SettingsState) => void): Unlisten;
   onCommandsChanged(listener: () => void): Unlisten;
   /** Calls `listener` when the app asks the open window to show a page. */
-  onShowPage(listener: (page: string) => void): Unlisten;
+  /** The main process asks for a page, and maybe a row of it (by its anchor) to scroll to. */
+  onShowPage(listener: (page: string, row: string | null) => void): Unlisten;
   /** URL of an application or image icon, as the bar draws it; `null` for other icons. */
   iconUrl(icon: Icon, size: number): string | null;
   /** Settings › AI: the models and where each stands, the hardware, the user's AI commands. */
@@ -597,7 +598,11 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
       deferUnlisten(events.settingsChanged.listen((event) => listener(event.payload))),
     onCommandsChanged: (listener) => deferUnlisten(events.commandsChanged.listen(() => listener())),
     onShowPage: (listener) =>
-      deferUnlisten(events.showSettingsPage.listen((event) => listener(event.payload.page))),
+      deferUnlisten(
+        events.showSettingsPage.listen((event) =>
+          listener(event.payload.page, event.payload.row ?? null),
+        ),
+      ),
     aiState: () => commands.aiState(),
     downloadModel: async (id) => {
       await commands.aiDownloadModel(id);

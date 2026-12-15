@@ -27,6 +27,8 @@ const RECENT_ROWS: usize = 30;
 pub struct SearchFilesView {
     service: Arc<FileSearch>,
     filter: Option<KindFilter>,
+    /// The search text it opens with.
+    initial: String,
     /// The files of the latest rendering, by row ID.
     rows: HashMap<String, Target>,
 }
@@ -37,8 +39,16 @@ impl SearchFilesView {
         Self {
             service,
             filter: None,
+            initial: String::new(),
             rows: HashMap::new(),
         }
+    }
+
+    /// Opens with `query` in the search field, as when it runs as a fallback.
+    #[must_use]
+    pub fn with_query(mut self, query: &str) -> Self {
+        query.clone_into(&mut self.initial);
+        self
     }
 
     fn row(
@@ -156,6 +166,10 @@ fn empty_view(status: IndexStatus, query: &str, filtered: bool) -> EmptyView {
 impl ViewController for SearchFilesView {
     fn title(&self) -> String {
         "Search Files".into()
+    }
+
+    fn initial_query(&self) -> String {
+        self.initial.clone()
     }
 
     fn render(&mut self, query: &str) -> View {

@@ -852,7 +852,8 @@ pub fn commands(service: &Arc<ClipboardService>) -> CommandsProvider {
         )
         .with_icon(Icon::Glyph {
             name: "clipboard".into(),
-        }),
+        })
+        .with_placeholder("Search clipboard history…"),
     )
 }
 

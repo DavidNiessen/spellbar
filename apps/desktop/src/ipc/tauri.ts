@@ -175,6 +175,8 @@ export function createTauriBackend(platform: Platform): Backend {
       ),
     themeSource: (id) => commands.themesSource(id),
     onThemesChanged: (listener) => deferUnlisten(events.themesChanged.listen(() => listener())),
+    onThemePreview: (listener) =>
+      deferUnlisten(events.themePreview.listen((event) => listener(event.payload.themeId ?? null))),
     iconUrl: (icon, size) => {
       const query = `?size=${size * density}`;
       if (icon.type === "app") return `${iconBase}/app/${encodeURIComponent(icon.appId)}${query}`;

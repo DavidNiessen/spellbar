@@ -6,6 +6,7 @@ import { createMockSettingsBackend } from "../../ipc/mockSettings";
 import {
   auditDetail,
   auditOutcome,
+  auditRepeats,
   capabilityTitle,
   formatBytes,
   storeSummary,
@@ -109,8 +110,13 @@ describe("privacy dashboard", () => {
     expect(within(first as HTMLElement).getByTitle("spellbar.issues").textContent).toBe("Issues");
 
     await user.click(within(log).getByRole("button", { name: "Show Older Entries" }));
-    await waitFor(() => expect(rows()).toHaveLength(121));
+    await waitFor(() => expect(rows()).toHaveLength(122));
     expect(within(log).queryByRole("button", { name: "Show Older Entries" })).toBeNull();
+    // A widget's polling is one row: when it began, until when, and how often.
+    const polling = rows().find((row) => row.textContent?.includes(" times"));
+    expect(polling?.textContent).toContain("52 minutes ago");
+    expect(polling?.textContent).toMatch(/until \d/);
+    expect(polling?.textContent).toContain(`Allowed${(1_040).toLocaleString()} times`);
 
     await user.selectOptions(
       within(log).getByRole("combobox", { name: "Capability" }),
@@ -121,7 +127,7 @@ describe("privacy dashboard", () => {
 
     await user.selectOptions(within(log).getByRole("combobox", { name: "Capability" }), "");
     await user.selectOptions(within(log).getByRole("combobox", { name: "Period" }), "hour");
-    await waitFor(() => expect(rows()).toHaveLength(20));
+    await waitFor(() => expect(rows()).toHaveLength(21));
 
     await user.selectOptions(within(log).getByRole("combobox", { name: "Plugin" }), "acme.weather");
     expect(await within(log).findByText("Nothing in the log for this filter.")).toBeTruthy();
@@ -176,6 +182,8 @@ describe("privacy wording", () => {
     status: 201,
     bytes: 2_048,
     error: null,
+    count: 1,
+    lastTime: null,
   };
 
   it("describes web requests without their bodies", () => {
@@ -187,6 +195,23 @@ describe("privacy wording", () => {
       tone: "failed",
       text: "No answer",
     });
+  });
+
+  it("names how often coalesced repeats came, and until when", () => {
+    expect(auditRepeats(row, 0)).toBeNull();
+    const now = new Date(2026, 11, 15, 14, 0).getTime();
+    const repeats = auditRepeats(
+      {
+        ...row,
+        time: new Date(2026, 11, 15, 13, 0).getTime(),
+        lastTime: new Date(2026, 11, 15, 13, 58).getTime(),
+        count: 1_040,
+      },
+      now,
+    );
+    expect(repeats?.times).toBe(`${(1_040).toLocaleString()} times`);
+    expect(repeats?.until).toMatch(/^until .*58/);
+    expect(repeats?.title).toContain("times, from");
   });
 
   it("formats sizes and times", () => {
