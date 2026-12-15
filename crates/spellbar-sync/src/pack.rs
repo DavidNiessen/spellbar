@@ -421,11 +421,8 @@ pub fn read_items(files: &dyn Files) -> Result<(Vec<Item>, Vec<String>), PackErr
                         continue;
                     };
                     items.push(Item {
-                        key: ItemKey {
-                            kind,
-                            id: id.clone(),
-                        },
-                        name: id,
+                        name: file_name(kind, &bytes).unwrap_or_else(|| id.clone()),
+                        key: ItemKey { kind, id },
                         content: Content::File(File {
                             bytes,
                             executable: kind == PackItemKind::Script,
@@ -558,7 +555,9 @@ impl Before {
         };
         let name = match &content {
             Content::Entry(table) => list::string(table, "name").unwrap_or(&key.id).to_owned(),
-            Content::File(_) => key.id.clone(),
+            Content::File(file) => {
+                file_name(key.kind, &file.bytes).unwrap_or_else(|| key.id.clone())
+            }
         };
         Ok(Item {
             key: key.clone(),
@@ -1171,6 +1170,28 @@ fn upsert(
 
 // ----- Making packs ------------------------------------------------------------------
 
+/// The name a workflow or theme file gives itself (its `name`), for people; scripts and
+/// files without one go by their file name.
+fn file_name(kind: PackItemKind, bytes: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let name = match kind {
+        PackItemKind::Workflow => text
+            .parse::<DocumentMut>()
+            .ok()?
+            .get("name")?
+            .as_str()?
+            .to_owned(),
+        PackItemKind::Theme => serde_json::from_str::<serde_json::Value>(text)
+            .ok()?
+            .get("name")?
+            .as_str()?
+            .to_owned(),
+        _ => return None,
+    };
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
 /// An item of the config folder, for picking what goes into a pack.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -1369,6 +1390,9 @@ link = \"https://wiki.example.com/?q={query}\"
                 key(PackItemKind::Workflow, "tidy"),
             ]
         );
+        // Workflows go by the name inside them; scripts by their file name.
+        let names: Vec<_> = local.iter().map(|item| item.name.as_str()).collect();
+        assert_eq!(names, ["Jira", "Wiki", "Sig", "deploy.sh", "Tidy"]);
         let files = build(
             &author,
             &manifest(),

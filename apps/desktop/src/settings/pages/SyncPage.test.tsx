@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSettingsBackend } from "../../ipc/mockSettings";
 import { SettingsApp } from "../SettingsApp";
-import { conflictText, removalMessage, sentence } from "./PacksPanel";
+import { conflictText, packName, removalMessage, sentence } from "./PacksPanel";
 import { outcomeText } from "./SyncPage";
 
 afterEach(cleanup);
@@ -110,6 +110,12 @@ describe("sync and backup settings", () => {
 });
 
 describe("packs", () => {
+  it("derives a pack's name from its title", () => {
+    expect(packName("Acme Team Tools")).toBe("acme-team-tools");
+    expect(packName("  Café & Co. 2 ")).toBe("cafe-co-2");
+    expect(packName("!!")).toBe("");
+  });
+
   it("ends a pack's description as a sentence", () => {
     expect(sentence("Links for the team")).toBe("Links for the team.");
     expect(sentence("Links for the team!")).toBe("Links for the team!");

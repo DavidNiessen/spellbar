@@ -379,12 +379,24 @@ export function PacksPanel() {
   );
 }
 
+/** A pack name from a title: "Acme Team Tools" becomes `acme-team-tools`. */
+export function packName(title: string): string {
+  return title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 /** Picks items of the config folder and writes them as a pack to a git repository. */
 function MakePackDialog({ onClose, onDone }: { onClose(): void; onDone(text: string): void }) {
   const { backend } = useSettings();
   const [items, setItems] = useState<LocalItem[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [name, setName] = useState("");
+  // The name follows the title until the user types one of their own.
+  const [nameEdited, setNameEdited] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [author, setAuthor] = useState("");
@@ -448,14 +460,23 @@ function MakePackDialog({ onClose, onDone }: { onClose(): void; onDone(text: str
       <div className={styles.form} style={{ padding: 0 }}>
         <label className={styles.field}>
           Title
-          <input value={title} onChange={(event) => setTitle(event.target.value)} />
+          <input
+            value={title}
+            onChange={(event) => {
+              setTitle(event.target.value);
+              if (!nameEdited) setName(packName(event.target.value));
+            }}
+          />
         </label>
         <label className={styles.field}>
           Name (a-z, 0-9, -)
           <input
             value={name}
             aria-invalid={name !== "" && !validName}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value);
+              setNameEdited(event.target.value !== "");
+            }}
             spellCheck={false}
           />
         </label>
