@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Backend } from "../ipc/backend";
 import { createMockBackend } from "../ipc/mock";
 import type { SearchResponse } from "../ipc/types";
-import { BarApp } from "./BarApp";
+import { BarApp, searchPlaceholder } from "./BarApp";
 
 afterEach(cleanup);
 
@@ -229,5 +229,13 @@ describe("BarApp", () => {
     vi.spyOn(backend, "emptyState").mockResolvedValue({ sections: [], scope: null });
     setup(backend);
     expect(await screen.findByText("Welcome to Spellbar")).toBeTruthy();
+  });
+});
+
+describe("searchPlaceholder", () => {
+  it("adds one ellipsis to a title that may end with one", () => {
+    expect(searchPlaceholder("Bookmarks")).toBe("Search Bookmarks…");
+    expect(searchPlaceholder("Time In…")).toBe("Search Time In…");
+    expect(searchPlaceholder("Time In...")).toBe("Search Time In…");
   });
 });
