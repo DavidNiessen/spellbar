@@ -93,4 +93,4 @@ store. Read them with `getPreferenceValues()` or `usePreferences()`.
 
 ## AI tools
 
-`tools` lists functions the on-device model may call; see [AI tools](ai-tools.md).
+`tools` lists functions Spellbar's AI model may call in chat; see [AI tools](ai-tools.md).

@@ -4,7 +4,7 @@
  */
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { MANIFEST_FILE, PRODUCT, SDK_PACKAGE } from "./brand";
 import { checkManifest } from "./manifest";
@@ -83,6 +83,18 @@ function terminalAsker(): Asker {
   };
 }
 
+/**
+ * The plugin name a folder suggests: `weather-radar` → "Weather Radar"; "My Plugin" without
+ * a folder or for one with no letters or digits in its name.
+ */
+export function nameFromFolder(folder: string | undefined): string {
+  const words = (folder ? basename(resolve(folder)) : "")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .map((word) => word[0]?.toUpperCase() + word.slice(1));
+  return words.length > 0 ? words.join(" ") : "My Plugin";
+}
+
 /** Fills in what the options leave out, asking when `asker` is given. */
 export async function resolveSpec(
   options: CreateOptions,
@@ -93,7 +105,7 @@ export async function resolveSpec(
     question: string,
     fallback: string,
   ): Promise<string> => value ?? (asker ? asker.ask(question, fallback) : fallback);
-  const name = await ask(options.name, "Plugin name:", "My Plugin");
+  const name = await ask(options.name, "Plugin name:", nameFromFolder(options.folder));
   const description = await ask(options.description, "What does it do?", `${name} for ${PRODUCT}.`);
   const author = await ask(options.author, "Author (your name or organisation):", "me");
   let template: Template;

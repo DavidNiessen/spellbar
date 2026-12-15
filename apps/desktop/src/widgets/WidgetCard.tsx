@@ -21,6 +21,11 @@ export interface WidgetCardProps {
   size: WidgetSize;
   /** What it shows; `null` while it renders for the first time. */
   content: WidgetContent | null;
+  /**
+   * Shown with the title instead of the loading placeholder while there is no content, for
+   * a widget that cannot render yet (one customize mode added but did not save).
+   */
+  pending?: string | undefined;
   selected?: boolean;
   iconUrl(icon: Icon, size: number): string | null;
   /** Runs an action of the card (`row` `""`) or of one of its list rows. */
@@ -36,6 +41,7 @@ export function WidgetCard({
   size,
   content,
   selected = false,
+  pending,
   iconUrl,
   onAction,
   renderCanvas,
@@ -61,6 +67,11 @@ export function WidgetCard({
             onRow={(row, action) => onAction?.(row, action)}
             renderCanvas={renderCanvas}
           />
+        ) : pending ? (
+          <div className={styles.pending}>
+            <span className={styles.pendingTitle}>{title}</span>
+            <span>{pending}</span>
+          </div>
         ) : (
           <div className={styles.loading} />
         )}

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMockSettingsBackend } from "../../ipc/mockSettings";
 import { SettingsApp } from "../SettingsApp";
 import type { StoreListing } from "../types";
-import { categoryTitle, fetchedText, matches } from "./StorePage";
+import { categoryTitle, fetchedText, listedText, matches } from "./StorePage";
 
 afterEach(cleanup);
 beforeEach(() => localStorage.clear());
@@ -128,8 +128,22 @@ describe("store page", () => {
     const listing = { name: "Weather", id: "acme.weather", author: "Acme", description: "x" };
     expect(matches(listing as StoreListing, "acme wea")).toBe(true);
     expect(matches(listing as StoreListing, "github")).toBe(false);
+    expect(listedText(1, 0)).toBe("1 plugin");
+    expect(listedText(0, 2)).toBe("0 plugins, 2 themes");
     expect(fetchedText(null)).toBe("Never fetched");
     expect(fetchedText(0, 3 * 3_600_000)).toBe("Fetched 3 h ago");
+  });
+
+  it("previews a theme in the appearance windows show", async () => {
+    const { user, backend } = setup();
+    await backend.update({ setting: "theme", value: "dark" });
+    await user.click(await screen.findByRole("radio", { name: /^Themes/ }));
+    await user.click(await screen.findByRole("button", { name: "Lagoon by Acme" }));
+    const page = await screen.findByRole("article", { name: "Lagoon" });
+    const shown = within(page).getByRole("radiogroup", { name: "Preview appearance" });
+    expect(within(shown).getByRole("radio", { name: "Dark" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
   });
 
   it("installs, uses, updates and uninstalls themes", async () => {
@@ -155,6 +169,11 @@ describe("store page", () => {
         .map((button) => button.getAttribute("aria-label")),
     ).toEqual(["Signal by Platform Team"]);
     await user.clear(screen.getByRole("searchbox", { name: "Search themes" }));
+    // A marketplace's tab counts its own themes.
+    expect(screen.getByRole("radio", { name: "Themes (7)" })).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "Team Tools" }));
+    expect(await screen.findByRole("radio", { name: "Themes (1)" })).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "All" }));
 
     // A theme the store lists: a live preview from its file, then install and use it.
     await user.click(screen.getByRole("button", { name: "Rosewood by Acme" }));

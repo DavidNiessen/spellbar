@@ -328,6 +328,15 @@ export const SETTINGS: readonly SettingEntry[] = [
     "lm studio",
     "external",
   ]),
+  entry("ai", "ai-provider-chat", "Answer With", [
+    "ai",
+    "provider",
+    "feature",
+    "on-device",
+    "chat",
+    "quick ai",
+    "translate",
+  ]),
   entry("ai", "ai-tools", "Tools", ["ai", "tools", "function calling", "permissions", "allow"]),
   entry("ai", "mcp-servers", "MCP Servers", ["ai", "mcp", "model context protocol", "tools"]),
   entry("ai", "mcp-local-server", "Spellbar as an MCP Server", [
@@ -454,15 +463,31 @@ function fold(text: string): string {
     .toLowerCase();
 }
 
+/** The anchor of a plugin in Settings › Extensions, which search opens. */
+export const pluginAnchor = (id: string) => `plugin-${id}`;
+
+/** A loaded plugin as search finds it: by its name, ID and commands. */
+export function pluginEntry(plugin: {
+  id: string;
+  name: string;
+  commands: readonly { title: string }[];
+}): SettingEntry {
+  return entry("extensions", pluginAnchor(plugin.id), plugin.name, [
+    plugin.id,
+    ...plugin.commands.map((command) => command.title),
+  ]);
+}
+
 /**
  * The settings `query` finds: every word of the query must start a word of the setting's
  * label, its keywords or its page title. Labels that start with the query come first.
+ * `extra` (such as the loaded plugins) is searched after the built-in settings.
  */
-export function searchSettings(query: string): SettingEntry[] {
+export function searchSettings(query: string, extra: readonly SettingEntry[] = []): SettingEntry[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const scored: { entry: SettingEntry; score: number; index: number }[] = [];
-  SETTINGS.forEach((setting, index) => {
+  [...SETTINGS, ...extra].forEach((setting, index) => {
     const label = fold(setting.label);
     const haystack = [label, ...setting.keywords.map(fold), fold(pageTitle(setting.page))];
     const starts = haystack.flatMap((text) => text.split(/[^\p{L}\p{N}]+/u).filter(Boolean));

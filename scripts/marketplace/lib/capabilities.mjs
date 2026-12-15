@@ -29,6 +29,15 @@ export const CAPABILITY_ORDER = [
   "oauth",
 ];
 
+/** The capabilities whose broad grants need a maintainer's sign-off (`signOffs`). */
+export const SIGN_OFF_CAPABILITIES = [
+  "network",
+  "fs.read",
+  "fs.write",
+  "shell",
+  "clipboard.history",
+];
+
 /** Capabilities a maintainer must sign off on whatever else changes. */
 export function sensitive(key, values) {
   if (key === "shell") return values.length > 0;
@@ -149,7 +158,11 @@ export function markdownReport(results, { base } = {}) {
       const change = [
         row.added.length ? `➕ ${cell(row.added)}` : "",
         row.removed.length ? `➖ ${cell(row.removed)}` : "",
-        row.sensitive ? "🔒 needs maintainer sign-off" : "",
+        row.sensitive
+          ? row.signOff
+            ? `🔒 signed off: ${row.signOff.replaceAll("|", "\\|")}`
+            : "🔒 needs maintainer sign-off"
+          : "",
       ]
         .filter(Boolean)
         .join(" ");

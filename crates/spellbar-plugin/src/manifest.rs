@@ -79,7 +79,7 @@ pub struct Manifest {
     /// Widgets (M4).
     #[serde(default)]
     pub widgets: Vec<Widget>,
-    /// Tools offered to the on-device model (M6).
+    /// Tools offered to Spellbar's AI model (M6).
     #[serde(default)]
     pub tools: Vec<Tool>,
 }
@@ -273,7 +273,7 @@ pub struct Capabilities {
     /// Reading how busy the computer is: CPU, memory and network throughput.
     #[serde(rename = "system.stats", default, skip_serializing_if = "is_false")]
     pub system_stats: bool,
-    /// Calling the on-device model.
+    /// Calling Spellbar's AI model: the on-device one unless the user picked a provider.
     #[serde(default, skip_serializing_if = "is_false")]
     pub ai: bool,
     /// Offering tools to the model.
@@ -402,11 +402,11 @@ impl Capabilities {
                 "system.stats",
                 "See how busy your computer's processor, memory and network are",
             ),
-            (self.ai, "ai", "Use the on-device model"),
+            (self.ai, "ai", "Use Spellbar's AI model"),
             (
                 self.ai_tools,
                 "ai.tools",
-                "Offer tools to the on-device model",
+                "Offer tools to Spellbar's AI model",
             ),
         ];
         for (on, key, summary) in flags {

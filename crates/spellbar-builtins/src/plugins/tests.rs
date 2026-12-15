@@ -421,7 +421,7 @@ fn denying_is_remembered_and_can_be_changed_in_the_settings() {
     *lock(&fixture.ui.answers) = vec![Some("deny")];
     assert_eq!(
         copy().expect_err("denied").message,
-        "the user turned off clipboard for this plugin"
+        "clipboard is turned off for this plugin in Settings › Extensions"
     );
     // Not asked again.
     assert!(copy().is_err());
@@ -1161,7 +1161,7 @@ fn plugin_tools_ask_for_their_capabilities_with_the_call() {
         consent.pending(),
         [
             "Issues may connect to api.example.com",
-            "Issues may offer tools to the on-device model"
+            "Issues may offer tools to Spellbar's AI model"
         ]
     );
     // Not approved yet: the tool refuses to run without the card.

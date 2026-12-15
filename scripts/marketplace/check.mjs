@@ -261,6 +261,7 @@ async function main() {
           cli,
           previous: options.base ? previous : undefined,
           requireDist: true,
+          signOffs: entry.signOffs,
           log,
         }),
       );
@@ -321,6 +322,7 @@ async function main() {
         previous: options.base ? previous : undefined,
         requireDist: false,
         external,
+        signOffs: entry.signOffs,
         log,
       });
       result.problems.unshift(...pinProblems);

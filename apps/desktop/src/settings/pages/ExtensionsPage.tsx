@@ -4,6 +4,7 @@ import { fieldErrors, formInputs, formValues } from "../../bar/model";
 import { FormPane } from "../../bar/views/FormPane";
 import { errorMessage } from "../../ipc/backend";
 import type { FormValue } from "../../ipc/types";
+import { pluginAnchor } from "../catalog";
 import { useSettings } from "../context";
 import {
   Banner,
@@ -110,7 +111,7 @@ export function ExtensionsPage() {
       <nav id={rowAnchor("extensions")} className={styles.extensionTree} aria-label="Extensions">
         <ul>
           {extensions.map((item) => (
-            <li key={item.id}>
+            <li key={item.id} id={rowAnchor(pluginAnchor(item.id))} data-open-on-reveal="">
               <TreeButton
                 selected={current.plugin === item.id && current.command === null}
                 onClick={() => setSelection({ plugin: item.id, command: null })}

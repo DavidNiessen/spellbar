@@ -8,6 +8,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { SIGN_OFF_CAPABILITIES } from "./capabilities.mjs";
 
 /** The marketplace file, at the repository's root. */
 export const CATALOGUE_FILE = "spellbar-marketplace.json";
@@ -95,6 +96,21 @@ function validateSource(source, id, path, problems, kind) {
   }
 }
 
+/** A plugin entry's `signOffs`: capabilities that take one, each with why it is needed. */
+function validateSignOffs(signOffs, path, add) {
+  if (!isObject(signOffs)) {
+    add(path, "must map capabilities to why the plugin needs them");
+    return;
+  }
+  for (const [key, reason] of Object.entries(signOffs)) {
+    if (!SIGN_OFF_CAPABILITIES.includes(key)) {
+      add(`${path}.${key}`, `only ${SIGN_OFF_CAPABILITIES.join(", ")} take a sign-off`);
+    } else if (typeof reason !== "string" || reason.trim() === "") {
+      add(`${path}.${key}`, "must say why the plugin needs it");
+    }
+  }
+}
+
 /**
  * The official marketplace's own rules, on top of the marketplace format; `[]` when the
  * catalogue follows them.
@@ -124,6 +140,7 @@ export function validateCatalogue(catalogue) {
       }
       previous = entry.id;
       validateSource(entry.source, entry.id, `${path}.source`, problems, kind);
+      if (entry.signOffs !== undefined) validateSignOffs(entry.signOffs, `${path}.signOffs`, add);
     });
   }
   return problems;

@@ -927,10 +927,20 @@ fn caught(ctx: &Ctx<'_>, error: rquickjs::Error, budget: &Budget, limits: &Limit
                 ),
                 None => (describe(ctx, thrown.clone()), String::new()),
             };
-            let name: String = thrown
+            // An API error (with a `code`) already says what went wrong in words; its
+            // `Error` name would only get in the way of the user reading it.
+            let api_error = thrown
                 .as_object()
-                .and_then(|object| object.get("name").ok())
-                .unwrap_or_default();
+                .and_then(|object| object.get::<_, Option<String>>("code").ok().flatten())
+                .is_some();
+            let name: String = if api_error {
+                String::new()
+            } else {
+                thrown
+                    .as_object()
+                    .and_then(|object| object.get("name").ok())
+                    .unwrap_or_default()
+            };
             if message.contains("out of memory") {
                 out_of_memory()
             } else if message.contains("stack overflow")

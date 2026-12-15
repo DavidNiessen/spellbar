@@ -123,6 +123,10 @@ describe("customize mode", () => {
     // ↓ to the gallery, → to World Clock, ↵ adds it at its first size.
     await user.keyboard("{ArrowDown}{ArrowRight}{Enter}");
     expect(slots()).toEqual(["Up Next, Medium", "World Clock, Medium"]);
+    // It cannot render before it is saved, and says so instead of loading forever.
+    expect(screen.getAllByTestId("customize-slot")[1]?.textContent).toContain(
+      "Shows once you press Done",
+    );
     await user.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() =>
       expect(backend.savedRow().map((placement) => placement.widget)).toEqual([

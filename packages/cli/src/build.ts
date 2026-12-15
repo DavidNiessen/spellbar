@@ -50,7 +50,8 @@ export async function buildProject(project: Project): Promise<BuildResult> {
     ),
   );
   const outputs: Record<string, string> = {};
-  for (const name of readdirSync(dist).sort()) {
+  // A plugin with only canvas widgets has nothing to bundle, so esbuild writes no `dist/`.
+  for (const name of existsSync(dist) ? readdirSync(dist).sort() : []) {
     if (name.endsWith(".js")) outputs[name.slice(0, -3)] = join(dist, name);
   }
   for (const kind of ["widgets", "tools"]) {
@@ -72,6 +73,12 @@ export async function buildCommand(folder: string): Promise<number> {
   const widgets = names.filter((name) => name.startsWith("widgets/")).length;
   const tools = names.filter((name) => name.startsWith("tools/")).length;
   const count = names.length - widgets - tools;
+  if (names.length === 0) {
+    say(
+      `${green("✓")} checked ${bold(project.manifest?.name ?? project.root)}: nothing to bundle, its widgets are served from assets/`,
+    );
+    return 0;
+  }
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   const built = [
     count || (!widgets && !tools) ? plural(count, "command") : null,

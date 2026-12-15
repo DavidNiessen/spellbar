@@ -105,6 +105,8 @@ describe("privacy dashboard", () => {
     const first = rows()[0];
     expect(first?.textContent).toContain("2 minutes ago");
     expect(first?.textContent).toContain("GET jsonplaceholder.typicode.com · 200");
+    // The plugin by name, with its ID on hover.
+    expect(within(first as HTMLElement).getByTitle("spellbar.issues").textContent).toBe("Issues");
 
     await user.click(within(log).getByRole("button", { name: "Show Older Entries" }));
     await waitFor(() => expect(rows()).toHaveLength(121));

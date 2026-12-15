@@ -53,7 +53,7 @@ function GitLabProjects() {
       List.EmptyView,
       {
         title: "No GitLab application",
-        description: "Set the GitLab application ID in Settings › Extensions › Connections."
+        description: "Set the GitLab Application ID in Settings › Extensions › Connections."
       }
     ) });
   }

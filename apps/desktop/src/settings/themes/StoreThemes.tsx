@@ -14,7 +14,7 @@ import { Banner, Button, Path, Section, Segmented, SettingRow } from "../control
 import pageStyles from "../pages/pages.module.css";
 import type { StoreTheme, StoreThemeDetail } from "../types";
 import { ScaledStage, ThemeCard } from "./ThemeCard";
-import { PREVIEW_SIZE } from "./ThemeEditor";
+import { PREVIEW_SIZE, preferredAppearance } from "./ThemeEditor";
 import { ThemePreview } from "./ThemePreview";
 import styles from "./themes.module.css";
 
@@ -165,7 +165,9 @@ export function ThemeStorePage({
   const { listing } = detail;
   const theme = readTheme(detail.text).theme ?? cardTheme(listing);
   const appearances = themeAppearances(theme);
-  const shown = appearance && appearances.includes(appearance) ? appearance : appearances[0];
+  // Until another is picked, the preview shows the appearance windows show.
+  const wanted = appearance ?? preferredAppearance(settings.appearance.theme);
+  const shown = appearances.includes(wanted) ? wanted : appearances[0];
   const action = themeAction(listing);
   const inUse = settings.appearance.themeId === listing.id;
   const available = Boolean(listing.installed) || action === null;

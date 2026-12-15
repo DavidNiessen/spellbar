@@ -85,7 +85,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Marketplace manifest schema, package format and `plugins.lock` (`schemas/marketplace.v1.json`, `catalogue.v1.json`, `plugins-lock.v1.json`; approvals moved from `plugin-grants.json`)
 - ✅ Git sources with a built-in git client: added marketplaces and direct installs (EXT-12, EXT-13)
 - ✅ Official marketplace: `extensions/` and `themes/` structure, contribution guide, CODEOWNERS
-- ✅ Submission CI: validation, reproducible builds (in-repo and pinned external), capability diff, static checks
+- ✅ Submission CI: validation, reproducible builds (in-repo and pinned external), capability diff, static checks; broad grants (any host, broad file access, shell, clipboard history) need a maintainer sign-off with its reason in the catalogue entry's `signOffs`, shown on the plugin's page
 - ✅ Publishing: packages, hashes, attestations, catalogue index (EXT-7): `spellbar-plugin marketplace`; the official public key is still to be generated and published
 - ✅ In-app store: official and added marketplaces, install with permission disclosure, update, uninstall; `spellbar://store/…` and `spellbar://extensions/…` links
 - ✅ First-party plugins that prove the API: GitHub, feeds, system monitor widgets (with the

@@ -82,7 +82,9 @@ export const ResultRow = memo(function ResultRow({
         ) : null}
         {item.accessories.map((accessory) =>
           accessory.type === "tag" ? (
-            <Tag key={`tag:${accessory.text}`}>{accessory.text}</Tag>
+            <span key={`tag:${accessory.text}`} className={styles.accessoryTag}>
+              <Tag>{accessory.text}</Tag>
+            </span>
           ) : (
             <span key={`text:${accessory.text}`} className={styles.accessoryText}>
               {accessory.text}

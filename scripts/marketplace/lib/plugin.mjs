@@ -143,6 +143,7 @@ export function checkPlugin({
   previous,
   requireDist,
   external = null,
+  signOffs = {},
   log = () => {},
 }) {
   const result = {
@@ -188,7 +189,9 @@ export function checkPlugin({
       message: `"id" is ${JSON.stringify(manifest.id)}, but the catalogue lists it as "${id}"`,
     });
   }
-  result.diff = capabilityDiff(previous, manifest);
+  result.diff = capabilityDiff(previous, manifest).map((row) =>
+    row.sensitive && signOffs[row.key] ? { ...row, signOff: signOffs[row.key] } : row,
+  );
   const tool = (...args) =>
     run(cli[0], [...cli.slice(1), ...args], {
       cwd: root,
@@ -295,7 +298,7 @@ export function checkPlugin({
   }
 
   log("static checks");
-  problems.push(...staticChecks(root, manifest));
+  problems.push(...staticChecks(root, manifest, signOffs));
   problems.push(...assetProblems(root, manifest));
   problems.push(...licenseProblems(root, manifest, { external: external !== null }));
   return result;

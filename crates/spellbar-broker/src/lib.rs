@@ -58,7 +58,8 @@ pub enum Denial {
 }
 
 impl Denial {
-    /// The message the plugin's developer sees.
+    /// The message the plugin's developer sees, and the user when the plugin does not
+    /// handle it: it says where to change the decision.
     pub fn message(self, request: &Request) -> String {
         let key = request.capability();
         let what = match request.detail() {
@@ -69,8 +70,12 @@ impl Denial {
             Self::NotDeclared => {
                 format!("{what} is not declared in the plugin's capabilities")
             }
-            Self::NotApproved => format!("{what} has not been approved by the user"),
-            Self::Revoked => format!("the user turned off {key} for this plugin"),
+            Self::NotApproved => format!(
+                "{what} is not allowed yet: run one of the plugin's commands to be asked, or allow it in Settings › Extensions"
+            ),
+            Self::Revoked => {
+                format!("{key} is turned off for this plugin in Settings › Extensions")
+            }
         }
     }
 
@@ -570,7 +575,7 @@ mod tests {
         );
         assert_eq!(
             Denial::Revoked.message(&Request::Selection),
-            "the user turned off selection for this plugin"
+            "selection is turned off for this plugin in Settings › Extensions"
         );
     }
 }
