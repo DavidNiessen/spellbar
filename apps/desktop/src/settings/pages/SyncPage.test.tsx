@@ -122,7 +122,7 @@ describe("packs", () => {
     expect(
       removalMessage({ removed: [quicklink, workflow], changed: [], restored: [workflow] }),
     ).toBe(
-      "1 item(s) it installed are removed. 1 item(s) it had replaced go back to the version you had before: Workflow standup. A backup is made first.",
+      "1 item it installed is removed. 1 item it had replaced goes back to the version you had before: Workflow standup. A backup is made first.",
     );
     expect(removalMessage({ removed: [], changed: [], restored: [] })).toContain(
       "None of its items",
@@ -157,7 +157,7 @@ describe("packs", () => {
     const dialog = await screen.findByRole("alertdialog", { name: "Remove Team Tools?" });
     expect(within(dialog).getByText(/You changed 1 of its items/)).toBeTruthy();
     expect(
-      within(dialog).getByText(/go back to the version you had before: Workflow standup/),
+      within(dialog).getByText(/back to the version you had before: Workflow standup/),
     ).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith("team-tools", false));

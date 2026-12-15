@@ -54,10 +54,15 @@ export function removalMessage(plan: RemovalPlan): string {
   const restored = plan.removed.filter((key) => isRestored(plan, key));
   const deleted = plan.removed.length - restored.length;
   const parts: string[] = [];
-  if (deleted) parts.push(`${deleted} item(s) it installed are removed.`);
+  if (deleted)
+    parts.push(
+      deleted === 1
+        ? "1 item it installed is removed."
+        : `${deleted} items it installed are removed.`,
+    );
   if (restored.length)
     parts.push(
-      `${restored.length} item(s) it had replaced go back to the version you had before: ${restored
+      `${restored.length === 1 ? "1 item it had replaced goes" : `${restored.length} items it had replaced go`} back to the version you had before: ${restored
         .map((key) => `${KIND_TEXT[key.kind]} ${key.id}`)
         .join(", ")}.`,
     );
