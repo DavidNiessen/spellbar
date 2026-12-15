@@ -865,7 +865,8 @@ fn overrides_for_this_system_and_computer_win_and_edits_go_where_values_come_fro
 #[test]
 fn pinning_keeps_what_applies_here_and_removing_an_override_steps_down_one_layer() {
     set_machine("Test Laptop.local");
-    let text = "[bar]\nhotkey = \"Alt+Space\"\ncompact = false\n\n[os.linux.bar]\ncompact = true\n";
+    let text = "[bar]\nhotkey = \"Alt+Space\"\ncompact = false\n\n[os.linux.bar]\ncompact = true\n\n\
+                [machine.other.bar]\ncompact = true\n";
     let mut file = SettingsFile::parse_for(text, "linux").expect("parses");
 
     // Pinning copies the values that apply here, the system's over the shared ones.
@@ -903,4 +904,20 @@ fn pinning_keeps_what_applies_here_and_removing_an_override_steps_down_one_layer
     assert!(file.remove_override("bar.compact").expect("removed"));
     assert!(!file.settings().bar.compact);
     assert!(!file.to_text().contains("[os.linux"), "{}", file.to_text());
+
+    // Removing the computer's last value leaves no empty table behind, and the shared
+    // value applies (SET review: "Use Shared Value" left `[machine.<name>.bar]`).
+    assert!(file.remove_override("bar.hotkey").expect("removed"));
+    assert_eq!(file.settings().bar.hotkey, "Alt+Space");
+    assert!(file.pinned().is_empty());
+    assert!(
+        !file.to_text().contains("[machine.test-laptop"),
+        "{}",
+        file.to_text()
+    );
+    assert!(
+        file.to_text().contains("[machine.other.bar]"),
+        "{}",
+        file.to_text()
+    );
 }

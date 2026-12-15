@@ -1602,21 +1602,25 @@ impl SettingsFile {
                 .ok_or_else(|| EditError::Malformed(format!("`{table}` cannot be written")))?,
             None => table_mut(&mut document, table)?,
         };
-        match change.value() {
-            Some(mut value) => {
-                match section.get_mut(key) {
-                    // In place, so the comments above the key and after the value stay.
-                    Some(Item::Value(old)) => {
-                        *value.decor_mut() = old.decor().clone();
-                        *old = value;
-                    }
-                    _ => {
-                        section.insert(key, Item::Value(value));
-                    }
+        if let Some(mut value) = change.value() {
+            match section.get_mut(key) {
+                // In place, so the comments above the key and after the value stay.
+                Some(Item::Value(old)) => {
+                    *value.decor_mut() = old.decor().clone();
+                    *old = value;
+                }
+                _ => {
+                    section.insert(key, Item::Value(value));
                 }
             }
-            None => {
-                section.remove(key);
+        } else {
+            section.remove(key);
+            // A system's override that no longer holds anything goes, with its parents
+            // when they are left empty; a table pinned to this computer stays pinned.
+            if section.is_empty()
+                && let Some(path) = target.filter(|path| path[0] == OS_TABLE)
+            {
+                prune(&mut document, &[path[0], path[1], table])?;
             }
         }
         let read = read(&document, self.os);
@@ -1649,8 +1653,10 @@ impl SettingsFile {
 
     /// Removes the override this computer's value of `key` (`bar.hotkey`) comes from, so the
     /// next one applies again: the system's after the computer's, the shared value after
-    /// the system's. An emptied `[os.<os>.<table>]` goes with it; a table pinned to this
-    /// computer stays pinned, so later edits of its settings still stay on this computer.
+    /// the system's. An override table left empty goes with it, and so do `[os.<os>]` and
+    /// `[machine.<name>]` when nothing is left in them, so the file holds no empty tables. A
+    /// table pinned to this computer stays pinned while it keeps a value; once its last one
+    /// is removed nothing is kept for this computer, and it is unpinned.
     /// Returns whether there was an override.
     ///
     /// # Errors
@@ -1662,7 +1668,7 @@ impl SettingsFile {
             .find(|(table, name)| format!("{table}.{name}") == key)
             .copied()
             .ok_or_else(|| EditError::Invalid(format!("`{key}` is not a setting")))?;
-        let Some((layer, [root, target])) = overlay_paths(self.os).into_iter().find(|(_, path)| {
+        let Some((_, [root, target])) = overlay_paths(self.os).into_iter().find(|(_, path)| {
             nested(&self.document, &[path[0], path[1], table])
                 .is_some_and(|section| section.contains_key(name))
         }) else {
@@ -1671,7 +1677,7 @@ impl SettingsFile {
         let mut document = self.document.clone();
         if let Some(section) = nested_mut(&mut document, &[root, target, table], false)? {
             section.remove(name);
-            if layer == OverrideLayer::Os && section.is_empty() {
+            if section.is_empty() {
                 prune(&mut document, &[root, target, table])?;
             }
         }
