@@ -391,6 +391,20 @@
   flex: 1 1 16em;
 }
 
+/* A source field with the button that adds it, under a section's description. The field is
+   as tall as the button, so both line up. */
+.sourceRow {
+  display: flex;
+  gap: var(--g-space-3);
+  align-items: center;
+}
+
+.sourceRow > .filter {
+  flex: 1;
+  height: 30px;
+  margin-bottom: 0;
+}
+
 /* Lists of paths and apps. */
 
 .pathList {

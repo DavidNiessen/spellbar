@@ -805,10 +805,11 @@ function ManageMarketplaces({
       </Section>
       <Section
         title="Add a Marketplace"
+        plain
         description="A git repository with a spellbar-marketplace.json: an https URL, owner/repo on GitHub, or a folder on this computer."
       >
-        <div className={styles.addRow}>
-          <label className={styles.filter} style={{ flex: 1, marginBottom: 0 }}>
+        <div className={styles.sourceRow}>
+          <label className={styles.filter}>
             <input
               aria-label="Marketplace source"
               placeholder="https://github.com/acme/spellbar-plugins"
@@ -833,10 +834,11 @@ function ManageMarketplaces({
       </Section>
       <Section
         title="Install from Source"
+        plain
         description="A plugin's git repository (pinned to a tag or commit with #), a folder with a built plugin, or a .spellbar package."
       >
-        <div className={styles.addRow}>
-          <label className={styles.filter} style={{ flex: 1, marginBottom: 0 }}>
+        <div className={styles.sourceRow}>
+          <label className={styles.filter}>
             <input
               aria-label="Plugin source"
               placeholder="https://github.com/acme/weather#v1.0.0"

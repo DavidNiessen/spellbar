@@ -222,10 +222,11 @@ export function PacksPanel() {
       </Section>
       <Section
         title="Add a Pack"
+        plain
         description="A git repository with a spellbar-pack.json: an https or SSH URL, owner/repo on GitHub, or a folder on this computer. Add #branch or #tag to follow one."
       >
-        <div className={pageStyles.addRow}>
-          <label className={pageStyles.filter} style={{ flex: 1, marginBottom: 0 }}>
+        <div className={pageStyles.sourceRow}>
+          <label className={pageStyles.filter}>
             <input
               aria-label="Pack source"
               placeholder="https://github.com/acme/spellbar-team"
