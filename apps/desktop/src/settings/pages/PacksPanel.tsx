@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
 import { Banner, Button, ConfirmDialog, Section, Switch } from "../controls";
-import { timeAgo } from "../privacy";
+import { timeAgo, useNow } from "../privacy";
 import type {
   ItemConflict,
   ItemKey,
@@ -78,6 +78,7 @@ export function removalMessage(plan: RemovalPlan): string {
  */
 export function PacksPanel() {
   const { backend } = useSettings();
+  const now = useNow();
   const [packs, setPacks] = useState<PackInfo[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -153,7 +154,7 @@ export function PacksPanel() {
                       pack.reference,
                       `${pack.items} item(s)`,
                       pack.commit ? `commit ${pack.commit}` : null,
-                      `updated ${timeAgo(pack.updatedMs, Date.now())}`,
+                      `updated ${timeAgo(pack.updatedMs, now)}`,
                       pack.problem,
                     ]
                       .filter(Boolean)

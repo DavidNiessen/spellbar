@@ -12,7 +12,7 @@ import {
   SettingRow,
   Switch,
 } from "../controls";
-import { formatBytes, timeAgo } from "../privacy";
+import { formatBytes, timeAgo, useNow } from "../privacy";
 import type {
   BackupInfo,
   BackupReason,
@@ -318,7 +318,7 @@ function GitSection({
   save(settings: LocalSettings): Promise<string | null>;
 }) {
   const { backend } = useSettings();
-  const now = Date.now();
+  const now = useNow();
   const { git, settings } = sync;
   const [url, setUrl] = useState("");
   const [branch, setBranch] = useState("main");
@@ -824,7 +824,7 @@ function BackupsSection({
   save(settings: LocalSettings): Promise<string | null>;
 }) {
   const { backend } = useSettings();
-  const now = Date.now();
+  const now = useNow();
   const { settings } = sync;
   const [restoring, setRestoring] = useState<{
     backup: BackupInfo;

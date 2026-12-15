@@ -15,7 +15,7 @@ import {
   SettingRow,
   Switch,
 } from "../controls";
-import { formatDuration, timeAgo } from "../privacy";
+import { formatDuration, timeAgo, useNow } from "../privacy";
 import type {
   CommandGroup,
   ConditionSpec,
@@ -290,7 +290,7 @@ function WorkflowList({
   const { backend } = useSettings();
   const [name, setName] = useState("");
   const nameId = useId();
-  const now = Date.now();
+  const now = useNow();
 
   const create = async () => {
     const trimmed = name.trim();
@@ -1950,7 +1950,7 @@ function RecentRuns({ id, version }: { id: string; version: number }) {
       .catch((error: unknown) => setFailure(errorMessage(error)));
   }, [backend, id, version]);
 
-  const now = Date.now();
+  const now = useNow();
   return (
     <Section
       title="Recent Runs"

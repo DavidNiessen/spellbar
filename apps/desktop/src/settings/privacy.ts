@@ -1,7 +1,21 @@
 // Words and numbers of the privacy dashboard (EXT-11), kept apart from the page so they can be
 // tested alone.
 
+import { useEffect, useState } from "react";
 import type { AuditRow, DataStoreKind, ToolPolicy } from "./types";
+
+/** How often `useNow` moves on: "3 minutes ago" needs no finer steps. */
+const CLOCK_MS = 30_000;
+
+/** The current time, brought up to date every half minute, for "… ago" texts that stay open. */
+export function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), CLOCK_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
 
 /** "1.8 KB": sizes in powers of 1024, as file managers show them. */
 export function formatBytes(bytes: number | null): string {
