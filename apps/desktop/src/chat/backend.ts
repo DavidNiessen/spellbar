@@ -56,6 +56,8 @@ export interface ChatBackend {
   takeTarget(): Promise<ChatTarget>;
   /** The external provider the chat answers with (with `preset`); `null` on the device. */
   provider(preset: string | null): Promise<ChatProvider | null>;
+  /** Why nothing can answer with `preset` (no provider, no model); `null` when something can. */
+  unavailable(preset: string | null): Promise<string | null>;
   openUrl(url: string): Promise<void>;
   /** Opens Settings › AI, to download a model. */
   openSettings(): Promise<void>;
@@ -99,6 +101,7 @@ export function createTauriChatBackend(): ChatBackend {
     },
     takeTarget: () => commands.chatTakeTarget(),
     provider: (preset) => commands.chatProvider(preset),
+    unavailable: (preset) => commands.chatUnavailable(preset),
     openUrl: async (url) => {
       await commands.openUrl(url);
     },

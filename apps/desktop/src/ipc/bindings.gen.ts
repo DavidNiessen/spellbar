@@ -468,6 +468,11 @@ export const commands = {
 	 * on-device model.
 	 */
 	chatProvider: (preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ChatProvider | null>("chat_provider", { preset }, options),
+	/**
+	 * Why the chat cannot answer with preset `preset`, shown before anything is typed; `null`
+	 * when a provider or an on-device model can.
+	 */
+	chatUnavailable: (preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("chat_unavailable", { preset }, options),
 	/** The presets the chat window offers. */
 	chatPresets: (options?: InvokeOptions) => __TAURI_INVOKE<ChatPreset[]>("chat_presets", undefined, options),
 	/** Makes a preset answer in a conversation from now on; the default assistant for `null`. */

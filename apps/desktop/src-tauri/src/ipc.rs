@@ -312,6 +312,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             ai::open_chat,
             ai::chat_take_target,
             ai::chat_provider,
+            ai::chat_unavailable,
             crate::ai::presets::chat_presets,
             crate::ai::presets::chat_set_preset,
             crate::ai::presets::ai_presets,
