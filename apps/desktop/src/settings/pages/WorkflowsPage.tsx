@@ -123,11 +123,11 @@ export function triggerTypeLabel(type: TriggerType | undefined): string {
   return TRIGGER_TYPES.find((entry) => entry.value === (type ?? "keyword"))?.label ?? "Trigger";
 }
 
-/** What starts a workflow, in a few words: "Keyword “tr”, Hotkey Ctrl+Shift+T". */
+/** What starts a workflow, in a few words: "Keyword “translate”, Hotkey Ctrl+Shift+T". */
 export function triggerSummary(trigger: TriggerSpec): string {
   switch (trigger.type ?? "keyword") {
     case "keyword":
-      return trigger.keyword ? `Keyword “${trigger.keyword}”` : "In the bar";
+      return trigger.keyword ? `Keyword “${trigger.keyword}”` : "Keyword in the Bar";
     case "hotkey":
       return trigger.hotkey ? `Hotkey ${trigger.hotkey}` : "Hotkey";
     case "schedule":
@@ -1099,8 +1099,8 @@ function TriggerCard({
               label="Keyword"
               value={trigger.keyword}
               onChange={(keyword) => onChange({ keyword })}
-              placeholder="tr"
-              hint="Finds it in the bar besides its name"
+              placeholder="translate"
+              hint="Type it in the bar to find and run the workflow, besides its name"
             />
             <div className={styles.field} data-wide>
               <span className={styles.fieldLabel}>Arguments</span>

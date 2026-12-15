@@ -49,7 +49,7 @@ included.
 
 | Trigger | Starts the workflow | Settings |
 | --- | --- | --- |
-| Keyword | from the bar | `keyword`: a word that finds it besides its name; `arguments`: up to three, typed inline, each with a `name`, a `placeholder` and `optional` |
+| Keyword in the Bar | from the bar | `keyword`: a word that finds it besides its name; `arguments`: up to three, typed inline, each with a `name`, a `placeholder` and `optional` |
 | Hotkey | from any app | `hotkey`: such as `mod+shift+k`, where `mod` is ⌘ on macOS and Ctrl elsewhere |
 | Schedule | at a time | one of `every` (`30m`, `2h`, one minute at least), `at` (`09:00`, with `days` such as `["mon", "fri"]`) or `cron` (five fields: minute, hour, day of month, month, day of week) |
 | File | when a file in a folder is created, changed or removed | `folder`, `pattern` (such as `*.pdf`), `events`, `recursive` |
@@ -128,7 +128,7 @@ icon = "🌍"
 
 [[triggers]]
 type = "keyword"
-keyword = "tr"
+keyword = "translate"
 arguments = [{ name = "text", placeholder = "Text, or nothing for the clipboard", optional = true }]
 
 [[steps]]

@@ -29,6 +29,7 @@ async function openEditor(user: ReturnType<typeof userEvent.setup>, name: string
 describe("workflow editor helpers", () => {
   it("sums up triggers and tells schedules apart", () => {
     expect(triggerSummary({ type: "keyword", keyword: "tr" })).toBe("Keyword “tr”");
+    expect(triggerSummary({ type: "keyword" })).toBe("Keyword in the Bar");
     expect(triggerSummary({ type: "hotkey", hotkey: "Ctrl+Shift+T" })).toBe("Hotkey Ctrl+Shift+T");
     expect(triggerSummary({ type: "schedule", at: "09:00", days: ["mon"] })).toBe(
       "At 09:00 on mon",
