@@ -171,18 +171,19 @@ impl ViewController for SearchContentsView {
         self.rows.clear();
         let text = query.trim();
         let request = Request::new(text, VIEW_LIMIT);
+        let mut loading = false;
         if let Some(request) = &request {
             let done = self.notify_closure();
             // While still looking, the last results stay in place.
-            if let Some(found) = self.searcher.lookup(request, done) {
-                self.shown = Some(found);
+            match self.searcher.lookup(request, done) {
+                Some(found) => self.shown = Some(found),
+                None => loading = true,
             }
         } else {
             self.searcher.clear();
             self.shown = None;
         }
         let found = self.shown.clone();
-        let loading = request.is_some() && self.searcher.is_running();
         let index = self.service.index_name();
         let mut sections = Vec::new();
         let empty_view = match found.as_deref() {
