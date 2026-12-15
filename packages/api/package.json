@@ -1,6 +1,6 @@
 {
   "name": "@spellbar/api",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "The Spellbar plugin SDK: components, hooks and host APIs for plugins.",
   "license": "MIT",

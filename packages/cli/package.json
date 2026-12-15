@@ -1,6 +1,6 @@
 {
   "name": "@spellbar/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The Spellbar plugin developer tool: create, develop with hot reload, build, lint, test and package plugins.",
   "license": "MIT",
   "author": "David Nießen and Spellbar contributors",
