@@ -430,6 +430,20 @@
   font-size: var(--g-text-sm);
 }
 
+/* A switch with its name beside it, among buttons. */
+.switchChoice {
+  display: inline-flex;
+  gap: var(--g-space-2);
+  align-items: center;
+  margin-right: var(--g-space-2);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+}
+
+.switchChoice label {
+  cursor: pointer;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;

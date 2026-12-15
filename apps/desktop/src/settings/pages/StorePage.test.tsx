@@ -123,6 +123,16 @@ describe("store page", () => {
     expect(within(dialog).getByText("Read files in ~/Notes")).toBeTruthy();
   });
 
+  it("names the auto-update switch on screen", async () => {
+    const { user } = setup();
+    await user.click(await screen.findByRole("tab", { name: "Manage" }));
+    const toggle = await screen.findByRole("switch", { name: /Update Team Tools plugins/ });
+    const before = toggle.getAttribute("aria-checked");
+    // The visible name toggles it too.
+    await user.click(screen.getByText("Auto-Update"));
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).not.toBe(before));
+  });
+
   it("words categories, searches and fetch times", () => {
     expect(categoryTitle("developer-tools")).toBe("Developer Tools");
     const listing = { name: "Weather", id: "acme.weather", author: "Acme", description: "x" };

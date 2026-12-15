@@ -762,16 +762,19 @@ function ManageMarketplaces({
           >
             <div className={styles.buttonRow}>
               {!marketplace.official ? (
-                <Switch
-                  id={`marketplace-${marketplace.name}-auto`}
-                  label={`Update ${marketplace.title} plugins on their own`}
-                  checked={marketplace.autoUpdate}
-                  onChange={(on) =>
-                    run(marketplace.name, () =>
-                      backend.setMarketplaceAutoUpdate(marketplace.name, on),
-                    )
-                  }
-                />
+                <span className={styles.switchChoice}>
+                  <Switch
+                    id={`marketplace-${marketplace.name}-auto`}
+                    label={`Update ${marketplace.title} plugins on their own`}
+                    checked={marketplace.autoUpdate}
+                    onChange={(on) =>
+                      run(marketplace.name, () =>
+                        backend.setMarketplaceAutoUpdate(marketplace.name, on),
+                      )
+                    }
+                  />
+                  <label htmlFor={`marketplace-${marketplace.name}-auto`}>Auto-Update</label>
+                </span>
               ) : null}
               <Button
                 disabled={working === marketplace.name}
