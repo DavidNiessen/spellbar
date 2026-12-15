@@ -82,10 +82,13 @@
 
   .title {
     flex: 0 1 auto;
+    min-width: 0;
     max-width: none;
   }
 
+  /* No room of its own (a basis of 0): it takes what the title leaves. A large shrink factor
+     instead makes WebKit cut titles that fit. */
   .subtitle {
-    flex: 0 1000 auto;
+    flex: 1 1 0;
   }
 }
