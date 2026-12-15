@@ -344,7 +344,7 @@ fn admitted(state: &State, client: &str) -> Result<(), RpcError> {
         Admission::Allowed => Ok(()),
         Admission::Waiting => Err(RpcError::new(
             NOT_APPROVED,
-            format!("Approve “{client}” in Spellbar: Settings › AI › MCP"),
+            format!("Approve “{client}” in Spellbar: Settings › AI › Spellbar as an MCP Server"),
         )),
         Admission::Refused => Err(RpcError::new(
             NOT_APPROVED,
