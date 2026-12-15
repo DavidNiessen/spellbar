@@ -474,6 +474,7 @@ function PreferencesForm({
           onFocusField={() => {}}
           platform={platform}
           onPickFiles={backend.pickFiles}
+          layout="embedded"
         />
         {extension.secretsInFile &&
         formInputs(view).some((input) => input.type === "passwordField") ? (

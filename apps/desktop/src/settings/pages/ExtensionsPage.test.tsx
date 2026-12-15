@@ -66,6 +66,10 @@ describe("extensions page", () => {
     const { user, backend } = setup();
     const author = (await screen.findByRole("textbox", { name: "Author" })) as HTMLInputElement;
     expect(author.value).toBe("Ada");
+    // Laid out for a settings section, not as a pane of the bar.
+    expect(screen.getByRole("form", { name: "Issues Preferences" }).dataset.layout).toBe(
+      "embedded",
+    );
     await user.clear(author);
     await user.type(author, "Grace");
     await user.click(screen.getByRole("button", { name: "Save" }));
