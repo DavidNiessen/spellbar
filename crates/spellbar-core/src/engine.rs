@@ -101,6 +101,27 @@ struct Ranked<'a> {
     lifted: bool,
 }
 
+impl Ranked<'_> {
+    /// For each provider, whether its items were found for the query by a provider that
+    /// ranked them itself, so equally good matches keep its order.
+    fn ordered(&self) -> Vec<bool> {
+        self.providers
+            .iter()
+            .enumerate()
+            .map(|(p, registered)| p >= self.snapshots && registered.ranks_query_items)
+            .collect()
+    }
+}
+
+/// `weights` without a penalty for long titles.
+fn without_length_penalty(weights: &Weights) -> Weights {
+    Weights {
+        length_penalty_per_char: 0.0,
+        length_penalty_max: 0.0,
+        ..weights.clone()
+    }
+}
+
 struct Registered {
     id: String,
     section: SectionKind,
@@ -603,16 +624,8 @@ impl SearchEngine {
 
             // Items whose provider ranked them: equally good matches keep its order, so their
             // title length does not count.
-            let ordered: Vec<bool> = providers
-                .iter()
-                .enumerate()
-                .map(|(p, registered)| p >= ranked.snapshots && registered.ranks_query_items)
-                .collect();
-            let no_length = Weights {
-                length_penalty_per_char: 0.0,
-                length_penalty_max: 0.0,
-                ..settings.weights.clone()
-            };
+            let ordered = ranked.ordered();
+            let no_length = without_length_penalty(&settings.weights);
             let ordered_ctx = Ctx {
                 weights: &no_length,
                 ..ctx
