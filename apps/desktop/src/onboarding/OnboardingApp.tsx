@@ -186,11 +186,7 @@ export function OnboardingApp({ backend, platform, initialStep }: OnboardingAppP
         )}
       </main>
       <footer className={styles.footer}>
-        {index > 0 && !isLast ? (
-          <Button onClick={() => go({ type: "back" })}>Back</Button>
-        ) : (
-          <span />
-        )}
+        {index > 0 ? <Button onClick={() => go({ type: "back" })}>Back</Button> : <span />}
         <Button
           variant="primary"
           className={styles.primary}
