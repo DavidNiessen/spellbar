@@ -26,6 +26,7 @@ pub fn tool(
             input_schema,
         },
         title: title.into(),
+        summary: None,
         source: ToolSource::Spellbar,
         default_policy: Policy::Allow,
         capabilities: Vec::new(),
@@ -53,6 +54,7 @@ pub fn current_time() -> Tool {
             ))
         },
     )
+    .with_summary("Tells the AI today's date, the time and your time zone.")
 }
 
 /// What Spellbar's tools reach in the app. Each answers text for the model or a message
@@ -168,6 +170,7 @@ fn search_files(s: Arc<dyn Services>) -> Tool {
             Ok(lines(&s.search_files(&query, limit)?, "No files found."))
         },
     )
+    .with_summary("Finds files and folders on this computer by name.")
     .with_capabilities(&["Search the file index"])
 }
 
@@ -194,6 +197,7 @@ fn clipboard_history(s: Arc<dyn Services>) -> Tool {
             Ok(lines(&numbered, "Clipboard history is empty."))
         },
     )
+    .with_summary("Reads the text of what you copied most recently.")
     .with_policy(Policy::Ask)
     .with_capabilities(&["Read clipboard history"])
 }
@@ -207,6 +211,7 @@ fn calendar_today(s: Arc<dyn Services>) -> Tool {
         json!({ "type": "object", "properties": {} }),
         move |_: &Value, _: &CancelToken| Ok(lines(&s.calendar_today()?, "No events today.")),
     )
+    .with_summary("Reads today's events from your calendars.")
     .with_capabilities(&["Read your calendars"])
 }
 
@@ -247,6 +252,7 @@ fn open_quicklink(s: Arc<dyn Services>) -> Tool {
             s.open_quicklink(&text(arguments, "name"), &values)
         },
     )
+    .with_summary("Opens one of your quicklinks by its name.")
     .with_policy(Policy::AskOnce)
     .with_capabilities(&["Open links and apps"])
 }
@@ -275,6 +281,7 @@ fn create_snippet(s: Arc<dyn Services>) -> Tool {
             Ok(format!("Saved the snippet “{name}”."))
         },
     )
+    .with_summary("Saves a new snippet for you, with a keyword if you ask for one.")
     .with_policy(Policy::AskOnce)
     .with_capabilities(&["Add to your snippets"])
 }
@@ -288,6 +295,7 @@ fn list_timers(s: Arc<dyn Services>) -> Tool {
         json!({ "type": "object", "properties": {} }),
         move |_: &Value, _: &CancelToken| Ok(lines(&s.timers(), "No timers.")),
     )
+    .with_summary("Reads your timers and stopwatches and the time they have left.")
 }
 
 fn start_timer(s: Arc<dyn Services>) -> Tool {
@@ -304,6 +312,7 @@ fn start_timer(s: Arc<dyn Services>) -> Tool {
         }),
         move |arguments: &Value, _: &CancelToken| s.start_timer(&text(arguments, "request")),
     )
+    .with_summary("Starts a timer for you, for a length of time or until a time of day.")
     .with_policy(Policy::AskOnce)
     .with_capabilities(&["Start timers"])
 }

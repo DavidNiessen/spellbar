@@ -216,6 +216,7 @@ impl ToolProvider for PluginTools {
                         ),
                     },
                     title: tool.title.clone(),
+                    summary: None,
                     source: ToolSource::Plugin {
                         id: manifest.id.to_string(),
                         name: manifest.name.clone(),

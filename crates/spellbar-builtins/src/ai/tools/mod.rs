@@ -110,6 +110,9 @@ pub struct Tool {
     pub spec: ToolSpec,
     /// Its title for people.
     pub title: String,
+    /// What it does, for people (Settings › AI), when it differs from what the model is told
+    /// in `spec.description`, which speaks of "the user". `None` shows the model's text.
+    pub summary: Option<String>,
     /// Where it comes from.
     pub source: ToolSource,
     /// Its policy until the user picks one.
@@ -142,6 +145,14 @@ impl Tool {
     #[must_use]
     pub fn with_policy(mut self, policy: Policy) -> Self {
         self.default_policy = policy;
+        self
+    }
+
+    /// The tool, with what it does said for people (Settings › AI) apart from what the
+    /// model is told.
+    #[must_use]
+    pub fn with_summary(mut self, summary: &str) -> Self {
+        self.summary = Some(summary.to_owned());
         self
     }
 
@@ -180,7 +191,7 @@ pub struct ToolInfo {
     pub name: String,
     /// Its title.
     pub title: String,
-    /// What it does.
+    /// What it does, for people: its summary, else what the model is told.
     pub description: String,
     /// Where it comes from.
     pub source: ToolSource,
@@ -371,7 +382,7 @@ impl ToolHub {
                 key: tool.key,
                 name: tool.spec.name,
                 title: tool.title,
-                description: tool.spec.description,
+                description: tool.summary.unwrap_or(tool.spec.description),
                 source: tool.source,
                 default_policy: tool.default_policy,
                 capabilities: tool.capabilities,

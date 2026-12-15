@@ -8076,7 +8076,7 @@ export type ToolInfo = {
 	name: string,
 	/**  Its title. */
 	title: string,
-	/**  What it does. */
+	/**  What it does, for people: its summary, else what the model is told. */
 	description: string,
 	/**  Where it comes from. */
 	source: ToolSource,

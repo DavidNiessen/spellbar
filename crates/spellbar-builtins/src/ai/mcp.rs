@@ -497,6 +497,7 @@ impl ToolProvider for McpTools {
                         input_schema: tool.input_schema.clone(),
                     },
                     title: tool.title.clone().unwrap_or_else(|| tool.name.clone()),
+                    summary: None,
                     source: ToolSource::Mcp {
                         server: config.name.clone(),
                     },
