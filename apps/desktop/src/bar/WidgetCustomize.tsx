@@ -222,6 +222,7 @@ export function WidgetCustomize({
                   title={title}
                   size={placement.size}
                   content={contents.get(placement.instance) ?? null}
+                  pending={placement.instance ? undefined : "Shows once you press Done"}
                   selected={chosen}
                   iconUrl={iconUrl}
                 />
