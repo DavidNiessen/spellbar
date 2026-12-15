@@ -104,13 +104,11 @@
   font-size: var(--g-text-sm);
 }
 
-/* A narrow window, or text zoomed to 200 %: the table keeps its columns and scrolls
-   sideways instead of squeezing them over each other (a data table may, WCAG 1.4.10). */
+/* A narrow window, or text zoomed to 200 %: the table keeps its columns and the page scrolls
+   sideways instead of squeezing them over each other (a data table may, WCAG 1.4.10). The
+   page's own scroller does it, not a box around the table: a scrolling box would become
+   the sticky header's container, and the header would scroll away with the rows. */
 @media (max-width: 760px) {
-  .tableScroll {
-    overflow-x: auto;
-  }
-
   .tableScroll .table {
     min-width: 560px;
   }
@@ -381,9 +379,16 @@
 
 .addRow {
   display: flex;
-  gap: var(--g-space-3);
+  flex-wrap: wrap;
+  gap: var(--g-space-2) var(--g-space-3);
   align-items: center;
   margin-top: calc(var(--g-space-2) * -1);
+}
+
+/* A hint beside a control that grows with its longest choice goes under it rather than
+   being squeezed into a narrow column. */
+.addRow > .hint {
+  flex: 1 1 16em;
 }
 
 /* Lists of paths and apps. */
@@ -1133,10 +1138,14 @@
   min-height: 28px;
 }
 
+/* An icon, so the app's name keeps the room in the name column. */
 .launchButton {
+  display: grid;
   flex: none;
-  padding: 2px var(--g-space-2);
-  font-size: var(--g-text-xs);
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
 }
 
 /* A plugin command's alias and hotkey in Settings › Extensions. */

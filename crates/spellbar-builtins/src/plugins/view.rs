@@ -652,12 +652,39 @@ pub(super) fn slot_actions(
         return error(&node.path, format!("has more than {MAX_ACTIONS} actions"));
     }
     let mut specs = Vec::with_capacity(found.len());
+    let mut targets = Vec::with_capacity(found.len());
     for (index, action) in found.iter().enumerate() {
         let (spec, target) = action_of(action, index)?;
-        actions.insert((row.to_owned(), spec.id.clone()), target);
         specs.push(spec);
+        targets.push(target);
+    }
+    // Preset actions get the shortcut the built-in ones use, unless the plugin gave them one
+    // or uses it for another action.
+    let mut used: Vec<String> = specs
+        .iter()
+        .filter_map(|spec| spec.shortcut.clone())
+        .collect();
+    for (spec, target) in specs.iter_mut().zip(&targets) {
+        if let Some(keys) = preset_shortcut(target)
+            && spec.shortcut.is_none()
+            && !used.iter().any(|used| used == keys)
+        {
+            spec.shortcut = Some(keys.to_owned());
+            used.push(keys.to_owned());
+        }
+    }
+    for (spec, target) in specs.iter().zip(targets) {
+        actions.insert((row.to_owned(), spec.id.clone()), target);
     }
     Ok(specs)
+}
+
+/// The shortcut built-in actions of this kind use: Show in File Manager is ⌘⇧F everywhere.
+fn preset_shortcut(target: &RowAction) -> Option<&'static str> {
+    match target {
+        RowAction::Reveal(_) => Some("mod+shift+f"),
+        _ => None,
+    }
 }
 
 /// An icon: an emoji, an image inside the plugin folder, `{ glyph }` or `{ color }`.

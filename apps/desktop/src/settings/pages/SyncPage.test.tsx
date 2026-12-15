@@ -20,7 +20,7 @@ describe("sync and backup settings", () => {
   it("describes what a sync did", () => {
     expect(outcomeText({ kind: "upToDate" })).toBe("Everything is up to date.");
     expect(outcomeText({ kind: "synced", pulled: ["a", "b"], pushed: true })).toBe(
-      "Brought 2 changed file(s) from the other computer and sent this computer's changes.",
+      "Brought 2 changed files from the other computer and sent this computer's changes.",
     );
     expect(outcomeText({ kind: "synced", pulled: [], pushed: false })).toBe(
       "Nothing new from the other computer.",
@@ -81,7 +81,7 @@ describe("sync and backup settings", () => {
         "settings.toml",
       ]),
     );
-    await screen.findByText("Imported 1 file(s)");
+    await screen.findByText("Imported 1 file");
   });
 
   it("restores a backup after showing what changes", async () => {

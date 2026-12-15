@@ -111,6 +111,8 @@ impl ViewController for SearchNotesView {
     fn render(&mut self, query: &str) -> View {
         let query = query.trim();
         let found = self.notes.library.search(query, LIMIT);
+        // Only notes have a preview: beside a lone Create row the pane would stay empty.
+        let show_detail = !found.is_empty();
         let mut sections = Vec::new();
         if query.is_empty() {
             let (pinned, rest): (Vec<_>, Vec<_>) =
@@ -160,7 +162,7 @@ impl ViewController for SearchNotesView {
                     name: "sticky-note".into(),
                 },
             }),
-            show_detail: true,
+            show_detail,
             loading: false,
             selected: None,
             pagination: None,

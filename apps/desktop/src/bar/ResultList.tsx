@@ -61,6 +61,14 @@ export function ResultList({
     const isAnswer = element.dataset.kind === "answer";
     setHighlight(isAnswer ? null : { top: element.offsetTop, height: element.offsetHeight });
     element.scrollIntoView({ block: "nearest" });
+    // The first row of a section brings its header along: otherwise a list that was scrolled
+    // before new results came in shows the top row without the header that names it.
+    const group = element.closest('[role="group"]');
+    const header = group?.firstElementChild;
+    if (header instanceof HTMLElement && group?.querySelector('[role="option"]') === element) {
+      const above = list.getBoundingClientRect().top - header.getBoundingClientRect().top;
+      if (above > 0) list.scrollTop -= above;
+    }
   }, [id, selected, rows]);
 
   const hover = useCallback(

@@ -7,7 +7,7 @@ import {
   parseShortcut,
   shortcutKeys,
 } from "@spellbar/ui";
-import { Search } from "lucide-react";
+import { ChevronDown, Search } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   useCallback,
@@ -91,7 +91,6 @@ export interface ChatAppProps {
   platform: Platform;
 }
 
-/** What the composer asks for, naming who answers. */
 /** What the empty chat says about where messages go. */
 export function emptyNote(provider: ChatProvider | null): string {
   if (!provider)
@@ -101,6 +100,7 @@ export function emptyNote(provider: ChatProvider | null): string {
     : `Ask anything. ${provider.name} answers on this computer, and nothing you write leaves it.`;
 }
 
+/** What the composer asks for, naming who answers. */
 export function composerPlaceholder(replying: boolean, provider: ChatProvider | null): string {
   if (replying) return provider?.leavesDevice ? `Reply (sent to ${provider.name})…` : "Reply…";
   if (!provider) return "Ask the on-device model…";
@@ -615,19 +615,22 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
             <h1 className={styles.title}>{chat?.title ?? "New Chat"}</h1>
           )}
           {presets.length > 0 && (
-            <select
-              className={styles.presetSelect}
-              aria-label="Preset"
-              value={activePreset ?? ""}
-              onChange={(event) => choosePreset(event.target.value || null)}
-            >
-              <option value="">Default assistant</option>
-              {presets.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.name}
-                </option>
-              ))}
-            </select>
+            <span className={styles.presetWrap}>
+              <select
+                className={styles.presetSelect}
+                aria-label="Preset"
+                value={activePreset ?? ""}
+                onChange={(event) => choosePreset(event.target.value || null)}
+              >
+                <option value="">Default assistant</option>
+                {presets.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} aria-hidden="true" />
+            </span>
           )}
           {chat && (
             <div className={styles.headerActions}>

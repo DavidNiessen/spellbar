@@ -22,7 +22,7 @@ export default defineConfig({
     sourcemap: Boolean(process.env.TAURI_ENV_DEBUG),
     // The bar, HUD and focus bar share index.html; the settings, onboarding, chat, translator
     // and note windows have their own.
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         main: resolve(import.meta.dirname, "index.html"),
         settings: resolve(import.meta.dirname, "settings.html"),
@@ -30,6 +30,28 @@ export default defineConfig({
         chat: resolve(import.meta.dirname, "chat.html"),
         translator: resolve(import.meta.dirname, "translator.html"),
         notes: resolve(import.meta.dirname, "notes.html"),
+      },
+      output: {
+        // The note editor is the one heavy dependency. CodeMirror's core, its language
+        // packages and the Lezer parsers (with the HTML, CSS and JavaScript grammars that
+        // Markdown embeds) go in chunks of their own, so no chunk passes the size warning.
+        // Priorities keep each module in the most specific group: without them a language
+        // package would pull its dependencies, CodeMirror's core included, into its chunk.
+        codeSplitting: {
+          groups: [
+            { name: "lezer", test: /node_modules[\\/]@lezer[\\/]/, priority: 3 },
+            {
+              name: "codemirror",
+              test: /node_modules[\\/](@codemirror[\\/](?!lang-)|style-mod|w3c-keyname|crelt)/,
+              priority: 2,
+            },
+            {
+              name: "codemirror-languages",
+              test: /node_modules[\\/]@codemirror[\\/]lang-/,
+              priority: 1,
+            },
+          ],
+        },
       },
     },
   },

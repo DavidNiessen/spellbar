@@ -125,7 +125,7 @@ export function PacksPanel() {
                     {[
                       pack.source,
                       pack.reference,
-                      `${pack.items} item(s)`,
+                      `${pack.items} ${pack.items === 1 ? "item" : "items"}`,
                       pack.commit ? `commit ${pack.commit}` : null,
                       `updated ${timeAgo(pack.updatedMs, Date.now())}`,
                       pack.problem,
@@ -245,8 +245,8 @@ export function PacksPanel() {
           ))}
           {conflicts.length ? (
             <p className={styles.quiet}>
-              {conflicts.length} item(s) conflict with yours. Check the ones the pack should
-              replace.
+              {conflicts.length === 1 ? "1 item conflicts" : `${conflicts.length} items conflict`}{" "}
+              with yours. Check the ones the pack should replace.
             </p>
           ) : null}
           <ul className={styles.items} aria-label="Pack items">
@@ -297,7 +297,7 @@ export function PacksPanel() {
         <ConfirmDialog
           wide
           title={`Remove ${removing.pack.title}?`}
-          message={`${removing.plan.removed.length} item(s) it installed are removed. A backup is made first.`}
+          message={`${removing.plan.removed.length === 1 ? "1 item it installed is" : `${removing.plan.removed.length} items it installed are`} removed. A backup is made first.`}
           confirmLabel="Remove"
           destructive
           onCancel={() => setRemoving(null)}

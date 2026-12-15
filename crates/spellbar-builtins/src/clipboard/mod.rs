@@ -594,7 +594,13 @@ impl ClipboardService {
             }
             None => (None, false),
         };
-        let title = content::title(meta.kind, text.as_deref(), &files, image_size);
+        let title = content::title(
+            meta.kind,
+            text.as_deref(),
+            &files,
+            image_size,
+            recognized.as_deref(),
+        );
         let mut haystack = title.to_lowercase();
         let joined_codes = codes.as_ref().map(|codes: &Vec<String>| codes.join("\n"));
         for part in [
@@ -1401,6 +1407,10 @@ mod tests {
             "and its code"
         );
         let row = &found.sections[0].items[0];
+        assert_eq!(
+            row.title, "Table for two at Marmalade Bistro",
+            "titled by the start of its text"
+        );
         let ids: Vec<&str> = row
             .actions
             .iter()

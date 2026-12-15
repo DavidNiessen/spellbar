@@ -1,5 +1,5 @@
 import { HotkeyRecorder } from "@spellbar/ui";
-import { Search } from "lucide-react";
+import { Search, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ItemIcon } from "../../bar/ItemIcon";
 import { errorMessage } from "../../ipc/backend";
@@ -156,10 +156,10 @@ function CommandTableRow({ row }: { row: CommandRow }) {
               variant="quiet"
               className={styles.launchButton}
               aria-label={`Launch options for ${row.title}`}
-              title="Arguments, environment, administrator rights and presets"
+              title="Launch Options: arguments, environment, administrator rights and presets"
               onClick={() => setLaunching(true)}
             >
-              Launch…
+              <SlidersHorizontal size={14} aria-hidden="true" />
             </Button>
           )}
         </span>
@@ -196,10 +196,7 @@ function CommandTableRow({ row }: { row: CommandRow }) {
   );
 }
 
-/**
- * An alias, edited in place: saved on Enter or when focus leaves, put back with Escape. An
- * empty field removes the alias; the item's own alias shows as the placeholder.
- */
+/** What an application's hotkey does when the app is in front already. */
 const HOTKEY_MODES: readonly { value: HotkeyMode; label: string }[] = [
   { value: "open", label: "Open" },
   { value: "toggle", label: "Toggle" },

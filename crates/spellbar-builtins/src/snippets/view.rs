@@ -83,7 +83,16 @@ impl ViewController for SnippetsView {
                 ],
             });
         }
-        if !items.is_empty() {
+        // The Create rows have nothing to preview; problems and snippets do.
+        let show_detail = !items.is_empty() || !sections.is_empty();
+        if items.is_empty() {
+            // Create is otherwise an action of a snippet's row, so with none to show it
+            // would be out of reach.
+            sections.push(ListSection {
+                title: None,
+                items: vec![create_row()],
+            });
+        } else {
             sections.push(ListSection {
                 title: Some("Snippets".into()),
                 items,
@@ -102,12 +111,15 @@ impl ViewController for SnippetsView {
                 } else {
                     "No Matching Snippets".into()
                 },
-                description: Some("Press ⌘N or Ctrl+N to create one.".into()),
+                description: Some(format!(
+                    "Press {} to create one.",
+                    crate::format::mod_shortcut("N")
+                )),
                 icon: Icon::Glyph {
                     name: "text".into(),
                 },
             }),
-            show_detail: true,
+            show_detail,
             loading: false,
             selected: None,
             pagination: None,
@@ -147,6 +159,16 @@ impl ViewController for SnippetsView {
             _ => self.snippets.perform(&snippet, action_id, &[], context),
         }
     }
+}
+
+/// The row shown when there is no snippet to list: ↵ creates one.
+fn create_row() -> ListItem {
+    ListItem::new(CREATE, "Create Snippet")
+        .with_subtitle("Text to paste, or to expand from a keyword as you type")
+        .with_icon(Icon::Glyph {
+            name: "plus".into(),
+        })
+        .with_action(Action::new(CREATE, "Create Snippet").with_shortcut("mod+n"))
 }
 
 fn problems_title(count: usize) -> String {

@@ -5,7 +5,11 @@
   z-index: 10;
   display: flex;
   flex-direction: column;
-  width: 320px;
+  /* Grows with a long action title ("Paste Sequentially From Here" and its shortcut) up to
+     a limit, past which titles are cut rather than wrapped. */
+  width: max-content;
+  min-width: 320px;
+  max-width: min(440px, calc(100% - 2 * var(--g-space-2)));
   max-height: 340px;
   overflow: hidden;
   border-radius: 12px;
@@ -41,6 +45,17 @@
   color: var(--g-text-primary);
   font-size: var(--g-text-md);
   cursor: default;
+}
+
+.title {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item > :not(.title) {
+  flex: none;
 }
 
 .item[data-selected] {

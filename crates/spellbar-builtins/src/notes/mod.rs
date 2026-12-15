@@ -235,6 +235,32 @@ impl Notes {
         Ok(())
     }
 
+    /// Deletes note `id` when it is still untitled and holds nothing but blank lines, as a
+    /// note window leaves it (it closes or opens another note): a new note nobody wrote in
+    /// leaves nothing behind. Pinned notes stay. Returns whether the note was deleted.
+    pub fn discard_if_empty(&self, id: &str) -> bool {
+        if !library::is_untitled(id) || self.library.is_pinned(id) {
+            return false;
+        }
+        match self.library.get(id) {
+            Ok(file) if file.text.trim().is_empty() => {}
+            _ => return false,
+        }
+        let removed = self.library.delete(id, |path| {
+            std::fs::remove_file(path)
+                .map_err(|error| format!("Could not delete the note: {error}"))
+        });
+        if let Err(error) = removed {
+            log::warn!("could not delete the empty note {id}: {error}");
+            return false;
+        }
+        self.after_change(&Changes {
+            changed: Vec::new(),
+            removed: vec![id.to_owned()],
+        });
+        true
+    }
+
     /// Pins note `id` or unpins it.
     pub fn set_pinned(&self, id: &str, pinned: bool) {
         self.library.set_pinned(id, pinned);
@@ -379,7 +405,7 @@ pub(crate) fn note_actions(pinned: bool) -> Vec<Action> {
         Action::new(actions::COPY_PLAIN, "Copy as Plain Text"),
         Action::new(actions::PIN, if pinned { "Unpin Note" } else { "Pin Note" })
             .with_shortcut("mod+shift+p"),
-        Action::new(actions::REVEAL, "Show in Folder").with_shortcut("mod+shift+o"),
+        Action::new(actions::REVEAL, "Show in Folder").with_shortcut("mod+shift+f"),
         Action::new(actions::TRASH, "Move to Trash")
             .with_shortcut("ctrl+x")
             .destructive(),

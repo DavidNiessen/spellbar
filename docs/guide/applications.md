@@ -36,11 +36,12 @@ hides the app's windows so the same key brings it up and puts it away.
 
 ## Launch options and presets
 
-In Settings › Commands, **Launch…** next to an application sets how it starts: extra
-arguments (quoted like a shell command line), environment variables (`NAME=value`, one per
-line), a working folder and, where the system allows it, administrator rights. Open, the
-app's alias and its hotkey all start it this way. **Add Preset** adds named ways to start it,
-each an **Open with “…”** action in the bar. They are kept in `commands.toml`:
+In Settings › Commands, the **Launch Options** button (sliders) next to an application sets how
+it starts: extra arguments (quoted like a shell command line), environment variables
+(`NAME=value`, one per line), a working folder and, where the system allows it, administrator
+rights. Open, the app's alias and its hotkey all start it this way. **Add Preset** adds named
+ways to start it, each an **Open with “…”** action in the bar. They are kept in
+`commands.toml`:
 
 ```toml
 [commands."apps:firefox.desktop"]

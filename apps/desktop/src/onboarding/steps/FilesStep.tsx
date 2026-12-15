@@ -23,7 +23,7 @@ export function FilesStep({ backend }: StepProps) {
         stays on this computer.
       </StepHeader>
       <div className={styles.card}>
-        <p className={styles.fieldLabel}>Folders to search</p>
+        <p className={styles.fieldLabel}>Folders to Search</p>
         <IndexedFolders folders={folders} removableDefaults />
         {folders.problem && (
           <p className={styles.problem} role="alert">

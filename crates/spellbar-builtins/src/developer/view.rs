@@ -142,7 +142,13 @@ impl ProjectsView {
             .developer
             .roots()
             .iter()
-            .map(|root| display_folder(root, self.developer.home()))
+            .map(
+                |root| match display_folder(root, self.developer.home()).as_str() {
+                    // "No git repositories in ~." reads like a typo.
+                    "~" => "your home folder".to_owned(),
+                    folder => folder.to_owned(),
+                },
+            )
             .collect();
         EmptyView {
             title: "No Projects".into(),
