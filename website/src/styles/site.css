@@ -681,6 +681,9 @@ h1 {
 
 .download {
   display: grid;
+  /* Icon, name, detail, files, button: the files row takes the spare height, so every card's
+     button sits on the same line however long its detail is. */
+  grid-template-rows: auto auto auto 1fr auto;
   gap: 6px;
   justify-items: start;
   height: 100%;
@@ -694,7 +697,7 @@ h1 {
   transition: border-color var(--g-duration-fast) var(--g-ease-out);
 }
 
-.download svg {
+.download > svg {
   color: var(--accent);
 }
 
