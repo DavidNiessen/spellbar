@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Backend } from "../ipc/backend";
@@ -237,5 +237,31 @@ describe("searchPlaceholder", () => {
     expect(searchPlaceholder("Bookmarks")).toBe("Search Bookmarks…");
     expect(searchPlaceholder("Time In…")).toBe("Search Time In…");
     expect(searchPlaceholder("Time In...")).toBe("Search Time In…");
+  });
+
+  it("keeps the first result selected when the window appears under a resting pointer", async () => {
+    const backend = createMockBackend();
+    setup(backend);
+    await waitFor(() => expect(results()).toHaveLength(5));
+    const last = results().at(-1) as HTMLElement;
+    const at = { screenX: 400, screenY: 300 };
+    // A shown window gets moves that go nowhere: they select nothing.
+    fireEvent.pointerMove(last, at);
+    fireEvent.pointerMove(last, at);
+    expect(selectedTitle()).toMatch(/^Terminal/);
+    // A real move does.
+    fireEvent.pointerMove(last, { screenX: 405, screenY: 300 });
+    fireEvent.pointerMove(last, { screenX: 410, screenY: 300 });
+    await waitFor(() => expect(results().at(-1)?.getAttribute("aria-selected")).toBe("true"));
+
+    // Hidden (the window lost the focus) and shown again: the pointer is forgotten.
+    act(() => {
+      window.dispatchEvent(new Event("blur"));
+      backend.show({ reset: true });
+    });
+    await waitFor(() => expect(selectedTitle()).toMatch(/^Terminal/));
+    fireEvent.pointerMove(results().at(-1) as HTMLElement, { screenX: 410, screenY: 300 });
+    fireEvent.pointerMove(results().at(-1) as HTMLElement, { screenX: 410, screenY: 300 });
+    expect(selectedTitle()).toMatch(/^Terminal/);
   });
 });
