@@ -5,7 +5,7 @@
 //! finally `hicolor`, preferring a directory that matches the requested size and otherwise the
 //! closest one, then falls back to `/usr/share/pixmaps`. Parsed `index.theme` files are cached.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -38,10 +38,84 @@ fn system_fonts() -> Arc<usvg::fontdb::Database> {
         .get_or_init(|| {
             let mut fonts = usvg::fontdb::Database::new();
             fonts.load_system_fonts();
+            set_generic_families(&mut fonts);
             log::debug!("loaded {} font faces for SVG icons", fonts.len());
             Arc::new(fonts)
         })
         .clone()
+}
+
+/// Points the generic families (`sans-serif`, `serif`, `monospace`) at fonts this system has.
+///
+/// The font database defaults them to Arial, Times New Roman and Courier New, which most Linux
+/// systems do not install, so `<text font-family="sans-serif">` would draw nothing. Fontconfig
+/// knows the user's choice; without it, the first installed family from a list of common ones
+/// is used.
+fn set_generic_families(fonts: &mut usvg::fontdb::Database) {
+    let installed: HashSet<String> = fonts
+        .faces()
+        .flat_map(|face| face.families.iter().map(|(name, _)| name.clone()))
+        .collect();
+    for (generic, common) in GENERIC_FAMILIES {
+        let family = fontconfig_family(generic)
+            .filter(|name| installed.contains(name))
+            .or_else(|| {
+                common
+                    .iter()
+                    .find(|name| installed.contains(**name))
+                    .map(|name| (*name).to_owned())
+            });
+        let Some(family) = family else { continue };
+        match *generic {
+            "serif" => fonts.set_serif_family(family),
+            "monospace" => fonts.set_monospace_family(family),
+            _ => fonts.set_sans_serif_family(family),
+        }
+    }
+}
+
+/// Generic families and common Linux fonts for each, best first.
+const GENERIC_FAMILIES: &[(&str, &[&str])] = &[
+    (
+        "sans-serif",
+        &[
+            "DejaVu Sans",
+            "Noto Sans",
+            "Liberation Sans",
+            "Cantarell",
+            "FreeSans",
+        ],
+    ),
+    (
+        "serif",
+        &[
+            "DejaVu Serif",
+            "Noto Serif",
+            "Liberation Serif",
+            "FreeSerif",
+        ],
+    ),
+    (
+        "monospace",
+        &[
+            "DejaVu Sans Mono",
+            "Noto Sans Mono",
+            "Liberation Mono",
+            "FreeMono",
+        ],
+    ),
+];
+
+/// The family fontconfig picks for `pattern`, if `fc-match` is installed.
+fn fontconfig_family(pattern: &str) -> Option<String> {
+    let output = Command::new("fc-match")
+        .args(["--format=%{family[0]}", pattern])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let family = String::from_utf8(output.stdout).ok()?.trim().to_owned();
+    (output.status.success() && !family.is_empty()).then_some(family)
 }
 
 /// The font resolver shared by every render; it loads [`system_fonts`] the first time an

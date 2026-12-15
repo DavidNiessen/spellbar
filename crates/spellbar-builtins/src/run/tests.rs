@@ -1,7 +1,5 @@
 use std::sync::Mutex;
 
-use spellbar_core::protocol::{ListView, View};
-
 use super::*;
 
 #[derive(Default)]
@@ -10,6 +8,7 @@ struct Host {
 }
 
 impl Host {
+    #[cfg(unix)]
     fn calls(&self) -> Vec<String> {
         self.calls.lock().expect("lock").clone()
     }
@@ -70,11 +69,20 @@ fn expands_home_and_variables() {
 
 #[test]
 fn classifies_links_paths_and_commands() {
-    let home = Some(Path::new("/home/me"));
-    let fs = |path: &Path| match path.to_str() {
-        Some("/home/me/Documents" | "/home/me/notes.txt") => Some(false),
-        Some("/usr/bin/htop") => Some(true),
-        _ => None,
+    // Absolute paths: Windows ones start with a drive.
+    let root = if cfg!(windows) { "C:" } else { "" };
+    let absolute = |path: &str| PathBuf::from(format!("{root}{path}"));
+    let home = absolute("/home/me");
+    let home = Some(home.as_path());
+    let vars = |name: &str| (name == "HOME").then(|| format!("{root}/home/me"));
+    let fs = |path: &Path| {
+        if path == absolute("/home/me/Documents") || path == absolute("/home/me/notes.txt") {
+            Some(false)
+        } else if path == absolute("/usr/bin/htop") {
+            Some(true)
+        } else {
+            None
+        }
     };
     let target = |line: &str| classify(line, home, &vars, &fs);
     assert_eq!(
@@ -96,147 +104,152 @@ fn classifies_links_paths_and_commands() {
     );
     assert_eq!(
         target("~/Documents"),
-        Target::Path("/home/me/Documents".into())
+        Target::Path(absolute("/home/me/Documents"))
     );
     assert_eq!(
         target("$HOME/notes.txt"),
-        Target::Path("/home/me/notes.txt".into())
+        Target::Path(absolute("/home/me/notes.txt"))
     );
-    assert_eq!(
-        target("/usr/bin/htop"),
-        Target::Command("/usr/bin/htop".into())
-    );
+    let htop = format!("{root}/usr/bin/htop");
+    assert_eq!(target(&htop), Target::Command(htop.clone()));
     assert_eq!(target("ls -la"), Target::Command("ls -la".into()));
     assert_eq!(target("~/missing"), Target::Command("~/missing".into()));
 }
 
-fn render(view: &mut RunView, query: &str) -> ListView {
-    match view.render(query) {
-        View::List(list) => *list,
-        other => panic!("expected a list, got {other:?}"),
-    }
-}
-
-fn rows(list: &ListView) -> Vec<(String, String)> {
-    list.sections
-        .iter()
-        .flat_map(|section| {
-            section
-                .items
-                .iter()
-                .map(|item| (item.id.clone(), item.title.clone()))
-        })
-        .collect()
-}
-
+// The run dialog tests use Unix paths for the fake PATH and home, so they run only there.
 #[cfg(unix)]
-#[test]
-fn the_view_completes_runs_and_remembers() {
-    use std::os::unix::fs::PermissionsExt as _;
-    let dir = tempfile::tempdir().expect("tempdir");
-    let bin = dir.path().join("bin");
-    std::fs::create_dir(&bin).expect("mkdir");
-    for name in ["acme-tool", "acme-other"] {
-        let path = bin.join(name);
-        std::fs::write(&path, "#!/bin/sh\n").expect("write");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+mod view {
+    use spellbar_core::protocol::{ListView, View};
+
+    use super::*;
+
+    fn render(view: &mut RunView, query: &str) -> ListView {
+        match view.render(query) {
+            View::List(list) => *list,
+            other => panic!("expected a list, got {other:?}"),
+        }
     }
-    std::fs::create_dir(dir.path().join("Projects")).expect("mkdir");
-    let host = Arc::new(Host::default());
-    let service =
-        RunService::for_tests(host.clone(), dir.path().to_path_buf(), bin.into_os_string());
-    let mut view = RunView::new(Arc::clone(&service));
 
-    // Nothing typed and nothing ran: the hint.
-    assert!(render(&mut view, "").sections.is_empty());
+    fn rows(list: &ListView) -> Vec<(String, String)> {
+        list.sections
+            .iter()
+            .flat_map(|section| {
+                section
+                    .items
+                    .iter()
+                    .map(|item| (item.id.clone(), item.title.clone()))
+            })
+            .collect()
+    }
 
-    let list = render(&mut view, "acme-t");
-    assert_eq!(
-        rows(&list),
-        [
-            ("line".to_owned(), "acme-t".to_owned()),
-            ("completion:0".to_owned(), "acme-tool".to_owned())
-        ]
-    );
-    // Tab on the typed line completes the only completion.
-    let outcome = view
-        .perform("line", COMPLETE, &ActionContext::default())
-        .expect("completes");
-    assert_eq!(
-        outcome.into_action(),
-        Some(ActionOutcome::SetQuery {
-            query: "acme-tool ".into()
-        })
-    );
-    // Two completions: Tab fills their common start.
-    render(&mut view, "ac");
-    let outcome = view
-        .perform("line", COMPLETE, &ActionContext::default())
-        .expect("completes");
-    assert_eq!(
-        outcome.into_action(),
-        Some(ActionOutcome::SetQuery {
-            query: "acme-".into()
-        })
-    );
-    // Paths relative to home.
-    let list = render(&mut view, "ls ./Pro");
-    assert_eq!(rows(&list)[1].1, "ls ./Projects/");
+    #[test]
+    fn the_view_completes_runs_and_remembers() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let bin = dir.path().join("bin");
+        std::fs::create_dir(&bin).expect("mkdir");
+        for name in ["acme-tool", "acme-other"] {
+            let path = bin.join(name);
+            std::fs::write(&path, "#!/bin/sh\n").expect("write");
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        }
+        std::fs::create_dir(dir.path().join("Projects")).expect("mkdir");
+        let host = Arc::new(Host::default());
+        let service =
+            RunService::for_tests(host.clone(), dir.path().to_path_buf(), bin.into_os_string());
+        let mut view = RunView::new(Arc::clone(&service));
 
-    // Running closes the bar and remembers; a terminal keeps the window.
-    render(&mut view, "echo hi");
-    let outcome = view
-        .perform("line", RUN, &ActionContext::default())
-        .expect("runs");
-    assert_eq!(outcome.into_action(), Some(ActionOutcome::Close));
-    render(&mut view, "htop");
-    view.perform("line", RUN_IN_TERMINAL, &ActionContext::default())
-        .expect("runs in a terminal");
-    render(&mut view, "~/Projects");
-    view.perform("line", OPEN, &ActionContext::default())
-        .expect("opens");
-    assert_eq!(
-        host.calls(),
-        [
-            "run echo hi".to_owned(),
-            "terminal htop".to_owned(),
-            format!("open {}", dir.path().join("Projects").display())
-        ]
-    );
+        // Nothing typed and nothing ran: the hint.
+        assert!(render(&mut view, "").sections.is_empty());
 
-    // A failure is reported and not remembered.
-    render(&mut view, "fail");
-    assert!(
-        view.perform("line", RUN, &ActionContext::default())
-            .is_err()
-    );
+        let list = render(&mut view, "acme-t");
+        assert_eq!(
+            rows(&list),
+            [
+                ("line".to_owned(), "acme-t".to_owned()),
+                ("completion:0".to_owned(), "acme-tool".to_owned())
+            ]
+        );
+        // Tab on the typed line completes the only completion.
+        let outcome = view
+            .perform("line", COMPLETE, &ActionContext::default())
+            .expect("completes");
+        assert_eq!(
+            outcome.into_action(),
+            Some(ActionOutcome::SetQuery {
+                query: "acme-tool ".into()
+            })
+        );
+        // Two completions: Tab fills their common start.
+        render(&mut view, "ac");
+        let outcome = view
+            .perform("line", COMPLETE, &ActionContext::default())
+            .expect("completes");
+        assert_eq!(
+            outcome.into_action(),
+            Some(ActionOutcome::SetQuery {
+                query: "acme-".into()
+            })
+        );
+        // Paths relative to home.
+        let list = render(&mut view, "ls ./Pro");
+        assert_eq!(rows(&list)[1].1, "ls ./Projects/");
 
-    let list = render(&mut view, "");
-    assert_eq!(
-        rows(&list)
-            .into_iter()
-            .map(|(_, title)| title)
-            .collect::<Vec<_>>(),
-        ["~/Projects", "htop", "echo hi"]
-    );
-    // History is searched and can be edited or forgotten.
-    let list = render(&mut view, "ech");
-    assert_eq!(
-        rows(&list)[1],
-        ("history:0".to_owned(), "echo hi".to_owned())
-    );
-    let outcome = view
-        .perform("history:0", COMPLETE, &ActionContext::default())
-        .expect("edits");
-    assert_eq!(
-        outcome.into_action(),
-        Some(ActionOutcome::SetQuery {
-            query: "echo hi".into()
-        })
-    );
-    view.perform("history:0", FORGET, &ActionContext::default())
-        .expect("forgets");
-    assert_eq!(service.history().commands(), ["~/Projects", "htop"]);
+        // Running closes the bar and remembers; a terminal keeps the window.
+        render(&mut view, "echo hi");
+        let outcome = view
+            .perform("line", RUN, &ActionContext::default())
+            .expect("runs");
+        assert_eq!(outcome.into_action(), Some(ActionOutcome::Close));
+        render(&mut view, "htop");
+        view.perform("line", RUN_IN_TERMINAL, &ActionContext::default())
+            .expect("runs in a terminal");
+        render(&mut view, "~/Projects");
+        view.perform("line", OPEN, &ActionContext::default())
+            .expect("opens");
+        assert_eq!(
+            host.calls(),
+            [
+                "run echo hi".to_owned(),
+                "terminal htop".to_owned(),
+                format!("open {}", dir.path().join("Projects").display())
+            ]
+        );
+
+        // A failure is reported and not remembered.
+        render(&mut view, "fail");
+        assert!(
+            view.perform("line", RUN, &ActionContext::default())
+                .is_err()
+        );
+
+        let list = render(&mut view, "");
+        assert_eq!(
+            rows(&list)
+                .into_iter()
+                .map(|(_, title)| title)
+                .collect::<Vec<_>>(),
+            ["~/Projects", "htop", "echo hi"]
+        );
+        // History is searched and can be edited or forgotten.
+        let list = render(&mut view, "ech");
+        assert_eq!(
+            rows(&list)[1],
+            ("history:0".to_owned(), "echo hi".to_owned())
+        );
+        let outcome = view
+            .perform("history:0", COMPLETE, &ActionContext::default())
+            .expect("edits");
+        assert_eq!(
+            outcome.into_action(),
+            Some(ActionOutcome::SetQuery {
+                query: "echo hi".into()
+            })
+        );
+        view.perform("history:0", FORGET, &ActionContext::default())
+            .expect("forgets");
+        assert_eq!(service.history().commands(), ["~/Projects", "htop"]);
+    }
 }
 
 #[test]

@@ -34,14 +34,18 @@ export interface ErrorEvent extends WebSocketEvent {
   message: string;
 }
 
-interface EventMap {
+/** The events a {@link WebSocket} sends, by type. */
+export interface WebSocketEventMap {
   open: WebSocketEvent;
   message: MessageEvent;
   error: ErrorEvent;
   close: CloseEvent;
 }
 
-type Listener<K extends keyof EventMap> = (event: EventMap[K]) => void;
+/** A function that receives one kind of {@link WebSocket} event. */
+export type WebSocketListener<K extends keyof WebSocketEventMap> = (
+  event: WebSocketEventMap[K],
+) => void;
 
 interface Received {
   events: (
@@ -73,13 +77,13 @@ export class WebSocket {
   /** Bytes given to `send` that the app has not taken yet. */
   bufferedAmount = 0;
 
-  onopen: Listener<"open"> | null = null;
-  onmessage: Listener<"message"> | null = null;
-  onerror: Listener<"error"> | null = null;
-  onclose: Listener<"close"> | null = null;
+  onopen: WebSocketListener<"open"> | null = null;
+  onmessage: WebSocketListener<"message"> | null = null;
+  onerror: WebSocketListener<"error"> | null = null;
+  onclose: WebSocketListener<"close"> | null = null;
 
   #id: number | null = null;
-  #listeners: { [K in keyof EventMap]: Set<Listener<K>> } = {
+  #listeners: { [K in keyof WebSocketEventMap]: Set<WebSocketListener<K>> } = {
     open: new Set(),
     message: new Set(),
     error: new Set(),
@@ -95,16 +99,22 @@ export class WebSocket {
     void this.#connect(list);
   }
 
-  addEventListener<K extends keyof EventMap>(type: K, listener: Listener<K>): void {
+  addEventListener<K extends keyof WebSocketEventMap>(
+    type: K,
+    listener: WebSocketListener<K>,
+  ): void {
     this.#listeners[type].add(listener);
   }
 
-  removeEventListener<K extends keyof EventMap>(type: K, listener: Listener<K>): void {
+  removeEventListener<K extends keyof WebSocketEventMap>(
+    type: K,
+    listener: WebSocketListener<K>,
+  ): void {
     this.#listeners[type].delete(listener);
   }
 
-  #emit<K extends keyof EventMap>(type: K, event: EventMap[K]): void {
-    const handler = this[`on${type}`] as Listener<K> | null;
+  #emit<K extends keyof WebSocketEventMap>(type: K, event: WebSocketEventMap[K]): void {
+    const handler = this[`on${type}`] as WebSocketListener<K> | null;
     for (const listener of [...(handler ? [handler] : []), ...this.#listeners[type]]) {
       try {
         listener(event);

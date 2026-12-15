@@ -388,10 +388,12 @@ fn resolve_location(base: &str, location: &str) -> String {
             None => location.to_owned(),
         }
     } else {
-        Path::new(base)
-            .parent()
-            .unwrap_or_else(|| Path::new(base))
-            .join(location)
+        // Catalogues write locations with `/`; the path gets the system's separators.
+        let folder = Path::new(base).parent().unwrap_or_else(|| Path::new(base));
+        location
+            .split('/')
+            .filter(|part| !part.is_empty() && *part != ".")
+            .fold(folder.to_path_buf(), |path, part| path.join(part))
             .to_string_lossy()
             .into_owned()
     }

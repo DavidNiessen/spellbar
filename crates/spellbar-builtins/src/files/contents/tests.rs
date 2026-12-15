@@ -167,7 +167,10 @@ fn content_queries_are_claimed_and_answered_later() {
     // The file that no longer exists is left out.
     assert_eq!(titles(&items), ["old.txt", "budget review.pdf"]);
     assert_eq!(items[0].subtitle.as_deref(), Some("the marmalade budget"));
-    assert_eq!(items[1].subtitle.as_deref(), Some("~/Reports"));
+    assert_eq!(
+        items[1].subtitle.as_deref(),
+        Some(format!("~{}Reports", std::path::MAIN_SEPARATOR).as_str())
+    );
     assert!(items[0].id.to_string().starts_with("contents:"));
 
     // Name filters apply to what the index found.

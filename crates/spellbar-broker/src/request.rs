@@ -229,29 +229,67 @@ mod tests {
         assert!(covers(&any, &network("anything.test", Some(1)), home));
     }
 
+    /// An absolute path from a Unix-style one: on Windows absolute paths start with a drive.
+    fn absolute(path: &str) -> String {
+        if cfg!(windows) {
+            format!("C:{path}")
+        } else {
+            path.to_owned()
+        }
+    }
+
     #[test]
     fn files() {
         let caps = capabilities(json!({
-            "fs.read": ["~/Documents/**/*.md", "/etc/hosts"],
+            "fs.read": ["~/Documents/**/*.md", absolute("/etc/hosts")],
             "fs.write": ["~/Notes/*"]
         }));
-        let home = Path::new("/home/ada");
-        let read = |path: &str| covers(&caps, &Request::FsRead(path.into()), home);
-        let write = |path: &str| covers(&caps, &Request::FsWrite(path.into()), home);
+        let home = absolute("/home/ada");
+        let home = Path::new(&home);
+        let read = |path: &str| covers(&caps, &Request::FsRead(absolute(path).into()), home);
+        let write = |path: &str| covers(&caps, &Request::FsWrite(absolute(path).into()), home);
         assert!(read("/home/ada/Documents/a.md"));
         assert!(read("/home/ada/Documents/deep/er/b.md"));
         assert!(read("/home/ada/Documents/./c.md"));
         assert!(!read("/home/ada/Documents/a.txt"));
         assert!(!read("/home/ada/Documents/../.ssh/id.md"));
-        assert!(!read("Documents/a.md"));
+        assert!(!covers(
+            &caps,
+            &Request::FsRead("Documents/a.md".into()),
+            home
+        ));
         assert!(read("/etc/hosts"));
         assert!(!read("/etc/passwd"));
         assert!(write("/home/ada/Notes/today.txt"));
         assert!(!write("/home/ada/Notes/sub/today.txt"));
         assert!(!write("/home/ada/Documents/a.md"));
         let all = capabilities(json!({ "fs.read": ["~"] }));
-        assert!(covers(&all, &Request::FsRead("/home/ada/x/y".into()), home));
-        assert!(!covers(&all, &Request::FsRead("/home/bob/x".into()), home));
+        assert!(read_with(&all, "/home/ada/x/y", home));
+        assert!(!read_with(&all, "/home/bob/x", home));
+    }
+
+    fn read_with(caps: &Capabilities, path: &str, home: &Path) -> bool {
+        covers(caps, &Request::FsRead(absolute(path).into()), home)
+    }
+
+    /// Windows paths use either separator, in the request and in the home folder.
+    #[cfg(windows)]
+    #[test]
+    fn windows_paths() {
+        let caps = capabilities(json!({ "fs.read": ["~/Documents/**/*.md"] }));
+        let home = Path::new(r"C:\Users\ada");
+        assert!(read_with(&caps, r"\Users\ada\Documents\a.md", home));
+        assert!(covers(
+            &caps,
+            &Request::FsRead(r"C:/Users/ada/Documents/deep/b.md".into()),
+            home
+        ));
+        assert!(!read_with(&caps, r"\Users\ada\Documents\..\a.md", home));
+        assert!(!covers(
+            &caps,
+            &Request::FsRead(r"\Users\ada\Documents\a.md".into()),
+            home
+        ));
     }
 
     #[test]

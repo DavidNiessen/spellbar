@@ -712,7 +712,7 @@ hotkey = "F1"
 fn per_os_overrides_win_on_their_system() {
     let mac = SettingsFile::parse_for(OVERRIDES, "macos").expect("parses");
     assert_eq!(mac.os(), "macos");
-    assert_eq!(mac.settings().bar.hotkey, "Super+Space");
+    assert_eq!(mac.settings().bar.hotkey, canonical("Super+Space"));
     assert!(!mac.settings().bar.compact);
     assert_eq!(mac.settings().clipboard.max_items, 500);
     assert_eq!(
@@ -757,11 +757,14 @@ fn edits_go_where_the_value_comes_from() {
         .expect("saved");
     let text = mac.to_text();
     assert!(
-        text.contains("[os.macos.bar]\nhotkey = \"Shift+Super+Space\" # the Mac way"),
+        text.contains(&format!(
+            "[os.macos.bar]\nhotkey = \"{}\" # the Mac way",
+            canonical("Shift+Super+Space")
+        )),
         "{text}"
     );
     assert!(text.contains("[bar]\nhotkey = \"Alt+Space\""), "{text}");
-    assert_eq!(mac.settings().bar.hotkey, "Shift+Super+Space");
+    assert_eq!(mac.settings().bar.hotkey, canonical("Shift+Super+Space"));
 
     // Not overridden on macOS: the shared table changes.
     mac.apply(&SettingChange::CompactBar(true)).expect("saved");

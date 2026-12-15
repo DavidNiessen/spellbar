@@ -251,7 +251,8 @@ impl RunService {
         })
     }
 
-    #[cfg(test)]
+    // The tests that build a run dialog with a fake PATH and home use Unix paths.
+    #[cfg(all(test, unix))]
     fn for_tests(host: Arc<dyn RunHost>, home: PathBuf, path_var: std::ffi::OsString) -> Arc<Self> {
         Arc::new(Self {
             host,

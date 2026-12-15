@@ -689,6 +689,44 @@ fn a_memory_bomb_is_contained() {
 }
 
 #[test]
+fn running_out_in_small_steps_is_running_out_too() {
+    // Small allocations use up the last bytes, so QuickJS cannot even make its "out of
+    // memory" error and throws `null` instead.
+    let (host, _) = host();
+    let bomb = "
+        export default () => {
+            const hoard = [];
+            for (;;) hoard.push({ n: hoard.length });
+        };
+    ";
+    let outcome = run_with(
+        &host,
+        "test.crumbs",
+        CommandMode::NoView,
+        bomb,
+        Limits {
+            memory_bytes: 16 * 1024 * 1024,
+            slice_ms: 10_000,
+            timeout_ms: 10_000,
+            ..Limits::default()
+        },
+    );
+    assert_eq!(
+        failure(&outcome).0,
+        RunErrorKind::OutOfMemory,
+        "{outcome:?}"
+    );
+    // A plugin that throws `null` itself has not run out of anything.
+    let outcome = run(
+        &host,
+        "test.null",
+        CommandMode::NoView,
+        "export default () => { throw null; };",
+    );
+    assert_eq!(failure(&outcome).0, RunErrorKind::Exception, "{outcome:?}");
+}
+
+#[test]
 fn deep_recursion_hits_the_stack_limit() {
     let (host, _) = host();
     let outcome = run(

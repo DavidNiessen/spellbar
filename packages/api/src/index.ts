@@ -110,6 +110,8 @@ export {
   type MessageEvent,
   WebSocket,
   type WebSocketEvent,
+  type WebSocketEventMap,
+  type WebSocketListener,
 } from "./websocket";
 export {
   type ChartProps,

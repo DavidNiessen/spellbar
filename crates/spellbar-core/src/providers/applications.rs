@@ -409,12 +409,18 @@ mod tests {
 
     use super::*;
 
+    /// An absolute path, so the app can be revealed: Windows ones start with a drive.
+    fn app_path(id: &str) -> PathBuf {
+        let drive = if cfg!(windows) { "C:" } else { "" };
+        PathBuf::from(format!("{drive}/usr/share/applications/{id}"))
+    }
+
     fn entry(id: &str, name: &str, kind: AppKind) -> AppEntry {
         AppEntry {
             id: AppId::new(id),
             name: name.into(),
             keywords: vec!["Shell".into()],
-            path: PathBuf::from(format!("/usr/share/applications/{id}")),
+            path: app_path(id),
             kind,
             description: Some("Use the command line".into()),
             icon: IconRef::None,
@@ -578,7 +584,7 @@ mod tests {
                 .expect("copy")
                 .into_action(),
             Some(ActionOutcome::CopyText {
-                text: "/usr/share/applications/term.desktop".into()
+                text: app_path("term.desktop").display().to_string()
             })
         );
         assert!(provider.entry(&item.id).is_some());

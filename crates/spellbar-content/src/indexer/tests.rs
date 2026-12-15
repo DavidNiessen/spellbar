@@ -163,6 +163,20 @@ fn indexes_follows_changes_and_searches() {
         )
         .expect("search");
     assert_eq!(in_deep.len(), 1);
+    // However the folder is written: with the other separator or a trailing one.
+    for folder in ["docs/deep/", "docs\\deep"] {
+        let folder = fx.root.join(folder);
+        if folder.is_dir() {
+            let query = ContentQuery {
+                words: vec!["marmalade".into()],
+                folders: vec![folder],
+                limit: 10,
+                ..ContentQuery::default()
+            };
+            let found = index.search(&query, &Cancel::new()).expect("search");
+            assert_eq!(found.len(), 1, "{query:?}");
+        }
+    }
 
     // A change to a file's contents, a new file and a removed one.
     std::thread::sleep(Duration::from_millis(1100));

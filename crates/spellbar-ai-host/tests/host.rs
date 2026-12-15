@@ -57,14 +57,25 @@ fn start(host: &AiHost, request: GenerateRequest) -> (u64, Receiver<StreamEvent>
     (call, received)
 }
 
+/// How long a test waits for the sidecar before calling it hung. Calls start the sidecar
+/// when none runs, so the first event of a call waits for the process to start and set up
+/// its inference backends: on macOS that is Metal, which on a shared CI machine with several
+/// sidecars starting at once takes tens of seconds.
+const PATIENCE: Duration = Duration::from_mins(2);
+
+/// Waits for the first token of a call.
+fn first_token(events: &Receiver<StreamEvent>) {
+    match events.recv_timeout(PATIENCE).expect("a token") {
+        StreamEvent::Token(_) => {}
+        StreamEvent::Done(outcome) => panic!("expected a token first, got {outcome:?}"),
+    }
+}
+
 /// Waits for the end of a call: the text and the outcome.
 fn collect(events: &Receiver<StreamEvent>) -> (String, Outcome) {
     let mut text = String::new();
     loop {
-        match events
-            .recv_timeout(Duration::from_mins(2))
-            .expect("an event")
-        {
+        match events.recv_timeout(PATIENCE).expect("an event") {
             StreamEvent::Token(token) => text.push_str(&token),
             StreamEvent::Done(outcome) => return (text, outcome),
         }
@@ -195,12 +206,7 @@ fn scripted_models_answer_and_can_be_cancelled() {
     ));
 
     let (call, events) = start(&host, request(&model, "Talk", 100));
-    let StreamEvent::Token(_) = events
-        .recv_timeout(Duration::from_secs(10))
-        .expect("a token")
-    else {
-        panic!("expected a token first");
-    };
+    first_token(&events);
     host.cancel(call);
     let (text, outcome) = collect(&events);
     assert!(text.len() < "Hello there, this is a longer answer that takes a while.".len());
@@ -222,9 +228,7 @@ fn a_crash_fails_the_call_in_flight_and_the_next_call_restarts() {
     let model = scripted(dir.path(), 50);
     let host = host();
     let (_, events) = start(&host, request(&model, "Talk", 100));
-    events
-        .recv_timeout(Duration::from_secs(10))
-        .expect("a token");
+    first_token(&events);
     // What a crash in native code looks like from outside: the process is gone.
     host.stop();
     let (_, outcome) = collect(&events);
