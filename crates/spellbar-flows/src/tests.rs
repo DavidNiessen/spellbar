@@ -656,3 +656,31 @@ fn the_clean_links_example_drops_every_tracking_parameter() {
         assert_eq!(outcome.output, clean, "{link}");
     }
 }
+
+#[test]
+fn input_is_the_previous_steps_output() {
+    let plan = plan(
+        r#"
+name = "Ticket"
+[[steps]]
+type = "template"
+text = "https://tickets.example.com/{{input}}"
+
+[[steps]]
+type = "template"
+text = "{{input}} ({{trigger.text}})"
+"#,
+    );
+    let outcome = run_plan(
+        &plan,
+        &Start {
+            input: "TICKET-42".into(),
+            ..Start::default()
+        },
+        &TestHost::default(),
+    );
+    assert_eq!(
+        outcome.output,
+        "https://tickets.example.com/TICKET-42 (TICKET-42)"
+    );
+}

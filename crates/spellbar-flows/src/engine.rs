@@ -609,6 +609,8 @@ pub fn run(
         steps.push(record);
         run.vars
             .insert(format!("steps.{}", step.id), output.clone());
+        // `{{input}}` and `{{output}}` are both the previous step's output.
+        run.vars.insert("input".to_owned(), output.clone());
         run.vars.insert("output".to_owned(), output);
         match step_status {
             StepStatus::Stopped => {
