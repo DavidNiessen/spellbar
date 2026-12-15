@@ -28,6 +28,9 @@ spellbar-config.workspace = true
 sysinfo = { workspace = true, features = ["disk", "system"] }
 specta = { workspace = true, optional = true }
 
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Storage_FileSystem"] }
+
 [dev-dependencies]
 tempfile.workspace = true
 
