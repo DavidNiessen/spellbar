@@ -281,7 +281,7 @@ fn projects_open_in_the_editor_and_terminal() {
     developer.scan();
     let rendered = list(&mut view);
     assert!(!rendered.loading);
-    let app_path = home.path().join("code/app");
+    let app_path = home.path().join("code").join("app");
     let app = rendered.sections[0]
         .items
         .iter()
@@ -380,7 +380,7 @@ fn an_empty_scan_says_where_it_looked() {
 fn ssh_hosts_connect_in_the_terminal() {
     let home = tempfile::tempdir().expect("home");
     fs::create_dir(home.path().join(".ssh")).expect(".ssh");
-    let config = home.path().join(".ssh/config");
+    let config = home.path().join(".ssh").join("config");
     fs::write(
         &config,
         "Host web\n  HostName web.example.com\n  User deploy\n  ProxyJump bastion\nHost bastion\n  HostName 10.0.0.1\n",

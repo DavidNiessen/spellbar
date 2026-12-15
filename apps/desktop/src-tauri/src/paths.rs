@@ -168,6 +168,15 @@ mod tests {
 
     use super::*;
 
+    /// An absolute path from a Unix-style one: on Windows absolute paths start with a drive.
+    fn absolute(path: &str) -> PathBuf {
+        PathBuf::from(if cfg!(windows) {
+            format!("C:{path}")
+        } else {
+            path.to_owned()
+        })
+    }
+
     fn folders_with(variables: &[(&str, &str)], data_dir: &Path) -> Folders {
         let variables: HashMap<String, OsString> = variables
             .iter()
@@ -175,9 +184,9 @@ mod tests {
             .collect();
         resolve(
             &|name| variables.get(name).cloned(),
-            Some(PathBuf::from("/os/config/app")),
+            Some(absolute("/os/config/app")),
             Some(data_dir.to_path_buf()),
-            Some(Path::new("/home/ada")),
+            Some(&absolute("/home/ada")),
         )
     }
 
@@ -186,7 +195,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let data = dir.path();
         let folders = folders_with(&[], data);
-        assert_eq!(folders.config, Path::new("/os/config/app"));
+        assert_eq!(folders.config, absolute("/os/config/app"));
         assert_eq!(folders.config_source, ConfigSource::Default);
 
         std::fs::write(
@@ -195,16 +204,20 @@ mod tests {
         )
         .expect("written");
         let folders = folders_with(&[], data);
-        assert_eq!(folders.config, Path::new("/home/ada/Sync/Spellbar"));
+        assert_eq!(folders.config, absolute("/home/ada/Sync/Spellbar"));
         assert_eq!(folders.config_source, ConfigSource::Chosen);
 
-        let folders = folders_with(&[(CONFIG_DIR_VARIABLE, "/tmp/config")], data);
-        assert_eq!(folders.config, Path::new("/tmp/config"));
+        let config = absolute("/tmp/config");
+        let folders = folders_with(
+            &[(CONFIG_DIR_VARIABLE, config.to_str().expect("text"))],
+            data,
+        );
+        assert_eq!(folders.config, config);
         assert_eq!(folders.config_source, ConfigSource::Environment);
 
         // A data folder from the variable is where the chosen folder is looked up.
         let folders = folders_with(&[(DATA_DIR_VARIABLE, "~/data")], data);
-        assert_eq!(folders.data, Path::new("/home/ada/data"));
+        assert_eq!(folders.data, absolute("/home/ada/data"));
         assert_eq!(folders.config_source, ConfigSource::Default);
 
         // Relative paths and empty values are ignored.

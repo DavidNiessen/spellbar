@@ -210,6 +210,14 @@ mod tests {
         recorder
             .watch(root.path(), RecursiveMode::Recursive)
             .expect("watch");
+        // macOS may still deliver the entry's creation, from just before watching started:
+        // let that settle first.
+        for _ in 0..5 {
+            if rescans.recv_timeout(DEBOUNCE * 3).is_err() {
+                break;
+            }
+        }
+        events.try_iter().for_each(drop);
 
         // What a rescan does to every entry; reacting to it would rescan forever.
         for _ in 0..5 {

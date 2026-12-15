@@ -436,10 +436,7 @@ fn folders_are_added_to_the_config_file_and_removed_again() {
         config.starts_with("# Folders with script commands."),
         "{config}"
     );
-    assert!(
-        config.contains(&format!("\"{}\"", extra.display())),
-        "{config}"
-    );
+    assert!(config.contains(&extra.display().to_string()), "{config}");
     assert!(
         fixture
             .scripts

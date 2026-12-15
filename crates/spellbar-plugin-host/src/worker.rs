@@ -29,6 +29,7 @@ use spellbar_plugin::ipc::{
     RunOutcome, ToApp,
 };
 
+use crate::memory::{Meter, Metered};
 use crate::{Outbox, Replies, Waiting};
 
 /// The modules plugins may import, all provided by the SDK runtime.
@@ -177,6 +178,8 @@ struct Budget {
     /// When the whole call must be done.
     deadline: Cell<Option<Instant>>,
     tripped: Cell<Trip>,
+    /// The runtime's memory, which its allocator meters.
+    memory: Rc<Meter>,
 }
 
 impl Budget {
@@ -186,6 +189,7 @@ impl Budget {
             slice: Cell::new(Duration::ZERO),
             deadline: Cell::new(None),
             tripped: Cell::new(Trip::None),
+            memory: Rc::default(),
         }
     }
 
@@ -196,6 +200,7 @@ impl Budget {
         self.deadline
             .set(Some(now + Duration::from_millis(limits.timeout_ms)));
         self.tripped.set(Trip::None);
+        self.memory.begin();
     }
 
     fn end(&self) {
@@ -391,8 +396,9 @@ impl PluginThread {
     fn engine(&mut self, limits: &Limits) -> Result<(), RunError> {
         let memory = usize::try_from(limits.memory_bytes).unwrap_or(usize::MAX);
         let stack = usize::try_from(limits.stack_bytes.min(MAX_JS_STACK_BYTES)).unwrap_or(0);
+        // The allocator keeps the limit, not QuickJS (see `crate::memory`).
+        self.budget.memory.set_limit(memory);
         if let Some(engine) = &self.engine {
-            engine.runtime.set_memory_limit(memory);
             engine.runtime.set_max_stack_size(stack);
         } else {
             let engine = self.create_engine(memory, stack).map_err(|error| {
@@ -407,8 +413,8 @@ impl PluginThread {
     }
 
     fn create_engine(&self, memory: usize, stack: usize) -> rquickjs::Result<Engine> {
-        let runtime = Runtime::new()?;
-        runtime.set_memory_limit(memory);
+        self.budget.memory.set_limit(memory);
+        let runtime = Runtime::new_with_alloc(Metered(Rc::clone(&self.budget.memory)))?;
         runtime.set_max_stack_size(stack);
         let budget = Rc::clone(&self.budget);
         runtime.set_interrupt_handler(Some(Box::new(move || budget.exceeded())));
@@ -899,6 +905,13 @@ fn caught(ctx: &Ctx<'_>, error: rquickjs::Error, budget: &Budget, limits: &Limit
             ),
         )
     };
+    // However QuickJS reported it: an error, or `null` when not even that fit.
+    if budget.memory.refused() {
+        if matches!(error, rquickjs::Error::Exception) {
+            drop(ctx.catch());
+        }
+        return out_of_memory();
+    }
     match error {
         rquickjs::Error::Allocation => out_of_memory(),
         rquickjs::Error::WouldBlock => RunError::new(

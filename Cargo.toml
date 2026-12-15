@@ -119,7 +119,7 @@ semver = { version = "1.0.28", features = ["serde"] }
 regex = "1.13"
 globset = "0.4.16"
 serde_path_to_error = "0.1.20"
-rquickjs = { version = "0.15", default-features = false, features = ["std", "loader"] }
+rquickjs = { version = "0.15", default-features = false, features = ["std", "loader", "allocator"] }
 jsonschema = { version = "0.65", default-features = false }
 gix = { version = "0.91", default-features = false, features = ["sha1", "revision", "blocking-http-transport-reqwest"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "blocking"] }

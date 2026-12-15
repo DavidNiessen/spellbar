@@ -78,8 +78,11 @@ pub fn write(path: &Path, files: &Tree, mut manifest: Manifest) -> Result<Manife
     let mut buffer = io::Cursor::new(Vec::new());
     {
         let mut zip = zip::ZipWriter::new(&mut buffer);
-        let options =
-            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        // Entries carry Unix permissions, so a script stays executable on every system,
+        // also in an archive made on Windows (where the default is DOS attributes).
+        let options = SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated)
+            .system(zip::System::Unix);
         zip.start_file(MANIFEST, options)?;
         zip.write_all(
             &serde_json::to_vec_pretty(&manifest)
