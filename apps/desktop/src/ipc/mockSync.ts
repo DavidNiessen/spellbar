@@ -399,6 +399,7 @@ export function createMockSync(wait: () => Promise<void>): Pick<
           { kind: "workflow", id: "standup" },
         ],
         changed: [{ kind: "snippet", id: "sig" }],
+        restored: [{ kind: "workflow", id: "standup" }],
       };
     },
     async removePack(name) {

@@ -60,7 +60,8 @@ before every pack change.
 Packs are checked for new commits once a day, or with **Check for Updates**. **Review
 Update…** shows the same preview; turn on automatic updates to install updates that need no
 decision. **Remove…** takes away only the items the pack installed, and keeps the ones you
-changed unless you ask.
+changed unless you ask. An item of yours that the pack replaced comes back as you had it, and
+so does one an update drops.
 
 To share your own, **Make a Pack…** picks items and a folder, writes them with a
 `spellbar-pack.json` (described by

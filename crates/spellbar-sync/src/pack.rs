@@ -17,7 +17,10 @@
 //! - an update replaces owned items the user left alone; one the user changed since is a
 //!   conflict;
 //! - removing the pack deletes the owned items the user left alone, and keeps changed ones
-//!   unless asked to remove them too.
+//!   unless asked to remove them too;
+//! - an item the pack replaced (one the user or another pack had with the same ID) keeps its
+//!   version from before the install in the record, and removing the pack, or an update that
+//!   drops the item, puts that version back instead of deleting it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -483,6 +486,86 @@ pub struct OwnedItem {
     pub id: String,
     /// Its fingerprint as installed, to tell whether the user changed it since.
     pub fingerprint: String,
+    /// The item that had this ID before the pack replaced it, put back when the pack (or
+    /// this item of it) is removed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Before>,
+}
+
+/// What an item held before a pack replaced it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Before {
+    /// A list entry, as a one-entry TOML list (`[[entry]]`).
+    Entry(String),
+    /// A file's text.
+    Text(String),
+    /// A file that is not text, as hexadecimal bytes.
+    Hex(String),
+}
+
+impl Before {
+    fn of(item: &Item) -> Self {
+        match &item.content {
+            Content::Entry(table) => Self::Entry(entry_text(table)),
+            Content::File(file) => match file.as_text() {
+                Some(text) => Self::Text(text.to_owned()),
+                None => Self::Hex(file.bytes.iter().fold(String::new(), |mut out, byte| {
+                    use std::fmt::Write as _;
+                    let _ = write!(out, "{byte:02x}");
+                    out
+                })),
+            },
+        }
+    }
+
+    /// The item it describes, under `key`.
+    fn item(&self, key: &ItemKey) -> Result<Item, PackError> {
+        let broken = || {
+            PackError(format!(
+                "{PACKS_FILE}: the saved copy of {} is damaged",
+                key.id
+            ))
+        };
+        let content = match self {
+            Self::Entry(text) => {
+                let document = text.parse::<DocumentMut>().map_err(|_| broken())?;
+                let table = document
+                    .get("entry")
+                    .and_then(TomlItem::as_array_of_tables)
+                    .and_then(|list| list.get(0))
+                    .ok_or_else(broken)?;
+                Content::Entry(table.clone())
+            }
+            Self::Text(text) => Content::File(File {
+                bytes: text.clone().into_bytes(),
+                executable: key.kind == PackItemKind::Script,
+            }),
+            Self::Hex(hex) => {
+                let bytes = (0..hex.len())
+                    .step_by(2)
+                    .map(|at| {
+                        hex.get(at..at + 2)
+                            .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+                    })
+                    .collect::<Option<Vec<u8>>>()
+                    .ok_or_else(broken)?;
+                Content::File(File {
+                    bytes,
+                    executable: key.kind == PackItemKind::Script,
+                })
+            }
+        };
+        let name = match &content {
+            Content::Entry(table) => list::string(table, "name").unwrap_or(&key.id).to_owned(),
+            Content::File(_) => key.id.clone(),
+        };
+        Ok(Item {
+            key: key.clone(),
+            name,
+            content,
+        })
+    }
 }
 
 /// An installed pack.
@@ -771,8 +854,17 @@ pub fn install(
         .iter()
         .position(|record| record.name == plan.manifest.name)
         .map(|index| records.remove(index));
+    let previously_owned = |key: &ItemKey| {
+        previous.as_ref().and_then(|record| {
+            record
+                .items
+                .iter()
+                .find(|owned| owned.kind == key.kind && owned.id == key.id)
+        })
+    };
+    let (local, _) = read_items(&Folder(config_dir))?;
     let mut owned: Vec<OwnedItem> = Vec::new();
-    let mut writes: Vec<&Item> = Vec::new();
+    let mut writes: Vec<Item> = Vec::new();
     let mut removals: Vec<ItemKey> = Vec::new();
     for planned in &plan.items {
         let chosen = planned.conflict.is_none() || replace.contains(&planned.key);
@@ -780,34 +872,45 @@ pub fn install(
         match (planned.action, incoming) {
             (PlanAction::Remove, _) => {
                 if chosen {
-                    removals.push(planned.key.clone());
+                    // The item the pack replaced comes back; otherwise it goes.
+                    match previously_owned(&planned.key).and_then(|owned| owned.before.as_ref()) {
+                        Some(before) => writes.push(before.item(&planned.key)?),
+                        None => removals.push(planned.key.clone()),
+                    }
                 }
             }
             (_, Some(item)) => {
                 if chosen {
                     if planned.action != PlanAction::Unchanged {
-                        writes.push(item);
+                        writes.push(item.clone());
                     }
+                    // What the pack replaces is kept to put back on removal: from the
+                    // earlier record when the pack owned the item already, else the
+                    // user's (or another pack's) item it replaces now.
+                    let before = match previously_owned(&item.key) {
+                        Some(earlier) => earlier.before.clone(),
+                        None => local
+                            .iter()
+                            .find(|mine| mine.key == item.key)
+                            .map(Before::of),
+                    };
                     owned.push(OwnedItem {
                         kind: item.key.kind,
                         id: item.key.id.clone(),
                         fingerprint: item.fingerprint(),
+                        before,
                     });
                 } else if let Some(ItemConflict::ChangedLocally) = planned.conflict
-                    && let Some(before) = previous.as_ref().and_then(|record| {
-                        record
-                            .items
-                            .iter()
-                            .find(|owned| owned.kind == item.key.kind && owned.id == item.key.id)
-                    })
+                    && let Some(earlier) = previously_owned(&item.key)
                 {
                     // Kept as the user changed it: still the pack's, and still changed.
-                    owned.push(before.clone());
+                    owned.push(earlier.clone());
                 }
             }
             (_, None) => {}
         }
     }
+    let writes: Vec<&Item> = writes.iter().collect();
     write_items(config_dir, &writes, &removals)?;
     let record = PackRecord {
         name: plan.manifest.name.clone(),
@@ -850,6 +953,9 @@ pub struct RemovalPlan {
     pub removed: Vec<ItemKey>,
     /// Items the user changed since they were installed: they stay unless asked.
     pub changed: Vec<ItemKey>,
+    /// Items of `removed` and `changed` the pack had replaced: instead of going, they
+    /// return to the version from before the pack.
+    pub restored: Vec<ItemKey>,
 }
 
 /// Previews removing the pack `name`.
@@ -866,23 +972,31 @@ pub fn removal(config_dir: &Path, name: &str) -> Result<RemovalPlan, PackError> 
     let mut plan = RemovalPlan {
         removed: Vec::new(),
         changed: Vec::new(),
+        restored: Vec::new(),
     };
     for owned in &record.items {
         let key = ItemKey {
             kind: owned.kind,
             id: owned.id.clone(),
         };
+        let restored = owned.before.is_some();
         match local.iter().find(|item| item.key == key) {
-            None => {}
-            Some(item) if item.fingerprint() == owned.fingerprint => plan.removed.push(key),
-            Some(_) => plan.changed.push(key),
+            None => continue,
+            Some(item) if item.fingerprint() == owned.fingerprint => {
+                plan.removed.push(key.clone());
+            }
+            Some(_) => plan.changed.push(key.clone()),
+        }
+        if restored {
+            plan.restored.push(key);
         }
     }
     Ok(plan)
 }
 
 /// Removes the pack `name` and the items it owns; items the user changed go only with
-/// `remove_changed`. Returns what was removed.
+/// `remove_changed`. An item the pack had replaced returns to the version from before the
+/// pack instead of going. Returns what was removed or put back.
 ///
 /// # Errors
 ///
@@ -897,7 +1011,25 @@ pub fn remove(
     if remove_changed {
         keys.extend(plan.changed);
     }
-    write_items(config_dir, &[], &keys)?;
+    let records_now = records(config_dir)?;
+    let record = records_now.iter().find(|record| record.name == name);
+    let mut restores = Vec::new();
+    let mut removals = Vec::new();
+    for key in &keys {
+        let before = record.and_then(|record| {
+            record
+                .items
+                .iter()
+                .find(|owned| owned.kind == key.kind && owned.id == key.id)
+                .and_then(|owned| owned.before.as_ref())
+        });
+        match before {
+            Some(before) => restores.push(before.item(key)?),
+            None => removals.push(key.clone()),
+        }
+    }
+    let restores: Vec<&Item> = restores.iter().collect();
+    write_items(config_dir, &restores, &removals)?;
     let mut records = records(config_dir)?;
     records.retain(|record| record.name != name);
     save_records(config_dir, records)?;
@@ -1481,5 +1613,132 @@ link = \"https://wiki.example.com/?q={query}\"
         );
         // A pack with the same name from elsewhere is refused.
         assert!(super::plan(&mine, &Folder(&pack), "/elsewhere", None, String::new()).is_err());
+    }
+
+    #[test]
+    fn removing_a_pack_restores_the_items_it_replaced() {
+        let (dir, author, pack) = setup();
+        fs::create_dir_all(author.join("themes")).expect("folder");
+        fs::write(author.join("themes/dusk.json"), "{\"name\": \"Pack dusk\"}").expect("written");
+        make_pack(
+            &author,
+            &pack,
+            &[
+                key(PackItemKind::Quicklink, "jira"),
+                key(PackItemKind::Quicklink, "wiki"),
+                key(PackItemKind::Workflow, "tidy"),
+                key(PackItemKind::Theme, "dusk"),
+            ],
+        );
+        // The user has their own Jira link (with a comment), tidy workflow and dusk theme.
+        let mine = dir.path().join("mine");
+        fs::create_dir_all(mine.join("workflows")).expect("folder");
+        fs::create_dir_all(mine.join("themes")).expect("folder");
+        let my_links =
+            "# Mine.\n[[quicklinks]]\nid = \"jira\"\nname = \"My Jira\"\nlink = \"https://mine\"\n";
+        fs::write(mine.join("quicklinks.toml"), my_links).expect("written");
+        fs::write(mine.join("workflows/tidy.toml"), "name = \"My tidy\"\n").expect("written");
+        let my_theme = [0xff_u8, 0xfe, 0x00, 0x01];
+        fs::write(mine.join("themes/dusk.json"), my_theme).expect("written");
+
+        let first = plan(&mine, &Folder(&pack), "/packs/acme", None, String::new()).expect("plan");
+        let replace: BTreeSet<ItemKey> = [
+            key(PackItemKind::Quicklink, "jira"),
+            key(PackItemKind::Workflow, "tidy"),
+            key(PackItemKind::Theme, "dusk"),
+        ]
+        .into_iter()
+        .collect();
+        install(&mine, &first, &replace, None, 1).expect("installed");
+        let text = fs::read_to_string(mine.join("quicklinks.toml")).expect("read");
+        assert!(
+            text.contains("jira.example.com") && !text.contains("My Jira"),
+            "{text}"
+        );
+        assert!(
+            fs::read_to_string(mine.join("workflows/tidy.toml"))
+                .expect("read")
+                .contains("Tidy")
+        );
+        // The record keeps what was there before, and survives a round trip and an update.
+        let record = records(&mine).expect("records").remove(0);
+        let before = |id: &str| {
+            record
+                .items
+                .iter()
+                .find(|owned| owned.id == id)
+                .and_then(|owned| owned.before.clone())
+        };
+        assert!(matches!(before("jira"), Some(Before::Entry(text)) if text.contains("My Jira")));
+        assert_eq!(
+            before("tidy"),
+            Some(Before::Text("name = \"My tidy\"\n".into()))
+        );
+        assert_eq!(before("dusk"), Some(Before::Hex("fffe0001".into())));
+        assert_eq!(before("wiki"), None);
+        let again = plan(&mine, &Folder(&pack), "/packs/acme", None, String::new()).expect("plan");
+        install(&mine, &again, &BTreeSet::new(), None, 2).expect("updated");
+        assert_eq!(records(&mine).expect("records")[0].items, record.items);
+
+        // The user edits the pack's tidy workflow; removal lists what comes back.
+        fs::write(mine.join("workflows/tidy.toml"), "name = \"Tidier\"\n").expect("edited");
+        let removal_plan = removal(&mine, "acme-team").expect("plan");
+        assert_eq!(
+            removal_plan.restored,
+            [
+                key(PackItemKind::Quicklink, "jira"),
+                key(PackItemKind::Workflow, "tidy"),
+                key(PackItemKind::Theme, "dusk"),
+            ]
+        );
+        assert_eq!(removal_plan.changed, [key(PackItemKind::Workflow, "tidy")]);
+        remove(&mine, "acme-team", false).expect("removed");
+        let text = fs::read_to_string(mine.join("quicklinks.toml")).expect("read");
+        assert!(text.starts_with("# Mine.\n"), "{text}");
+        assert!(
+            text.contains("My Jira") && text.contains("https://mine"),
+            "{text}"
+        );
+        assert!(!text.contains("wiki"), "{text}");
+        // The changed workflow stays as the user made it; the theme comes back byte for byte.
+        assert_eq!(
+            fs::read_to_string(mine.join("workflows/tidy.toml")).expect("read"),
+            "name = \"Tidier\"\n"
+        );
+        assert_eq!(
+            fs::read(mine.join("themes/dusk.json")).expect("read"),
+            my_theme
+        );
+        assert!(records(&mine).expect("records").is_empty());
+    }
+
+    #[test]
+    fn updates_that_drop_a_replaced_item_restore_it() {
+        let (dir, author, pack) = setup();
+        make_pack(&author, &pack, &[key(PackItemKind::Snippet, "sig")]);
+        let mine = dir.path().join("mine");
+        fs::create_dir_all(&mine).expect("folder");
+        fs::write(
+            mine.join("snippets.toml"),
+            "[[snippets]]\nname = \"Sig\"\ntext = \"Mine\"\n",
+        )
+        .expect("written");
+        let first = plan(&mine, &Folder(&pack), "/packs/acme", None, String::new()).expect("plan");
+        let replace: BTreeSet<ItemKey> = [key(PackItemKind::Snippet, "sig")].into_iter().collect();
+        install(&mine, &first, &replace, None, 1).expect("installed");
+        assert!(
+            fs::read_to_string(mine.join("snippets.toml"))
+                .expect("read")
+                .contains("Best, Ada")
+        );
+        // The pack drops the snippet and gains a quicklink.
+        make_pack(&author, &pack, &[key(PackItemKind::Quicklink, "wiki")]);
+        let update = plan(&mine, &Folder(&pack), "/packs/acme", None, String::new()).expect("plan");
+        install(&mine, &update, &BTreeSet::new(), None, 2).expect("updated");
+        let snippets = fs::read_to_string(mine.join("snippets.toml")).expect("read");
+        assert!(
+            snippets.contains("Mine") && !snippets.contains("Best, Ada"),
+            "{snippets}"
+        );
     }
 }

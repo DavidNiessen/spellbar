@@ -1984,6 +1984,9 @@ pack owns it, or the user changed it since the pack installed it; it then stays 
 the user ticks it. `packs.toml` records each pack's URL, reference, commit, automatic updates
 and the items it owns with a fingerprint (canonical JSON of the entry, or the file's bytes), so
 removing a pack takes away only its items and keeps the ones the user changed unless asked.
+When the pack replaced an item (the user's, or another pack's), the record also keeps that item
+as it was before (`before`: the entry as TOML, a file's text, or its bytes in hexadecimal);
+removing the pack, or an update that drops the item, writes it back instead of deleting it.
 Packs are checked for new commits once a day; with automatic updates on, an update installs
 when it needs no decision. Make a Pack writes chosen items into a folder, commits it and, when
 asked, pushes it with the same push as git sync.
