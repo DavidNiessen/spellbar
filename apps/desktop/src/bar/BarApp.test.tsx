@@ -266,5 +266,13 @@ describe("searchPlaceholder", () => {
     fireEvent.pointerMove(results().at(-1) as HTMLElement, { screenX: 410, screenY: 300 });
     fireEvent.pointerMove(results().at(-1) as HTMLElement, { screenX: 410, screenY: 300 });
     expect(selectedTitle()).toMatch(/^Terminal/);
+
+    // Some window managers hide the bar without a blur: a pointer that moved before and
+    // rests now still selects nothing when the window comes back under it.
+    fireEvent.pointerMove(results().at(-1) as HTMLElement, { screenX: 415, screenY: 300 });
+    act(() => backend.show({ reset: true }));
+    await waitFor(() => expect(selectedTitle()).toMatch(/^Terminal/));
+    fireEvent.pointerMove(results().at(-1) as HTMLElement, { screenX: 415, screenY: 300 });
+    expect(selectedTitle()).toMatch(/^Terminal/);
   });
 });

@@ -46,9 +46,9 @@ export function ResultList({
   const listRef = useRef<HTMLDivElement>(null);
   useEndReached(listRef, onEndReached, rows);
   const [highlight, setHighlight] = useState<{ top: number; height: number } | null>(null);
-  // Pointer movement selects only after the pointer really moved, not when the list scrolls
+  // Pointer movement selects only when the pointer really moved, not when the list scrolls
   // under a resting pointer or the window appears under it (which sends moves that go
-  // nowhere): moves are compared with the last known position.
+  // nowhere): every move is compared with the last known position.
   const pointerArmed = useRef(false);
   const pointerAt = useRef<{ x: number; y: number } | null>(null);
   // A hidden bar gets no pointerleave: forget the pointer when the window loses the focus,
@@ -141,11 +141,13 @@ export function ResultList({
       role="listbox"
       aria-label={label}
       className={styles.list}
-      onPointerMove={(event) => {
+      // Capture, so each move is judged before the row under the pointer sees it: a move
+      // that goes nowhere (a window shown or a list scrolled under a resting pointer) selects
+      // nothing even after the pointer moved before.
+      onPointerMoveCapture={(event) => {
         const last = pointerAt.current;
-        if (last && (last.x !== event.screenX || last.y !== event.screenY)) {
-          pointerArmed.current = true;
-        }
+        pointerArmed.current =
+          last !== null && (last.x !== event.screenX || last.y !== event.screenY);
         pointerAt.current = { x: event.screenX, y: event.screenY };
       }}
       onPointerLeave={() => {
