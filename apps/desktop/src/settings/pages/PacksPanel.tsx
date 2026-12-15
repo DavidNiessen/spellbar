@@ -380,12 +380,24 @@ export function PacksPanel() {
   );
 }
 
+/** A pack name made from a title: "Acme Team" → "acme-team". */
+export function packNameOf(title: string): string {
+  return title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 /** Picks items of the config folder and writes them as a pack to a git repository. */
 function MakePackDialog({ onClose, onDone }: { onClose(): void; onDone(text: string): void }) {
   const { backend } = useSettings();
   const [items, setItems] = useState<LocalItem[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [name, setName] = useState("");
+  /** The name follows the title until it is typed in by hand. */
+  const [nameTyped, setNameTyped] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [author, setAuthor] = useState("");
@@ -449,14 +461,23 @@ function MakePackDialog({ onClose, onDone }: { onClose(): void; onDone(text: str
       <div className={styles.form} style={{ padding: 0 }}>
         <label className={styles.field}>
           Title
-          <input value={title} onChange={(event) => setTitle(event.target.value)} />
+          <input
+            value={title}
+            onChange={(event) => {
+              setTitle(event.target.value);
+              if (!nameTyped) setName(packNameOf(event.target.value));
+            }}
+          />
         </label>
         <label className={styles.field}>
           Name (a-z, 0-9, -)
           <input
             value={name}
             aria-invalid={name !== "" && !validName}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value);
+              setNameTyped(event.target.value !== "");
+            }}
             spellCheck={false}
           />
         </label>
@@ -480,7 +501,9 @@ function MakePackDialog({ onClose, onDone }: { onClose(): void; onDone(text: str
             >
               Choose…
             </Button>
-            <span className={styles.listMeta}>{folder || "None chosen"}</span>
+            <span className={styles.listMeta} title={folder || undefined}>
+              {folder ? displayPath(folder) : "None chosen"}
+            </span>
           </div>
         </div>
         <label className={`${styles.field} ${styles.wideField}`}>

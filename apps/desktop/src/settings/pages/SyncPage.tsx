@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
 import {
@@ -532,6 +532,7 @@ export function ConflictResolver({
   busy: string | null;
 }) {
   const { backend } = useSettings();
+  const headingId = useId();
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [texts, setTexts] = useState<Record<string, string>>(() =>
     Object.fromEntries(conflicts.map((conflict) => [conflict.path, conflict.marked ?? ""])),
@@ -556,7 +557,15 @@ export function ConflictResolver({
     });
 
   return (
-    <section id="setting-sync-conflicts-git" aria-label="Sync conflicts">
+    <section id="setting-sync-conflicts-git" aria-labelledby={headingId}>
+      <h3 id={headingId} className={styles.conflictsTitle}>
+        {conflicts.length === 1 ? "1 Conflict" : `${conflicts.length} Conflicts`}
+      </h3>
+      <p className={styles.conflictsIntro}>
+        These files changed on this computer and on another one since the last sync. Choose which
+        version to keep for each, or edit a text file into one; the sync finishes once every file is
+        decided.
+      </p>
       {conflicts.map((conflict) => {
         const choice = choices[conflict.path];
         const options: { value: Choice; label: string }[] = [
@@ -704,8 +713,18 @@ function MachineSection({ sync, run }: { sync: SyncState; run: Run }) {
       }
     >
       <div id="setting-sync-machine">
-        <SettingRow id="sync-machine-name" label="Name" description={sync.machine}>
-          {key ? <Path>{key}</Path> : null}
+        <SettingRow
+          id="sync-machine-name"
+          label="Computer Name"
+          description={
+            key ? (
+              <>
+                Its settings are kept under <code>{key}</code> in settings.toml.
+              </>
+            ) : undefined
+          }
+        >
+          <span className={styles.machineName}>{sync.machine}</span>
         </SettingRow>
         {key ? (
           <fieldset className={styles.tables} aria-label="Settings kept for this computer">
@@ -974,7 +993,7 @@ function BackupsSection({
         <ConfirmDialog
           wide
           title="Restore this backup?"
-          message={`${REASON_TEXT[restoring.backup.reason]}, ${backupMeta(restoring.backup, now)}. Checked files go back to how they were; the current ones are backed up first.`}
+          message={`${REASON_TEXT[restoring.backup.reason]}, ${backupMeta(restoring.backup, now)}. Checked files go back to how they were; the current ones are backed up first.${restoring.changes.some((change) => change.kind === "removed") ? " Files made since this backup are deleted." : ""}`}
           confirmLabel="Restore"
           confirmDisabled={restoring.selected.size === 0}
           onCancel={() => setRestoring(null)}
