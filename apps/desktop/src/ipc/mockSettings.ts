@@ -201,7 +201,7 @@ const DEFAULT_SETTINGS: Settings = {
   developer: { projectRoots: [], editor: "", terminal: "" },
   contacts: { enabled: true, folders: [] },
   calendar: { enabled: true, folders: [], hidden: [] },
-  windowManagement: { gap: 0, menuItemsInRoot: false },
+  windowManagement: { gap: 8, menuItemsInRoot: false },
   notes: { folder: "", inRoot: true },
   focus: {
     defaultMinutes: 25,

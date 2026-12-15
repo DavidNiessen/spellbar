@@ -78,7 +78,7 @@ content-max-mb = 25
 content-excluded = ["~/Archive"]
 
 [window-management]
-gap = 8
+gap = 8                     # the default; 0 lets windows touch
 menu-items-in-root = false  # the front app's menu items in root search
 
 [notes]

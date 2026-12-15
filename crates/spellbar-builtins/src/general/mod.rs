@@ -70,7 +70,7 @@
 //! hidden = []                 # IDs of calendars left out of the schedule
 //!
 //! [window-management]
-//! gap = 0                     # pixels between windows and around the screen
+//! gap = 8                     # pixels between windows and around the screen
 //!
 //! [notes]
 //! folder = "~/Notes"          # where notes are kept, as Markdown files; the data folder's `notes` by default
@@ -906,8 +906,12 @@ impl Default for CalendarSettings {
     }
 }
 
+/// The gap between windows when the file sets none: enough that tiled windows look finished
+/// out of the box. A file that sets `gap = 0` keeps windows edge to edge.
+pub const DEFAULT_GAP: u32 = 8;
+
 /// Window management (WIN-1, WIN-3) and menu search (MENU-1).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct WindowManagement {
@@ -915,6 +919,15 @@ pub struct WindowManagement {
     pub gap: u32,
     /// The menu items of the app in front in root search. Off by default.
     pub menu_items_in_root: bool,
+}
+
+impl Default for WindowManagement {
+    fn default() -> Self {
+        Self {
+            gap: DEFAULT_GAP,
+            menu_items_in_root: false,
+        }
+    }
 }
 
 /// Notes (NOTE-1).
@@ -1882,7 +1895,7 @@ fn read(document: &DocumentMut, os: &'static str) -> Read {
         contacts: read_contacts(&mut reader),
         calendar: read_calendar(&mut reader),
         window_management: WindowManagement {
-            gap: reader.whole(keys::GAP, 0, MAX_GAP).unwrap_or_default(),
+            gap: reader.whole(keys::GAP, 0, MAX_GAP).unwrap_or(DEFAULT_GAP),
             menu_items_in_root: reader.boolean(keys::MENU_ITEMS_IN_ROOT).unwrap_or_default(),
         },
         notes: read_notes(&mut reader),
