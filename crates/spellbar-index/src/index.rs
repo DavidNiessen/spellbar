@@ -817,7 +817,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path().join("root");
         fs::create_dir_all(&root).expect("mkdir");
-        let old = SystemTime::now() - Duration::from_secs(86_400);
+        let old = SystemTime::now() - Duration::from_hours(24);
         for name in ["file-33", "file-100", "file-3", "file-4", "file-38"] {
             let file = fs::File::create(root.join(name)).expect("create");
             let modified = if name == "file-38" {
