@@ -126,6 +126,12 @@ export function SyncPage() {
   }, [backend]);
   useEffect(load, [load]);
   useEffect(() => backend.onSyncChanged(load), [backend, load]);
+  // A sync service can drop a conflicted copy or new backups appear while the window is in
+  // the back: look again whenever it comes to the front.
+  useEffect(() => {
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [load]);
 
   const run: Run = (what, work) => {
     setBusy(what);
