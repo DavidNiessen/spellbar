@@ -16,6 +16,7 @@ import {
   PAGES,
   type PageId,
   pageTitle,
+  pluginEntry,
   type SettingEntry,
   searchSettings,
 } from "./catalog";
@@ -172,6 +173,8 @@ export function SettingsApp({ backend, platform, initialPage = null }: SettingsA
         "input, select, textarea, button:not([disabled]), [tabindex='0']",
       );
       control?.focus({ preventScroll: true });
+      // A row that stands for something to open, such as a plugin in the extension tree.
+      if (row.hasAttribute("data-open-on-reveal")) control?.click();
       setTimeout(() => row.removeAttribute("data-highlight"), HIGHLIGHT_MS);
     };
     const find = () => document.getElementById(rowAnchor(target));
@@ -198,7 +201,19 @@ export function SettingsApp({ backend, platform, initialPage = null }: SettingsA
     };
   }, [target, state]);
 
-  const results = useMemo(() => searchSettings(query), [query]);
+  // Loaded plugins are found by name too, and open in Settings › Extensions.
+  const [plugins, setPlugins] = useState<SettingEntry[]>([]);
+  useEffect(() => {
+    const load = () =>
+      void backend
+        .extensionList()
+        .then((list) => setPlugins(list.map(pluginEntry)))
+        .catch(() => setPlugins([]));
+    load();
+    return backend.onCommandsChanged(load);
+  }, [backend]);
+
+  const results = useMemo(() => searchSettings(query, plugins), [query, plugins]);
   const searching = query.trim().length > 0;
 
   const openResult = (result: SettingEntry) => {

@@ -107,6 +107,23 @@ describe("settings search", () => {
     );
   });
 
+  it("finds loaded plugins and opens them in Extensions", async () => {
+    const { user } = setup("about");
+    await screen.findByText(/Version/);
+    await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "issues");
+    await user.click(await screen.findByRole("button", { name: /^Issues\s*Extensions$/ }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Extensions");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Issues" })).toHaveAttribute(
+        "aria-current",
+        "true",
+      ),
+    );
+    // Its commands find it too.
+    await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "search issues");
+    expect(await screen.findByRole("button", { name: /^Issues\s*Extensions$/ })).toBeTruthy();
+  });
+
   it("opens the first result with Enter and clears with Escape", async () => {
     const { user } = setup();
     const search = await screen.findByRole("searchbox", { name: "Search settings" });

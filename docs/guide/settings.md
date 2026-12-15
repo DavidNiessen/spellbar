@@ -1,7 +1,8 @@
 # Settings and configuration files
 
 Open Settings with ⌘, in the bar, from the tray menu, with **Open Settings** in root search or
-with `spellbar://settings`. The sidebar has a search that finds every setting by name.
+with `spellbar://settings`. The sidebar has a search that finds every setting by name, and
+plugins by their name or a command's title, opening them in Settings › Extensions.
 
 Pages: General, Appearance, Commands, Fallback Commands, Clipboard, Files, Browsers, Developer,
 Contacts & Calendar, Window Management, Notes, Focus, Snippets, Quicklinks, Scripts &
