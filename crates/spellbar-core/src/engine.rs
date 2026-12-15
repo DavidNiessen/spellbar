@@ -17,7 +17,7 @@ use crate::item::{Item, ItemId, ItemKind};
 use crate::matching::{Candidate, Ctx, Entry, Index, SCRATCH, Scratch, self_score};
 use crate::provider::{ActionContext, ActionError, ActionOutcome, Provider, SectionKind};
 use crate::quick_keys::{self, QuickKeySuggestion};
-use crate::ranking::{RankingSettings, ScoreBreakdown};
+use crate::ranking::{RankingSettings, ScoreBreakdown, Weights};
 use crate::response::{ScoredItem, SearchResponse, Section};
 use crate::scope::{self, ScopeInfo, ScopeMatch, ScopeSpec, ScopeTarget};
 use crate::text::{PreparedQuery, fold};
@@ -106,6 +106,8 @@ struct Registered {
     section: SectionKind,
     min_score: f64,
     min_query_chars: usize,
+    /// [`Provider::ranks_query_items`].
+    ranks_query_items: bool,
     provider: Arc<dyn Provider>,
     index: Mutex<Option<Arc<Index>>>,
     /// The items [`Provider::query_items`] returned for the latest search.
@@ -164,6 +166,7 @@ impl SearchEngine {
             section: provider.section(),
             min_score: provider.min_score(),
             min_query_chars: provider.min_query_chars(),
+            ranks_query_items: provider.ranks_query_items(),
             provider,
             index: Mutex::new(None),
             queried: Mutex::new(None),
@@ -598,8 +601,31 @@ impl SearchEngine {
                 half_life_ms: half_life_ms(&self.store),
             };
 
-            let cmp = |a: &Candidate, b: &Candidate| compare(indexes, a, b);
-            let mut by_section = match_all(&ctx, providers, indexes, scratch, ranked.lifted);
+            // Items whose provider ranked them: equally good matches keep its order, so their
+            // title length does not count.
+            let ordered: Vec<bool> = providers
+                .iter()
+                .enumerate()
+                .map(|(p, registered)| p >= ranked.snapshots && registered.ranks_query_items)
+                .collect();
+            let no_length = Weights {
+                length_penalty_per_char: 0.0,
+                length_penalty_max: 0.0,
+                ..settings.weights.clone()
+            };
+            let ordered_ctx = Ctx {
+                weights: &no_length,
+                ..ctx
+            };
+            let ctx_for = |provider: u32| {
+                if ordered[provider as usize] {
+                    &ordered_ctx
+                } else {
+                    &ctx
+                }
+            };
+            let cmp = |a: &Candidate, b: &Candidate| compare(indexes, &ordered, a, b);
+            let mut by_section = match_all(&ctx_for, providers, indexes, scratch, ranked.lifted);
             // Keep one spare per section in case the top result is taken out.
             keep_best(&mut by_section, limit_per_section + 1, &cmp);
 
@@ -614,6 +640,7 @@ impl SearchEngine {
                     &index.items[c.item as usize],
                     &index.entries[c.item as usize],
                 );
+                let ctx = ctx_for(c.provider);
                 let explanation = ctx.evaluate(item, entry, scratch).unwrap_or_default();
                 let indices = ctx.title_indices(entry, &explanation, scratch);
                 let ranges = entry.title.ranges(&indices);
@@ -1409,15 +1436,15 @@ fn answer_section(answers: &[Item]) -> Section {
 }
 
 /// Matches every indexed item; returns the matches grouped by section, in section order.
-fn match_all(
-    ctx: &Ctx<'_>,
+fn match_all<'c>(
+    ctx_for: &impl Fn(u32) -> &'c Ctx<'c>,
     providers: &[Arc<Registered>],
     indexes: &[Arc<Index>],
     scratch: &mut Scratch,
     scoped: bool,
 ) -> Vec<(SectionKind, Vec<Candidate>)> {
     let mut by_section: Vec<(SectionKind, Vec<Candidate>)> = Vec::new();
-    let query_chars = ctx.query.text.chars().count();
+    let query_chars = ctx_for(0).query.text.chars().count();
     for (p, (registered, index)) in providers.iter().zip(indexes).enumerate() {
         if !scoped && query_chars < registered.min_query_chars {
             continue;
@@ -1434,6 +1461,7 @@ fn match_all(
         };
         let candidates = &mut by_section[slot].1;
         let provider = u32::try_from(p).unwrap_or(u32::MAX);
+        let ctx = ctx_for(provider);
         for (i, (item, entry)) in index.items.iter().zip(&*index.entries).enumerate() {
             if entry.disabled {
                 continue;
@@ -1469,9 +1497,19 @@ fn keep_best(
     }
 }
 
-/// Better first: higher score, then shorter title, then title, then ID.
-fn compare(indexes: &[Arc<Index>], a: &Candidate, b: &Candidate) -> Ordering {
+/// Better first: higher score, then shorter title, then title, then ID. Items whose provider
+/// ranked them ([`Provider::ranks_query_items`], `ordered` by provider slot) come after the
+/// others of the same score and keep their provider's order among themselves, which keeps
+/// the order total.
+fn compare(indexes: &[Arc<Index>], ordered: &[bool], a: &Candidate, b: &Candidate) -> Ordering {
     b.score.total_cmp(&a.score).then_with(|| {
+        let (oa, ob) = (ordered[a.provider as usize], ordered[b.provider as usize]);
+        if oa || ob {
+            return oa
+                .cmp(&ob)
+                .then(a.provider.cmp(&b.provider))
+                .then(a.item.cmp(&b.item));
+        }
         let ia = &indexes[a.provider as usize];
         let ib = &indexes[b.provider as usize];
         let (ea, eb) = (&ia.entries[a.item as usize], &ib.entries[b.item as usize]);

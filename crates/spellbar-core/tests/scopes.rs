@@ -254,3 +254,51 @@ fn claimed_queries_search_one_provider_with_the_rest() {
     // Items found that way can run their actions.
     assert!(engine.item(&ItemId::new("files", "a")).is_some());
 }
+
+/// Files the provider ranks itself, as the file index does: newest first among equals.
+struct RankedFiles;
+
+impl Provider for RankedFiles {
+    fn id(&self) -> &'static str {
+        "ranked"
+    }
+    fn section(&self) -> SectionKind {
+        SectionKind::Files
+    }
+    fn items(&self) -> Arc<[Item]> {
+        Arc::new([])
+    }
+    fn query_items(&self, _query: &str) -> Vec<Item> {
+        ["file-38", "file-3", "file-100", "file-4"]
+            .into_iter()
+            .map(|name| Item::new(ItemId::new("ranked", name), name).with_kind(ItemKind::File))
+            .collect()
+    }
+    fn ranks_query_items(&self) -> bool {
+        true
+    }
+    fn scopes(&self) -> Vec<ScopeSpec> {
+        vec![ScopeSpec::new(
+            "ranked",
+            "Ranked Files",
+            &["r"],
+            ScopeTarget::provider("ranked"),
+        )]
+    }
+}
+
+#[test]
+fn providers_that_rank_their_items_keep_their_order_for_equal_matches() {
+    let engine = SearchEngine::new(
+        Store::open_in_memory().expect("store"),
+        RankingSettings::default(),
+    );
+    engine.register(Arc::new(RankedFiles));
+    // Equally good matches, whatever their length: the provider's order, in root search and
+    // in the provider's scope.
+    let order = ["file-38", "file-3", "file-100", "file-4"];
+    assert_eq!(titles(&engine.search("file", 8)), order);
+    assert_eq!(titles(&engine.search_in("ranked", "file", 8)), order);
+    // A better match still comes first.
+    assert_eq!(titles(&engine.search("file-4", 8))[0], "file-4");
+}

@@ -234,6 +234,12 @@ impl Provider for FileSearch {
         MIN_QUERY_CHARS
     }
 
+    fn ranks_query_items(&self) -> bool {
+        // The index puts equally good matches newest first, then by name, as Search Files
+        // lists them.
+        true
+    }
+
     fn query_items(&self, query: &str) -> Vec<Item> {
         let results = self
             .index
