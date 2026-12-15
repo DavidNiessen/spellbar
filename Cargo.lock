@@ -7091,7 +7091,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-ai"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "jsonschema",
  "log",
@@ -7111,7 +7111,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-ai-host"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "llama-cpp-2",
  "serde_json",
@@ -7121,7 +7121,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-broker"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "globset",
  "log",
@@ -7135,7 +7135,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-builtins"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -7180,7 +7180,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-calc"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "jiff 1.1.1",
@@ -7189,7 +7189,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-config"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "log",
  "notify",
@@ -7198,7 +7198,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-content"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "log",
  "pdf-extract",
@@ -7212,7 +7212,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-core"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "log",
@@ -7231,7 +7231,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-desktop"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "auto-launch",
  "base64 0.23.1",
@@ -7286,7 +7286,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-emoji"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "nucleo-matcher",
@@ -7299,7 +7299,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-flows"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.23.1",
  "globset",
@@ -7319,7 +7319,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-index"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "blake3",
  "ignore",
@@ -7334,7 +7334,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-market"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.23.1",
  "blake2",
@@ -7363,7 +7363,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-mcp"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "getrandom 0.4.4",
  "log",
@@ -7376,7 +7376,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-perf"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -7389,14 +7389,14 @@ dependencies = [
 
 [[package]]
 name = "spellbar-placeholders"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "jiff 1.1.1",
 ]
 
 [[package]]
 name = "spellbar-platform"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "arboard",
  "block2",
@@ -7437,7 +7437,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-plugin"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "jsonschema",
  "log",
@@ -7453,7 +7453,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-plugin-host"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "rquickjs",
  "serde_json",
@@ -7466,7 +7466,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-protocol"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -7475,7 +7475,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-store"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "blake3",
  "chacha20poly1305",
@@ -7489,7 +7489,7 @@ dependencies = [
 
 [[package]]
 name = "spellbar-sync"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "flate2",
  "gix",
