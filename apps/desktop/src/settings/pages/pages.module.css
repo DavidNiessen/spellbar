@@ -1169,3 +1169,23 @@
   color: var(--g-text-secondary);
   font-size: var(--g-text-sm);
 }
+
+/* An empty page with what to do about it. */
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-4);
+  align-items: center;
+  margin: var(--g-space-8) 0;
+}
+
+.emptyState .empty {
+  margin: 0;
+}
+
+.quickKeysEmpty {
+  margin: 0;
+  padding: var(--g-space-3) var(--g-space-4);
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-sm);
+}

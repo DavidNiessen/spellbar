@@ -69,7 +69,7 @@ export function intervalText(seconds: number): string {
  * commands. A plugin shows what it may do and its own preferences; a command its preferences.
  */
 export function ExtensionsPage() {
-  const { backend } = useSettings();
+  const { backend, openPage } = useSettings();
   const [extensions, setExtensions] = useState<ExtensionSettings[] | null>(null);
   const [installed, setInstalled] = useState<InstalledPlugin[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
@@ -95,10 +95,15 @@ export function ExtensionsPage() {
   if (!extensions) return null;
   if (extensions.length === 0) {
     return (
-      <p className={styles.empty}>
-        No plugins are loaded. Install some from the Store, or add a folder of plugins under{" "}
-        <code>[plugins] dev-folders</code> in <code>settings.toml</code> and run Reload Plugins.
-      </p>
+      <div className={styles.emptyState}>
+        <p className={styles.empty}>
+          No plugins are loaded. Install some from the Store, or add a folder of plugins under{" "}
+          <code>[plugins] dev-folders</code> in <code>settings.toml</code> and run Reload Plugins.
+        </p>
+        <Button variant="primary" onClick={() => openPage("store")}>
+          Open Store
+        </Button>
+      </div>
     );
   }
 
