@@ -12,6 +12,7 @@ import {
 import { errorMessage } from "../ipc/backend";
 import type { SettingsBackend } from "./backend";
 import {
+  isPageEntry,
   isPageId,
   PAGES,
   type PageId,
@@ -219,7 +220,8 @@ export function SettingsApp({ backend, platform, initialPage = null }: SettingsA
   const openResult = (result: SettingEntry) => {
     setQuery("");
     setPage(result.page);
-    setTarget(result.id);
+    // A page opens at its top; a setting scrolls to its row.
+    setTarget(isPageEntry(result) ? null : result.id);
   };
 
   // Mod+F searches the settings from anywhere in the window.
@@ -407,7 +409,9 @@ function SearchResults({
                   <Glyph name={page?.glyph ?? "settings"} size={14} />
                 </span>
                 <span className={styles.resultLabel}>{result.label}</span>
-                <span className={styles.resultPage}>{page?.title}</span>
+                <span className={styles.resultPage}>
+                  {isPageEntry(result) ? "Page" : page?.title}
+                </span>
               </button>
             </li>
           );

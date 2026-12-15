@@ -73,7 +73,7 @@ export function pageTitle(id: PageId): string {
 
 /** One setting, as search finds it. */
 export interface SettingEntry {
-  /** Anchor of the setting's row. */
+  /** Anchor of the setting's row; empty for a page itself, which opens at its top. */
   id: string;
   page: PageId;
   label: string;
@@ -478,16 +478,23 @@ export function pluginEntry(plugin: {
   ]);
 }
 
+/** The pages themselves, found by their titles ahead of the settings on them. */
+const PAGE_ENTRIES: readonly SettingEntry[] = PAGES.map((page) => entry(page.id, "", page.title));
+
+/** Whether a search result is a page rather than a setting on one. */
+export const isPageEntry = (found: SettingEntry) => found.id === "";
+
 /**
  * The settings `query` finds: every word of the query must start a word of the setting's
- * label, its keywords or its page title. Labels that start with the query come first.
- * `extra` (such as the loaded plugins) is searched after the built-in settings.
+ * label, its keywords or its page title. Labels that start with the query come first, and
+ * a page whose title does comes before the settings on it. `extra` (such as the loaded
+ * plugins) is searched after the built-in settings.
  */
 export function searchSettings(query: string, extra: readonly SettingEntry[] = []): SettingEntry[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const scored: { entry: SettingEntry; score: number; index: number }[] = [];
-  [...SETTINGS, ...extra].forEach((setting, index) => {
+  [...PAGE_ENTRIES, ...SETTINGS, ...extra].forEach((setting, index) => {
     const label = fold(setting.label);
     const haystack = [label, ...setting.keywords.map(fold), fold(pageTitle(setting.page))];
     const starts = haystack.flatMap((text) => text.split(/[^\p{L}\p{N}]+/u).filter(Boolean));

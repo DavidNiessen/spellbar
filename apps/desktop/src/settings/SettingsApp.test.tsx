@@ -81,6 +81,22 @@ describe("settings search", () => {
     expect(hotkey).toContain("commands");
   });
 
+  it("finds the pages themselves first", () => {
+    const privacy = searchSettings("privacy");
+    expect(privacy[0]).toMatchObject({ page: "privacy", id: "", label: "Privacy" });
+    // The settings that mention privacy follow.
+    expect(privacy.length).toBeGreaterThan(1);
+    expect(searchSettings("appear")[0]).toMatchObject({ page: "appearance", id: "" });
+  });
+
+  it("opens a page found by its title at its top", async () => {
+    const { user } = setup("about");
+    await screen.findByText(/Version/);
+    await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "privacy");
+    await user.click(screen.getByRole("button", { name: /^Privacy\s*Page$/ }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Privacy");
+  });
+
   it("shows results in place of the page and jumps to the setting", async () => {
     const { user } = setup("about");
     await screen.findByText(/Version/);
