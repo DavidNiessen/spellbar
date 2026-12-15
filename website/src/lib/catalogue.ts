@@ -4,6 +4,7 @@
 // exactly what the store offers.
 
 import { createMarkdownProcessor } from "@astrojs/markdown-remark";
+import marketplaceFile from "../../../spellbar-marketplace.json";
 import catalogueFile from "../../public/extensions/index.json";
 import { withoutGeneratedSections } from "../../scripts/markdown.mjs";
 import { github } from "../../site.config.mjs";
@@ -147,6 +148,8 @@ export interface Disclosure {
   description: string;
   values: string[];
   broad: boolean;
+  /** Why the maintainers accepted a broad grant, from the catalogue entry's `signOffs`. */
+  signOff?: string;
 }
 
 const CAPABILITY_TEXT: Record<string, [string, string]> = {
@@ -175,27 +178,51 @@ const CAPABILITY_TEXT: Record<string, [string, string]> = {
 /** The order the manifest schema lists capabilities in. */
 const ORDER = Object.keys(CAPABILITY_TEXT);
 
-/** What a plugin's capabilities allow, in the order and words of the app's install dialog. */
-export function disclosures(capabilities: Record<string, unknown> = {}): Disclosure[] {
+/** The maintainers' sign-offs for broad capabilities, by plugin ID then capability. */
+const signOffs = new Map(
+  (marketplaceFile.plugins as { id: string; signOffs?: Record<string, string> }[]).map((entry) => [
+    entry.id,
+    entry.signOffs ?? {},
+  ]),
+);
+
+/** The maintainers' recorded reasons for a plugin's broad capabilities. */
+export function signOffsOf(id: string): Record<string, string> {
+  return signOffs.get(id) ?? {};
+}
+
+/**
+ * What a plugin's capabilities allow, in the order and words of the app's install dialog,
+ * with the reasons in `reasons` (a capability → why the maintainers accepted it).
+ */
+export function disclosures(
+  capabilities: Record<string, unknown> = {},
+  reasons: Record<string, string> = {},
+): Disclosure[] {
   return Object.entries(capabilities)
     .filter(([, value]) => value !== false && !(Array.isArray(value) && value.length === 0))
     .sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b))
     .map(([key, value]) => {
-      const [title, description] = CAPABILITY_TEXT[key] ?? [key, ""];
-      const values = Array.isArray(value)
-        ? value.map((item) =>
-            typeof item === "object" && item !== null && "cmd" in item
-              ? `${(item as { cmd: string }).cmd}${"args" in item ? ` /${(item as { args: string }).args}/` : ""}`
-              : String(item),
-          )
-        : [];
+      const [title, text] = CAPABILITY_TEXT[key] ?? [key, ""];
+      const anyHost = key === "network" && Array.isArray(value) && value.includes("*");
+      const description = anyHost ? "Sends requests to any server on the internet." : text;
+      const values = anyHost
+        ? []
+        : Array.isArray(value)
+          ? value.map((item) =>
+              typeof item === "object" && item !== null && "cmd" in item
+                ? `${(item as { cmd: string }).cmd}${"args" in item ? ` /${(item as { args: string }).args}/` : ""}`
+                : String(item),
+            )
+          : [];
+      // The app's warnings: any host, the whole home folder or disk, running programs.
       const broad =
         key === "shell" ||
-        key === "clipboard.history" ||
-        (key === "network" && values.includes("*")) ||
+        anyHost ||
         ((key === "fs.read" || key === "fs.write") &&
           values.some((glob) => ["/**", "/**/*", "~/**", "~/**/*", "~", "/"].includes(glob)));
-      return { key, title, description, values, broad };
+      const signOff = reasons[key];
+      return { key, title, description, values, broad, ...(signOff ? { signOff } : {}) };
     });
 }
 
