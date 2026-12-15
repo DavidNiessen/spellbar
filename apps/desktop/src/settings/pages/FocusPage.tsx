@@ -309,7 +309,7 @@ function PresetsSection({
               {presets?.presets.length === 0 ? "No presets yet. " : ""}
               {presets?.file && (
                 <>
-                  Kept in <Path>{presets.file}</Path>
+                  Kept in <Path path={presets.file} />
                 </>
               )}
             </span>

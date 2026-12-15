@@ -235,7 +235,7 @@ export function AiPage() {
           {state && (
             <div className={styles.modelsFooter}>
               <span className={pageStyles.hint}>
-                Kept in <Path>{state.modelsDir}</Path>
+                Kept in <Path path={state.modelsDir} />
                 {state.freeSpace !== null && ` · ${formatBytes(state.freeSpace)} free`}
               </span>
               <Button onClick={openModels}>Show Folder</Button>
@@ -655,7 +655,7 @@ function AiCommands({ state, onChanged }: { state: AiState; onChanged(): void })
         ) : (
           <div className={styles.modelsFooter}>
             <span className={pageStyles.hint}>
-              <Path>{state.commandsPath}</Path>
+              <Path path={state.commandsPath} />
             </span>
             <Button
               onClick={() =>

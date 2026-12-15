@@ -423,7 +423,7 @@ function CommandsSection({
               {data?.commands.length === 0 ? "No custom commands yet. " : ""}
               {data?.file && (
                 <>
-                  Kept in <Path>{data.file}</Path>
+                  Kept in <Path path={data.file} />
                 </>
               )}
             </span>

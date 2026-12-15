@@ -200,7 +200,7 @@ function FolderRow({
       <ul className={styles.pathList} aria-label={label}>
         {shown.map((folder) => (
           <li key={folder}>
-            <Path>{folder}</Path>
+            <Path path={folder} />
             {configured.length > 0 && (
               <Button
                 variant="quiet"

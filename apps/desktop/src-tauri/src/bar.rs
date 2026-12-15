@@ -116,6 +116,8 @@ pub fn initialization_script_with(
         "appearance": appearance,
         "bar": settings.bar,
         "themeSource": theme_source,
+        // Paths show as `~/…` in the UI (paths.ts); copy actions keep the full path.
+        "home": std::env::home_dir().map(|home| home.display().to_string()),
         "extra": extra,
     });
     format!("Object.defineProperty(window, '__SPELLBAR__', {{ value: Object.freeze({config}) }});")

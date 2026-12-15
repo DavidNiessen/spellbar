@@ -2,6 +2,7 @@ import { HotkeyRecorder, type Platform } from "@spellbar/ui";
 import { ChevronDown, CircleAlert, FolderOpen, X } from "lucide-react";
 import { forwardRef, type KeyboardEvent, type ReactNode, useId } from "react";
 import type { FormValue, FormValues, FormView } from "../../ipc/types";
+import { displayPath } from "../../paths";
 import type { FormInput } from "../model";
 import styles from "./FormPane.module.css";
 
@@ -252,7 +253,7 @@ export const FormPane = forwardRef<HTMLFormElement, FormPaneProps>(function Form
                 {list.map((path) => (
                   <li key={path} className={styles.file} title={path}>
                     <span className={styles.fileName}>{baseName(path)}</span>
-                    <span className={styles.filePath}>{path}</span>
+                    <span className={styles.filePath}>{displayPath(path)}</span>
                     <button
                       type="button"
                       tabIndex={-1}

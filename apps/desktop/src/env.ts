@@ -64,6 +64,8 @@ interface Injected {
   appearance?: Appearance;
   bar?: Partial<BarPreferences>;
   themeSource?: string | null;
+  /** The user's home folder, for showing paths as `~/…` (see `paths.ts`). */
+  home?: string | null;
   extra?: { page?: string | null; instance?: string | null } | null;
 }
 

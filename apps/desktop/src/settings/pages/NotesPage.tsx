@@ -42,7 +42,7 @@ export function NotesPage() {
         problem={folder.problem ?? problem}
         stacked
       >
-        {current && <Path>{current}</Path>}
+        {current && <Path path={current} />}
         <div className={styles.buttonRow}>
           <Button onClick={() => void change()}>Change Folder…</Button>
           <Button

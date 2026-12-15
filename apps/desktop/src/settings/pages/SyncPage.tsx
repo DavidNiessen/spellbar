@@ -209,7 +209,7 @@ function FolderSection({ sync, run, busy }: { sync: SyncState; run: Run; busy: s
               : sync.configSource === "chosen"
                 ? "Chosen here. Put it in a synced folder (any sync service) to share it."
                 : "The system's place for app settings."}{" "}
-            <Path>{sync.configDir}</Path>
+            <Path path={sync.configDir} />
           </>
         }
       >
@@ -233,8 +233,8 @@ function FolderSection({ sync, run, busy }: { sync: SyncState; run: Run; busy: s
           title="Move the configuration folder?"
           message={
             <>
-              Spellbar backs up this computer's files, switches to <Path>{preview.target}</Path> and
-              restarts.
+              Spellbar backs up this computer's files, switches to <Path path={preview.target} />{" "}
+              and restarts.
             </>
           }
           confirmLabel="Move and Restart"
@@ -852,7 +852,7 @@ function BackupsSection({
       description={
         <>
           Snapshots of the config folder on this computer, also made before imports, restores,
-          syncs, moves and pack changes. <Path>{sync.backupsDir}</Path>
+          syncs, moves and pack changes. <Path path={sync.backupsDir} />
         </>
       }
     >

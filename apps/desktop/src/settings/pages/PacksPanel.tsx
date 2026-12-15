@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../ipc/backend";
+import { displayPath } from "../../paths";
 import { useSettings } from "../context";
 import { Banner, Button, ConfirmDialog, Section, Switch } from "../controls";
 import { timeAgo, useNow } from "../privacy";
@@ -426,7 +427,7 @@ function MakePackDialog({ onClose, onDone }: { onClose(): void; onDone(text: str
       .then((done) =>
         onDone(
           done.commit
-            ? `Pack written to ${folder} (commit ${done.commit})${done.published ? " and published" : ""}`
+            ? `Pack written to ${displayPath(folder)} (commit ${done.commit})${done.published ? " and published" : ""}`
             : "The pack in that folder already has these items",
         ),
       )

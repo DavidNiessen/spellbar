@@ -439,7 +439,7 @@ function WorkflowList({
         <Button variant="quiet" onClick={() => void backend.revealWorkflow(null)}>
           Reveal Workflows Folder
         </Button>
-        {list && <Path>{list.folder}</Path>}
+        {list && <Path path={list.folder} />}
       </div>
     </>
   );
@@ -618,7 +618,7 @@ function WorkflowEditor({
           title="File"
           description={
             <>
-              The workflow as it is saved in <code>{document.path}</code>. The schema is documented
+              The workflow as it is saved in <Path path={document.path} />. The schema is documented
               in <code>schemas/workflow.v1.json</code>.
             </>
           }

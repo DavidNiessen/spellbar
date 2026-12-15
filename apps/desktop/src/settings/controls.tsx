@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { displayPath } from "../paths";
 import { useOptionalSettings } from "./context";
 import styles from "./controls.module.css";
 
@@ -539,7 +540,19 @@ export function ConfirmDialog({
   );
 }
 
-/** A path or other value shown in monospace, selectable. */
-export function Path({ children }: { children: ReactNode }) {
+/**
+ * A value shown in monospace, selectable: a command (`<Path>spellbar toggle</Path>`) or a
+ * file system path (`<Path path={folder} />`), which shows as `~/…` inside the home folder
+ * with the full path as its tooltip.
+ */
+export function Path({ children, path }: { children?: ReactNode; path?: string }) {
+  if (path !== undefined) {
+    const shown = displayPath(path);
+    return (
+      <code className={styles.path} title={shown === path ? undefined : path}>
+        {shown}
+      </code>
+    );
+  }
   return <code className={styles.path}>{children}</code>;
 }

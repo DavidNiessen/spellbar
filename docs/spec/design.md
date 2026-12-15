@@ -1,6 +1,6 @@
 # Design language
 
-Status: draft · Last updated: 2026-12-11
+Status: draft · Last updated: 2026-12-15
 
 ## 1. Character
 
@@ -189,3 +189,10 @@ check them.
 
 One outline icon set (24 px grid, 1.5 px stroke) shared by the app, the SDK and the website,
 with tinted square tiles for commands and real icons for apps, files and websites.
+
+## 8. Copy
+
+- **Paths** show as `~/…` when they are in the home folder, everywhere in the UI (settings,
+  onboarding, the bar's forms), through one helper (`apps/desktop/src/paths.ts`, home folder
+  injected by the main process); the full path stays in the tooltip, and copy actions and
+  anything sent back to the main process use the full path.

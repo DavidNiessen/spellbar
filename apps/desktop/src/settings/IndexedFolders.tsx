@@ -42,7 +42,7 @@ export function IndexedFolders({
       <ul className={pageStyles.pathList} aria-label="Indexed folders">
         {folders.shown.map((root) => (
           <li key={root}>
-            <Path>{root}</Path>
+            <Path path={root} />
             {(custom || (removableDefaults && folders.shown.length > 1)) && (
               <Button
                 variant="quiet"

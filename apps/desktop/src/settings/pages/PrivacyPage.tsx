@@ -208,7 +208,7 @@ function PluginSection({
       <div className={styles.privacyHeader} id={rowAnchor(anchor)}>
         <ItemIcon icon={plugin.icon} kind="command" iconUrl={backend.iconUrl} size={20} />
         <span className={styles.privacyId}>{plugin.id}</span>
-        {plugin.folder ? <Path>{plugin.folder}</Path> : null}
+        {plugin.folder ? <Path path={plugin.folder} /> : null}
       </div>
       {plugin.hostDisabled ? <p className={styles.problemLine}>{plugin.hostDisabled}</p> : null}
       {plugin.loaded ? (

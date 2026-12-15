@@ -439,7 +439,7 @@ function LocalServerSection({
           }}
         />
       </SettingRow>
-      <SettingRow id="mcp-local-token" label="Token" description={<Path>{local.tokenPath}</Path>}>
+      <SettingRow id="mcp-local-token" label="Token" description={<Path path={local.tokenPath} />}>
         <Button onClick={() => void backend.copyMcpToken()}>Copy Token</Button>
       </SettingRow>
       <SettingRow id="mcp-local-tools" label="Tools Offered">

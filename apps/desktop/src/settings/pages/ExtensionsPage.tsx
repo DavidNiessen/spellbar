@@ -234,7 +234,7 @@ function PluginSettings({
           </SettingRow>
         ) : null}
         <SettingRow id={`extension-${extension.id}-folder`} label="Folder" stacked>
-          <Path>{extension.folder}</Path>
+          <Path path={extension.folder} />
         </SettingRow>
       </Section>
       {plan ? (

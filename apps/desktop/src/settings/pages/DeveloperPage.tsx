@@ -64,7 +64,7 @@ export function DeveloperPage() {
           <ul className={styles.pathList} aria-label="Project folders">
             {shown.map((root) => (
               <li key={root}>
-                <Path>{root}</Path>
+                <Path path={root} />
                 {configured.length > 0 && (
                   <Button
                     variant="quiet"

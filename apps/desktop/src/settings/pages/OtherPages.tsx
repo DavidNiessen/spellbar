@@ -146,7 +146,7 @@ export function ScriptsPage() {
           <ul className={styles.pathList} aria-label="Script folders">
             {summary?.scriptFolders.map((folder) => (
               <li key={folder.path}>
-                <Path>{folder.path}</Path>
+                <Path path={folder.path} />
                 {folder.isDefault && <span className={styles.hint}>Default</span>}
                 {folder.problem && <span className={styles.rowProblem}>{folder.problem}</span>}
                 {!folder.isDefault && (
@@ -242,7 +242,7 @@ export function AdvancedPage() {
           description={
             <>
               Every setting is a TOML file here, safe to edit by hand. Edits show at once. Sync &
-              Backup moves it, syncs it and keeps backups. <Path>{info?.configDir ?? ""}</Path>
+              Backup moves it, syncs it and keeps backups. <Path path={info?.configDir ?? ""} />
             </>
           }
           problem={failure}
@@ -309,7 +309,7 @@ export function AdvancedPage() {
         </p>
       )}
       <p className={styles.hint}>
-        Settings file: <Path>{state.path}</Path>
+        Settings file: <Path path={state.path} />
       </p>
       {confirming && (
         <ConfirmDialog

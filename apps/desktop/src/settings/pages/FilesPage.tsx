@@ -205,7 +205,7 @@ export function FilesPage() {
           description={
             <>
               One pattern per line, written like a <code>.gitignore</code> file. Saved in{" "}
-              {status?.ignorePath ? <Path>{status.ignorePath}</Path> : "file-index.ignore"}.
+              {status?.ignorePath ? <Path path={status.ignorePath} /> : "file-index.ignore"}.
             </>
           }
           controlId="files-ignore"
@@ -401,7 +401,7 @@ export function FilesPage() {
             <ul className={styles.pathList} aria-label="Folders not read">
               {files.contentExcluded.map((folder) => (
                 <li key={folder}>
-                  <Path>{folder}</Path>
+                  <Path path={folder} />
                   <Button
                     variant="quiet"
                     aria-label={`Read ${folder} again`}
