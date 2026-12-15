@@ -165,6 +165,7 @@ impl ProviderRuntime {
                             Outcome::Failed { error } => Some(error.clone()),
                             Outcome::Finished { .. } => None,
                         },
+                        ..AuditEntry::default()
                     });
                 }
                 sink(event);

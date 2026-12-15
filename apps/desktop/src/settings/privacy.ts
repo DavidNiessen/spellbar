@@ -122,6 +122,35 @@ export function auditOutcome(row: AuditRow): { tone: "ok" | "denied" | "failed";
   return { tone: "ok", text: "Allowed" };
 }
 
+/** For an entry that stands for coalesced repeats: how often, and until when. */
+export interface AuditRepeats {
+  /** "240 times". */
+  times: string;
+  /** "until 13:58", or "until Dec 14, 23:50" for a run that ended on another day. */
+  until: string;
+  /** The whole span, for a tooltip. */
+  title: string;
+}
+
+/** The repeats an entry stands for, or `null` for a single request. Its `time` is the first. */
+export function auditRepeats(row: AuditRow, now: number): AuditRepeats | null {
+  const count = row.count ?? 1;
+  if (count <= 1) return null;
+  const first = new Date(row.time);
+  const last = new Date(Math.max(row.time, row.lastTime ?? row.time));
+  const clock: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
+  const today = last.toDateString() === new Date(now).toDateString();
+  const until = today
+    ? last.toLocaleTimeString(undefined, clock)
+    : last.toLocaleString(undefined, { month: "short", day: "numeric", ...clock });
+  const times = `${count.toLocaleString()} times`;
+  return {
+    times,
+    until: `until ${until}`,
+    title: `${times}, from ${first.toLocaleString()} to ${last.toLocaleString()}`,
+  };
+}
+
 /** Labels of the app's own data. */
 export const STORE_TEXT: Record<
   DataStoreKind,

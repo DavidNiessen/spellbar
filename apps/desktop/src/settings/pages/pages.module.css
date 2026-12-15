@@ -828,6 +828,15 @@
   color: var(--g-text-secondary);
 }
 
+/* Coalesced repeats: until when and how often, under the time and the result. */
+.auditRepeats {
+  display: block;
+  overflow: hidden;
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-xs);
+  text-overflow: ellipsis;
+}
+
 /* Settings › Store: marketplace tabs, the plugin list, a plugin's page and the install dialog. */
 .store {
   display: flex;

@@ -177,8 +177,10 @@ the computer.
   run since the app started (when, how long, and why it failed).
 - **Audit log**: the broker's decisions, newest first, filtered by plugin, capability and
   period, 100 at a time with older pages on request. Web requests show method, host, status
-  and the size of the answer; bodies are never logged. The log can be exported as a JSON
-  array, oldest first.
+  and the size of the answer; bodies are never logged. Identical allowed requests within an
+  hour are one row with their count and when they began and last came (a polling widget
+  leaves one row an hour), in the log file and in the export too. The log can be exported as
+  a JSON array, oldest first.
 - **Actions**: revoke a capability (or ask again), clear a plugin's data (its `LocalStorage`
   and cache; preferences and approvals stay, and a running plugin starts with a fresh
   runtime), turn a plugin off or on (`[plugins] disabled` in `settings.toml`: its commands

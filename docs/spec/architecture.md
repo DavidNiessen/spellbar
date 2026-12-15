@@ -1551,9 +1551,20 @@ beyond the approval (narrowing never asks).
 **The audit log** is `plugin-audit.log` in the data folder: one JSON line per decision with
 the time, plugin, capability, what was reached (host, path, program, `read`/`write`; never
 contents), the decision and the reason, and for web requests `method`, `status`, `bytes` (of
-the answer) or `error`; bodies are never logged. It is append-only and rotates at 1 MB,
-keeping three older files (`plugin-audit.log.1` newest). A line cut short by a crash is
-skipped when read and ended before the next entry.
+the answer) or `error`; bodies are never logged. It rotates at 1 MB, keeping three older
+files (`plugin-audit.log.1` newest). A line cut short by a crash is skipped when read and
+ended before the next entry.
+
+Allowed repeats are coalesced, so a widget that polls every few seconds cannot push the
+interesting entries out of the log: an allowed entry identical to one written less than an
+hour before it (`AuditLog::COALESCE_MS`; same plugin, capability, target, method, status,
+size and error) raises that entry's `count` and sets its `lastTime` instead of taking a line.
+An allowed entry's line is written with trailing spaces that leave room for both fields, and
+the line is rewritten in place at the same length; nothing else is ever edited, and denials
+are never coalesced. Runs live in memory for the current file only: after a restart or a
+rotation, the next repeat starts a new entry. Queries with `since` read up to an hour
+further back and keep entries whose `lastTime` reaches the period; last uses count the
+`lastTime`.
 
 The privacy dashboard reads it without loading it whole: `AuditLog::query` walks the files
 newest first and each file backwards in 64 KiB chunks, stops once it has a page or passes

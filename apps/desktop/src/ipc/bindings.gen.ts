@@ -1426,6 +1426,13 @@ export type AuditRow_Deserialize = {
 	bytes?: number | null,
 	/**  Why an allowed request failed. */
 	error?: string | null,
+	/**
+	 *  How many identical requests the row stands for: more than one when repeats within an
+	 *  hour were coalesced.
+	 */
+	count: number,
+	/**  When the last of coalesced repeats came; `time` is the first. */
+	lastTime?: number | null,
 };
 
 /**
@@ -1453,6 +1460,13 @@ export type AuditRow_Serialize = {
 	bytes: number | null,
 	/**  Why an allowed request failed. */
 	error: string | null,
+	/**
+	 *  How many identical requests the row stands for: more than one when repeats within an
+	 *  hour were coalesced.
+	 */
+	count: number,
+	/**  When the last of coalesced repeats came; `time` is the first. */
+	lastTime: number | null,
 };
 
 /**  Automations (SYS-3). */

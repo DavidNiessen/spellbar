@@ -429,7 +429,7 @@ mod tests {
             Decision::Allowed
         );
 
-        // Every decision is in the audit log, in order.
+        // Every decision is in the audit log, in order; allowed repeats are coalesced.
         let log = broker.audit(Some(&plugin())).expect("audit");
         let summary: Vec<(String, String, bool, Option<String>)> = log
             .into_iter()
@@ -462,9 +462,16 @@ mod tests {
                 ),
                 clip(false, Some("not declared")),
                 clip(false, Some("revoked")),
-                clip(true, None),
             ]
         );
+        // The second allowed write repeats the first, so it is counted there.
+        let counts: Vec<u32> = broker
+            .audit(Some(&plugin()))
+            .expect("audit")
+            .iter()
+            .map(|entry| entry.count)
+            .collect();
+        assert_eq!(counts, [1, 2, 1, 1, 1, 1]);
     }
 
     #[test]

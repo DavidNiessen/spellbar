@@ -16,6 +16,7 @@ import {
 import {
   auditDetail,
   auditOutcome,
+  auditRepeats,
   capabilityTitle,
   formatBytes,
   formatDuration,
@@ -604,11 +605,16 @@ function AuditLog({
           <tbody>
             {rows.map((row, index) => {
               const outcome = auditOutcome(row);
+              const repeats = auditRepeats(row, now);
               return (
                 // biome-ignore lint/suspicious/noArrayIndexKey: entries have no IDs and several can share a millisecond.
                 <tr key={`${row.time}-${index}`}>
-                  <td className={styles.auditCell} title={new Date(row.time ?? 0).toLocaleString()}>
+                  <td
+                    className={styles.auditCell}
+                    title={repeats?.title ?? new Date(row.time ?? 0).toLocaleString()}
+                  >
                     {timeAgo(row.time, now)}
+                    {repeats ? <span className={styles.auditRepeats}>{repeats.until}</span> : null}
                   </td>
                   <td className={styles.auditCell} title={row.plugin}>
                     {names.get(row.plugin) ?? row.plugin}
@@ -622,8 +628,13 @@ function AuditLog({
                   >
                     {auditDetail(row)}
                   </td>
-                  <td className={styles.auditCell} data-tone={outcome.tone} title={outcome.text}>
+                  <td
+                    className={styles.auditCell}
+                    data-tone={outcome.tone}
+                    title={repeats ? `${outcome.text}, ${repeats.times}` : outcome.text}
+                  >
                     {outcome.text}
+                    {repeats ? <span className={styles.auditRepeats}>{repeats.times}</span> : null}
                   </td>
                 </tr>
               );

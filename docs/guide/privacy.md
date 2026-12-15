@@ -37,7 +37,9 @@ Spellbar.
 - per plugin, what it declares beside what you granted, and when each permission was last
   used;
 - the audit log of every decision, filtered by plugin, permission and period, exportable as
-  JSON. Web requests show the method, host, status and size, never their content. The
+  JSON. Web requests show the method, host, status and size, never their content. Requests
+  that repeat within an hour, such as a widget's polling, are one row that says how often
+  they came and until when. The
   commands, scripts, AI requests, clipboard writes, files and links of
   [workflow](workflows.md) runs are there too, under `workflow:<id>`;
 - what each plugin stores, and its schedule of background runs;
