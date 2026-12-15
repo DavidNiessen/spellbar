@@ -155,9 +155,11 @@ export function StorePage() {
 
   if (problem) return <Banner tone="danger">{problem}</Banner>;
   if (!catalogue) return <p className={styles.empty}>Loading the store…</p>;
-  const themes = catalogue.themes
-    .filter((listing) => tab === ALL || listing.marketplace === tab)
-    .filter((listing) => themeMatches(listing, query));
+  // The count on the Themes switch is this tab's, whatever the search.
+  const tabThemes = catalogue.themes.filter(
+    (listing) => tab === ALL || listing.marketplace === tab,
+  );
+  const themes = tabThemes.filter((listing) => themeMatches(listing, query));
   const themeOpen =
     open &&
     !catalogue.listings.some(
@@ -242,7 +244,7 @@ export function StorePage() {
               value={kind}
               options={[
                 { value: "plugins", label: "Plugins" },
-                { value: "themes", label: `Themes (${catalogue.themes.length})` },
+                { value: "themes", label: `Themes (${tabThemes.length})` },
               ]}
               onChange={(value) => setKind(value as Kind)}
             />

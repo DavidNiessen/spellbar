@@ -155,6 +155,11 @@ describe("store page", () => {
         .map((button) => button.getAttribute("aria-label")),
     ).toEqual(["Signal by Platform Team"]);
     await user.clear(screen.getByRole("searchbox", { name: "Search themes" }));
+    // A marketplace's tab counts its own themes.
+    expect(screen.getByRole("radio", { name: "Themes (7)" })).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "Team Tools" }));
+    expect(await screen.findByRole("radio", { name: "Themes (1)" })).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "All" }));
 
     // A theme the store lists: a live preview from its file, then install and use it.
     await user.click(screen.getByRole("button", { name: "Rosewood by Acme" }));
