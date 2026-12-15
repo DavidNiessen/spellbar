@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMockSettingsBackend } from "../../ipc/mockSettings";
 import { SettingsApp } from "../SettingsApp";
 import type { StoreListing } from "../types";
-import { categoryTitle, fetchedText, matches } from "./StorePage";
+import { categoryTitle, fetchedText, listedText, matches } from "./StorePage";
 
 afterEach(cleanup);
 beforeEach(() => localStorage.clear());
@@ -128,6 +128,8 @@ describe("store page", () => {
     const listing = { name: "Weather", id: "acme.weather", author: "Acme", description: "x" };
     expect(matches(listing as StoreListing, "acme wea")).toBe(true);
     expect(matches(listing as StoreListing, "github")).toBe(false);
+    expect(listedText(1, 0)).toBe("1 plugin");
+    expect(listedText(0, 2)).toBe("0 plugins, 2 themes");
     expect(fetchedText(null)).toBe("Never fetched");
     expect(fetchedText(0, 3 * 3_600_000)).toBe("Fetched 3 h ago");
   });

@@ -26,6 +26,7 @@ import type {
   StoreMarketplace,
   StorePlan,
   StoreTarget,
+  StoreTheme,
 } from "../types";
 import { PacksPanel } from "./PacksPanel";
 import styles from "./pages.module.css";
@@ -63,6 +64,12 @@ export function matches(listing: StoreListing, query: string): boolean {
 }
 
 /** "2 hours ago", for when a marketplace was fetched. */
+/** What a marketplace lists: its plugins, and its themes when it has any. */
+export function listedText(plugins: number, themes: number): string {
+  const text = `${plugins} plugin${plugins === 1 ? "" : "s"}`;
+  return themes === 0 ? text : `${text}, ${themes} theme${themes === 1 ? "" : "s"}`;
+}
+
 export function fetchedText(fetchedAt: number | null, now = Date.now()): string {
   if (fetchedAt === null) return "Never fetched";
   const minutes = Math.round((now - fetchedAt) / 60_000);
@@ -205,6 +212,7 @@ export function StorePage() {
       ) : tab === MANAGE ? (
         <ManageMarketplaces
           marketplaces={catalogue.marketplaces}
+          themes={catalogue.themes}
           onChanged={() => void load()}
           onPrepareDirect={(source) =>
             prepare(() => backend.prepareDirectInstall(source), "direct")
@@ -697,11 +705,13 @@ export function UninstallDialog({
 
 function ManageMarketplaces({
   marketplaces,
+  themes,
   onChanged,
   onPrepareDirect,
   busy,
 }: {
   marketplaces: StoreMarketplace[];
+  themes: StoreTheme[];
   onChanged(): void;
   onPrepareDirect(source: string): void;
   busy: boolean;
@@ -739,7 +749,10 @@ function ManageMarketplaces({
             label={marketplace.title}
             description={[
               marketplace.source,
-              `${marketplace.plugins} plugins`,
+              listedText(
+                marketplace.plugins,
+                themes.filter((theme) => theme.marketplace === marketplace.name).length,
+              ),
               fetchedText(marketplace.fetchedAt),
               marketplace.commit ? `commit ${marketplace.commit.slice(0, 12)}` : null,
               ...marketplace.problems,
