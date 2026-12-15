@@ -219,7 +219,9 @@ impl Searcher {
     }
 
     /// The result of `request` when a lookup for it finished; otherwise starts one (unless
-    /// it is running) and returns `None`. `done` is called when that lookup finishes.
+    /// it is running) and returns `None`, which always means a lookup for `request` is
+    /// running: callers show "loading" from this answer rather than asking again, because the
+    /// lookup may finish in between. `done` is called when that lookup finishes.
     pub(crate) fn lookup(
         self: &Arc<Self>,
         request: &Request,
@@ -245,6 +247,7 @@ impl Searcher {
         state.running = Some((request.key.clone(), cancel.clone()));
         drop(state);
         let this = Arc::clone(self);
+        let request_key = request.key.clone();
         let request = request.clone();
         let spawned = std::thread::Builder::new()
             .name("content-search".into())
@@ -262,16 +265,17 @@ impl Searcher {
                 drop(state);
                 done();
             });
-        if let Err(error) = spawned {
-            log::warn!("cannot search file contents: {error}");
-            lock(&self.state).running = None;
+        match spawned {
+            Ok(_) => None,
+            Err(error) => {
+                log::warn!("cannot search file contents: {error}");
+                let found = Arc::new(Found::Failed(error.to_string()));
+                let mut state = lock(&self.state);
+                state.running = None;
+                state.done = Some((request_key, Arc::clone(&found)));
+                Some(found)
+            }
         }
-        None
-    }
-
-    /// Whether a lookup is running.
-    pub(crate) fn is_running(&self) -> bool {
-        lock(&self.state).running.is_some()
     }
 
     /// Stops the running lookup and forgets the last result.
