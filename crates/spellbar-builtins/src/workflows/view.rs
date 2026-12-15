@@ -51,7 +51,9 @@ impl ShownView {
         Self { shown, list }
     }
 
-    fn render(&self) -> View {
+    /// Renders the view; `heading` is the title of the view it shows in, when that is not
+    /// this one's own: a detail then starts with its own title, which would go unseen.
+    fn render_in(&self, heading: Option<&str>) -> View {
         if self.shown.list {
             let folder = std::env::home_dir().unwrap_or_default();
             return self
@@ -65,8 +67,15 @@ impl ShownView {
                 )
                 .into();
         }
+        let title = self.shown.title.trim();
+        let markdown = match heading {
+            Some(heading) if !title.is_empty() && title != heading.trim() => {
+                format!("## {title}\n\n{}", self.shown.text)
+            }
+            _ => self.shown.text.clone(),
+        };
         DetailView {
-            markdown: self.shown.text.clone(),
+            markdown,
             metadata: Vec::new(),
             actions: vec![
                 Action::new(COPY, "Copy").with_shortcut("Enter"),
@@ -115,7 +124,7 @@ impl ViewController for ShownView {
     }
 
     fn render(&mut self, _query: &str) -> View {
-        ShownView::render(self)
+        self.render_in(None)
     }
 
     fn perform(
@@ -322,7 +331,7 @@ impl ViewController for RunView {
     fn render(&mut self, _query: &str) -> View {
         let progress = lock(&self.progress);
         if let Some(shown) = &progress.shown {
-            return shown.render();
+            return shown.render_in(Some(&self.workflow.name()));
         }
         let running = progress.record.is_none();
         let mut metadata = vec![Metadata::Label {

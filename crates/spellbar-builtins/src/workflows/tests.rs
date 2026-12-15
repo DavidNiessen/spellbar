@@ -247,6 +247,43 @@ text = "one\ntwo\n{{output}}"
 }
 
 #[test]
+fn a_shown_detail_keeps_its_own_title() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "answer",
+        r#"
+name = "Answer"
+[[triggers]]
+type = "keyword"
+[[steps]]
+type = "show"
+title = "German"
+text = "Hallo"
+"#,
+    );
+    let Outcome::Push(mut view) = fixture
+        .workflows
+        .perform("answer", RUN, &ActionContext::default())
+        .expect("ran")
+    else {
+        panic!("expected a view");
+    };
+    let started = Instant::now();
+    let markdown = loop {
+        if let View::Detail(detail) = view.render("")
+            && detail.markdown.contains("Hallo")
+        {
+            break detail.markdown;
+        }
+        assert!(started.elapsed() < Duration::from_secs(10), "nothing shown");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    // The bar's title stays the workflow's, so the step's title heads the text.
+    assert_eq!(view.title(), "Answer");
+    assert_eq!(markdown, "## German\n\nHallo");
+}
+
+#[test]
 fn clipboard_workflows_fire_on_matching_copies_but_not_on_their_own() {
     let fixture = Fixture::new();
     fixture.write(
