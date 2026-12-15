@@ -2,7 +2,16 @@ import { X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
-import { Button, ConfirmDialog, Path, Section, Select, SettingRow, Switch } from "../controls";
+import {
+  Button,
+  ConfirmDialog,
+  MenuButton,
+  Path,
+  Section,
+  Select,
+  SettingRow,
+  Switch,
+} from "../controls";
 import type { AppInfo, ConfigFile, LibrarySummary, LogLevel } from "../types";
 import { useField } from "../useField";
 import styles from "./pages.module.css";
@@ -149,6 +158,7 @@ export function AdvancedPage() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [copyFailure, setCopyFailure] = useState<string | null>(null);
   useEffect(() => {
     backend
       .appInfo()
@@ -178,15 +188,27 @@ export function AdvancedPage() {
               Backup moves it, syncs it and keeps backups. <Path path={info?.configDir ?? ""} />
             </>
           }
-          problem={failure}
+          problem={failure ?? copyFailure}
         >
-          <Button onClick={() => open("folder", "reveal")}>Reveal</Button>
-          <Button variant="quiet" onClick={() => open("settings", "edit")}>
-            Edit settings.toml
-          </Button>
-          <Button variant="quiet" onClick={() => openPage("sync")}>
-            Sync & Backup
-          </Button>
+          <Button onClick={() => open("folder", "edit")}>Open Folder</Button>
+          <MenuButton
+            label="More Actions for the Configuration Folder"
+            items={[
+              { label: "Reveal in File Manager", run: () => open("folder", "reveal") },
+              {
+                label: "Copy Path",
+                run: () => {
+                  if (!info) return;
+                  backend
+                    .copyText(info.configDir)
+                    .then(() => setCopyFailure(null))
+                    .catch((error: unknown) => setCopyFailure(errorMessage(error)));
+                },
+              },
+              { label: "Edit settings.toml", run: () => open("settings", "edit") },
+              { label: "Sync & Backup", run: () => openPage("sync") },
+            ]}
+          />
         </SettingRow>
         <SettingRow
           id="log-level"

@@ -1,9 +1,11 @@
 import { Glyph } from "@spellbar/ui";
-import { ChevronDown, CircleAlert } from "lucide-react";
+import { ChevronDown, CircleAlert, Ellipsis } from "lucide-react";
 import {
   type ComponentProps,
+  createContext,
   type KeyboardEvent,
   type ReactNode,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -419,6 +421,92 @@ export function Button({
       className={[styles.button, className].filter(Boolean).join(" ")}
       data-variant={variant}
     />
+  );
+}
+
+export interface MenuAction {
+  label: string;
+  run(): void;
+  destructive?: boolean;
+}
+
+/**
+ * A "⋯" button with a menu of less used actions, so a row keeps one or two buttons. Arrow
+ * keys, Home and End move; ↵ runs; Esc and Tab close it and go back to the button.
+ */
+export function MenuButton({ label, items }: { label: string; items: readonly MenuAction[] }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLSpanElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  useEffect(() => {
+    if (!open) return;
+    wrap.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+    const away = (event: MouseEvent) => {
+      if (!wrap.current?.contains(event.target as Node)) setOpen(false);
+    };
+    window.addEventListener("mousedown", away);
+    return () => window.removeEventListener("mousedown", away);
+  }, [open]);
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
+  const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const buttons = [
+      ...(wrap.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? []),
+    ];
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      buttons[(at + step + buttons.length) % buttons.length]?.focus();
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      buttons[event.key === "Home" ? 0 : buttons.length - 1]?.focus();
+    } else if (event.key === "Escape" || event.key === "Tab") {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    }
+  };
+  return (
+    <span ref={wrap} className={styles.menuWrap}>
+      <button
+        ref={trigger}
+        type="button"
+        className={`${styles.button} ${styles.menuTrigger}`}
+        data-variant="quiet"
+        aria-label={label}
+        title={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <Ellipsis size={16} aria-hidden="true" />
+      </button>
+      {open && (
+        <div id={menuId} className={styles.menu} role="menu" aria-label={label} onKeyDown={onKey}>
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              className={styles.menuItem}
+              data-destructive={item.destructive || undefined}
+              onClick={() => {
+                close();
+                item.run();
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
   );
 }
 
