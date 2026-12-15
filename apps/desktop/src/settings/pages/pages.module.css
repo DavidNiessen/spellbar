@@ -974,6 +974,11 @@
   align-items: flex-start;
 }
 
+/* The detail's header has the room for the whole description. */
+.storeHeader .subtitle {
+  white-space: normal;
+}
+
 .storeName {
   margin: 0;
   font-size: var(--g-text-lg);
