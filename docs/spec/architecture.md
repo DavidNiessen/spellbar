@@ -1929,7 +1929,7 @@ to this computer and lists the values that come from an override.
 **Merging.** `diff` is a line diff (longest common subsequence) with unified previews;
 `merge::merge_text` is a three-way merge in the style of diff3: changes on one side apply,
 the same change on both applies once, and overlapping or adjacent changes are a conflict,
-marked `<<<<<<< this computer` / `=======` / `>>>>>>> synced`. `merge_trees` merges whole
+marked `<<<<<<< this computer` / `=======` / `>>>>>>> other computer`. `merge_trees` merges whole
 folders: a file changed on one side takes that side, a delete against a change, two different
 new files and any binary change are conflicts (`both-changed`, `both-added`, `deleted-here`,
 `deleted-there`). Conflicts are decided per file: keep this computer's, take the other's, or
