@@ -33,7 +33,7 @@ pub fn excerpt(text: &str) -> String {
 
 /// A line without its block marks (headings, quotes, list bullets, task boxes) and inline
 /// emphasis, trimmed.
-fn strip_line(line: &str) -> String {
+pub(crate) fn strip_line(line: &str) -> String {
     let mut rest = line.trim();
     rest = rest.trim_start_matches('#').trim_start();
     rest = rest.trim_start_matches('>').trim_start();

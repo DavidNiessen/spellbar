@@ -55,6 +55,11 @@ const SCROLL_STEP = 48;
 const ROOT_LABEL = "Search for apps and commands";
 const HISTORY_ICON: Icon = { type: "glyph", name: "history" };
 
+/** "Search Time In…" for a view or scope titled "Time In…": one ellipsis, not two. */
+export function searchPlaceholder(title: string): string {
+  return `Search ${title.replace(/(?:…|\.{3})$/u, "")}…`;
+}
+
 /** The launcher bar. */
 export function BarApp({
   backend,
@@ -606,10 +611,10 @@ export function BarApp({
   const searchable = !view || searchBar !== null;
   const placeholder = !top
     ? bar.scope
-      ? `Search ${bar.scope.title}…`
+      ? searchPlaceholder(bar.scope.title)
       : `${ROOT_LABEL}…`
     : searchable
-      ? (searchBar?.placeholder ?? `Search ${top.title}…`)
+      ? (searchBar?.placeholder ?? searchPlaceholder(top.title))
       : top.title;
   const back = top ? (bar.stackTitles.at(-2) ?? "Search") : null;
   const showRootEmpty =

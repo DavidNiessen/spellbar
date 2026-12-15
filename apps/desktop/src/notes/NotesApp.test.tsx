@@ -4,7 +4,7 @@ import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockNotesBackend, SAMPLE_NOTES } from "../ipc/mockNotes";
 import type { NoteEditorHandle, NoteEditorProps } from "./NoteEditor";
-import { NotesApp } from "./NotesApp";
+import { NotesApp, SAVE_DELAY_MS } from "./NotesApp";
 
 // CodeMirror measures layout that jsdom does not have; a text area stands in for it.
 vi.mock("./NoteEditor", () => ({
@@ -139,6 +139,24 @@ describe("note window", () => {
     expect(banner.textContent).toContain("changed on disk");
     await user.click(within(banner).getByRole("button", { name: "Use Disk Version" }));
     expect(noteText().value).toBe("# Ideas\n\nChanged again.\n");
+  });
+
+  it("writes nothing while it asks which version to keep", async () => {
+    const { backend, user } = setup({ target: "Ideas.md" });
+    await waitFor(() => expect(heading().textContent).toContain("Ideas"));
+    await user.type(noteText(), "Mine");
+    act(() => backend.editOnDisk("Ideas.md", "# Ideas\n\nTheirs.\n"));
+    const banner = await screen.findByRole("alert");
+    // More typing and the save shortcut leave the other program's version on disk.
+    await user.type(noteText(), " and more");
+    await user.keyboard("{Control>}s{/Control}");
+    await new Promise((done) => setTimeout(done, SAVE_DELAY_MS + 100));
+    expect(backend.notes.get("Ideas.md")?.text).toBe("# Ideas\n\nTheirs.\n");
+    expect(screen.getByText("Not saved until you choose a version")).toBeTruthy();
+
+    await user.click(within(banner).getByRole("button", { name: "Keep Mine" }));
+    await waitFor(() => expect(backend.notes.get("Ideas.md")?.text).toContain("Mine and more"));
+    await waitFor(() => expect(screen.getByText("Saved")).toBeTruthy());
   });
 
   it("names a new note after its title without calling it deleted", async () => {

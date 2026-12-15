@@ -381,7 +381,8 @@ impl Run<'_> {
                 system,
                 preset,
             } => {
-                *target = Some(preset.clone().unwrap_or_else(|| "default model".into()));
+                // Which model answers without a preset is up to the host's settings.
+                target.clone_from(preset);
                 let call = AiCall {
                     prompt: self.render(prompt),
                     system: system.as_ref().map(|system| self.render(system)),
@@ -609,6 +610,8 @@ pub fn run(
         steps.push(record);
         run.vars
             .insert(format!("steps.{}", step.id), output.clone());
+        // `{{input}}` and `{{output}}` are both the previous step's output.
+        run.vars.insert("input".to_owned(), output.clone());
         run.vars.insert("output".to_owned(), output);
         match step_status {
             StepStatus::Stopped => {

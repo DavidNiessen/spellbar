@@ -247,6 +247,43 @@ text = "one\ntwo\n{{output}}"
 }
 
 #[test]
+fn a_shown_detail_keeps_its_own_title() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "answer",
+        r#"
+name = "Answer"
+[[triggers]]
+type = "keyword"
+[[steps]]
+type = "show"
+title = "German"
+text = "Hallo"
+"#,
+    );
+    let Outcome::Push(mut view) = fixture
+        .workflows
+        .perform("answer", RUN, &ActionContext::default())
+        .expect("ran")
+    else {
+        panic!("expected a view");
+    };
+    let started = Instant::now();
+    let markdown = loop {
+        if let View::Detail(detail) = view.render("")
+            && detail.markdown.contains("Hallo")
+        {
+            break detail.markdown;
+        }
+        assert!(started.elapsed() < Duration::from_secs(10), "nothing shown");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    // The bar's title stays the workflow's, so the step's title heads the text.
+    assert_eq!(view.title(), "Answer");
+    assert_eq!(markdown, "## German\n\nHallo");
+}
+
+#[test]
 fn clipboard_workflows_fire_on_matching_copies_but_not_on_their_own() {
     let fixture = Fixture::new();
     fixture.write(
@@ -374,7 +411,7 @@ command = "test:missing"
     let failures = lock(&fixture.app.failures).clone();
     assert_eq!(
         failures,
-        ["Broken: step1: There is no command “test:missing”"]
+        ["Broken: Step 1: There is no command “test:missing”"]
     );
 }
 
@@ -453,3 +490,29 @@ fn the_workflows_command_lists_them_and_opens_the_editor() {
 }
 
 use spellbar_core::Accessory;
+
+#[test]
+fn the_history_puts_a_steps_problem_on_a_line_of_its_own() {
+    let step = |error: Option<&str>| spellbar_flows::StepRecord {
+        id: "ask".into(),
+        label: "Step 1".into(),
+        kind: StepType::Ai,
+        status: if error.is_some() {
+            StepStatus::Failed
+        } else {
+            StepStatus::Succeeded
+        },
+        error: error.map(str::to_owned),
+        millis: 2,
+        output_chars: if error.is_some() { 0 } else { 12 },
+        target: None,
+    };
+    assert_eq!(
+        view::step_line(&step(None)),
+        "- **Step 1** (ai) Succeeded in 2 ms, 12 characters\n"
+    );
+    assert_eq!(
+        view::step_line(&step(Some("The provider answered 500"))),
+        "- **Step 1** (ai) Failed in 2 ms\\\n  The provider answered 500\n"
+    );
+}

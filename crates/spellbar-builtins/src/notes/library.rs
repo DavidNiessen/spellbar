@@ -611,15 +611,15 @@ fn cached(id: &str, text: String, size: u64, modified: SystemTime, pinned: bool)
     }
 }
 
-/// The first line of `text` holding one of `words`, trimmed to about 100 characters around
-/// the match.
+/// The first line of `text` holding one of `words`, without its Markdown marks (as lists
+/// show excerpts), trimmed to about 100 characters around the match.
 fn matching_line(text: &str, words: &[String]) -> Option<String> {
     for line in text.lines() {
+        let line = markdown::strip_line(line);
         let lower = line.to_lowercase();
         let Some(at) = words.iter().find_map(|word| lower.find(word.as_str())) else {
             continue;
         };
-        let line = line.trim();
         let chars: Vec<char> = line.chars().collect();
         // The byte offset in the lower-case line is close enough to place the window.
         let at_char = lower[..at].chars().count().min(chars.len());

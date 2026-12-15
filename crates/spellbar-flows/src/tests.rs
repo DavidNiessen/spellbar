@@ -157,6 +157,8 @@ text = "{{steps.greeting}} -> {{output}}"
     assert_eq!(outcome.record.steps.len(), 5);
     assert_eq!(outcome.record.steps[0].id, "greeting");
     assert_eq!(outcome.record.steps[1].id, "step2");
+    assert_eq!(outcome.record.steps[0].label, "greeting");
+    assert_eq!(outcome.record.steps[1].label, "Step 2");
     assert_eq!(outcome.record.steps[1].output_chars, 20);
 }
 
@@ -340,7 +342,7 @@ type = "hud"
             .record
             .error
             .as_deref()
-            .is_some_and(|error| error.starts_with("step3: Not JSON")),
+            .is_some_and(|error| error.starts_with("Step 3: Not JSON")),
         "{:?}",
         outcome.record.error
     );
@@ -655,4 +657,32 @@ fn the_clean_links_example_drops_every_tracking_parameter() {
         assert_eq!(outcome.record.status, RunStatus::Succeeded, "{link}");
         assert_eq!(outcome.output, clean, "{link}");
     }
+}
+
+#[test]
+fn input_is_the_previous_steps_output() {
+    let plan = plan(
+        r#"
+name = "Ticket"
+[[steps]]
+type = "template"
+text = "https://tickets.example.com/{{input}}"
+
+[[steps]]
+type = "template"
+text = "{{input}} ({{trigger.text}})"
+"#,
+    );
+    let outcome = run_plan(
+        &plan,
+        &Start {
+            input: "TICKET-42".into(),
+            ..Start::default()
+        },
+        &TestHost::default(),
+    );
+    assert_eq!(
+        outcome.output,
+        "https://tickets.example.com/TICKET-42 (TICKET-42)"
+    );
 }

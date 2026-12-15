@@ -5869,6 +5869,11 @@ export type RemovalPlan = {
 	removed: ItemKey[],
 	/**  Items the user changed since they were installed: they stay unless asked. */
 	changed: ItemKey[],
+	/**
+	 *  Items of `removed` and `changed` the pack had replaced: instead of going, they
+	 *  return to the version from before the pack.
+	 */
+	restored: ItemKey[],
 };
 
 /**  The repository as the settings window shows it. */

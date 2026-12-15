@@ -578,7 +578,8 @@ pub async fn notes_export(
         .set_parent(&window)
         .set_file_name(format!("{}.{extension}", notes::library::file_stem(&title)))
         .add_filter(filter, &[extension]);
-    if let Ok(dir) = app.path().document_dir() {
+    // The documents folder, else home: never the folder the app happened to start in.
+    if let Ok(dir) = app.path().document_dir().or_else(|_| app.path().home_dir()) {
         dialog = dialog.set_directory(dir);
     }
     blocking(move || {

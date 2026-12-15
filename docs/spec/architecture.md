@@ -553,7 +553,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Service | macOS | Windows | Linux X11 | Linux Wayland |
 | --- | --- | --- | --- | --- |
 | Global hotkey | Carbon hot keys; event tap for double-tap | `RegisterHotKey`; low-level hook for Win-key combos | `XGrabKey` | GlobalShortcuts desktop portal; fallback `spellbar toggle` bound in the compositor |
-| Hyper key (BAR-14) | `hidutil` maps the key to F18 while Spellbar runs (restored on exit); an active event tap swallows F18 and sets ⌃⌥⇧⌘ on other keys while it is held; quick press posts Esc | Low-level keyboard hook swallows the key and `SendInput`s the four modifiers (marked as Spellbar's own); a masking key keeps a lone Win from opening Start | The key's keysyms and modifier mapping are cleared while it is on (restored on exit, re-applied after other clients change the mapping); XRecord watches its presses, XTEST sends the modifiers | Not possible: no protocol lets a client watch or remap keys; the setting says so and suggests a system-level remapper |
+| Hyper key (BAR-14) | `hidutil` maps the key to F18 while Spellbar runs (restored on exit, also when `SIGTERM`, `SIGINT` or `SIGHUP` ask it to quit); an active event tap swallows F18 and sets ⌃⌥⇧⌘ on other keys while it is held; quick press posts Esc | Low-level keyboard hook swallows the key and `SendInput`s the four modifiers (marked as Spellbar's own); a masking key keeps a lone Win from opening Start | The key's keysyms and modifier mapping are cleared while it is on (restored on exit, signals included, re-applied after other clients change the mapping); XRecord watches its presses, XTEST sends the modifiers | Not possible: no protocol lets a client watch or remap keys; the setting says so and suggests a system-level remapper |
 | Overlay window | Non-activating panel at status level, all Spaces | Tool window, topmost | Override-redirect | `wlr-layer-shell` where available; GNOME companion extension otherwise |
 | Translucency | Native vibrancy | Mica (11) / acrylic (10) | Compositor blur hint | Compositor blur via layer rules |
 | Clipboard watch | Change-count polling (250 ms) | Sequence-number polling (250 ms) | XFixes selection events | Through Xwayland for now; `ext-data-control-v1` / `wlr-data-control` next |
@@ -1931,7 +1931,7 @@ to this computer and lists the values that come from an override.
 **Merging.** `diff` is a line diff (longest common subsequence) with unified previews;
 `merge::merge_text` is a three-way merge in the style of diff3: changes on one side apply,
 the same change on both applies once, and overlapping or adjacent changes are a conflict,
-marked `<<<<<<< this computer` / `=======` / `>>>>>>> synced`. `merge_trees` merges whole
+marked `<<<<<<< this computer` / `=======` / `>>>>>>> other computer`. `merge_trees` merges whole
 folders: a file changed on one side takes that side, a delete against a change, two different
 new files and any binary change are conflicts (`both-changed`, `both-added`, `deleted-here`,
 `deleted-there`). Conflicts are decided per file: keep this computer's, take the other's, or
@@ -1986,6 +1986,9 @@ pack owns it, or the user changed it since the pack installed it; it then stays 
 the user ticks it. `packs.toml` records each pack's URL, reference, commit, automatic updates
 and the items it owns with a fingerprint (canonical JSON of the entry, or the file's bytes), so
 removing a pack takes away only its items and keeps the ones the user changed unless asked.
+When the pack replaced an item (the user's, or another pack's), the record also keeps that item
+as it was before (`before`: the entry as TOML, a file's text, or its bytes in hexadecimal);
+removing the pack, or an update that drops the item, writes it back instead of deleting it.
 Packs are checked for new commits once a day; with automatic updates on, an update installs
 when it needs no decision. Make a Pack writes chosen items into a folder, commits it and, when
 asked, pushes it with the same push as git sync.

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
 import { Banner, Button, ConfirmDialog, Section, Switch } from "../controls";
-import { timeAgo } from "../privacy";
+import { timeAgo, useNow } from "../privacy";
 import type {
   ItemConflict,
   ItemKey,
@@ -37,13 +37,45 @@ const ACTION_TEXT: Record<PlanAction, { label: string; tone: string }> = {
 
 /** Why an item needs a decision. */
 export function conflictText(conflict: ItemConflict): string {
-  if (conflict.kind === "exists") return "You have an item with this ID. It stays unless replaced.";
+  if (conflict.kind === "exists")
+    return "You have an item with this ID. It stays unless replaced; if replaced, removing the pack puts yours back.";
   if (conflict.kind === "ownedBy")
     return `The pack "${conflict.pack}" has an item with this ID. It stays unless replaced.`;
   return "You changed this item since the pack installed it. Your version stays unless replaced.";
 }
 
 const keyId = (key: ItemKey) => `${key.kind}:${key.id}`;
+
+/** A pack author's text as a sentence, so the next one does not run on from it. */
+export function sentence(text: string): string {
+  const trimmed = text.trim();
+  return /[.!?…:)"”]$/u.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
+const isRestored = (plan: RemovalPlan, key: ItemKey) =>
+  plan.restored.some((other) => keyId(other) === keyId(key));
+
+/** What removing a pack does to the items it left alone, for the confirmation. */
+export function removalMessage(plan: RemovalPlan): string {
+  const restored = plan.removed.filter((key) => isRestored(plan, key));
+  const deleted = plan.removed.length - restored.length;
+  const parts: string[] = [];
+  if (deleted)
+    parts.push(
+      deleted === 1
+        ? "1 item it installed is removed."
+        : `${deleted} items it installed are removed.`,
+    );
+  if (restored.length)
+    parts.push(
+      `${restored.length === 1 ? "1 item it had replaced goes" : `${restored.length} items it had replaced go`} back to the version you had before: ${restored
+        .map((key) => `${KIND_TEXT[key.kind]} ${key.id}`)
+        .join(", ")}.`,
+    );
+  if (!parts.length) parts.push("None of its items are left to remove.");
+  parts.push("A backup is made first.");
+  return parts.join(" ");
+}
 
 /**
  * The store's packs (SET-11): sets of quicklinks, snippets, scripts, AI commands, workflows,
@@ -52,6 +84,7 @@ const keyId = (key: ItemKey) => `${key.kind}:${key.id}`;
  */
 export function PacksPanel() {
   const { backend } = useSettings();
+  const now = useNow();
   const [packs, setPacks] = useState<PackInfo[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -127,7 +160,7 @@ export function PacksPanel() {
                       pack.reference,
                       `${pack.items} ${pack.items === 1 ? "item" : "items"}`,
                       pack.commit ? `commit ${pack.commit}` : null,
-                      `updated ${timeAgo(pack.updatedMs, Date.now())}`,
+                      `updated ${timeAgo(pack.updatedMs, now)}`,
                       pack.problem,
                     ]
                       .filter(Boolean)
@@ -216,7 +249,7 @@ export function PacksPanel() {
           wide
           title={`${preview.update ? "Update" : "Install"} ${preview.manifest.title}?`}
           message={[
-            preview.manifest.description,
+            preview.manifest.description ? sentence(preview.manifest.description) : null,
             preview.manifest.author ? `By ${preview.manifest.author}.` : null,
             `${preview.source}${preview.commit ? ` at ${preview.commit}` : ""}.`,
             "A backup is made first.",
@@ -297,7 +330,7 @@ export function PacksPanel() {
         <ConfirmDialog
           wide
           title={`Remove ${removing.pack.title}?`}
-          message={`${removing.plan.removed.length === 1 ? "1 item it installed is" : `${removing.plan.removed.length} items it installed are`} removed. A backup is made first.`}
+          message={removalMessage(removing.plan)}
           confirmLabel="Remove"
           destructive
           onCancel={() => setRemoving(null)}
@@ -315,7 +348,11 @@ export function PacksPanel() {
               <p className={styles.quiet}>
                 You changed {removing.plan.changed.length} of its items:{" "}
                 {removing.plan.changed.map((key) => `${KIND_TEXT[key.kind]} ${key.id}`).join(", ")}.
-                They stay as your own unless you remove them too.
+                They stay as your own unless you remove them too
+                {removing.plan.changed.some((key) => isRestored(removing.plan, key))
+                  ? "; the ones it had replaced then go back to your earlier version"
+                  : ""}
+                .
               </p>
               <label className={pageStyles.checkbox}>
                 <input

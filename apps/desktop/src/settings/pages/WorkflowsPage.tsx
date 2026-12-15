@@ -15,7 +15,7 @@ import {
   SettingRow,
   Switch,
 } from "../controls";
-import { formatDuration, timeAgo } from "../privacy";
+import { formatDuration, timeAgo, useNow } from "../privacy";
 import type {
   CommandGroup,
   ConditionSpec,
@@ -302,7 +302,7 @@ function WorkflowList({
   const { backend } = useSettings();
   const [name, setName] = useState("");
   const nameId = useId();
-  const now = Date.now();
+  const now = useNow();
 
   const create = async () => {
     const trimmed = name.trim();
@@ -361,15 +361,17 @@ function WorkflowList({
                   <span className={styles.listText}>
                     <span className={styles.listName}>{workflow.name}</span>
                     <span className={styles.listDetail}>
-                      {workflow.description ||
-                        (workflow.triggers.length
-                          ? workflow.triggers.map((type) => triggerTypeLabel(type)).join(", ")
-                          : "No trigger")}
+                      {!workflow.readable
+                        ? "The file has a mistake; open it to see where"
+                        : workflow.description ||
+                          (workflow.triggers.length
+                            ? workflow.triggers.map((type) => triggerTypeLabel(type)).join(", ")
+                            : "No trigger")}
                     </span>
                   </span>
                   <span className={styles.listTags}>
                     {workflow.running && <Tag color="blue">Running</Tag>}
-                    {workflow.errors > 0 && (
+                    {workflow.readable && workflow.errors > 0 && (
                       <Tag color="red">{`${workflow.errors} ${workflow.errors === 1 ? "Error" : "Errors"}`}</Tag>
                     )}
                     {workflow.errors === 0 && workflow.warnings > 0 && (
@@ -1960,7 +1962,7 @@ function RecentRuns({ id, version }: { id: string; version: number }) {
       .catch((error: unknown) => setFailure(errorMessage(error)));
   }, [backend, id, version]);
 
-  const now = Date.now();
+  const now = useNow();
   return (
     <Section
       title="Recent Runs"

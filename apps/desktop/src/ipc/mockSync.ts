@@ -104,7 +104,7 @@ const CONFLICT: SyncConflict = {
   ours: '[[quicklinks]]\nid = "issues"\nurl = "https://example.com/issues?q={query}"\n',
   theirs: '[[quicklinks]]\nid = "issues"\nurl = "https://example.com/issues/search?q={query}"\n',
   marked:
-    '[[quicklinks]]\nid = "issues"\n<<<<<<< this computer\nurl = "https://example.com/issues?q={query}"\n=======\nurl = "https://example.com/issues/search?q={query}"\n>>>>>>> synced\n',
+    '[[quicklinks]]\nid = "issues"\n<<<<<<< this computer\nurl = "https://example.com/issues?q={query}"\n=======\nurl = "https://example.com/issues/search?q={query}"\n>>>>>>> other computer\n',
   binary: false,
 };
 
@@ -399,6 +399,7 @@ export function createMockSync(wait: () => Promise<void>): Pick<
           { kind: "workflow", id: "standup" },
         ],
         changed: [{ kind: "snippet", id: "sig" }],
+        restored: [{ kind: "workflow", id: "standup" }],
       };
     },
     async removePack(name) {

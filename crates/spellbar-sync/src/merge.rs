@@ -18,7 +18,7 @@ pub const MARKER_OURS: &str = "<<<<<<< this computer";
 /// Separates the two sides of a conflict.
 pub const MARKER_SPLIT: &str = "=======";
 /// Marks the end of the other side's lines in a conflict.
-pub const MARKER_THEIRS: &str = ">>>>>>> synced";
+pub const MARKER_THEIRS: &str = ">>>>>>> other computer";
 
 /// A stretch of the base text one side replaced.
 #[derive(Debug, Clone)]

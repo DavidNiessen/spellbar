@@ -396,8 +396,9 @@ impl SyncRuntime {
             notifications::notify(
                 &self.app,
                 Notice {
-                    title: "Settings need a decision".into(),
-                    body: "This computer and another changed the same settings. Open Settings › Sync to choose."
+                    // Short enough for the alert shown when there is no notification server.
+                    title: "Sync conflict".into(),
+                    body: "This computer and another changed the same settings. Choose in Settings › Sync."
                         .into(),
                     sound: false,
                     action: None,

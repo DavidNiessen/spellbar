@@ -264,6 +264,7 @@
   font: inherit;
   font-size: var(--g-text-sm);
   text-align: left;
+  white-space: nowrap;
   cursor: default;
 }
 

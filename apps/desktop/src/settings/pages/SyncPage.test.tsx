@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSettingsBackend } from "../../ipc/mockSettings";
 import { SettingsApp } from "../SettingsApp";
-import { conflictText } from "./PacksPanel";
+import { conflictText, removalMessage, sentence } from "./PacksPanel";
 import { outcomeText } from "./SyncPage";
 
 afterEach(cleanup);
@@ -110,9 +110,28 @@ describe("sync and backup settings", () => {
 });
 
 describe("packs", () => {
+  it("ends a pack's description as a sentence", () => {
+    expect(sentence("Links for the team")).toBe("Links for the team.");
+    expect(sentence("Links for the team!")).toBe("Links for the team!");
+  });
+
   it("explains each kind of conflict", () => {
     expect(conflictText({ kind: "ownedBy", pack: "Design" })).toContain('"Design"');
     expect(conflictText({ kind: "changedLocally" })).toContain("You changed this item");
+    expect(conflictText({ kind: "exists" })).toContain("puts yours back");
+  });
+
+  it("says which items go back to the user's earlier version on removal", () => {
+    const quicklink = { kind: "quicklink", id: "issues" } as const;
+    const workflow = { kind: "workflow", id: "standup" } as const;
+    expect(
+      removalMessage({ removed: [quicklink, workflow], changed: [], restored: [workflow] }),
+    ).toBe(
+      "1 item it installed is removed. 1 item it had replaced goes back to the version you had before: Workflow standup. A backup is made first.",
+    );
+    expect(removalMessage({ removed: [], changed: [], restored: [] })).toContain(
+      "None of its items",
+    );
   });
 
   it("installs a pack, replacing only the items checked", async () => {
@@ -142,6 +161,9 @@ describe("packs", () => {
     await user.click(await screen.findByRole("button", { name: "Remove…" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Remove Team Tools?" });
     expect(within(dialog).getByText(/You changed 1 of its items/)).toBeTruthy();
+    expect(
+      within(dialog).getByText(/back to the version you had before: Workflow standup/),
+    ).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith("team-tools", false));
   });

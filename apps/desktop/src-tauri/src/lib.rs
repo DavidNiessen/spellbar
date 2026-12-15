@@ -48,6 +48,8 @@ mod route;
 mod run;
 mod scripts;
 mod settings;
+#[cfg(unix)]
+mod signals;
 mod snippets;
 mod state;
 mod store;
@@ -164,6 +166,8 @@ fn run(initial: Option<cli::Invocation>) {
                 log::error!("the command line cannot reach the app at {endpoint}: {error}");
             }
             deep_links(app.handle());
+            #[cfg(unix)]
+            signals::quit_on_signals(app.handle());
 
             if onboard {
                 let handle = app.handle().clone();

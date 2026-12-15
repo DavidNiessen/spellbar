@@ -12,7 +12,7 @@ import {
   SettingRow,
   Switch,
 } from "../controls";
-import { formatBytes, timeAgo } from "../privacy";
+import { formatBytes, timeAgo, useNow } from "../privacy";
 import type {
   BackupInfo,
   BackupReason,
@@ -131,6 +131,12 @@ export function SyncPage() {
   }, [backend]);
   useEffect(load, [load]);
   useEffect(() => backend.onSyncChanged(load), [backend, load]);
+  // A sync service can drop a conflicted copy or new backups appear while the window is in
+  // the back: look again whenever it comes to the front.
+  useEffect(() => {
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [load]);
 
   const run: Run = (what, work) => {
     setBusy(what);
@@ -323,7 +329,7 @@ function GitSection({
   save(settings: LocalSettings): Promise<string | null>;
 }) {
   const { backend } = useSettings();
-  const now = Date.now();
+  const now = useNow();
   const { git, settings } = sync;
   const [url, setUrl] = useState("");
   const [branch, setBranch] = useState("main");
@@ -829,7 +835,7 @@ function BackupsSection({
   save(settings: LocalSettings): Promise<string | null>;
 }) {
   const { backend } = useSettings();
-  const now = Date.now();
+  const now = useNow();
   const { settings } = sync;
   const [restoring, setRestoring] = useState<{
     backup: BackupInfo;

@@ -115,6 +115,9 @@ pub struct ClipboardService {
     history: ClipboardHistory,
     output: Arc<dyn ClipboardOutput>,
     clips: RwLock<Vec<Clip>>,
+    /// Held while the clips are read again, so two reloads (a copy and the image worker) can't
+    /// finish out of order and put back an older list.
+    reloading: Mutex<()>,
     /// Lower-cased identifiers and names of applications whose copies are not read.
     excluded: RwLock<Vec<String>>,
     /// Whether a watcher feeds the history, so the view can say when it cannot.
@@ -157,6 +160,7 @@ impl ClipboardService {
             history,
             output,
             clips: RwLock::new(Vec::new()),
+            reloading: Mutex::new(()),
             excluded: RwLock::new(Vec::new()),
             watching: AtomicBool::new(false),
             read_marked: Arc::new(AtomicBool::new(false)),
@@ -279,12 +283,9 @@ impl ClipboardService {
             }
         }
         if changed {
-            // Decrypted again with what was read.
-            self.clips
-                .write()
-                .unwrap_or_else(PoisonError::into_inner)
-                .retain(|clip| clip.meta.id != id);
-            self.reload();
+            // Decrypted again with what was read. The list is swapped in one step, so a view
+            // rendering meanwhile never sees the clip missing.
+            self.reload_refreshing(Some(id));
             for view in lock(&self.views).iter() {
                 view.notify();
             }
@@ -507,6 +508,13 @@ impl ClipboardService {
 
     /// Reads the clips again, reusing what was already decrypted.
     fn reload(&self) {
+        self.reload_refreshing(None);
+    }
+
+    /// Reads the clips again, reusing what was already decrypted except clip `refresh`, which
+    /// is decrypted again because formats were added to it.
+    fn reload_refreshing(&self, refresh: Option<i64>) {
+        let _reloading = lock(&self.reloading);
         let metas = match self
             .history
             .list(self.history.options().max_items.saturating_add(1000))
@@ -519,6 +527,7 @@ impl ClipboardService {
         };
         let previous: HashMap<i64, Clip> = read(&self.clips)
             .iter()
+            .filter(|clip| Some(clip.meta.id) != refresh)
             .map(|clip| (clip.meta.id, clip.clone()))
             .collect();
         let clips = metas

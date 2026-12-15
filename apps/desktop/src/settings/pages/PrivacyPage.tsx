@@ -26,6 +26,7 @@ import {
   TOOL_POLICIES,
   timeAgo,
   timeUntil,
+  useNow,
 } from "../privacy";
 import type {
   AiProviderRow,
@@ -42,25 +43,12 @@ import styles from "./pages.module.css";
 
 /** Audit entries per page. */
 export const AUDIT_PAGE = 100;
-/** How often times like "2 minutes ago" are brought up to date. */
-const CLOCK_MS = 30_000;
-
 /** Something that asks first: what to ask and what to do. */
 interface Confirmation {
   title: string;
   message: string;
   confirmLabel: string;
   run(): Promise<void>;
-}
-
-/** The current time, brought up to date every half minute. */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), CLOCK_MS);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
 }
 
 /**

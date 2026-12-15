@@ -247,10 +247,17 @@ fn search_finds_titles_first_then_text() {
     let titles: Vec<&str> = found.iter().map(|(note, _)| note.title.as_str()).collect();
     assert_eq!(titles, ["Friday", "Launch plan"]);
     assert_eq!(found[0].1, None);
-    assert_eq!(found[1].1.as_deref(), Some("Ship the **beta** on Friday."));
+    // The line comes without its Markdown marks, as the excerpts do.
+    assert_eq!(found[1].1.as_deref(), Some("Ship the beta on Friday."));
+    setup
+        .notes
+        .create(Some("Chores"), "- [ ] call the plumber")
+        .expect("create");
+    let found = setup.notes.library().search("plumb", 10);
+    assert_eq!(found[0].1.as_deref(), Some("call the plumber"));
     // Every word must match.
     assert_eq!(setup.notes.library().search("beta eggs", 10).len(), 0);
-    assert_eq!(setup.notes.library().search("", 10).len(), 3);
+    assert_eq!(setup.notes.library().search("", 10).len(), 4);
 }
 
 #[test]
