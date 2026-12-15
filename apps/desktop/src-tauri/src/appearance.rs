@@ -13,8 +13,7 @@ use spellbar_builtins::general::{SettingChange, Theme};
 use spellbar_core::protocol::{EmptyView, ListItem, ListSection, ListView, SearchBar};
 use spellbar_core::providers::Command;
 use spellbar_core::{
-    Accessory, ActionContext, ActionError, ActionOutcome, ActionSpec, Icon, Outcome,
-    ViewController,
+    Accessory, ActionContext, ActionError, ActionOutcome, ActionSpec, Icon, Outcome, ViewController,
 };
 use tauri::{AppHandle, Manager};
 use tauri_specta::Event as _;
@@ -375,10 +374,7 @@ mod tests {
             .collect();
         assert_eq!(names[0].1, "Built In");
         assert_eq!(entries[0].id, spellbar_builtins::general::DEFAULT_THEME_ID);
-        assert_eq!(
-            names[6..],
-            [("Night", "My Themes"), ("Sea", "Installed")]
-        );
+        assert_eq!(names[6..], [("Night", "My Themes"), ("Sea", "Installed")]);
         assert!(names.contains(&("Paper", "Built In")));
     }
 
@@ -400,12 +396,22 @@ mod tests {
             "spellbar.default".into(),
             host.clone(),
         )));
-        views.select(handle.id, Some("spellbar.paper")).expect("select");
-        views.select(handle.id, Some("spellbar.paper")).expect("select");
-        views.select(handle.id, Some("spellbar.ember")).expect("select");
+        views
+            .select(handle.id, Some("spellbar.paper"))
+            .expect("select");
+        views
+            .select(handle.id, Some("spellbar.paper"))
+            .expect("select");
+        views
+            .select(handle.id, Some("spellbar.ember"))
+            .expect("select");
         // Back on the theme in use: nothing to preview.
-        views.select(handle.id, Some("spellbar.default")).expect("select");
-        views.select(handle.id, Some("spellbar.grove")).expect("select");
+        views
+            .select(handle.id, Some("spellbar.default"))
+            .expect("select");
+        views
+            .select(handle.id, Some("spellbar.grove"))
+            .expect("select");
         views.close(handle.id);
         let previews = host.previews.lock().expect("lock").clone();
         assert_eq!(
@@ -442,9 +448,16 @@ mod tests {
             current.accessories.first(),
             Some(Accessory::Tag { text }) if text == "In Use"
         ));
-        views.select(handle.id, Some("spellbar.midnight")).expect("select");
+        views
+            .select(handle.id, Some("spellbar.midnight"))
+            .expect("select");
         let outcome = views
-            .perform(handle.id, "spellbar.midnight", USE, &ActionContext::default())
+            .perform(
+                handle.id,
+                "spellbar.midnight",
+                USE,
+                &ActionContext::default(),
+            )
             .expect("used");
         assert!(matches!(outcome, ActionOutcome::Hud { message } if message == "Theme: Midnight"));
         views.close(handle.id);

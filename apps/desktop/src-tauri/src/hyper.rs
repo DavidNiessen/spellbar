@@ -58,7 +58,9 @@ impl HyperRuntime {
         match spellbar_platform::keyboard::recover(&journal) {
             Ok(true) => log::info!("gave back the key an earlier run left as the hyper key"),
             Ok(false) => {}
-            Err(error) => log::warn!("could not give back the hyper key of an earlier run: {error}"),
+            Err(error) => {
+                log::warn!("could not give back the hyper key of an earlier run: {error}")
+            }
         }
         Self {
             inner: Mutex::default(),
