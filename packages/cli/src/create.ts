@@ -83,15 +83,46 @@ function terminalAsker(): Asker {
   };
 }
 
+/** Words written in capitals in a name: "AI Tool", not "Ai Tool". */
+const ACRONYMS = new Set([
+  "ai",
+  "api",
+  "ui",
+  "ux",
+  "url",
+  "id",
+  "css",
+  "html",
+  "json",
+  "csv",
+  "pdf",
+  "sql",
+  "ssh",
+  "http",
+  "dns",
+  "ip",
+  "llm",
+  "mcp",
+  "os",
+  "cli",
+  "gpu",
+  "cpu",
+  "vpn",
+]);
+
 /**
- * The plugin name a folder suggests: `weather-radar` → "Weather Radar"; "My Plugin" without
- * a folder or for one with no letters or digits in its name.
+ * The plugin name a folder suggests: `weather-radar` → "Weather Radar", `ai-tool` → "AI Tool";
+ * "My Plugin" without a folder or for one with no letters or digits in its name.
  */
 export function nameFromFolder(folder: string | undefined): string {
   const words = (folder ? basename(resolve(folder)) : "")
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
-    .map((word) => word[0]?.toUpperCase() + word.slice(1));
+    .map((word) =>
+      ACRONYMS.has(word.toLowerCase())
+        ? word.toUpperCase()
+        : word[0]?.toUpperCase() + word.slice(1),
+    );
   return words.length > 0 ? words.join(" ") : "My Plugin";
 }
 

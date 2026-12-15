@@ -60,6 +60,7 @@ export function createMockUpdates(
           version: MOCK_UPDATE.version,
           notes: MOCK_UPDATE.notes,
           releasedAt: MOCK_UPDATE.releasedAt,
+          size: MOCK_UPDATE.size,
         });
       }
       return state;

@@ -26,6 +26,12 @@ export interface FormPaneProps {
    * when the user cancelled.
    */
   onPickFiles(title: string, multiple: boolean, directories: boolean): Promise<string[]>;
+  /**
+   * `"pane"` (the default) fills a view of the bar with its own padding; `"embedded"` sits in
+   * a section of Settings: no padding of its own, and one label column as wide as the longest
+   * label, so labels do not wrap.
+   */
+  layout?: "pane" | "embedded";
 }
 
 /** The last part of a path, for a file picker's list. */
@@ -44,7 +50,18 @@ export function fieldControls(form: HTMLFormElement | null): HTMLElement[] {
 
 /** A form view: labelled fields in two columns, with hints and errors under the fields. */
 export const FormPane = forwardRef<HTMLFormElement, FormPaneProps>(function FormPane(
-  { view, label, values, errors, onChange, onKeyDown, onFocusField, platform, onPickFiles },
+  {
+    view,
+    label,
+    values,
+    errors,
+    onChange,
+    onKeyDown,
+    onFocusField,
+    platform,
+    onPickFiles,
+    layout = "pane",
+  },
   ref,
 ) {
   const base = useId();
@@ -334,6 +351,7 @@ export const FormPane = forwardRef<HTMLFormElement, FormPaneProps>(function Form
     <form
       ref={ref}
       className={styles.form}
+      data-layout={layout}
       aria-label={label}
       noValidate
       onSubmit={(event) => event.preventDefault()}

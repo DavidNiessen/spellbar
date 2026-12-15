@@ -38,6 +38,7 @@ const SCOPES: ScopeInfo[] = [
     keywords: ["a"],
     icon: { type: "glyph", name: "app" },
     command: null,
+    placeholder: "Search applications…",
   },
   {
     id: "clipboard",
@@ -45,6 +46,7 @@ const SCOPES: ScopeInfo[] = [
     keywords: ["c"],
     icon: { type: "glyph", name: "clipboard" },
     command: "clipboard:history",
+    placeholder: "Search clipboard history…",
   },
   {
     id: "emoji",
@@ -52,6 +54,7 @@ const SCOPES: ScopeInfo[] = [
     keywords: ["e"],
     icon: { type: "glyph", name: "smile" },
     command: "spellbar:emoji",
+    placeholder: "Search emoji and symbols…",
   },
   {
     id: "commands",
@@ -59,6 +62,7 @@ const SCOPES: ScopeInfo[] = [
     keywords: ["cmd"],
     icon: { type: "glyph", name: "command" },
     command: null,
+    placeholder: null,
   },
 ];
 
@@ -553,8 +557,9 @@ export function createMockBackend({
 
   const openView = (view: MockView): ViewHandle => {
     const id = nextViewId++;
-    views.set(id, { ...view, query: "" });
-    return { id, title: view.title, view: view.render("") };
+    const query = view.initialQuery ?? "";
+    views.set(id, { ...view, query });
+    return { id, title: view.title, view: view.render(query), query };
   };
   const viewOf = (id: number) => views.get(id) ?? notFound(id);
   /** Carries out what the main process would: hide the window, confirm copies. */
@@ -913,6 +918,7 @@ export function createMockBackend({
     onAppearanceChanged: () => () => {},
     themeSource: async () => null,
     onThemesChanged: () => () => {},
+    onThemePreview: () => () => {},
     iconUrl: iconDataUrl,
     mediaUrl: mediaDataUrl,
     openViews: () => views.size,

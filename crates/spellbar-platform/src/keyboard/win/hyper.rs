@@ -60,7 +60,11 @@ pub(in crate::keyboard) struct Hyper {
 }
 
 impl Hyper {
-    pub(in crate::keyboard) fn start(options: HyperOptions) -> Result<Self> {
+    /// Starts the hooks. Nothing outlives the process, so there is no journal to keep.
+    pub(in crate::keyboard) fn start(
+        options: HyperOptions,
+        _journal: Option<&std::path::Path>,
+    ) -> Result<Self> {
         let (ready, started) = mpsc::channel();
         let thread = std::thread::Builder::new()
             .name("hyper-key".into())
@@ -80,6 +84,17 @@ impl Hyper {
                 Err(Error::os("start the hyper key", "the hook thread ended"))
             }
         }
+    }
+}
+
+impl Hyper {
+    /// Nothing to put back: the hooks ended with the process.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the same signature as on the platforms that change system state"
+    )]
+    pub(in crate::keyboard) fn recover(_saved: &serde_json::Value) -> Result<bool> {
+        Ok(false)
     }
 }
 

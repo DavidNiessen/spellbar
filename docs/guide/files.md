@@ -8,7 +8,11 @@ default) and follows changes live.
 
 - In root search, files appear in the **Files** section when the name matches well.
 - **Search Files** (or the `f` scope: type `f ` and a name) searches only files and folders,
-  with a filter for the kind and a preview of the selected file.
+  with a filter for the kind and a preview of the selected file. It is also a fallback: when a
+  query finds little, **Search Files** at the end of the list opens it with the query.
+- Files that match equally well are listed with the most recently modified first, then by
+  name, with numbers in order (`file-2` before `file-10`), in Search Files, the `f` scope and
+  root search alike.
 - **Recent Files** lists what you opened lately, from the system's list and Spellbar's own.
 
 ## Operators

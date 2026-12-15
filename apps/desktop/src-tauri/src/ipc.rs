@@ -460,6 +460,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             crate::focus::FocusChanged,
             crate::focus::FocusNudge,
             ThemesChanged,
+            crate::appearance::ThemePreview,
             UpdateChanged,
             crate::sync::SyncChanged
         ]);

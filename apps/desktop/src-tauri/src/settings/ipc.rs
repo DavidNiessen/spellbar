@@ -562,7 +562,14 @@ fn fallback_row(item: &Item, enabled: bool, built_in: bool) -> FallbackRow {
 #[tauri::command]
 pub async fn fallback_list(state: State<'_, AppState>) -> Result<FallbackList, CommandError> {
     let choice = state.settings().fallbacks;
-    let own = state.engine.default_fallbacks();
+    // Defaults the user's own order predates are offered to add, as other commands are.
+    let withheld: Vec<&str> = choice.withheld().collect();
+    let own: Vec<Item> = state
+        .engine
+        .default_fallbacks()
+        .into_iter()
+        .filter(|item| !withheld.contains(&item.id.as_str()))
+        .collect();
     let catalog: Vec<Item> = state
         .engine
         .catalog()

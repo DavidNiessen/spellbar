@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSettingsBackend } from "../../ipc/mockSettings";
 import { SettingsApp } from "../SettingsApp";
 import { intervalText } from "./ExtensionsPage";
@@ -66,6 +66,10 @@ describe("extensions page", () => {
     const { user, backend } = setup();
     const author = (await screen.findByRole("textbox", { name: "Author" })) as HTMLInputElement;
     expect(author.value).toBe("Ada");
+    // Laid out for a settings section, not as a pane of the bar.
+    expect(screen.getByRole("form", { name: "Issues Preferences" }).dataset.layout).toBe(
+      "embedded",
+    );
     await user.clear(author);
     await user.type(author, "Grace");
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -75,6 +79,20 @@ describe("extensions page", () => {
       (candidate) => "id" in candidate && candidate.id === "author",
     );
     expect(field && "defaultValue" in field ? field.defaultValue : null).toBe("Grace");
+  });
+
+  it("says when passwords are kept in an encrypted file because there is no keyring", async () => {
+    const backend = createMockSettingsBackend();
+    const list = backend.extensionList.bind(backend);
+    vi.spyOn(backend, "extensionList").mockImplementation(async () =>
+      (await list()).map((extension) => ({ ...extension, secretsInFile: true })),
+    );
+    render(<SettingsApp backend={backend} platform="linux" initialPage="extensions" />);
+    expect(
+      await screen.findByText(
+        "Passwords are stored in an encrypted file because no keyring is available.",
+      ),
+    ).toBeTruthy();
   });
 
   it("shows a command's own preferences and how often it runs", async () => {

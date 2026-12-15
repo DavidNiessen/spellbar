@@ -38,7 +38,8 @@ describe("scoped search", () => {
     await user.type(field(), "a ");
     await waitFor(() => expect(chip()?.dataset.scope).toBe("apps"));
     expect(field().value).toBe("");
-    expect(field().placeholder).toBe("Search Applications…");
+    // The scope's own sentence-case placeholder, not one built from its title.
+    expect(field().placeholder).toBe("Search applications…");
     // The empty scope lists its items.
     await waitFor(() => expect(titles().length).toBeGreaterThan(3));
 
@@ -46,6 +47,13 @@ describe("scoped search", () => {
     await waitFor(() => expect(search).toHaveBeenLastCalledWith("term", "apps"));
     await waitFor(() => expect(titles()[0]).toMatch(/^Terminal/));
     expect(titles().some((title) => title.startsWith("Search the Web"))).toBe(false);
+  });
+
+  it("builds the placeholder from the title when the scope sets none", async () => {
+    const { user } = setup();
+    await user.type(field(), "cmd ");
+    await waitFor(() => expect(chip()?.dataset.scope).toBe("commands"));
+    expect(field().placeholder).toBe("Search Commands…");
   });
 
   it("says which scope found nothing", async () => {

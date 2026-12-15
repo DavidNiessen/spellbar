@@ -6,6 +6,7 @@
 
 mod ai;
 mod alert;
+mod appearance;
 mod automations;
 mod bar;
 mod browsers;
@@ -47,6 +48,7 @@ mod rebrand;
 mod route;
 mod run;
 mod scripts;
+mod secrets;
 mod settings;
 #[cfg(unix)]
 mod signals;

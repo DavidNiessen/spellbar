@@ -13,15 +13,19 @@ publish = false
 [dependencies]
 arboard = { workspace = true, features = ["image-data", "wayland-data-control"] }
 calcard.workspace = true
+chacha20poly1305.workspace = true
 chrono.workspace = true
+getrandom.workspace = true
 image.workspace = true
 jiff.workspace = true
 keyring.workspace = true
 log.workspace = true
 notify.workspace = true
+serde_json.workspace = true
 sysinfo.workspace = true
 thiserror.workspace = true
 unicode-segmentation.workspace = true
+zeroize.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc.workspace = true

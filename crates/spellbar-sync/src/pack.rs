@@ -558,7 +558,9 @@ impl Before {
         };
         let name = match &content {
             Content::Entry(table) => list::string(table, "name").unwrap_or(&key.id).to_owned(),
-            Content::File(_) => key.id.clone(),
+            Content::File(file) => {
+                file_name_of(key.kind, &file.bytes).unwrap_or_else(|| key.id.clone())
+            }
         };
         Ok(Item {
             key: key.clone(),

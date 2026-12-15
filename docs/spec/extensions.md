@@ -127,7 +127,7 @@ name. Each has a `name`, `title`, optional `description`, `placeholder`, `requir
 for `dropdown`; `password` has none); a `checkbox` may have a `label`. Missing required
 values open an onboarding form before the command runs; the values can be changed later in
 Settings › Extensions. `password` values are stored in the OS keychain, or where there is
-none in a file only the user can read. `getPreferenceValues()` returns the plugin's and the running command's values
+none in an encrypted file whose key only the user can read; the form then says so. `getPreferenceValues()` returns the plugin's and the running command's values
 by name.
 
 ## 3. Capabilities
@@ -177,8 +177,10 @@ the computer.
   run since the app started (when, how long, and why it failed).
 - **Audit log**: the broker's decisions, newest first, filtered by plugin, capability and
   period, 100 at a time with older pages on request. Web requests show method, host, status
-  and the size of the answer; bodies are never logged. The log can be exported as a JSON
-  array, oldest first.
+  and the size of the answer; bodies are never logged. Identical allowed requests within an
+  hour are one row with their count and when they began and last came (a polling widget
+  leaves one row an hour), in the log file and in the export too. The log can be exported as
+  a JSON array, oldest first.
 - **Actions**: revoke a capability (or ask again), clear a plugin's data (its `LocalStorage`
   and cache; preferences and approvals stay, and a running plugin starts with a fresh
   runtime), turn a plugin off or on (`[plugins] disabled` in `settings.toml`: its commands
@@ -908,6 +910,13 @@ default theme turns into High Contrast while the system asks for more contrast (
 with the system's forced colors on, themes keep only their sizes and radii. Canvas widgets get
 the theme through their bridge (`spellbar.theme`, `onThemeChange`, and `--spellbar-<token>`
 custom properties on the frame's root; see the widget guide).
+
+**From the bar.** Change Theme lists the built-in themes, then the usable files of the user's
+and installed themes, with the one in use selected. As the selection moves, the app sends the
+bar a `ThemePreview` event with the selected theme's ID, which the bar paints without saving
+anything; leaving the list sends `null`, and ↵ sets `theme-id` (the preview ends when the
+settings name the previewed theme). Toggle Light and Dark sets `theme` to the other of light
+and dark; from `system`, to the opposite of what the system shows.
 
 **In the store.** Marketplaces list themes like plugins (section 7.1). When a marketplace is
 read, each theme's file is checked and copied into its catalogue with its SHA-256, README and

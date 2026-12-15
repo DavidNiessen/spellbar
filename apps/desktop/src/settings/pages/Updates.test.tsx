@@ -84,4 +84,19 @@ describe("updateText", () => {
     ).toBe("Downloading Spellbar 0.2.0… 2 KB");
     expect(updateText({ state: "idle" }, "0.1.0")).toContain("Spellbar 0.1.0.");
   });
+
+  it("says how much there is to download when the release says", () => {
+    const available = {
+      state: "available",
+      version: "0.2.0",
+      notes: null,
+      releasedAt: null,
+      size: MOCK_UPDATE.size,
+    } as const;
+    expect(updateText(available, "0.1.0")).toBe("Spellbar 0.2.0 is available, 18 MB to download.");
+    expect(updateText({ ...available, size: null }, "0.1.0")).toBe("Spellbar 0.2.0 is available.");
+    expect(updateText({ ...available, releasedAt: MOCK_UPDATE.releasedAt }, "0.1.0")).toMatch(
+      /^Spellbar 0\.2\.0 is available, released .+, 18 MB to download\.$/,
+    );
+  });
 });

@@ -312,6 +312,7 @@ impl ToolAudit for Plugins {
             status: None,
             bytes: None,
             error: (ok == Some(false)).then(|| "The tool failed".into()),
+            ..AuditEntry::default()
         });
     }
 }

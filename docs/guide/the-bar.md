@@ -112,9 +112,11 @@ Tab moves between them and ↵ runs it. Spellbar remembers the last values.
 ## Fallbacks
 
 When you type something, the end of the list offers to use it with **fallback commands**. Out
-of the box that is **Search the Web**; add any command that takes text, such as an **Ask …**
-AI preset, a quicklink with an argument or a script command, and choose their order in
-Settings › Fallback Commands.
+of the box that is **Search the Web**, then **Search Files**, which opens with the query; add
+any command that takes text, such as an **Ask …** AI preset, a quicklink with an argument or a
+script command, and choose their order in Settings › Fallback Commands. If you chose your own
+order before Search Files was a fallback, your list stays as it was; add Search Files there
+if you want it.
 
 ## Scopes
 

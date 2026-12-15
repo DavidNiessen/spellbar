@@ -22,7 +22,7 @@ function mockPlugins(): PluginPrivacyRow[] {
       name: "Issues",
       version: "0.1.0",
       icon: { type: "glyph", name: "blocks" },
-      folder: "/home/ada/code/spellbar/examples/plugins/issues",
+      folder: "/home/ada/.local/share/spellbar/plugins/spellbar.issues",
       loaded: true,
       userDisabled: false,
       hostDisabled: null,
@@ -115,6 +115,8 @@ function mockAudit(): AuditRow[] {
         status: null,
         bytes: null,
         error: null,
+        count: 1,
+        lastTime: null,
       });
       continue;
     }
@@ -130,8 +132,25 @@ function mockAudit(): AuditRow[] {
       status: failed ? null : index % 5 === 3 ? 201 : 200,
       bytes: failed ? null : 1_024 + ((index * 733) % 27_000),
       error: failed ? "jsonplaceholder.typicode.com did not answer in time" : null,
+      count: 1,
+      lastTime: null,
     });
   }
+  // A widget that polls every few seconds: its reads are coalesced into one entry an hour.
+  rows.push({
+    time: MOCK_NOW - 52 * MINUTE,
+    plugin: "spellbar.system-monitor",
+    capability: "system.stats",
+    detail: "cpu",
+    allowed: true,
+    reason: null,
+    method: null,
+    status: null,
+    bytes: null,
+    error: null,
+    count: 1_040,
+    lastTime: MOCK_NOW - 2 * MINUTE,
+  });
   rows.push({
     time: MOCK_NOW - 3 * 24 * 60 * MINUTE,
     plugin: "acme.weather",
@@ -143,8 +162,11 @@ function mockAudit(): AuditRow[] {
     status: 200,
     bytes: 3_311,
     error: null,
+    count: 1,
+    lastTime: null,
   });
-  return rows;
+  // Newest first, by when each entry began, as the log keeps them.
+  return rows.sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
 }
 
 function mockStores(): DataStore[] {
@@ -162,7 +184,7 @@ function accepts(query: AuditQuery, row: AuditRow): boolean {
   return (
     (!query.plugin || row.plugin === query.plugin) &&
     (!query.capability || row.capability === query.capability) &&
-    (query.since == null || (row.time ?? 0) >= query.since) &&
+    (query.since == null || Math.max(row.time ?? 0, row.lastTime ?? 0) >= query.since) &&
     (query.before == null || (row.time ?? 0) < query.before)
   );
 }

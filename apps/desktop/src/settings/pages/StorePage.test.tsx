@@ -116,11 +116,21 @@ describe("store page", () => {
       within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }),
     );
     await waitFor(() => expect(screen.queryByRole("tab", { name: "Team Tools" })).toBeNull());
-    await user.type(screen.getByRole("textbox", { name: "Plugin source" }), "~/code/notes");
-    await user.click(screen.getByRole("button", { name: "Install…" }));
+    // ↵ in the field works like the button.
+    await user.type(screen.getByRole("textbox", { name: "Plugin source" }), "~/code/notes{Enter}");
     const dialog = await screen.findByRole("alertdialog", { name: "Install Notes 0.1.0?" });
     expect(within(dialog).getByText(/Nobody reviewed it/)).toBeTruthy();
     expect(within(dialog).getByText("Read files in ~/Notes")).toBeTruthy();
+  });
+
+  it("names the auto-update switch on screen", async () => {
+    const { user } = setup();
+    await user.click(await screen.findByRole("tab", { name: "Manage" }));
+    const toggle = await screen.findByRole("switch", { name: /Update Team Tools plugins/ });
+    const before = toggle.getAttribute("aria-checked");
+    // The visible name toggles it too.
+    await user.click(screen.getByText("Auto-Update"));
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).not.toBe(before));
   });
 
   it("words categories, searches and fetch times", () => {

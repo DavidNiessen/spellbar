@@ -50,6 +50,8 @@ export interface MockView {
   select?(itemId: string | null): void;
   /** The bar scrolled to the end of a paginated list or grid. */
   loadMore?(): void;
+  /** The search text it opens with, as Search Files run as a fallback. */
+  initialQuery?: string;
 }
 
 export interface MockCommand {
@@ -233,16 +235,16 @@ const CLIPS: MockClip[] = [
   {
     id: 4,
     kind: "text",
-    title: "Meeting notes: ship the clipboard history on Friday",
-    text: "Meeting notes: ship the clipboard history on Friday\n- screenshots for David\n- docs",
+    title: "Meeting notes: launch review moved to Thursday",
+    text: "Meeting notes: launch review moved to Thursday\n- slides by Wednesday\n- invite the design team",
     app: "Notes",
     ago: "Now",
   },
   {
     id: 3,
     kind: "link",
-    title: "https://github.com/DavidNiessen/spellbar",
-    text: "https://github.com/DavidNiessen/spellbar",
+    title: "https://example.com/roadmap",
+    text: "https://example.com/roadmap",
     app: "Browser",
     ago: "5m",
   },
@@ -251,8 +253,8 @@ const CLIPS: MockClip[] = [
   {
     id: 5,
     kind: "text",
-    title: "cargo test -p spellbar-builtins",
-    text: "cargo test -p spellbar-builtins",
+    title: "git switch -c release/1.4",
+    text: "git switch -c release/1.4",
     app: "Terminal",
     ago: "3d",
     pinned: true,

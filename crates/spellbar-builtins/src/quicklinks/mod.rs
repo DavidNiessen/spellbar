@@ -436,7 +436,8 @@ impl Provider for QuicklinksProvider {
             )
             .with_icon(Icon::Glyph {
                 name: "link".into(),
-            }),
+            })
+            .with_placeholder("Search quicklinks…"),
         ]
     }
 

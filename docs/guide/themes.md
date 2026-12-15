@@ -8,6 +8,12 @@ Settings › Appearance chooses light, dark or the system's appearance, and the 
 A theme applies to every window at once, the bar, settings, widgets and the dock, and fades
 over smoothly (instantly with reduced motion).
 
+From the bar, **Change Theme** lists the installed themes with the one in use selected: the bar
+takes on each theme as you move through the list, and ↵ keeps it (Esc goes back to the theme
+you had). **Toggle Light and Dark** switches to the other appearance; from "system", to the
+opposite of what the system shows now. Searching settings for "appearance" or "themes" finds
+the Appearance page.
+
 ## Accessibility
 
 While your system asks for more contrast, the default theme becomes High Contrast. With the

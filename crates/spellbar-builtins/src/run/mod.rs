@@ -582,7 +582,8 @@ pub fn commands(service: &Arc<RunService>) -> CommandsProvider {
             &[">"],
             ScopeTarget::Command(ItemId::new(PROVIDER, "run")),
         )
-        .with_icon(glyph("terminal")),
+        .with_icon(glyph("terminal"))
+        .with_placeholder("Type a command, program, path or link…"),
     )
 }
 

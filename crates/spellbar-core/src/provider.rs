@@ -321,6 +321,15 @@ pub trait Provider: Send + Sync {
         self.query_items(query)
     }
 
+    /// Whether the items from [`query_items`](Self::query_items) come ranked by the provider,
+    /// so that matches the engine finds equally good keep the provider's order: their title
+    /// length is not counted, and ties go by their position in the returned list. The file
+    /// index puts the most recently modified file first, so root search and the files scope
+    /// list equal matches as the Search Files screen does.
+    fn ranks_query_items(&self) -> bool {
+        false
+    }
+
     /// Claims a query that is meant for this provider alone, such as one with file search
     /// operators (`kind:pdf invoice`, FILE-7): root search then searches only this provider,
     /// hands it the whole query in [`query_items`](Self::query_items), and matches and ranks

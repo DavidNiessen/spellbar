@@ -44,7 +44,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ Recent files (FILE-8)
 - ✅ Script commands: header with arguments and four output modes, script folders followed live, create from templates (SCRIPT-1)
 - ✅ Fallback commands, web search and command arguments with remembered values (BAR-6, BAR-7)
-- ✅ Fallback order in settings (BAR-7)
+- ✅ Fallback order in settings (BAR-7); Search the Web and Search Files (with the query) are the default fallbacks
 - ✅ Deep links (SET-6)
 - ✅ Command line: `spellbar toggle`, `run`, `search` and `choose` for choices from stdin, through a per-user control socket (SET-7)
 
@@ -90,7 +90,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ In-app store: official and added marketplaces, install with permission disclosure, update, uninstall; `spellbar://store/…` and `spellbar://extensions/…` links
 - ✅ First-party plugins that prove the API: GitHub, feeds, system monitor widgets (with the
   `system.stats` capability), unit converter, tips
-- ✅ Themes and the theme editor (EXT-10): `theme.json` format with WCAG AA contrast checks (AAA for high-contrast themes), applied live to every window and to canvas widgets, built-in light/dark, high-contrast and four extra themes, themes in the store and the official marketplace, and the editor in Settings › Appearance with a live preview, pick from screen, import/export and "Prepare for Submission"
+- ✅ Themes and the theme editor (EXT-10): `theme.json` format with WCAG AA contrast checks (AAA for high-contrast themes), applied live to every window and to canvas widgets, built-in light/dark, high-contrast and four extra themes, themes in the store and the official marketplace, and the editor in Settings › Appearance with a live preview, pick from screen, import/export and "Prepare for Submission"; bar commands Change Theme (previews the selected theme in the bar) and Toggle Light and Dark
 
 ## M6 · On-device AI 🚧
 

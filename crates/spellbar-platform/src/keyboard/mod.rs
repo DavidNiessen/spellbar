@@ -116,7 +116,7 @@ use std::time::Duration;
 use crate::{Error, Permission, Result};
 
 pub use crate::clipboard::{SourceApp, frontmost_app};
-pub use hyper::{HyperKey, HyperOptions, HyperTrigger, QUICK_PRESS_LIMIT, QuickPress};
+pub use hyper::{HyperKey, HyperOptions, HyperTrigger, QUICK_PRESS_LIMIT, QuickPress, recover};
 pub use shortcuts::{CopyChord, PasteChord, Shortcuts};
 
 #[cfg(any(windows, test))]
