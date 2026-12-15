@@ -220,8 +220,11 @@ describe("BarApp", () => {
     const backend = createMockBackend();
     const onBarShown = vi.spyOn(backend, "onBarShown");
     const { user, input } = setup(backend);
+    // The search and customize mode each listen once.
+    const subscribed = onBarShown.mock.calls.length;
+    expect(subscribed).toBeGreaterThan(0);
     await user.type(input, "calendar");
-    expect(onBarShown).toHaveBeenCalledOnce();
+    expect(onBarShown).toHaveBeenCalledTimes(subscribed);
   });
 
   it("welcomes a first-time user instead of showing an empty list", async () => {

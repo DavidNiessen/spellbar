@@ -911,6 +911,13 @@ with the system's forced colors on, themes keep only their sizes and radii. Canv
 the theme through their bridge (`spellbar.theme`, `onThemeChange`, and `--spellbar-<token>`
 custom properties on the frame's root; see the widget guide).
 
+**From the bar.** Change Theme lists the built-in themes, then the usable files of the user's
+and installed themes, with the one in use selected. As the selection moves, the app sends the
+bar a `ThemePreview` event with the selected theme's ID, which the bar paints without saving
+anything; leaving the list sends `null`, and ↵ sets `theme-id` (the preview ends when the
+settings name the previewed theme). Toggle Light and Dark sets `theme` to the other of light
+and dark; from `system`, to the opposite of what the system shows.
+
 **In the store.** Marketplaces list themes like plugins (section 7.1). When a marketplace is
 read, each theme's file is checked and copied into its catalogue with its SHA-256, README and
 screenshots; the official catalogue lists the same, signed with the catalogue. Themes run

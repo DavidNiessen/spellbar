@@ -918,6 +918,7 @@ export function createMockBackend({
     onAppearanceChanged: () => () => {},
     themeSource: async () => null,
     onThemesChanged: () => () => {},
+    onThemePreview: () => () => {},
     iconUrl: iconDataUrl,
     mediaUrl: mediaDataUrl,
     openViews: () => views.size,

@@ -53,6 +53,7 @@ followLook(env.appearance, env.themeSource, {
   themeSource: (id) => backend.themeSource(id),
   onLookChanged: (listener) => backend.onAppearanceChanged(listener),
   onThemesChanged: (listener) => backend.onThemesChanged(listener),
+  onThemePreview: (listener) => backend.onThemePreview(listener),
 });
 
 if (env.view === "bar") {

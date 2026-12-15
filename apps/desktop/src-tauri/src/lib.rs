@@ -6,6 +6,7 @@
 
 mod ai;
 mod alert;
+mod appearance;
 mod automations;
 mod bar;
 mod browsers;

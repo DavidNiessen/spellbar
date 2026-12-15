@@ -90,7 +90,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ planned
 - ✅ In-app store: official and added marketplaces, install with permission disclosure, update, uninstall; `spellbar://store/…` and `spellbar://extensions/…` links
 - ✅ First-party plugins that prove the API: GitHub, feeds, system monitor widgets (with the
   `system.stats` capability), unit converter, tips
-- ✅ Themes and the theme editor (EXT-10): `theme.json` format with WCAG AA contrast checks (AAA for high-contrast themes), applied live to every window and to canvas widgets, built-in light/dark, high-contrast and four extra themes, themes in the store and the official marketplace, and the editor in Settings › Appearance with a live preview, pick from screen, import/export and "Prepare for Submission"
+- ✅ Themes and the theme editor (EXT-10): `theme.json` format with WCAG AA contrast checks (AAA for high-contrast themes), applied live to every window and to canvas widgets, built-in light/dark, high-contrast and four extra themes, themes in the store and the official marketplace, and the editor in Settings › Appearance with a live preview, pick from screen, import/export and "Prepare for Submission"; bar commands Change Theme (previews the selected theme in the bar) and Toggle Light and Dark
 
 ## M6 · On-device AI 🚧
 

@@ -513,6 +513,8 @@ fn register_basics(app: &AppHandle, engine: &SearchEngine) {
         crate::store::store_command(app),
         crate::widgets::customize_command(app),
         crate::widgets::unlock_command(app),
+        crate::appearance::change_theme_command(app),
+        crate::appearance::toggle_appearance_command(app),
     ])));
     engine.register(Arc::new(spellbar_builtins::system::commands()));
     engine.register(Arc::new(spellbar_builtins::settings::commands()));

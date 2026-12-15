@@ -734,6 +734,7 @@ export const events = {
 	storeChanged: makeEvent<StoreChanged, StoreChanged>("store-changed"),
 	storeTargetChanged: makeEvent<StoreTargetChanged_Serialize, StoreTargetChanged_Deserialize>("store-target-changed"),
 	syncChanged: makeEvent<SyncChanged, SyncChanged>("sync-changed"),
+	themePreview: makeEvent<ThemePreview_Serialize, ThemePreview_Deserialize>("theme-preview"),
 	themesChanged: makeEvent<ThemesChanged, ThemesChanged>("themes-changed"),
 	translatorStream: makeEvent<TranslatorStream_Serialize, TranslatorStream_Deserialize>("translator-stream"),
 	updateChanged: makeEvent<UpdateChanged_Serialize, UpdateChanged_Deserialize>("update-changed"),
@@ -7980,6 +7981,30 @@ export type ThemeOrigin =
 "user" | 
 /**  Installed from a marketplace. */
 "installed";
+
+/**
+ *  The bar shows theme `theme_id` for a moment, or the one the settings name again for
+ *  `None`.
+ */
+export type ThemePreview = ThemePreview_Serialize | ThemePreview_Deserialize;
+
+/**
+ *  The bar shows theme `theme_id` for a moment, or the one the settings name again for
+ *  `None`.
+ */
+export type ThemePreview_Deserialize = {
+	/**  The theme to show; `None` ends the preview. */
+	themeId?: string | null,
+};
+
+/**
+ *  The bar shows theme `theme_id` for a moment, or the one the settings name again for
+ *  `None`.
+ */
+export type ThemePreview_Serialize = {
+	/**  The theme to show; `None` ends the preview. */
+	themeId: string | null,
+};
 
 /**
  *  A theme file changed on disk, was saved, installed or removed. Windows read the file of
