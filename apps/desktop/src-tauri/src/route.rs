@@ -130,7 +130,7 @@ fn run_item(
 ) -> Result<(), String> {
     let state = app.state::<AppState>();
     let engine = &state.engine;
-    let item = find(engine, id).ok_or_else(|| format!("Nothing found for “{id}”"))?;
+    let item = find(engine, id).ok_or_else(|| not_found(id))?;
     let action = item
         .primary_action()
         .cloned()
@@ -184,6 +184,16 @@ fn open_plugin_settings(app: &AppHandle, id: &str) -> Result<(), String> {
     }
     crate::settings::open_at(app, Some("extensions"), Some(&format!("plugin-{id}")));
     Ok(())
+}
+
+/// What a request for an item that is not there says: a link to a plugin's command names the
+/// command as the link does.
+fn not_found(id: &ItemId) -> String {
+    if id.provider() == links::PLUGINS_PROVIDER {
+        format!("No plugin command “{}” is installed", id.key())
+    } else {
+        format!("Nothing found for “{id}”")
+    }
 }
 
 /// The item, waiting while the app is still loading its items.
@@ -367,5 +377,22 @@ impl Development for DevelopmentSession {
         } else {
             self.0.logs().recv_timeout(timeout).ok()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_items_are_named_as_the_link_names_them() {
+        assert_eq!(
+            not_found(&ItemId::new(links::PLUGINS_PROVIDER, "acme.weather/today")),
+            "No plugin command “acme.weather/today” is installed"
+        );
+        assert_eq!(
+            not_found(&ItemId::new("apps", "firefox.desktop")),
+            "Nothing found for “apps:firefox.desktop”"
+        );
     }
 }

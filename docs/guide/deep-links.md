@@ -36,6 +36,9 @@ will stop working in a later release, so update links you saved.
 | `spellbar://store` | Opens the store in Settings. |
 | `spellbar://store/<marketplace>/<plugin>` | Opens a plugin's page in the store, such as `spellbar://store/spellbar/acme.weather`. You still decide whether to install it. |
 
+A link Spellbar cannot carry out, such as one to a command or plugin that is not installed,
+says why in a message at the bottom of the screen, also when a browser or another app opened it.
+
 Write spaces and special characters percent-encoded (`%20`) or, in values, as `+`. A command's
 key may contain `/`, as script command keys do; the copied link encodes it as `%2F`.
 
