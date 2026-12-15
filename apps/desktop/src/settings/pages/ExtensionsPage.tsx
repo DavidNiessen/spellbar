@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { ItemIcon } from "../../bar/ItemIcon";
 import { fieldErrors, formInputs, formValues } from "../../bar/model";
 import { FormPane } from "../../bar/views/FormPane";
@@ -38,7 +38,7 @@ interface Selection {
 const DECISIONS: readonly { value: CapabilityDecision; label: string }[] = [
   { value: "allow", label: "Allow" },
   { value: "ask", label: "Ask" },
-  { value: "deny", label: "Don't Allow" },
+  { value: "deny", label: "Don't allow" },
 ];
 
 const MODES: Record<string, string> = {
@@ -69,7 +69,7 @@ export function intervalText(seconds: number): string {
  * commands. A plugin shows what it may do and its own preferences; a command its preferences.
  */
 export function ExtensionsPage() {
-  const { backend } = useSettings();
+  const { backend, openPage } = useSettings();
   const [extensions, setExtensions] = useState<ExtensionSettings[] | null>(null);
   const [installed, setInstalled] = useState<InstalledPlugin[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
@@ -95,10 +95,15 @@ export function ExtensionsPage() {
   if (!extensions) return null;
   if (extensions.length === 0) {
     return (
-      <p className={styles.empty}>
-        No plugins are loaded. Install some from the Store, or add a folder of plugins under{" "}
-        <code>[plugins] dev-folders</code> in <code>settings.toml</code> and run Reload Plugins.
-      </p>
+      <div className={styles.emptyState}>
+        <p className={styles.empty}>
+          No plugins are loaded. Install some from the Store, or add a folder of plugins under{" "}
+          <code>[plugins] dev-folders</code> in <code>settings.toml</code> and run Reload Plugins.
+        </p>
+        <Button variant="primary" onClick={() => openPage("store")}>
+          Open Store
+        </Button>
+      </div>
     );
   }
 
@@ -234,7 +239,7 @@ function PluginSettings({
           </SettingRow>
         ) : null}
         <SettingRow id={`extension-${extension.id}-folder`} label="Folder" stacked>
-          <Path>{extension.folder}</Path>
+          <Path path={extension.folder} />
         </SettingRow>
       </Section>
       {plan ? (
@@ -347,7 +352,7 @@ function SearchSettings({
   const { backend } = useSettings();
   const [problem, setProblem] = useState<string | null>(null);
   const base = `extension-${extension.id}-${row.id}`;
-  const problemId = `${base}-problem`;
+  const problemId = useId();
   const run = async (task: Promise<void>) => {
     try {
       await task;
@@ -474,7 +479,14 @@ function PreferencesForm({
           onFocusField={() => {}}
           platform={platform}
           onPickFiles={backend.pickFiles}
+          layout="embedded"
         />
+        {extension.secretsInFile &&
+        formInputs(view).some((input) => input.type === "passwordField") ? (
+          <p className={styles.hint} role="note">
+            Passwords are stored in an encrypted file because no keyring is available.
+          </p>
+        ) : null}
         <div className={styles.buttonRow}>
           <Button variant="primary" onClick={() => void save()}>
             Save

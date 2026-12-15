@@ -7,6 +7,7 @@
 
 mod apply;
 pub mod ipc;
+pub mod library;
 mod placement;
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -103,6 +104,9 @@ pub struct CommandsChanged;
 pub struct ShowSettingsPage {
     /// The page, one of [`PAGES`].
     pub page: String,
+    /// A row of the page to scroll to and focus, by its anchor (as settings search does),
+    /// such as `plugin-acme.weather` in Extensions.
+    pub row: Option<String>,
 }
 
 /// The settings file as the app runs it. Dropping it stops following the file.
@@ -205,7 +209,14 @@ pub fn change(
 /// run on the main thread on Windows, where creating a window there waits for itself; the
 /// commands and handlers that call it run elsewhere.
 pub fn open(app: &AppHandle, page: Option<&str>) {
+    open_at(app, page, None);
+}
+
+/// Opens the settings window at `page`, scrolled to `row` (a row's anchor, such as
+/// `plugin-acme.weather` on the Extensions page).
+pub fn open_at(app: &AppHandle, page: Option<&str>, row: Option<&str>) {
     let page = page.filter(|page| PAGES.contains(page));
+    let row = row.filter(|_| page.is_some());
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.unminimize();
         let _ = window.show();
@@ -213,6 +224,7 @@ pub fn open(app: &AppHandle, page: Option<&str>) {
         if let Some(page) = page
             && let Err(error) = (ShowSettingsPage {
                 page: page.to_owned(),
+                row: row.map(str::to_owned),
             })
             .emit_to(app, LABEL)
         {
@@ -221,14 +233,14 @@ pub fn open(app: &AppHandle, page: Option<&str>) {
         return;
     }
     crate::bar::hide(app);
-    if let Err(error) = create(app, page) {
+    if let Err(error) = create(app, page, row) {
         log::error!("could not open the settings window: {error}");
         crate::hud::show_failure(app, "Could Not Open Settings");
     }
 }
 
-fn create(app: &AppHandle, page: Option<&str>) -> tauri::Result<()> {
-    let extra = serde_json::json!({ "page": page });
+fn create(app: &AppHandle, page: Option<&str>, row: Option<&str>) -> tauri::Result<()> {
+    let extra = serde_json::json!({ "page": page, "row": row });
     let mut builder =
         WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("settings.html".into()))
             .title("Spellbar Settings")

@@ -2,6 +2,7 @@ import { HotkeyRecorder, type Platform } from "@spellbar/ui";
 import { ChevronDown, CircleAlert, FolderOpen, X } from "lucide-react";
 import { forwardRef, type KeyboardEvent, type ReactNode, useId } from "react";
 import type { FormValue, FormValues, FormView } from "../../ipc/types";
+import { displayPath } from "../../paths";
 import type { FormInput } from "../model";
 import styles from "./FormPane.module.css";
 
@@ -25,6 +26,12 @@ export interface FormPaneProps {
    * when the user cancelled.
    */
   onPickFiles(title: string, multiple: boolean, directories: boolean): Promise<string[]>;
+  /**
+   * `"pane"` (the default) fills a view of the bar with its own padding; `"embedded"` sits in
+   * a section of Settings: no padding of its own, and one label column as wide as the longest
+   * label, so labels do not wrap.
+   */
+  layout?: "pane" | "embedded";
 }
 
 /** The last part of a path, for a file picker's list. */
@@ -43,7 +50,18 @@ export function fieldControls(form: HTMLFormElement | null): HTMLElement[] {
 
 /** A form view: labelled fields in two columns, with hints and errors under the fields. */
 export const FormPane = forwardRef<HTMLFormElement, FormPaneProps>(function FormPane(
-  { view, label, values, errors, onChange, onKeyDown, onFocusField, platform, onPickFiles },
+  {
+    view,
+    label,
+    values,
+    errors,
+    onChange,
+    onKeyDown,
+    onFocusField,
+    platform,
+    onPickFiles,
+    layout = "pane",
+  },
   ref,
 ) {
   const base = useId();
@@ -252,7 +270,7 @@ export const FormPane = forwardRef<HTMLFormElement, FormPaneProps>(function Form
                 {list.map((path) => (
                   <li key={path} className={styles.file} title={path}>
                     <span className={styles.fileName}>{baseName(path)}</span>
-                    <span className={styles.filePath}>{path}</span>
+                    <span className={styles.filePath}>{displayPath(path)}</span>
                     <button
                       type="button"
                       tabIndex={-1}
@@ -333,6 +351,7 @@ export const FormPane = forwardRef<HTMLFormElement, FormPaneProps>(function Form
     <form
       ref={ref}
       className={styles.form}
+      data-layout={layout}
       aria-label={label}
       noValidate
       onSubmit={(event) => event.preventDefault()}

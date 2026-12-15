@@ -26,6 +26,7 @@ deleted when you close its window or open another note, so it does not linger in
 
 | Keys | Action |
 | --- | --- |
+| ↵ | In a list, start the next item; in an empty last item, end the list |
 | ⌘↵ | Tick or untick the tasks on the selected lines, or turn the lines into tasks |
 | ⌘B, ⌘I, ⌘⇧X, ⌘⇧C, ⌘K | Bold, italic, strikethrough, code, link |
 | ⌘N | New note |

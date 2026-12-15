@@ -247,3 +247,38 @@ describe("pickers", () => {
     expect(baseName("C:\\Users\\ada\\Projects\\")).toBe("Projects");
   });
 });
+
+describe("views that open with search text", () => {
+  it("show the text in the search field and search with it", async () => {
+    const { backend } = setup();
+    const search = vi.spyOn(backend, "viewSearch");
+    const rows = ["invoice-2", "invoice-10", "notes"].map(row);
+    const view: MockView = {
+      title: "Search Files",
+      // Search Files run as a fallback with the query "invoice".
+      initialQuery: "invoice",
+      render: (query) => ({
+        type: "list",
+        search: { placeholder: null, filtering: false, dropdown: null },
+        sections: [
+          {
+            title: null,
+            items: rows.filter((item) => item.id.includes(query)),
+          },
+        ],
+        empty: null,
+        showDetail: false,
+        loading: false,
+        selected: null,
+        pagination: null,
+      }),
+      perform: () => ({ type: "keepOpen" }),
+    };
+    await act(() => backend.present(view, icon));
+    const field = screen.getByRole("combobox") as HTMLInputElement;
+    await waitFor(() => expect(field.value).toBe("invoice"));
+    expect(options()).toHaveLength(2);
+    // Rendered for the text already: no second search for it.
+    expect(search).not.toHaveBeenCalledWith(expect.anything(), "invoice");
+  });
+});

@@ -1,6 +1,6 @@
 import { HotkeyRecorder } from "@spellbar/ui";
 import { Search, SlidersHorizontal } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ItemIcon } from "../../bar/ItemIcon";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
@@ -123,7 +123,7 @@ function CommandTableRow({ row }: { row: CommandRow }) {
   const { backend } = useSettings();
   const [problem, setProblem] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
-  const problemId = `command-${row.id}-problem`;
+  const problemId = useId();
   const launch = row.launch ? launchSummary(row.launch) : null;
 
   const run = async (task: Promise<void>) => {

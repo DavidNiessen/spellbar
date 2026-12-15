@@ -2,7 +2,7 @@ import type { Platform } from "@spellbar/ui";
 import { useEffect, useState } from "react";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
-import { Banner, Button, describedBy, Section, Select, SettingRow, Switch } from "../controls";
+import { Banner, Button, Section, Select, SettingRow, Switch } from "../controls";
 import type { HyperKeyStatus, HyperQuickPress, HyperTriggerKey } from "../types";
 import { useField } from "../useField";
 
@@ -75,6 +75,8 @@ export function HyperKeySection() {
   }, [backend, hyper.enabled, hyper.key, hyper.quickPress]);
 
   const problem = failure ?? status?.problem ?? null;
+  // The key and quick press mean nothing while the hyper key is off (SET-1 review).
+  const off = hyper.enabled ? null : "Turn on Use a Hyper Key to choose this.";
   return (
     <Section title="Hyper Key">
       <SettingRow
@@ -88,11 +90,6 @@ export function HyperKeySection() {
         <Switch
           id="general-hyper"
           checked={hyper.enabled}
-          describedBy={
-            describedBy("general-hyper", { description: true, problem: enabled.problem })[
-              "aria-describedby"
-            ]
-          }
           onChange={(value) => void enabled.save({ setting: "hyperKey", value })}
         />
       </SettingRow>
@@ -113,9 +110,10 @@ export function HyperKeySection() {
       ) : null}
       <SettingRow
         id="hyper-key-key"
-        label="Key"
+        label="Trigger Key"
         description="The key that becomes the hyper key. It stops doing what it did before while the hyper key is on."
         controlId="general-hyper-key"
+        disabledReason={off}
         problem={key.problem}
         setting={key.key}
       >
@@ -124,7 +122,6 @@ export function HyperKeySection() {
           value={hyper.key}
           options={triggerOptions(platform)}
           invalid={Boolean(key.problem)}
-          describedBy="general-hyper-key-description"
           onChange={(value) => void key.save({ setting: "hyperTrigger", value })}
         />
       </SettingRow>
@@ -133,6 +130,7 @@ export function HyperKeySection() {
         label="Quick Press"
         description="What pressing the key alone, briefly, does."
         controlId="general-hyper-quick"
+        disabledReason={off}
         problem={quick.problem}
         setting={quick.key}
       >
@@ -141,7 +139,6 @@ export function HyperKeySection() {
           value={hyper.quickPress}
           options={QUICK_PRESS}
           invalid={Boolean(quick.problem)}
-          describedBy="general-hyper-quick-description"
           onChange={(value) => void quick.save({ setting: "hyperQuickPress", value })}
         />
       </SettingRow>

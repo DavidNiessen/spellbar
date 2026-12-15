@@ -20,6 +20,7 @@ import {
 import { ChevronLeft, Pipette, RotateCcw } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { errorMessage } from "../../ipc/backend";
+import { displayPath } from "../../paths";
 import { useSettings } from "../context";
 import { Banner, Button, Section, Segmented, SettingRow, Switch } from "../controls";
 import type { SubmissionWritten } from "../types";
@@ -316,7 +317,10 @@ export function ThemeEditor({ initial, savedId, taken, onClose }: ThemeEditorPro
         const reason = await update({ setting: "themeId", value: file.id });
         if (reason) throw new Error(reason);
       }
-      setStatus({ tone: "info", text: use ? `Saved and in use` : `Saved to ${file.path}` });
+      setStatus({
+        tone: "info",
+        text: use ? `Saved and in use` : `Saved to ${displayPath(file.path)}`,
+      });
     } catch (error) {
       setStatus({ tone: "danger", text: errorMessage(error) });
     }
@@ -587,7 +591,7 @@ export function ThemeEditor({ initial, savedId, taken, onClose }: ThemeEditorPro
           onWritten={(written: SubmissionWritten) =>
             setStatus({
               tone: "info",
-              text: `Wrote ${written.folder}. Add ${written.entry} under "themes" in spellbar-marketplace.json and open a pull request.`,
+              text: `Wrote ${displayPath(written.folder)}. Add ${written.entry} under "themes" in spellbar-marketplace.json and open a pull request.`,
             })
           }
         />

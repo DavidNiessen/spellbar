@@ -73,7 +73,7 @@ export function pageTitle(id: PageId): string {
 
 /** One setting, as search finds it. */
 export interface SettingEntry {
-  /** Anchor of the setting's row. */
+  /** Anchor of the setting's row; empty for a page itself, which opens at its top. */
   id: string;
   page: PageId;
   label: string;
@@ -114,6 +114,21 @@ export const SETTINGS: readonly SettingEntry[] = [
     "keyboard",
     "escape",
   ]),
+  entry("general", "hyper-key-key", "Trigger Key", [
+    "hyper key",
+    "caps lock",
+    "right control",
+    "right alt",
+    "right option",
+    "right command",
+    "key",
+  ]),
+  entry("general", "hyper-key-quick-press", "Quick Press", [
+    "hyper key",
+    "escape",
+    "tap",
+    "press alone",
+  ]),
   entry("appearance", "theme", "Appearance", ["dark", "light", "mode", "system"]),
   entry("appearance", "reduce-motion", "Reduce Motion", ["animation", "accessibility", "motion"]),
   entry("appearance", "bar-size", "Interface Size", [
@@ -134,6 +149,13 @@ export const SETTINGS: readonly SettingEntry[] = [
     "editor",
     "accent",
     "font",
+  ]),
+  entry("commands", "quick-keys", "Suggested Quick Keys", [
+    "alias",
+    "abbreviation",
+    "shortcut",
+    "suggestions",
+    "keystrokes",
   ]),
   entry("commands", "commands", "Aliases and Hotkeys", [
     "alias",
@@ -293,8 +315,21 @@ export const SETTINGS: readonly SettingEntry[] = [
   entry("focus", "focus-dnd", "Do Not Disturb", ["notifications", "quiet", "silence"]),
   entry("focus", "focus-bar", "Focus Bar", ["floating", "timer", "overlay"]),
   entry("focus", "focus-presets", "Presets", ["categories", "block", "allow", "sites", "apps"]),
-  entry("snippets", "snippets-file", "Snippets File", ["text expansion", "keywords"]),
-  entry("quicklinks", "quicklinks-file", "Quicklinks File", ["links", "urls", "bookmarks"]),
+  entry("snippets", "snippets-list", "Your Snippets", [
+    "text expansion",
+    "keywords",
+    "new snippet",
+    "edit snippet",
+    "snippets.toml",
+  ]),
+  entry("quicklinks", "quicklinks-list", "Your Quicklinks", [
+    "links",
+    "urls",
+    "bookmarks",
+    "new quicklink",
+    "edit quicklink",
+    "quicklinks.toml",
+  ]),
   entry("scripts", "script-folders", "Script Folders", ["scripts", "directories", "commands"]),
   entry("scripts", "automations", "Automations", [
     "shortcuts",
@@ -478,16 +513,23 @@ export function pluginEntry(plugin: {
   ]);
 }
 
+/** The pages themselves, found by their titles ahead of the settings on them. */
+const PAGE_ENTRIES: readonly SettingEntry[] = PAGES.map((page) => entry(page.id, "", page.title));
+
+/** Whether a search result is a page rather than a setting on one. */
+export const isPageEntry = (found: SettingEntry) => found.id === "";
+
 /**
  * The settings `query` finds: every word of the query must start a word of the setting's
- * label, its keywords or its page title. Labels that start with the query come first.
- * `extra` (such as the loaded plugins) is searched after the built-in settings.
+ * label, its keywords or its page title. Labels that start with the query come first, and
+ * a page whose title does comes before the settings on it. `extra` (such as the loaded
+ * plugins) is searched after the built-in settings.
  */
 export function searchSettings(query: string, extra: readonly SettingEntry[] = []): SettingEntry[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const scored: { entry: SettingEntry; score: number; index: number }[] = [];
-  [...SETTINGS, ...extra].forEach((setting, index) => {
+  [...PAGE_ENTRIES, ...SETTINGS, ...extra].forEach((setting, index) => {
     const label = fold(setting.label);
     const haystack = [label, ...setting.keywords.map(fold), fold(pageTitle(setting.page))];
     const starts = haystack.flatMap((text) => text.split(/[^\p{L}\p{N}]+/u).filter(Boolean));

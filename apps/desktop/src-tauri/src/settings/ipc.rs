@@ -562,7 +562,14 @@ fn fallback_row(item: &Item, enabled: bool, built_in: bool) -> FallbackRow {
 #[tauri::command]
 pub async fn fallback_list(state: State<'_, AppState>) -> Result<FallbackList, CommandError> {
     let choice = state.settings().fallbacks;
-    let own = state.engine.default_fallbacks();
+    // Defaults the user's own order predates are offered to add, as other commands are.
+    let withheld: Vec<&str> = choice.withheld().collect();
+    let own: Vec<Item> = state
+        .engine
+        .default_fallbacks()
+        .into_iter()
+        .filter(|item| !withheld.contains(&item.id.as_str()))
+        .collect();
     let catalog: Vec<Item> = state
         .engine
         .catalog()
@@ -724,6 +731,16 @@ pub async fn browser_sources(
             problem: source.problem,
         })
         .collect())
+}
+
+/// The browsers Spellbar reads on this system, by name, whether installed or not.
+#[tauri::command]
+pub async fn readable_browsers() -> Result<Vec<String>, CommandError> {
+    Ok(
+        spellbar_builtins::browsers::Browser::on(spellbar_builtins::browsers::Os::current())
+            .map(|browser| browser.name().to_owned())
+            .collect(),
+    )
 }
 
 /// Whether Spellbar may read a source of contacts or calendars.
@@ -1358,6 +1375,12 @@ pub async fn open_config_file(
         (OpenMode::Edit, false) => spellbar_platform::shell::edit_file(&path),
     };
     result.map_err(failed)
+}
+
+/// Puts `text` on the clipboard, such as a path the settings window shows as `~/…`.
+#[tauri::command]
+pub async fn copy_text(state: State<'_, AppState>, text: String) -> Result<(), CommandError> {
+    state.output.copy_text(&text).map_err(failed)
 }
 
 /// Forgets everything Spellbar learned about which results the user picks (BAR-3).

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Markdown } from "../../bar/views/Markdown";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
-import { Button, describedBy, Section, SettingRow, Switch } from "../controls";
+import { Button, Section, SettingRow, Switch } from "../controls";
 import type { UpdateState } from "../types";
 import { useField } from "../useField";
 import { formatBytes } from "./AiPage";
@@ -26,10 +26,13 @@ export function updateText(state: UpdateState, version: string | null): string {
       return "Checking for updates…";
     case "upToDate":
       return `${current} is the newest version. Checked at ${timeFormat.format(state.checkedAt ?? Date.now())}.`;
-    case "available":
-      return state.releasedAt === null
-        ? `Spellbar ${state.version} is available.`
-        : `Spellbar ${state.version} is available, released ${dateFormat.format(state.releasedAt)}.`;
+    case "available": {
+      const details = [
+        state.releasedAt === null ? null : `released ${dateFormat.format(state.releasedAt)}`,
+        state.size ? `${formatBytes(state.size)} to download` : null,
+      ].filter(Boolean);
+      return `Spellbar ${state.version} is available${details.length ? `, ${details.join(", ")}` : ""}.`;
+    }
     case "downloading": {
       const downloaded = state.downloaded ?? 0;
       if (!state.total) return `Downloading Spellbar ${state.version}… ${formatBytes(downloaded)}`;
@@ -137,12 +140,6 @@ export function UpdateRows({
           <Switch
             id="about-auto-update"
             checked={settings.general.checkForUpdates}
-            describedBy={
-              describedBy("about-auto-update", {
-                description: true,
-                problem: automatic.problem,
-              })["aria-describedby"]
-            }
             onChange={(value) => void automatic.save({ setting: "checkForUpdates", value })}
           />
         </SettingRow>

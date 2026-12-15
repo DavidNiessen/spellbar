@@ -121,6 +121,22 @@ impl Browser {
         }
     }
 
+    /// Whether it is made for `os`: Safari only for macOS, Arc for macOS and Windows.
+    pub fn exists_on(self, os: Os) -> bool {
+        match self {
+            Self::Safari => os == Os::MacOs,
+            Self::Arc => os != Os::Linux,
+            _ => true,
+        }
+    }
+
+    /// The browsers made for `os`, in [`Browser::ALL`]'s order.
+    pub fn on(os: Os) -> impl Iterator<Item = Self> {
+        Self::ALL
+            .into_iter()
+            .filter(move |browser| browser.exists_on(os))
+    }
+
     /// The browser a key names.
     pub fn from_key(key: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|browser| browser.key() == key)

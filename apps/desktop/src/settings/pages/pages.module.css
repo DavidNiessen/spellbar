@@ -391,6 +391,20 @@
   flex: 1 1 16em;
 }
 
+/* A source field with the button that adds it, under a section's description. The field is
+   as tall as the button, so both line up. */
+.sourceRow {
+  display: flex;
+  gap: var(--g-space-3);
+  align-items: center;
+}
+
+.sourceRow > .filter {
+  flex: 1;
+  height: 30px;
+  margin-bottom: 0;
+}
+
 /* Lists of paths and apps. */
 
 .pathList {
@@ -428,6 +442,20 @@
   gap: var(--g-space-2);
   align-items: center;
   font-size: var(--g-text-sm);
+}
+
+/* A switch with its name beside it, among buttons. */
+.switchChoice {
+  display: inline-flex;
+  gap: var(--g-space-2);
+  align-items: center;
+  margin-right: var(--g-space-2);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+}
+
+.switchChoice label {
+  cursor: pointer;
 }
 
 .chips {
@@ -814,6 +842,15 @@
   color: var(--g-text-secondary);
 }
 
+/* Coalesced repeats: until when and how often, under the time and the result. */
+.auditRepeats {
+  display: block;
+  overflow: hidden;
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-xs);
+  text-overflow: ellipsis;
+}
+
 /* Settings › Store: marketplace tabs, the plugin list, a plugin's page and the install dialog. */
 .store {
   display: flex;
@@ -1167,5 +1204,25 @@
   display: block;
   margin-top: var(--g-space-1);
   color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+}
+
+/* An empty page with what to do about it. */
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-4);
+  align-items: center;
+  margin: var(--g-space-8) 0;
+}
+
+.emptyState .empty {
+  margin: 0;
+}
+
+.quickKeysEmpty {
+  margin: 0;
+  padding: var(--g-space-3) var(--g-space-4);
+  color: var(--g-text-tertiary);
   font-size: var(--g-text-sm);
 }

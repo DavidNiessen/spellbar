@@ -154,6 +154,8 @@ export interface Backend {
   themeSource(id: string): Promise<string | null>;
   /** Calls `listener` when theme files changed on disk, were saved, installed or removed. */
   onThemesChanged(listener: () => void): Unlisten;
+  /** Calls `listener` with a theme to preview in the bar, or `null` to end the preview. */
+  onThemePreview(listener: (themeId: string | null) => void): Unlisten;
   /** The widgets that can be placed and the bar's widget row (EXT-5). */
   widgetRow(): Promise<WidgetRow>;
   /**

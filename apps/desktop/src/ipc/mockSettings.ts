@@ -28,6 +28,7 @@ import type {
   WindowLayouts,
 } from "../settings/types";
 import { createMockAi, type MockAiOptions } from "./mockAi";
+import { createMockLibrary } from "./mockLibrary";
 import { createMockPrivacy } from "./mockPrivacy";
 import { createMockStore } from "./mockStore";
 import { createMockSync } from "./mockSync";
@@ -201,7 +202,7 @@ const DEFAULT_SETTINGS: Settings = {
   developer: { projectRoots: [], editor: "", terminal: "" },
   contacts: { enabled: true, folders: [] },
   calendar: { enabled: true, folders: [], hidden: [] },
-  windowManagement: { gap: 0, menuItemsInRoot: false },
+  windowManagement: { gap: 8, menuItemsInRoot: false },
   notes: { folder: "", inRoot: true },
   focus: {
     defaultMinutes: 25,
@@ -592,9 +593,9 @@ const BUILT_IN_FALLBACKS: FallbackRow[] = [
     builtIn: true,
   },
   {
-    id: "files:search",
+    id: "search-files:search",
     title: "Search Files",
-    subtitle: null,
+    subtitle: "Find files and folders by name",
     icon: glyph("file-search"),
     enabled: true,
     builtIn: true,
@@ -657,9 +658,10 @@ function mockExtensions(): ExtensionSettings[] {
       name: "Issues",
       description: "Search, create and count issues of a tracker.",
       version: "0.1.0",
-      folder: "/home/ada/code/spellbar/examples/plugins/issues",
+      folder: "/home/ada/.local/share/spellbar/plugins/spellbar.issues",
       icon: { type: "glyph", name: "blocks" },
       disabled: null,
+      secretsInFile: false,
       capabilities: [
         {
           key: "network",
@@ -679,7 +681,7 @@ function mockExtensions(): ExtensionSettings[] {
             id: "token",
             title: "API Token",
             placeholder: "Set",
-            info: "Kept in the system's credential store.",
+            info: null,
             defaultValue: "",
             required: true,
           },
@@ -760,13 +762,15 @@ export function createMockSettingsBackend({
   /** The current settings, as the file has them. */
   current(): Settings;
   /** The pages the window was asked to show. */
-  showPage(page: string): void;
+  showPage(page: string, row?: string | null): void;
   /** Simulates a `spellbar://store/…` link. */
   openStoreTarget(target: StoreTarget): void;
   /** Simulates Edit Workflow in the bar. */
   showWorkflow(id: string | null): void;
   /** Makes the next git sync find a conflict. */
   conflictNext(): void;
+  /** What the window put on the clipboard, oldest first. */
+  copied(): string[];
 } {
   let state: SettingsState = {
     settings: { ...structuredClone(DEFAULT_SETTINGS), ...overrides },
@@ -805,16 +809,21 @@ export function createMockSettingsBackend({
   let focusPresets: FocusPreset[] = structuredClone(FOCUS_PRESETS);
   let windowCommands: WindowCommandFields[] = structuredClone(WINDOW_COMMANDS);
   let windowLayouts: WindowLayoutFields[] = structuredClone(WINDOW_LAYOUTS);
+  const copied: string[] = [];
   const scriptFolders = [
     { path: "/home/ada/.config/spellbar/scripts", isDefault: true, problem: null },
   ];
   const settingsListeners = new Set<(state: SettingsState) => void>();
   const commandListeners = new Set<() => void>();
-  const pageListeners = new Set<(page: string) => void>();
+  const pageListeners = new Set<(page: string, row: string | null) => void>();
   const wait = () =>
     latencyMs ? new Promise((resolve) => setTimeout(resolve, latencyMs)) : Promise.resolve();
   const updates = createMockUpdates(() => wait().then(() => undefined), updateOptions);
   const workflows = createMockWorkflows(() => wait().then(() => undefined));
+  const library = createMockLibrary(
+    () => wait().then(() => undefined),
+    () => announceCommands(),
+  );
   const sync = createMockSync(() => wait().then(() => undefined));
   const listen = <T>(set: Set<T>, listener: T) => {
     set.add(listener);
@@ -1042,6 +1051,23 @@ export function createMockSettingsBackend({
         ocr: { engine: "Tesseract", available: true, problem: null },
       };
     },
+    async readableBrowsers() {
+      await wait();
+      const all = [
+        "Google Chrome",
+        "Safari",
+        "Firefox",
+        "Microsoft Edge",
+        "Brave",
+        "Arc",
+        "Vivaldi",
+        "Chromium",
+      ];
+      return all.filter(
+        (name) =>
+          (name !== "Safari" || state.os === "macos") && (name !== "Arc" || state.os !== "linux"),
+      );
+    },
     async browserSources() {
       await wait();
       return [
@@ -1193,12 +1219,16 @@ export function createMockSettingsBackend({
     async librarySummary(): Promise<LibrarySummary> {
       await wait();
       return {
-        snippets: 12,
-        quicklinks: 7,
+        snippets: library.snippetCount(),
+        quicklinks: library.quicklinkCount(),
         scripts: 4,
         scriptFolders: structuredClone(scriptFolders),
         problems: [],
       };
+    },
+    async copyText(text) {
+      await wait();
+      copied.push(text);
     },
     async addScriptFolder(path) {
       await wait();
@@ -1322,6 +1352,7 @@ export function createMockSettingsBackend({
     restartToUpdate: updates.restartToUpdate,
     onUpdateChanged: updates.onUpdateChanged,
     updateRestarts: updates.restarts,
+    copied: () => [...copied],
     ...store,
     ...ai,
     async setToolPolicy(key, policy) {
@@ -1332,6 +1363,7 @@ export function createMockSettingsBackend({
     },
     ...themes,
     ...workflows,
+    ...library,
     ...sync,
     async pinSettingsTable(table, pinned) {
       await wait();
@@ -1369,8 +1401,8 @@ export function createMockSettingsBackend({
       announceCommands();
     },
     current: () => state.settings,
-    showPage(page) {
-      for (const listener of pageListeners) listener(page);
+    showPage(page, row = null) {
+      for (const listener of pageListeners) listener(page, row);
     },
   };
 }

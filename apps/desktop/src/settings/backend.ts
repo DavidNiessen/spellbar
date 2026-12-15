@@ -35,6 +35,7 @@ import type {
   InstalledThemeInfo,
   ItemKey,
   LaunchForm,
+  LibrarySave,
   LibrarySummary,
   LocalItem,
   LocalServerFields,
@@ -58,10 +59,14 @@ import type {
   ProviderFields,
   ProvidersState,
   QuickKeyRow,
+  QuicklinkInput,
+  QuicklinksDocument,
   RemovalPlan,
   RunRecord,
   SettingChange,
   SettingsState,
+  SnippetInput,
+  SnippetsDocument,
   StoreCatalogue,
   StoreDetail,
   StoreMarketplace,
@@ -121,6 +126,8 @@ export interface SettingsBackend {
   fileIndexStatus(): Promise<FileIndexStatus>;
   /** The browser profiles bookmarks were read from. */
   browserSources(): Promise<BrowserSource[]>;
+  /** The browsers Spellbar reads on this system, by name, installed or not. */
+  readableBrowsers(): Promise<string[]>;
   /** The editor and terminal developer commands use, and the usual project folders. */
   developerTools(): Promise<DeveloperTools>;
   /** Where contacts and calendars come from, and every calendar. */
@@ -154,6 +161,20 @@ export interface SettingsBackend {
   /** The windows on the current desktop as an unsaved layout called `name`. */
   captureWindowLayout(name: string): Promise<WindowLayoutFields>;
   librarySummary(): Promise<LibrarySummary>;
+  /** Puts text on the clipboard, such as the full path behind a `~/…` one. */
+  copyText(text: string): Promise<void>;
+  /** snippets.toml, its snippets and the placeholder help (SNIP-1). */
+  snippetsDocument(): Promise<SnippetsDocument>;
+  /** Adds a snippet (`id` is `null`) or changes one; resolves with what to fix instead. */
+  saveSnippet(id: string | null, input: SnippetInput): Promise<LibrarySave>;
+  deleteSnippet(id: string): Promise<void>;
+  /** Saves snippets.toml as typed, when it can be read. */
+  saveSnippetsSource(source: string): Promise<LibrarySave>;
+  /** quicklinks.toml, its quicklinks and the apps they can open with (LINK-1). */
+  quicklinksDocument(): Promise<QuicklinksDocument>;
+  saveQuicklink(id: string | null, input: QuicklinkInput): Promise<LibrarySave>;
+  deleteQuicklink(id: string): Promise<void>;
+  saveQuicklinksSource(source: string): Promise<LibrarySave>;
   addScriptFolder(path: string): Promise<void>;
   removeScriptFolder(path: string): Promise<void>;
   openConfigFile(file: ConfigFile, mode: OpenMode): Promise<void>;
@@ -274,7 +295,8 @@ export interface SettingsBackend {
   onSettingsChanged(listener: (state: SettingsState) => void): Unlisten;
   onCommandsChanged(listener: () => void): Unlisten;
   /** Calls `listener` when the app asks the open window to show a page. */
-  onShowPage(listener: (page: string) => void): Unlisten;
+  /** The main process asks for a page, and maybe a row of it (by its anchor) to scroll to. */
+  onShowPage(listener: (page: string, row: string | null) => void): Unlisten;
   /** URL of an application or image icon, as the bar draws it; `null` for other icons. */
   iconUrl(icon: Icon, size: number): string | null;
   /** Settings › AI: the models and where each stands, the hardware, the user's AI commands. */
@@ -464,6 +486,7 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     fileIndexStatus: () => commands.fileIndexStatus(),
     developerTools: () => commands.developerTools(),
     browserSources: () => commands.browserSources(),
+    readableBrowsers: () => commands.readableBrowsers(),
     pimStatus: () => commands.pimStatus(),
     requestPimAccess: (kind) => commands.requestPimAccess(kind),
     rebuildFileIndex: async () => {
@@ -497,6 +520,21 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
     },
     captureWindowLayout: (name) => commands.windowCaptureLayout(name),
     librarySummary: () => commands.librarySummary(),
+    copyText: async (text) => {
+      await commands.copyText(text);
+    },
+    snippetsDocument: () => commands.snippetsDocument(),
+    saveSnippet: (id, input) => commands.snippetsSave(id, input),
+    deleteSnippet: async (id) => {
+      await commands.snippetsDelete(id);
+    },
+    saveSnippetsSource: (source) => commands.snippetsSaveSource(source),
+    quicklinksDocument: () => commands.quicklinksDocument(),
+    saveQuicklink: (id, input) => commands.quicklinksSave(id, input),
+    deleteQuicklink: async (id) => {
+      await commands.quicklinksDelete(id);
+    },
+    saveQuicklinksSource: (source) => commands.quicklinksSaveSource(source),
     addScriptFolder: async (path) => {
       await commands.addScriptFolder(path);
     },
@@ -597,7 +635,11 @@ export function createTauriSettingsBackend(platform: Platform): SettingsBackend 
       deferUnlisten(events.settingsChanged.listen((event) => listener(event.payload))),
     onCommandsChanged: (listener) => deferUnlisten(events.commandsChanged.listen(() => listener())),
     onShowPage: (listener) =>
-      deferUnlisten(events.showSettingsPage.listen((event) => listener(event.payload.page))),
+      deferUnlisten(
+        events.showSettingsPage.listen((event) =>
+          listener(event.payload.page, event.payload.row ?? null),
+        ),
+      ),
     aiState: () => commands.aiState(),
     downloadModel: async (id) => {
       await commands.aiDownloadModel(id);

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { ItemIcon } from "../../bar/ItemIcon";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
-import { Button, Section } from "../controls";
+import { Button, rowAnchor, Section } from "../controls";
 import type { QuickKeyRow } from "../types";
 import styles from "./pages.module.css";
 
@@ -27,18 +27,25 @@ export function QuickKeys() {
     return backend.onCommandsChanged(load);
   }, [backend, load]);
 
-  if (!rows.length) return null;
   return (
-    <Section
-      title="Suggested Quick Keys"
-      description="You often type several letters to find these. Give them a short alias to get there in one or two keystrokes."
-    >
-      <ul className={styles.quickKeys} aria-label="Suggested quick keys">
-        {rows.map((row) => (
-          <QuickKey key={row.id} row={row} onDone={load} />
-        ))}
-      </ul>
-    </Section>
+    <div id={rowAnchor("quick-keys")}>
+      <Section
+        title="Suggested Quick Keys"
+        description="You often type several letters to find these. Give them a short alias to get there in one or two keystrokes."
+      >
+        {rows.length ? (
+          <ul className={styles.quickKeys} aria-label="Suggested quick keys">
+            {rows.map((row) => (
+              <QuickKey key={row.id} row={row} onDone={load} />
+            ))}
+          </ul>
+        ) : (
+          <p className={styles.quickKeysEmpty}>
+            No suggestions now. They appear for commands you often find by typing several letters.
+          </p>
+        )}
+      </Section>
+    </div>
   );
 }
 
@@ -47,7 +54,7 @@ function QuickKey({ row, onDone }: { row: QuickKeyRow; onDone(): void }) {
   const [alias, setAlias] = useState(row.alias);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const problemId = `quick-key-${row.id}-problem`;
+  const problemId = useId();
   const inputId = `quick-key-${row.id}`;
 
   const run = async (task: () => Promise<void>) => {

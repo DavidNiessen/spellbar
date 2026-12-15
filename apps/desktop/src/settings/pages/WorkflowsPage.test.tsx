@@ -29,6 +29,7 @@ async function openEditor(user: ReturnType<typeof userEvent.setup>, name: string
 describe("workflow editor helpers", () => {
   it("sums up triggers and tells schedules apart", () => {
     expect(triggerSummary({ type: "keyword", keyword: "tr" })).toBe("Keyword “tr”");
+    expect(triggerSummary({ type: "keyword" })).toBe("Keyword in the Bar");
     expect(triggerSummary({ type: "hotkey", hotkey: "Ctrl+Shift+T" })).toBe("Hotkey Ctrl+Shift+T");
     expect(triggerSummary({ type: "schedule", at: "09:00", days: ["mon"] })).toBe(
       "At 09:00 on mon",
@@ -130,7 +131,7 @@ describe("workflows settings", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "Trigger to add" }), "schedule");
     await user.click(screen.getByRole("button", { name: /Add Trigger/ }));
     const schedule = screen.getByRole("group", { name: "Trigger 3" });
-    await user.click(within(schedule).getByRole("radio", { name: "Time of Day" }));
+    await user.click(within(schedule).getByRole("radio", { name: "Time of day" }));
     await user.click(within(schedule).getByRole("checkbox", { name: "Fri" }));
 
     await user.click(save);

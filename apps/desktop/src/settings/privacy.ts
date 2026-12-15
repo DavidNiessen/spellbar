@@ -122,6 +122,36 @@ export function auditOutcome(row: AuditRow): { tone: "ok" | "denied" | "failed";
   return { tone: "ok", text: "Allowed" };
 }
 
+/** For an entry that stands for coalesced repeats: how often, and until when. */
+export interface AuditRepeats {
+  /** "240 times". */
+  times: string;
+  /** "until 13:58", or "until Dec 14, 23:50" for a run that ended on another day. */
+  until: string;
+  /** The whole span, for a tooltip. */
+  title: string;
+}
+
+/** The repeats an entry stands for, or `null` for a single request. Its `time` is the first. */
+export function auditRepeats(row: AuditRow, now: number): AuditRepeats | null {
+  const count = row.count ?? 1;
+  if (count <= 1) return null;
+  const time = row.time ?? 0;
+  const first = new Date(time);
+  const last = new Date(Math.max(time, row.lastTime ?? time));
+  const clock: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
+  const today = last.toDateString() === new Date(now).toDateString();
+  const until = today
+    ? last.toLocaleTimeString(undefined, clock)
+    : last.toLocaleString(undefined, { month: "short", day: "numeric", ...clock });
+  const times = `${count.toLocaleString()} times`;
+  return {
+    times,
+    until: `until ${until}`,
+    title: `${times}, from ${first.toLocaleString()} to ${last.toLocaleString()}`,
+  };
+}
+
 /** Labels of the app's own data. */
 export const STORE_TEXT: Record<
   DataStoreKind,
@@ -183,10 +213,10 @@ export function storeSummary(kind: DataStoreKind, entries: number | null, bytes:
 
 /** The periods the audit log can be narrowed to, in milliseconds back from now. */
 export const PERIODS = [
-  { value: "hour", label: "Last Hour", ms: 3_600_000 },
-  { value: "day", label: "Last 24 Hours", ms: 86_400_000 },
-  { value: "week", label: "Last 7 Days", ms: 7 * 86_400_000 },
-  { value: "all", label: "All Time", ms: null },
+  { value: "hour", label: "Last hour", ms: 3_600_000 },
+  { value: "day", label: "Last 24 hours", ms: 86_400_000 },
+  { value: "week", label: "Last 7 days", ms: 7 * 86_400_000 },
+  { value: "all", label: "All time", ms: null },
 ] as const;
 
 export type Period = (typeof PERIODS)[number]["value"];

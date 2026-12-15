@@ -2,7 +2,16 @@ import { X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../ipc/backend";
 import { useSettings } from "../context";
-import { Button, ConfirmDialog, Path, Section, Select, SettingRow, Switch } from "../controls";
+import {
+  Button,
+  ConfirmDialog,
+  MenuButton,
+  Path,
+  Section,
+  Select,
+  SettingRow,
+  Switch,
+} from "../controls";
 import type { AppInfo, ConfigFile, LibrarySummary, LogLevel } from "../types";
 import { useField } from "../useField";
 import styles from "./pages.module.css";
@@ -48,73 +57,6 @@ function count(value: number | undefined, one: string, many: string) {
   return `${value.toLocaleString()} ${value === 1 ? one : many}`;
 }
 
-function LibraryFilePage({
-  id,
-  label,
-  file,
-  description,
-  total,
-}: {
-  id: string;
-  label: string;
-  file: ConfigFile;
-  description: string;
-  total: (summary: LibrarySummary) => string;
-}) {
-  const { summary } = useLibrary();
-  const { open, failure } = useOpenFile();
-  return (
-    <>
-      <Section>
-        <SettingRow
-          id={id}
-          label={label}
-          description={summary ? `${description} ${total(summary)}.` : description}
-          problem={failure}
-        >
-          <Button onClick={() => open(file, "edit")}>Open File</Button>
-          <Button variant="quiet" onClick={() => open(file, "reveal")}>
-            Reveal
-          </Button>
-        </SettingRow>
-      </Section>
-      {summary && summary.problems.length > 0 && (
-        <Section title="Problems">
-          {summary.problems.map((problem) => (
-            <p key={problem} className={styles.problemLine}>
-              {problem}
-            </p>
-          ))}
-        </Section>
-      )}
-    </>
-  );
-}
-
-export function SnippetsPage() {
-  return (
-    <LibraryFilePage
-      id="snippets-file"
-      label="Snippets File"
-      file="snippets"
-      description="Your snippets are kept in snippets.toml. Make them with Create Snippet in the bar and change them from Search Snippets, or edit the file; changes apply at once."
-      total={(summary) => count(summary.snippets, "snippet", "snippets")}
-    />
-  );
-}
-
-export function QuicklinksPage() {
-  return (
-    <LibraryFilePage
-      id="quicklinks-file"
-      label="Quicklinks File"
-      file="quicklinks"
-      description="Your quicklinks are kept in quicklinks.toml. Make them with Create Quicklink or Browse Quicklink Presets in the bar and change them from Search Quicklinks, or edit the file; changes apply at once."
-      total={(summary) => count(summary.quicklinks, "quicklink", "quicklinks")}
-    />
-  );
-}
-
 export function ScriptsPage() {
   const { backend, platform, settings } = useSettings();
   const shortcuts = useField("automations.shortcuts-in-root");
@@ -146,7 +88,7 @@ export function ScriptsPage() {
           <ul className={styles.pathList} aria-label="Script folders">
             {summary?.scriptFolders.map((folder) => (
               <li key={folder.path}>
-                <Path>{folder.path}</Path>
+                <Path path={folder.path} />
                 {folder.isDefault && <span className={styles.hint}>Default</span>}
                 {folder.problem && <span className={styles.rowProblem}>{folder.problem}</span>}
                 {!folder.isDefault && (
@@ -185,7 +127,6 @@ export function ScriptsPage() {
             <Switch
               id="automations-shortcuts"
               checked={settings.automations.shortcutsInRoot}
-              describedBy="automations-shortcuts-description"
               onChange={(value) => void shortcuts.save({ setting: "shortcutsInRoot", value })}
             />
           </SettingRow>
@@ -216,6 +157,7 @@ export function AdvancedPage() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [copyFailure, setCopyFailure] = useState<string | null>(null);
   useEffect(() => {
     backend
       .appInfo()
@@ -242,18 +184,30 @@ export function AdvancedPage() {
           description={
             <>
               Every setting is a TOML file here, safe to edit by hand. Edits show at once. Sync &
-              Backup moves it, syncs it and keeps backups. <Path>{info?.configDir ?? ""}</Path>
+              Backup moves it, syncs it and keeps backups. <Path path={info?.configDir ?? ""} />
             </>
           }
-          problem={failure}
+          problem={failure ?? copyFailure}
         >
-          <Button onClick={() => open("folder", "reveal")}>Reveal</Button>
-          <Button variant="quiet" onClick={() => open("settings", "edit")}>
-            Edit settings.toml
-          </Button>
-          <Button variant="quiet" onClick={() => openPage("sync")}>
-            Sync & Backup
-          </Button>
+          <Button onClick={() => open("folder", "edit")}>Open Folder</Button>
+          <MenuButton
+            label="More Actions for the Configuration Folder"
+            items={[
+              { label: "Reveal in File Manager", run: () => open("folder", "reveal") },
+              {
+                label: "Copy Path",
+                run: () => {
+                  if (!info) return;
+                  backend
+                    .copyText(info.configDir)
+                    .then(() => setCopyFailure(null))
+                    .catch((error: unknown) => setCopyFailure(errorMessage(error)));
+                },
+              },
+              { label: "Edit settings.toml", run: () => open("settings", "edit") },
+              { label: "Sync & Backup", run: () => openPage("sync") },
+            ]}
+          />
         </SettingRow>
         <SettingRow
           id="log-level"
@@ -267,7 +221,6 @@ export function AdvancedPage() {
             id="advanced-log-level"
             value={settings.advanced.logLevel}
             options={LOG_LEVELS}
-            describedBy="advanced-log-level-description"
             onChange={(value) => void logLevel.save({ setting: "logLevel", value })}
           />
           <Button variant="quiet" onClick={() => open("logs", "reveal")}>
@@ -309,7 +262,7 @@ export function AdvancedPage() {
         </p>
       )}
       <p className={styles.hint}>
-        Settings file: <Path>{state.path}</Path>
+        Settings file: <Path path={state.path} />
       </p>
       {confirming && (
         <ConfirmDialog

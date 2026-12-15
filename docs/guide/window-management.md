@@ -18,7 +18,8 @@ a [hotkey](the-bar.md#favorites-aliases-and-hotkeys) and they work from anywhere
 
 Layouts use the display's free area, without the dock, task bar or panels, and follow a
 portrait display: thirds stack vertically there. Settings › Window Management sets a gap
-between windows and the screen edges (0 to 64 pixels).
+between windows and the screen edges (0 to 64 pixels; 8 unless you choose another, and 0
+lets windows touch).
 
 ## Custom commands
 

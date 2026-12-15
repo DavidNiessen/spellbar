@@ -87,6 +87,46 @@ describe("following the look", () => {
     stop();
   });
 
+  it("previews a theme until the settings name it or the preview ends", async () => {
+    stubMedia([]);
+    const root = document.createElement("div");
+    const backend = source({});
+    const previews = new Set<(themeId: string | null) => void>();
+    const look: LookSettings = { theme: "dark", reduceMotion: true, themeId: "spellbar.default" };
+    const stop = followLook(
+      look,
+      null,
+      {
+        ...backend,
+        onThemePreview: (listener) => {
+          previews.add(listener);
+          return () => previews.delete(listener);
+        },
+      },
+      root,
+    );
+    const preview = (themeId: string | null) => {
+      for (const listener of previews) listener(themeId);
+    };
+    preview("spellbar.ember");
+    await settle();
+    expect(root.dataset.themeId).toBe("spellbar.ember");
+    // Closed without a choice: the settings' theme again.
+    preview(null);
+    await settle();
+    expect(root.dataset.themeId).toBe("spellbar.default");
+
+    // Chosen: the settings name it, and a late end of the preview keeps it.
+    preview("spellbar.paper");
+    await settle();
+    backend.change({ ...look, themeId: "spellbar.paper" });
+    preview(null);
+    await settle();
+    expect(root.dataset.themeId).toBe("spellbar.paper");
+    stop();
+    expect(previews.size).toBe(0);
+  });
+
   it("ignores settings changes that leave the look alone", async () => {
     stubMedia([]);
     const backend = source({});

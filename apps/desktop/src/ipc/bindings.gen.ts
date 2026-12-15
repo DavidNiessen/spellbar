@@ -182,6 +182,8 @@ export const commands = {
 	developerTools: (options?: InvokeOptions) => __TAURI_INVOKE<DeveloperTools_Serialize>("developer_tools", undefined, options),
 	/** The browser profiles bookmarks were read from at the last reading. */
 	browserSources: (options?: InvokeOptions) => __TAURI_INVOKE<BrowserSource_Serialize[]>("browser_sources", undefined, options),
+	/** The browsers Spellbar reads on this system, by name, whether installed or not. */
+	readableBrowsers: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("readable_browsers", undefined, options),
 	/** The sources of contacts and calendars as read last, and every calendar. */
 	pimStatus: (options?: InvokeOptions) => __TAURI_INVOKE<PimStatus_Serialize>("pim_status", undefined, options),
 	/**
@@ -204,6 +206,22 @@ export const commands = {
 	pickFolder: (title: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("pick_folder", { title }, options),
 	/** Counts of snippets, quicklinks and scripts, and the script folders. */
 	librarySummary: (options?: InvokeOptions) => __TAURI_INVOKE<LibrarySummary_Serialize>("library_summary", undefined, options),
+	/** The snippets file and its snippets. */
+	snippetsDocument: (options?: InvokeOptions) => __TAURI_INVOKE<SnippetsDocument_Serialize>("snippets_document", undefined, options),
+	/** Adds a snippet (`id` is `null`) or changes snippet `id`. */
+	snippetsSave: (id: string | null, input: SnippetInput, options?: InvokeOptions) => __TAURI_INVOKE<LibrarySave_Serialize>("snippets_save", { id, input }, options),
+	/** Deletes snippet `id`. */
+	snippetsDelete: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("snippets_delete", { id }, options),
+	/** Saves the snippets file as typed in the file view, when it can be read. */
+	snippetsSaveSource: (source: string, options?: InvokeOptions) => __TAURI_INVOKE<LibrarySave_Serialize>("snippets_save_source", { source }, options),
+	/** The quicklinks file, its quicklinks and the applications they can open with. */
+	quicklinksDocument: (options?: InvokeOptions) => __TAURI_INVOKE<QuicklinksDocument>("quicklinks_document", undefined, options),
+	/** Adds a quicklink (`id` is `null`) or changes quicklink `id`. */
+	quicklinksSave: (id: string | null, input: QuicklinkInput, options?: InvokeOptions) => __TAURI_INVOKE<LibrarySave_Serialize>("quicklinks_save", { id, input }, options),
+	/** Deletes quicklink `id`. */
+	quicklinksDelete: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("quicklinks_delete", { id }, options),
+	/** Saves the quicklinks file as typed in the file view, when it can be read. */
+	quicklinksSaveSource: (source: string, options?: InvokeOptions) => __TAURI_INVOKE<LibrarySave_Serialize>("quicklinks_save_source", { source }, options),
 	/** Adds a folder of script commands to `scripts.toml`. */
 	addScriptFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_script_folder", { path }, options),
 	/** Removes a folder of script commands from `scripts.toml`; its files stay. */
@@ -213,6 +231,8 @@ export const commands = {
 	 * file that does not exist yet is created empty first, so there is something to show.
 	 */
 	openConfigFile: (file: ConfigFile, mode: OpenMode, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_config_file", { file, mode }, options),
+	/** Puts `text` on the clipboard, such as a path the settings window shows as `~/…`. */
+	copyText: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("copy_text", { text }, options),
 	/** Forgets everything Spellbar learned about which results the user picks (BAR-3). */
 	resetAllRanking: (options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_all_ranking", undefined, options),
 	/** The app's version and folders. */
@@ -466,6 +486,11 @@ export const commands = {
 	 * on-device model.
 	 */
 	chatProvider: (preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ChatProvider | null>("chat_provider", { preset }, options),
+	/**
+	 * Why the chat cannot answer with preset `preset`, shown before anything is typed; `null`
+	 * when a provider or an on-device model can.
+	 */
+	chatUnavailable: (preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("chat_unavailable", { preset }, options),
 	/** The presets the chat window offers. */
 	chatPresets: (options?: InvokeOptions) => __TAURI_INVOKE<ChatPreset[]>("chat_presets", undefined, options),
 	/** Makes a preset answer in a conversation from now on; the default assistant for `null`. */
@@ -728,12 +753,13 @@ export const events = {
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	showChat: makeEvent<ShowChat, ShowChat>("show-chat"),
 	showNote: makeEvent<ShowNote, ShowNote>("show-note"),
-	showSettingsPage: makeEvent<ShowSettingsPage, ShowSettingsPage>("show-settings-page"),
+	showSettingsPage: makeEvent<ShowSettingsPage_Serialize, ShowSettingsPage_Deserialize>("show-settings-page"),
 	showTranslator: makeEvent<ShowTranslator, ShowTranslator>("show-translator"),
 	showWorkflow: makeEvent<ShowWorkflow, ShowWorkflow>("show-workflow"),
 	storeChanged: makeEvent<StoreChanged, StoreChanged>("store-changed"),
 	storeTargetChanged: makeEvent<StoreTargetChanged_Serialize, StoreTargetChanged_Deserialize>("store-target-changed"),
 	syncChanged: makeEvent<SyncChanged, SyncChanged>("sync-changed"),
+	themePreview: makeEvent<ThemePreview_Serialize, ThemePreview_Deserialize>("theme-preview"),
 	themesChanged: makeEvent<ThemesChanged, ThemesChanged>("themes-changed"),
 	translatorStream: makeEvent<TranslatorStream_Serialize, TranslatorStream_Deserialize>("translator-stream"),
 	updateChanged: makeEvent<UpdateChanged_Serialize, UpdateChanged_Deserialize>("update-changed"),
@@ -1426,6 +1452,13 @@ export type AuditRow_Deserialize = {
 	bytes?: number | null,
 	/**  Why an allowed request failed. */
 	error?: string | null,
+	/**
+	 *  How many identical requests the row stands for: more than one when repeats within an
+	 *  hour were coalesced.
+	 */
+	count: number,
+	/**  When the last of coalesced repeats came; `time` is the first. */
+	lastTime?: number | null,
 };
 
 /**
@@ -1453,6 +1486,13 @@ export type AuditRow_Serialize = {
 	bytes: number | null,
 	/**  Why an allowed request failed. */
 	error: string | null,
+	/**
+	 *  How many identical requests the row stands for: more than one when repeats within an
+	 *  hour were coalesced.
+	 */
+	count: number,
+	/**  When the last of coalesced repeats came; `time` is the first. */
+	lastTime: number | null,
 };
 
 /**  Automations (SYS-3). */
@@ -2840,6 +2880,11 @@ export type ExtensionSettings_Deserialize = {
 	preferences: FormView_Deserialize,
 	/**  Its commands. */
 	commands: ExtensionCommand_Deserialize[],
+	/**
+	 *  Whether `password` preferences are kept in an encrypted file because no keyring is
+	 *  available.
+	 */
+	secretsInFile: boolean,
 };
 
 /**  A loaded plugin with its settings. */
@@ -2864,6 +2909,11 @@ export type ExtensionSettings_Serialize = {
 	preferences: FormView_Serialize,
 	/**  Its commands. */
 	commands: ExtensionCommand_Serialize[],
+	/**
+	 *  Whether `password` preferences are kept in an encrypted file because no keyring is
+	 *  available.
+	 */
+	secretsInFile: boolean,
 };
 
 /**  The fallback commands in the user's order, and the commands that could become one. */
@@ -4347,6 +4397,29 @@ export type LayoutPosition = {
 	title: string,
 };
 
+/**  What saving from an editor did. */
+export type LibrarySave = LibrarySave_Serialize | LibrarySave_Deserialize;
+
+/**  What saving from an editor did. */
+export type LibrarySave_Deserialize = 
+/**  Saved; the entry's identifier (empty after saving the whole file). */
+{ kind: "saved"; id: string } | 
+/**
+ *  Nothing was saved: what to fix, and in which field (`None` for the form or file as a
+ *  whole).
+ */
+{ kind: "invalid"; field?: string | null; message: string };
+
+/**  What saving from an editor did. */
+export type LibrarySave_Serialize = 
+/**  Saved; the entry's identifier (empty after saving the whole file). */
+{ kind: "saved"; id: string } | 
+/**
+ *  Nothing was saved: what to fix, and in which field (`None` for the form or file as a
+ *  whole).
+ */
+{ kind: "invalid"; field: string | null; message: string };
+
 /**  Snippets, quicklinks and script commands at a glance. */
 export type LibrarySummary = LibrarySummary_Serialize | LibrarySummary_Deserialize;
 
@@ -5805,6 +5878,8 @@ export type ProvidersState_Deserialize = {
 	kinds: KindInfo[],
 	/**  Why `ai-providers.json` cannot be read; the last good providers stay in use. */
 	error?: string | null,
+	/**  Whether API keys are kept in an encrypted file because no keyring is available. */
+	keysInFile: boolean,
 };
 
 /**  Everything Settings › AI › Providers shows. */
@@ -5817,6 +5892,8 @@ export type ProvidersState_Serialize = {
 	kinds: KindInfo[],
 	/**  Why `ai-providers.json` cannot be read; the last good providers stay in use. */
 	error: string | null,
+	/**  Whether API keys are kept in an encrypted file because no keyring is available. */
+	keysInFile: boolean,
 };
 
 /**  A short alias Spellbar suggests for an item the user often finds by typing (BAR-16). */
@@ -5856,6 +5933,45 @@ export type QuickKeyRow_Serialize = {
 	typed: string,
 	/**  How many times the user picked it. */
 	picks: number,
+};
+
+/**  An application a quicklink can open with. */
+export type QuicklinkApp = {
+	/**  What `openWith` holds. */
+	value: string,
+	name: string,
+};
+
+/**  A quicklink as the editor shows it. */
+export type QuicklinkEntry = {
+	id: string,
+	name: string,
+	link: string,
+	/**  The application's identifier; empty for the default application. */
+	openWith: string,
+	/**  An emoji; empty for the icon of the link or app. */
+	icon: string,
+};
+
+/**  A new or changed quicklink, as typed. */
+export type QuicklinkInput = {
+	name: string,
+	link: string,
+	/**  Empty for the default application. */
+	openWith: string,
+	icon: string,
+};
+
+/**  The quicklinks file for the editor. */
+export type QuicklinksDocument = {
+	path: string,
+	source: string,
+	quicklinks: QuicklinkEntry[],
+	problems: string[],
+	/**  How a link is written, shown under the link field. */
+	help: string,
+	/**  The installed applications, by name. */
+	apps: QuicklinkApp[],
 };
 
 export type Range<T> = {
@@ -6083,6 +6199,11 @@ export type ScopeInfo_Deserialize = {
 	 *  searches the view it opens.
 	 */
 	command?: ItemId | null,
+	/**
+	 *  The search field's placeholder while the scope is on; without one the bar derives it
+	 *  from the title.
+	 */
+	placeholder?: string | null,
 };
 
 /**  A scope as the bar shows it. */
@@ -6100,6 +6221,11 @@ export type ScopeInfo_Serialize = {
 	 *  searches the view it opens.
 	 */
 	command: ItemId | null,
+	/**
+	 *  The search field's placeholder while the scope is on; without one the bar derives it
+	 *  from the title.
+	 */
+	placeholder: string | null,
 };
 
 /**  A query that starts with a scope keyword. */
@@ -6735,9 +6861,28 @@ export type ShowChat = null;
 export type ShowNote = null;
 
 /**  Ask the open settings window to show a page. */
-export type ShowSettingsPage = {
+export type ShowSettingsPage = ShowSettingsPage_Serialize | ShowSettingsPage_Deserialize;
+
+/**  Ask the open settings window to show a page. */
+export type ShowSettingsPage_Deserialize = {
 	/**  The page, one of [`PAGES`]. */
 	page: string,
+	/**
+	 *  A row of the page to scroll to and focus, by its anchor (as settings search does),
+	 *  such as `plugin-acme.weather` in Extensions.
+	 */
+	row?: string | null,
+};
+
+/**  Ask the open settings window to show a page. */
+export type ShowSettingsPage_Serialize = {
+	/**  The page, one of [`PAGES`]. */
+	page: string,
+	/**
+	 *  A row of the page to scroll to and focus, by its anchor (as settings search does),
+	 *  such as `plugin-acme.weather` in Extensions.
+	 */
+	row: string | null,
 };
 
 /**  The window should show what [`translator_take_target`] answers. */
@@ -6745,6 +6890,71 @@ export type ShowTranslator = null;
 
 /**  The editor should show the workflow [`workflows_take_target`] answers. */
 export type ShowWorkflow = null;
+
+/**  A snippet as the editor shows it. */
+export type SnippetEntry = SnippetEntry_Serialize | SnippetEntry_Deserialize;
+
+/**  A snippet as the editor shows it. */
+export type SnippetEntry_Deserialize = {
+	/**  Its identifier in the file. */
+	id: string,
+	name: string,
+	/**  Empty for none. */
+	keyword: string,
+	text: string,
+	/**  What went wrong reading it, such as a keyword that was dropped. */
+	problem?: string | null,
+};
+
+/**  A snippet as the editor shows it. */
+export type SnippetEntry_Serialize = {
+	/**  Its identifier in the file. */
+	id: string,
+	name: string,
+	/**  Empty for none. */
+	keyword: string,
+	text: string,
+	/**  What went wrong reading it, such as a keyword that was dropped. */
+	problem: string | null,
+};
+
+/**  A new or changed snippet, as typed. */
+export type SnippetInput = {
+	name: string,
+	keyword: string,
+	text: string,
+};
+
+/**  The snippets file for the editor. */
+export type SnippetsDocument = SnippetsDocument_Serialize | SnippetsDocument_Deserialize;
+
+/**  The snippets file for the editor. */
+export type SnippetsDocument_Deserialize = {
+	/**  Where the file is. */
+	path: string,
+	/**  The file's text, for the file view. */
+	source: string,
+	/**  The snippets that could be read, in the order of the file. */
+	snippets: SnippetEntry_Deserialize[],
+	/**  What is wrong with the file or its entries, for the user. */
+	problems: string[],
+	/**  The placeholders a snippet's text may use, shown under the text field. */
+	help: string,
+};
+
+/**  The snippets file for the editor. */
+export type SnippetsDocument_Serialize = {
+	/**  Where the file is. */
+	path: string,
+	/**  The file's text, for the file view. */
+	source: string,
+	/**  The snippets that could be read, in the order of the file. */
+	snippets: SnippetEntry_Serialize[],
+	/**  What is wrong with the file or its entries, for the user. */
+	problems: string[],
+	/**  The placeholders a snippet's text may use, shown under the text field. */
+	help: string,
+};
 
 /**  One big number with a label. */
 export type StatBody = StatBody_Serialize | StatBody_Deserialize;
@@ -7925,6 +8135,30 @@ export type ThemeOrigin =
 "installed";
 
 /**
+ *  The bar shows theme `theme_id` for a moment, or the one the settings name again for
+ *  `None`.
+ */
+export type ThemePreview = ThemePreview_Serialize | ThemePreview_Deserialize;
+
+/**
+ *  The bar shows theme `theme_id` for a moment, or the one the settings name again for
+ *  `None`.
+ */
+export type ThemePreview_Deserialize = {
+	/**  The theme to show; `None` ends the preview. */
+	themeId?: string | null,
+};
+
+/**
+ *  The bar shows theme `theme_id` for a moment, or the one the settings name again for
+ *  `None`.
+ */
+export type ThemePreview_Serialize = {
+	/**  The theme to show; `None` ends the preview. */
+	themeId: string | null,
+};
+
+/**
  *  A theme file changed on disk, was saved, installed or removed. Windows read the file of
  *  their theme again.
  */
@@ -8076,7 +8310,7 @@ export type ToolInfo = {
 	name: string,
 	/**  Its title. */
 	title: string,
-	/**  What it does. */
+	/**  What it does, for people: its summary, else what the model is told. */
 	description: string,
 	/**  Where it comes from. */
 	source: ToolSource,
@@ -8398,7 +8632,9 @@ version: string;
 /**  The release notes, Markdown. */
 notes?: string | null; 
 /**  When it was released, in milliseconds since 1970. */
-releasedAt?: number | null } | 
+releasedAt?: number | null; 
+/**  Bytes to download, when the release manifest says (its platform's `size`). */
+size?: number | null } | 
 /**  Downloading the new version. */
 { state: "downloading"; 
 /**  The new version. */
@@ -8439,7 +8675,9 @@ version: string;
 /**  The release notes, Markdown. */
 notes: string | null; 
 /**  When it was released, in milliseconds since 1970. */
-releasedAt: number | null } | 
+releasedAt: number | null; 
+/**  Bytes to download, when the release manifest says (its platform's `size`). */
+size: number | null } | 
 /**  Downloading the new version. */
 { state: "downloading"; 
 /**  The new version. */
@@ -8515,8 +8753,13 @@ export type ViewHandle_Deserialize = {
 	id: ViewId,
 	/**  Navigation title, shown while the view is on top. */
 	title: string,
-	/**  The view, rendered for an empty query. */
+	/**  The view, rendered for [`query`](Self::query). */
 	view: View_Deserialize,
+	/**
+	 *  The search text the view opened with ([`ViewController::initial_query`]); usually
+	 *  empty. The bar puts it in the search field.
+	 */
+	query: string,
 };
 
 /**  A newly opened view, for the app to show. */
@@ -8525,8 +8768,13 @@ export type ViewHandle_Serialize = {
 	id: ViewId,
 	/**  Navigation title, shown while the view is on top. */
 	title: string,
-	/**  The view, rendered for an empty query. */
+	/**  The view, rendered for [`query`](Self::query). */
 	view: View_Serialize,
+	/**
+	 *  The search text the view opened with ([`ViewController::initial_query`]); usually
+	 *  empty. The bar puts it in the search field.
+	 */
+	query: string,
 };
 
 /**  Identifies an open view. */

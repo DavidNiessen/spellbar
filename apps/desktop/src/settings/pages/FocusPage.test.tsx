@@ -49,7 +49,7 @@ describe("focus settings", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "Default Preset" }), "none");
     await waitFor(() => expect(backend.current().focus.preset).toBe("none"));
 
-    await user.click(screen.getByRole("radio", { name: "Only Remind" }));
+    await user.click(screen.getByRole("radio", { name: "Only remind" }));
     await waitFor(() => expect(backend.current().focus.blockedApps).toBe("warn"));
 
     await user.click(screen.getByRole("switch", { name: "Focus Bar" }));
@@ -61,7 +61,7 @@ describe("focus settings", () => {
     await screen.findByRole("button", { name: "Edit Deep Work" });
     await user.click(screen.getByRole("button", { name: "Add Preset" }));
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Writing");
-    await user.click(screen.getByRole("radio", { name: "Allow Only What's Listed" }));
+    await user.click(screen.getByRole("radio", { name: "Allow only what's listed" }));
     await user.click(screen.getByRole("checkbox", { name: "Chat" }));
     await user.type(
       screen.getByRole("textbox", { name: "Sites" }),

@@ -278,6 +278,11 @@ pub struct AuditRow {
     pub bytes: Option<f64>,
     /// Why an allowed request failed.
     pub error: Option<String>,
+    /// How many identical requests the row stands for: more than one when repeats within an
+    /// hour were coalesced.
+    pub count: u32,
+    /// When the last of coalesced repeats came; `time` is the first.
+    pub last_time: Option<f64>,
 }
 
 #[expect(
@@ -363,6 +368,8 @@ fn audit_row(entry: AuditEntry) -> AuditRow {
         status: entry.status,
         bytes: entry.bytes.map(number),
         error: entry.error,
+        count: entry.count,
+        last_time: entry.last_time.map(number),
     }
 }
 
@@ -478,8 +485,10 @@ fn ai_tools(state: &AppState) -> Vec<AiToolRow> {
             let owner = tool.source.audit_id();
             let last_used = calls
                 .iter()
-                .find(|entry| entry.plugin == owner && entry.detail == tool.title)
-                .map(|entry| number(entry.time));
+                .filter(|entry| entry.plugin == owner && entry.detail == tool.title)
+                .map(AuditEntry::latest)
+                .max()
+                .map(number);
             AiToolRow {
                 policy: ai.tools.policy(&tool.key, tool.default_policy),
                 key: tool.key,
@@ -532,8 +541,10 @@ fn ai_providers(state: &AppState) -> Vec<AiProviderRow> {
                     .collect(),
                 last_used: requests
                     .iter()
-                    .find(|entry| entry.detail.starts_with(&prefix))
-                    .map(|entry| number(entry.time)),
+                    .filter(|entry| entry.detail.starts_with(&prefix))
+                    .map(AuditEntry::latest)
+                    .max()
+                    .map(number),
             }
         })
         .collect()
@@ -746,5 +757,20 @@ mod tests {
         });
         assert_eq!(row.method.as_deref(), Some("POST"));
         assert_eq!((row.status, row.bytes), (Some(201), Some(42.0)));
+        assert_eq!((row.count, row.last_time), (1, None));
+    }
+
+    #[test]
+    fn coalesced_repeats_keep_their_count_and_last_time() {
+        let row = audit_row(AuditEntry {
+            time: 5,
+            plugin: "acme.monitor".into(),
+            capability: "system.stats".into(),
+            allowed: true,
+            count: 240,
+            last_time: Some(9),
+            ..AuditEntry::default()
+        });
+        assert_eq!((row.time, row.count, row.last_time), (5.0, 240, Some(9.0)));
     }
 }

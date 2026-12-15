@@ -19,7 +19,7 @@ This document describes how Spellbar is built and why. Feature IDs refer to
 | File index | `ignore` + `notify`, own in-memory name index; `tantivy` for the content index | Gitignore-aware crawl, live updates; names searched by substring in milliseconds at about 50 bytes per file; file contents searched by words in Spellbar's own full-text index (see 5.1). |
 | Plugin runtime | **QuickJS** (`rquickjs`) in a sidecar process | About 1 MB, millisecond startup, hard memory and CPU limits, no ambient I/O. |
 | AI | `llama.cpp` (`llama-cpp-2`) in a sidecar process | Broadest hardware support (Metal, Vulkan, CUDA, CPU), GGUF models, grammar-constrained output for reliable tool calls. |
-| Secrets | OS keychain (`keyring`) | Never written to config files. |
+| Secrets | OS keychain (`keyring`); an encrypted file where there is none | Never written to config files. |
 | Website | Astro + Starlight | Static output for GitHub Pages; docs, landing and marketplace from one build. |
 | Tooling | pnpm workspaces, Cargo workspace, Biome, rustfmt, clippy, Vitest, Playwright, cargo-nextest | Fast, few tools, one command per job. |
 
@@ -118,6 +118,7 @@ development builds and AppImages register it at start (`tauri-plugin-deep-link`)
 | `spellbar://settings` or `spellbar://settings/<page>` | Opens the settings window, at a page (section 8.1). |
 | `spellbar://onboarding` | Opens the onboarding window at its first step (section 8.1). |
 | `spellbar://extensions/<publisher>/<plugin>/<command>?<arguments>` | Runs the plugin command `plugins:<publisher>.<plugin>/<command>`; `extensions/<plugin-id>/<command>` works too. From a link it always asks first, like script commands. |
+| `spellbar://extensions/<plugin-id>` | Opens the plugin's settings in Settings › Extensions (`ShowSettingsPage` with the row `plugin-<id>`); a plugin that is not installed is a failure HUD. |
 | `spellbar://store`, `spellbar://store/<marketplace>[/<plugin-id>]` | Opens Settings › Store, at a marketplace's tab or a plugin's page (extensions spec, section 7). Never installs by itself. |
 
 Path parts and values are percent-encoded, `+` is a space in values, and the key is the rest
@@ -284,8 +285,8 @@ language).
 Providers adds a provider of one of four kinds: OpenAI-compatible (`POST
 {base}/chat/completions`), Anthropic-compatible (`POST {base}/v1/messages`), and Ollama and LM
 Studio on this computer through their OpenAI-compatible APIs. Each has a name, a base URL and
-a model; its API key lives in the system's credential store (`ai-provider-key:<id>`), never
-in a file. Answer With picks the provider per feature (`chat`, `quick-ai`, `commands`,
+a model; its API key lives in the system's credential store (`ai-provider-key:<id>`), or
+where there is none in the encrypted secrets file, never in a config file. Answer With picks the provider per feature (`chat`, `quick-ai`, `commands`,
 `translate`, `extensions` for plugins' `AI.ask`, the request's `feature`); a feature without one uses the on-device model, which
 stays the default. `AiRuntime::generate` sends a request whose feature has a provider to it
 instead of the sidecar: on its own thread, streaming server-sent events into the same `Sink`,
@@ -450,7 +451,12 @@ item until ranking is reset.
    and run with the query as their argument. The user chooses and orders them in
    `settings.toml` (`[fallbacks] order` and `disabled`, item IDs): listed items come first,
    in that order; built-in fallbacks the list leaves out follow in their default order; any
-   root item whose first argument is text can be listed; disabled ones are left out.
+   root item whose first argument is text can be listed; disabled ones are left out. The
+   built-in fallbacks are Search the Web, then Search Files (its optional text argument is
+   the name the screen starts with: a view can open with search text,
+   `ViewController::initial_query`). Search Files became a default later, so an order the
+   user chose before (a non-empty `order` that does not name it) leaves it out until they add
+   it (`Fallbacks::withheld`).
 
 7. **Scopes** (BAR-17) narrow root search to one source. Providers declare them
    (`Provider::scopes`), the engine adds the ones that span providers (Commands, `cmd`), and
@@ -466,7 +472,10 @@ item until ranking is reset.
    through the scopes; Backspace on an empty query removes the chip and leaves the keyword,
    Escape removes it. Default keywords: `a` applications, `f` files, `c` clipboard, `e` emoji,
    `s` snippets, `q` quicklinks, `b` bookmarks, `os` system settings, `cmd` commands, `>` run,
-   `fc` file contents.
+   `fc` file contents. A scope may set its own placeholder for the search field, in
+   sentence case ("Search files…"); without one the bar builds it from the title ("Search
+   Files…"), keeping the title's capitals, which may be a proper noun. The built-in scopes
+   all set one.
 8. **Claimed queries**: a provider may claim a query meant for it alone
    (`Provider::claim_query`), such as one with file search operators (`kind:pdf invoice`).
    Root search then searches only that provider, hands it the whole query, and ranks its items
@@ -553,7 +562,7 @@ optional OS permissions request them lazily with a deep link to the right settin
 | Service | macOS | Windows | Linux X11 | Linux Wayland |
 | --- | --- | --- | --- | --- |
 | Global hotkey | Carbon hot keys; event tap for double-tap | `RegisterHotKey`; low-level hook for Win-key combos | `XGrabKey` | GlobalShortcuts desktop portal; fallback `spellbar toggle` bound in the compositor |
-| Hyper key (BAR-14) | `hidutil` maps the key to F18 while Spellbar runs (restored on exit, also when `SIGTERM`, `SIGINT` or `SIGHUP` ask it to quit); an active event tap swallows F18 and sets ⌃⌥⇧⌘ on other keys while it is held; quick press posts Esc | Low-level keyboard hook swallows the key and `SendInput`s the four modifiers (marked as Spellbar's own); a masking key keeps a lone Win from opening Start | The key's keysyms and modifier mapping are cleared while it is on (restored on exit, signals included, re-applied after other clients change the mapping); XRecord watches its presses, XTEST sends the modifiers | Not possible: no protocol lets a client watch or remap keys; the setting says so and suggests a system-level remapper |
+| Hyper key (BAR-14) | `hidutil` maps the key to F18 while Spellbar runs (restored on exit, also when `SIGTERM`, `SIGINT` or `SIGHUP` ask it to quit; the mappings before it are saved to `hyper-key.json` in the data folder first, and the next start puts them back if a crash left F18 in place); an active event tap swallows F18 and sets ⌃⌥⇧⌘ on other keys while it is held; quick press posts Esc | Low-level keyboard hook swallows the key and `SendInput`s the four modifiers (marked as Spellbar's own); a masking key keeps a lone Win from opening Start | The key's keysyms and modifier mapping are cleared while it is on (restored on exit, signals included, re-applied after other clients change the mapping; the original keysyms, modifier map and auto-repeat are saved to `hyper-key.json` first and kept current, and the next start puts them back while the key still has no keysyms, so a crash or `SIGKILL` leaves no dead key); XRecord watches its presses, XTEST sends the modifiers | Not possible: no protocol lets a client watch or remap keys; the setting says so and suggests a system-level remapper |
 | Overlay window | Non-activating panel at status level, all Spaces | Tool window, topmost | Override-redirect | `wlr-layer-shell` where available; GNOME companion extension otherwise |
 | Translucency | Native vibrancy | Mica (11) / acrylic (10) | Compositor blur hint | Compositor blur via layer rules |
 | Clipboard watch | Change-count polling (250 ms) | Sequence-number polling (250 ms) | XFixes selection events | Through Xwayland for now; `ext-data-control-v1` / `wlr-data-control` next |
@@ -1403,8 +1412,9 @@ A command whose required preferences have no value opens a form for them first
 (`OnboardingForm`); saving it runs the command, whose view takes the form's place. Values are
 kept per plugin and command in `plugin-preferences.json` in the data folder; `password`
 values go to the OS credential store (`spellbar_platform::secrets`), or where there is none
-(a Linux session without a secret service) to `plugin-secrets.json`, readable only by the
-user. `LocalStorage` (5 MB per plugin, refused beyond) and `Cache` (10 MB, oldest entries
+(a Linux session without a secret service) to the encrypted secrets file (see Secrets in
+section 8). A `plugin-secrets.json` of earlier versions, which kept them in plain text, is
+moved there at startup and deleted. `LocalStorage` (5 MB per plugin, refused beyond) and `Cache` (10 MB, oldest entries
 evicted) are JSON files per plugin in the data and cache folders.
 
 ### 6.4 Views from plugins
@@ -1542,9 +1552,20 @@ beyond the approval (narrowing never asks).
 **The audit log** is `plugin-audit.log` in the data folder: one JSON line per decision with
 the time, plugin, capability, what was reached (host, path, program, `read`/`write`; never
 contents), the decision and the reason, and for web requests `method`, `status`, `bytes` (of
-the answer) or `error`; bodies are never logged. It is append-only and rotates at 1 MB,
-keeping three older files (`plugin-audit.log.1` newest). A line cut short by a crash is
-skipped when read and ended before the next entry.
+the answer) or `error`; bodies are never logged. It rotates at 1 MB, keeping three older
+files (`plugin-audit.log.1` newest). A line cut short by a crash is skipped when read and
+ended before the next entry.
+
+Allowed repeats are coalesced, so a widget that polls every few seconds cannot push the
+interesting entries out of the log: an allowed entry identical to one written less than an
+hour before it (`AuditLog::COALESCE_MS`; same plugin, capability, target, method, status,
+size and error) raises that entry's `count` and sets its `lastTime` instead of taking a line.
+An allowed entry's line is written with trailing spaces that leave room for both fields, and
+the line is rewritten in place at the same length; nothing else is ever edited, and denials
+are never coalesced. Runs live in memory for the current file only: after a restart or a
+rotation, the next repeat starts a new entry. Queries with `since` read up to an hour
+further back and keep entries whose `lastTime` reaches the period; last uses count the
+`lastTime`.
 
 The privacy dashboard reads it without loading it whole: `AuditLog::query` walks the files
 newest first and each file backwards in 64 KiB chunks, stops once it has a page or passes
@@ -1581,7 +1602,7 @@ search history and remembered arguments).
 | Plugin audit log | data folder, `plugin-audit.log` | JSON lines (section 7); also workflow steps, under `workflow:<id>` |
 | Workflows | config folder, `workflows/<id>.toml` | TOML (section 5.5, `schemas/workflow.v1.json`) |
 | Workflow run history | data folder, `workflow-runs.jsonl` | JSON lines, the 500 newest runs; how each step went, never its text |
-| Secrets (plugin passwords, OAuth tokens, API keys) | OS keychain | — |
+| Secrets (plugin passwords, OAuth tokens, API keys) | OS keychain; where there is none, data folder, `secrets.enc` | `secrets.enc`: one JSON object encrypted with XChaCha20-Poly1305 (a version byte, the 24-byte nonce, the ciphertext), its key in `secrets.key`, readable only by the user, as the clipboard key is kept without a keychain. Settings says "stored in an encrypted file because no keyring is available" beside API keys and plugin passwords |
 | AI models | data folder, `models/<id>/` | GGUF files, `installed.json` with their checksums, the refreshed `manifest.json` |
 | AI chats | data folder, `ai-chats.sqlite` | SQLite |
 
@@ -2086,7 +2107,9 @@ covers the same path from `bar::show` and can be measured the same way by hand.
 - Updates: the Tauri updater (`tauri-plugin-updater`, `src-tauri/src/updates.rs`) reads
   `latest.json` from the latest GitHub release, picks the entry for its platform and installer
   (`<os>-<arch>-<app|nsis|msi|appimage|deb|rpm>`), checks the minisign signature against the
-  public key in `tauri.conf.json` and installs. Settings › About shows the state (`UpdateState`,
+  public key in `tauri.conf.json` and installs. Each platform entry also carries the package's
+  `size` in bytes (`scripts/release-assets.mjs`), which the available state passes on so
+  Settings › About says how much there is to download. Settings › About shows the state (`UpdateState`,
   `UpdateChanged` event; commands `update_state`, `update_check`, `update_install`,
   `update_restart`). Development builds, builds without a public key and copies a package
   manager installed (a `package-manager` file next to the executable or in

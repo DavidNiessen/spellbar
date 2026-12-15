@@ -46,8 +46,11 @@ describe("onboarding", () => {
 
     await continueTo(user, /On-Device AI/);
     await continueTo(user, /You're All Set/);
-    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Skip Setup" })).toBeNull();
+    // The tip for the actions shows once, and Done can still go back.
+    expect(screen.getAllByText("See Every Action")).toHaveLength(1);
+    await user.click(button("Back"));
+    expect(await heading(/On-Device AI/)).toBeTruthy();
   });
 
   it("moves focus to each step's title", async () => {

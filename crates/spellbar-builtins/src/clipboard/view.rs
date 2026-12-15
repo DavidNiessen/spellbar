@@ -225,7 +225,7 @@ impl ViewController for ClipboardView {
                 filtering: false,
                 dropdown: Some(SearchDropdown {
                     tooltip: "Type".into(),
-                    options: std::iter::once(DropdownOption::new(ALL_TYPES, "All Types"))
+                    options: std::iter::once(DropdownOption::new(ALL_TYPES, "All types"))
                         .chain(
                             Filter::ALL
                                 .into_iter()

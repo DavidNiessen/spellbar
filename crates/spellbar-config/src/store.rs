@@ -179,6 +179,32 @@ impl<D: ConfigDocument> ConfigStore<D> {
         Ok(result)
     }
 
+    /// The file's text as it is on disk, comments and all; empty when there is no file yet.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file exists but cannot be read.
+    pub fn source(&self) -> std::io::Result<String> {
+        Ok(self.file.read()?.unwrap_or_default())
+    }
+
+    /// Replaces the whole file with `text`, as typed in an editor.
+    ///
+    /// # Errors
+    ///
+    /// [`SaveError::Invalid`] with the parser's message, writing nothing, when `text` cannot
+    /// be read at all (problems with single entries are kept and reported as usual);
+    /// [`SaveError::Io`] when it cannot be written.
+    pub fn save_source(&self, text: &str) -> Result<(), SaveError<std::convert::Infallible>> {
+        let _edit = self.edits.lock().unwrap_or_else(PoisonError::into_inner);
+        let document = D::parse(text).map_err(SaveError::Invalid)?;
+        self.file
+            .write(text)
+            .map_err(|error| SaveError::Io(error.to_string()))?;
+        self.replace(document);
+        Ok(())
+    }
+
     /// Takes the file's new text: `None` when it was deleted.
     pub fn load(&self, text: Option<String>) {
         let parsed = match text {
@@ -334,6 +360,23 @@ mod tests {
             std::fs::read_to_string(file.path()).expect("readable"),
             "a\nby hand\nb\n"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_source_is_saved_as_typed_only_when_it_parses() {
+        let (dir, file) = temp_file("source");
+        let store = ConfigStore::<Lines>::open(file.clone());
+        assert_eq!(store.source().expect("no file yet"), "");
+        store.save_source("a\nb").expect("saved");
+        assert_eq!(store.source().expect("readable"), "a\nb");
+        assert_eq!(&*store.entries(), ["a".to_owned(), "b".to_owned()]);
+        assert_eq!(
+            store.save_source("a\n!\n"),
+            Err(SaveError::Invalid("a `!` line".into()))
+        );
+        assert_eq!(store.source().expect("readable"), "a\nb");
+        assert_eq!(store.entries().len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

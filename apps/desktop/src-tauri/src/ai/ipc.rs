@@ -479,6 +479,16 @@ pub async fn chat_provider(
     }))
 }
 
+/// Why the chat cannot answer with preset `preset`, shown before anything is typed; `null`
+/// when a provider or an on-device model can.
+#[tauri::command]
+pub async fn chat_unavailable(
+    state: State<'_, AppState>,
+    preset: Option<String>,
+) -> Result<Option<String>, CommandError> {
+    Ok(runtime(&state)?.chat_unavailable(preset.as_deref()))
+}
+
 /// The conversations, newest first; with a query, those whose title or messages contain it.
 #[tauri::command]
 pub async fn chat_list(

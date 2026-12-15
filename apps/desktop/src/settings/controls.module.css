@@ -462,3 +462,77 @@
     justify-content: flex-start;
   }
 }
+
+/* A "⋯" button's menu. */
+
+.menuWrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.menuTrigger {
+  padding: 0 var(--g-space-2);
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 200px;
+  padding: var(--g-space-1);
+  border-radius: var(--g-radius-md);
+  background: var(--g-surface-raised);
+  box-shadow: var(--g-shadow-popover);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 var(--g-space-2);
+  border: none;
+  border-radius: var(--g-radius-sm);
+  background: transparent;
+  color: var(--g-text-primary);
+  font: inherit;
+  font-size: var(--g-text-sm);
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.menuItem:hover,
+.menuItem:focus-visible {
+  outline: none;
+  background: var(--g-row-selected);
+}
+
+.menuItem[data-destructive] {
+  color: var(--g-danger);
+}
+
+/* Why a row's controls can't be used now (a feature that is off). */
+.disabledReason {
+  margin: var(--g-space-1) 0 0;
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-sm);
+  line-height: 1.45;
+}
+
+.row[data-disabled] .label {
+  color: var(--g-text-secondary);
+}
+
+/* A select or number field in a row that is disabled, dimmed like a disabled switch. */
+.select:disabled,
+.number:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.selectWrap:has(.select:disabled) > svg {
+  opacity: 0.45;
+}

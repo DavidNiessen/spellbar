@@ -25,17 +25,12 @@ export function DoneStep({ access }: StepProps) {
     },
     {
       keys: <Kbd shortcut="mod+k" platform={platform} />,
-      title: "See every action",
-      text: "Press it on any result for everything it can do: reveal, copy, open with…",
-    },
-    {
-      keys: <Kbd shortcut="mod+k" platform={platform} />,
-      title: "Add an alias",
-      text: "Choose Set Alias… in the actions to open anything with a few letters.",
+      title: "See Every Action",
+      text: "Press it on any result for everything it can do: reveal, copy, open with, or Set Alias… to open it with a few letters.",
     },
     {
       keys: <Kbd shortcut="mod+," platform={platform} />,
-      title: "Change your mind",
+      title: "Change Your Mind",
       text: "Settings has everything from this setup, and much more.",
     },
   ];

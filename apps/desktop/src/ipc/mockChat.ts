@@ -24,6 +24,8 @@ export interface MockChatOptions {
   clipboard?: string | null;
   /** The external provider the chat answers with. */
   provider?: ChatProvider | null;
+  /** Why nothing can answer, before anything is typed (no model installed). */
+  unavailable?: string | null;
   /** The presets a chat can answer with. */
   presets?: ChatPreset[];
   /** Answers every question with this; by default a short Markdown answer. */
@@ -349,6 +351,7 @@ export function createMockChatBackend(options: MockChatOptions = {}): ChatBacken
     },
     openSettings: async () => wait(undefined),
     provider: async () => wait(options.provider ?? null),
+    unavailable: async () => wait(options.unavailable ?? null),
     presets: async () => wait(structuredClone(presets)),
     setPreset: async (id, preset) => {
       find(id).preset = preset;

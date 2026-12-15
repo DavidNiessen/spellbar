@@ -6,7 +6,6 @@ import { useSettings } from "../context";
 import {
   Button,
   ConfirmDialog,
-  describedBy,
   NumberField,
   Path,
   rowAnchor,
@@ -27,7 +26,7 @@ const MAX_MINUTES = 720;
 const BLOCKED_APPS: { value: BlockedApps; label: string }[] = [
   { value: "minimize", label: "Minimize" },
   { value: "quit", label: "Quit" },
-  { value: "warn", label: "Only Remind" },
+  { value: "warn", label: "Only remind" },
 ];
 
 const BLOCKED_APPS_HINTS: Record<BlockedApps, string> = {
@@ -38,8 +37,8 @@ const BLOCKED_APPS_HINTS: Record<BlockedApps, string> = {
 };
 
 const MODES: { value: FocusMode; label: string }[] = [
-  { value: "block", label: "Block What's Listed" },
-  { value: "allow", label: "Allow Only What's Listed" },
+  { value: "block", label: "Block what's listed" },
+  { value: "allow", label: "Allow only what's listed" },
 ];
 
 /** Focus sessions (FOCUS-1): length, preset, what happens to distractions, and the presets. */
@@ -92,11 +91,6 @@ export function FocusPage() {
             max={MAX_MINUTES}
             unit="min"
             invalid={Boolean(minutes.problem)}
-            describedBy={
-              describedBy("focus-minutes-field", { description: true, problem: minutes.problem })[
-                "aria-describedby"
-              ]
-            }
             onProblem={minutes.setRefused}
             onCommit={(value) => minutes.save({ setting: "focusMinutes", value })}
           />
@@ -113,7 +107,6 @@ export function FocusPage() {
             id="focus-preset-select"
             value={focus.preset}
             options={presetOptions}
-            describedBy="focus-preset-select-description"
             onChange={(value) => void preset.save({ setting: "focusPreset", value })}
           />
         </SettingRow>
@@ -147,7 +140,6 @@ export function FocusPage() {
             id="focus-dnd-switch"
             checked={focus.doNotDisturb && dndWorks}
             disabled={!dndWorks}
-            describedBy="focus-dnd-switch-description"
             onChange={(value) => void dnd.save({ setting: "focusDoNotDisturb", value })}
           />
         </SettingRow>
@@ -162,7 +154,6 @@ export function FocusPage() {
           <Switch
             id="focus-bar-switch"
             checked={focus.focusBar}
-            describedBy="focus-bar-switch-description"
             onChange={(value) => void bar.save({ setting: "focusBar", value })}
           />
         </SettingRow>
@@ -309,7 +300,7 @@ function PresetsSection({
               {presets?.presets.length === 0 ? "No presets yet. " : ""}
               {presets?.file && (
                 <>
-                  Kept in <Path>{presets.file}</Path>
+                  Kept in <Path path={presets.file} />
                 </>
               )}
             </span>

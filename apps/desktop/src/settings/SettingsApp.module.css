@@ -10,16 +10,25 @@
   display: flex;
   flex-direction: column;
   gap: var(--g-space-3);
-  padding: var(--g-space-4) var(--g-space-3);
-  overflow-y: auto;
+  min-height: 0;
+  padding: var(--g-space-4) var(--g-space-3) 0;
+  overflow: hidden;
   border-right: 1px solid var(--g-separator);
   background: var(--g-surface);
 }
 
-/* The sidebar scrolls when the window is shorter than its pages; its parts keep their
-   heights instead of shrinking to fit (a flex column shrinks its children by default). */
+/* The search field keeps its full height and stays in view in short windows (900 × 640 and
+   less): only the list of pages under it scrolls. */
 .sidebar > * {
   flex: none;
+}
+
+.sidebar > .pages {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 calc(-1 * var(--g-space-3));
+  padding: 0 var(--g-space-3) var(--g-space-4);
+  overflow-y: auto;
 }
 
 .search {

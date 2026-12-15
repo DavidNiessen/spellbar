@@ -235,7 +235,7 @@ export function PresetsSettings({ models, tools }: { models: AiModel[]; tools: T
           <div className={styles.modelsFooter}>
             <span className={pageStyles.hint}>
               {state.presets.length === 0 ? "No presets yet. " : ""}
-              Kept in <Path>{state.path}</Path>
+              Kept in <Path path={state.path} />
             </span>
             <Button onClick={() => run(() => backend.importAiPreset(null))}>
               Import from Clipboard

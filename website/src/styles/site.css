@@ -876,6 +876,11 @@ h1 {
   .footer-grid {
     grid-template-columns: 1fr;
   }
+  /* The plugin example fits a phone's width without scrolling sideways. */
+  .code {
+    padding: 20px;
+    font-size: 13px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

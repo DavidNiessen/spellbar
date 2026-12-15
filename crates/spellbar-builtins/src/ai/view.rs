@@ -89,6 +89,8 @@ pub struct AnswerView {
     seed: u32,
     /// The preset that answers, by ID.
     preset: Option<String>,
+    /// The name of the preset that answers, shown with the answer.
+    preset_name: Option<String>,
 }
 
 impl std::fmt::Debug for AnswerView {
@@ -125,13 +127,16 @@ impl AnswerView {
             })),
             seed: 0x5eed,
             preset: None,
+            preset_name: None,
         }
     }
 
-    /// The same view, answered by preset `id`: its model or provider and temperature.
+    /// The same view, answered by preset `id` (named `name`): its model or provider and
+    /// temperature. The answer names the preset.
     #[must_use]
-    pub fn with_preset(mut self, id: impl Into<String>) -> Self {
+    pub fn with_preset(mut self, id: impl Into<String>, name: impl Into<String>) -> Self {
         self.preset = Some(id.into());
+        self.preset_name = Some(name.into()).filter(|name: &String| !name.trim().is_empty());
         self
     }
 
@@ -339,6 +344,9 @@ impl AnswerView {
 
     fn metadata(&self, status: &Status) -> Vec<Metadata> {
         let mut metadata = Vec::new();
+        if let Some(name) = &self.preset_name {
+            metadata.push(label("Preset", name.trim()));
+        }
         if let Some(model) = self
             .assistant
             .model_name(self.feature(), self.preset.as_deref())

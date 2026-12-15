@@ -97,7 +97,6 @@ export function WindowManagementPage() {
             max={64}
             unit="px"
             invalid={Boolean(gap.problem)}
-            describedBy="window-gap-description"
             onProblem={gap.setRefused}
             onCommit={(value) => gap.save({ setting: "windowGap", value })}
           />
@@ -130,7 +129,6 @@ export function WindowManagementPage() {
           <Switch
             id="menu-items-in-root-switch"
             checked={settings.windowManagement.menuItemsInRoot}
-            describedBy="menu-items-in-root-switch-description"
             onChange={(value) => void inRoot.save({ setting: "menuItemsInRoot", value })}
           />
         </SettingRow>
@@ -144,8 +142,8 @@ const FINE_STEP = 0.01;
 
 function displayOptions(displays: readonly LayoutDisplay[], value: string, current: boolean) {
   const options = [
-    ...(current ? [{ value: "current", label: "Current Display" }] : []),
-    { value: "primary", label: "Primary Display (1)" },
+    ...(current ? [{ value: "current", label: "Current display" }] : []),
+    { value: "primary", label: "Primary display (1)" },
     ...displays
       .filter((display) => display.number > 1)
       .map((display) => ({ value: String(display.number), label: `Display ${display.number}` })),
@@ -311,7 +309,7 @@ function PositionSelect({
   onChange(value: string): void;
 }) {
   const options = [
-    { value: "", label: "Custom Region" },
+    { value: "", label: "Custom region" },
     ...positions.map((position) => ({ value: position.name, label: position.title })),
   ];
   if (value && !options.some((option) => option.value === value)) {
@@ -423,7 +421,7 @@ function CommandsSection({
               {data?.commands.length === 0 ? "No custom commands yet. " : ""}
               {data?.file && (
                 <>
-                  Kept in <Path>{data.file}</Path>
+                  Kept in <Path path={data.file} />
                 </>
               )}
             </span>

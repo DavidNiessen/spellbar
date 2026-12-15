@@ -26,7 +26,7 @@
 //! quick-press = "escape"      # "none": what pressing it alone, briefly, does
 //!
 //! [fallbacks]
-//! order = ["web:search"]      # "Use … with" commands, first to last
+//! order = ["web:search", "search-files:search"]  # "Use … with" commands, first to last
 //! disabled = []
 //!
 //! [clipboard]
@@ -70,7 +70,7 @@
 //! hidden = []                 # IDs of calendars left out of the schedule
 //!
 //! [window-management]
-//! gap = 0                     # pixels between windows and around the screen
+//! gap = 8                     # pixels between windows and around the screen
 //!
 //! [notes]
 //! folder = "~/Notes"          # where notes are kept, as Markdown files; the data folder's `notes` by default
@@ -729,6 +729,22 @@ pub struct Fallbacks {
     pub disabled: Vec<String>,
 }
 
+/// Fallbacks that became defaults after users could order their own: Search Files.
+pub const LATER_DEFAULT_FALLBACKS: &[&str] = &["search-files:search"];
+
+impl Fallbacks {
+    /// The default fallbacks left out for this user: those of [`LATER_DEFAULT_FALLBACKS`]
+    /// that an order of the user's own does not name. Someone who chose the order before they
+    /// existed keeps the list they chose and can add them like any other command; a list only
+    /// turned on and off is no order of one's own.
+    pub fn withheld(&self) -> impl Iterator<Item = &'static str> + '_ {
+        LATER_DEFAULT_FALLBACKS
+            .iter()
+            .copied()
+            .filter(|id| !self.order.is_empty() && !self.order.iter().any(|listed| listed == id))
+    }
+}
+
 /// Clipboard history (CLIP-2).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -906,8 +922,12 @@ impl Default for CalendarSettings {
     }
 }
 
+/// The gap between windows when the file sets none: enough that tiled windows look finished
+/// out of the box. A file that sets `gap = 0` keeps windows edge to edge.
+pub const DEFAULT_GAP: u32 = 8;
+
 /// Window management (WIN-1, WIN-3) and menu search (MENU-1).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct WindowManagement {
@@ -915,6 +935,15 @@ pub struct WindowManagement {
     pub gap: u32,
     /// The menu items of the app in front in root search. Off by default.
     pub menu_items_in_root: bool,
+}
+
+impl Default for WindowManagement {
+    fn default() -> Self {
+        Self {
+            gap: DEFAULT_GAP,
+            menu_items_in_root: false,
+        }
+    }
 }
 
 /// Notes (NOTE-1).
@@ -1602,21 +1631,25 @@ impl SettingsFile {
                 .ok_or_else(|| EditError::Malformed(format!("`{table}` cannot be written")))?,
             None => table_mut(&mut document, table)?,
         };
-        match change.value() {
-            Some(mut value) => {
-                match section.get_mut(key) {
-                    // In place, so the comments above the key and after the value stay.
-                    Some(Item::Value(old)) => {
-                        *value.decor_mut() = old.decor().clone();
-                        *old = value;
-                    }
-                    _ => {
-                        section.insert(key, Item::Value(value));
-                    }
+        if let Some(mut value) = change.value() {
+            match section.get_mut(key) {
+                // In place, so the comments above the key and after the value stay.
+                Some(Item::Value(old)) => {
+                    *value.decor_mut() = old.decor().clone();
+                    *old = value;
+                }
+                _ => {
+                    section.insert(key, Item::Value(value));
                 }
             }
-            None => {
-                section.remove(key);
+        } else {
+            section.remove(key);
+            // A system's override that no longer holds anything goes, with its parents
+            // when they are left empty; a table pinned to this computer stays pinned.
+            if section.is_empty()
+                && let Some(path) = target.filter(|path| path[0] == OS_TABLE)
+            {
+                prune(&mut document, &[path[0], path[1], table])?;
             }
         }
         let read = read(&document, self.os);
@@ -1649,8 +1682,10 @@ impl SettingsFile {
 
     /// Removes the override this computer's value of `key` (`bar.hotkey`) comes from, so the
     /// next one applies again: the system's after the computer's, the shared value after
-    /// the system's. An emptied `[os.<os>.<table>]` goes with it; a table pinned to this
-    /// computer stays pinned, so later edits of its settings still stay on this computer.
+    /// the system's. An override table left empty goes with it, and so do `[os.<os>]` and
+    /// `[machine.<name>]` when nothing is left in them, so the file holds no empty tables. A
+    /// table pinned to this computer stays pinned while it keeps a value; once its last one
+    /// is removed nothing is kept for this computer, and it is unpinned.
     /// Returns whether there was an override.
     ///
     /// # Errors
@@ -1662,7 +1697,7 @@ impl SettingsFile {
             .find(|(table, name)| format!("{table}.{name}") == key)
             .copied()
             .ok_or_else(|| EditError::Invalid(format!("`{key}` is not a setting")))?;
-        let Some((layer, [root, target])) = overlay_paths(self.os).into_iter().find(|(_, path)| {
+        let Some((_, [root, target])) = overlay_paths(self.os).into_iter().find(|(_, path)| {
             nested(&self.document, &[path[0], path[1], table])
                 .is_some_and(|section| section.contains_key(name))
         }) else {
@@ -1671,7 +1706,7 @@ impl SettingsFile {
         let mut document = self.document.clone();
         if let Some(section) = nested_mut(&mut document, &[root, target, table], false)? {
             section.remove(name);
-            if layer == OverrideLayer::Os && section.is_empty() {
+            if section.is_empty() {
                 prune(&mut document, &[root, target, table])?;
             }
         }
@@ -1876,7 +1911,7 @@ fn read(document: &DocumentMut, os: &'static str) -> Read {
         contacts: read_contacts(&mut reader),
         calendar: read_calendar(&mut reader),
         window_management: WindowManagement {
-            gap: reader.whole(keys::GAP, 0, MAX_GAP).unwrap_or_default(),
+            gap: reader.whole(keys::GAP, 0, MAX_GAP).unwrap_or(DEFAULT_GAP),
             menu_items_in_root: reader.boolean(keys::MENU_ITEMS_IN_ROOT).unwrap_or_default(),
         },
         notes: read_notes(&mut reader),

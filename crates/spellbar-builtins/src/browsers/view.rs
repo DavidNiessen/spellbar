@@ -47,7 +47,7 @@ fn icon_of(apps: &[(Browser, Option<BrowserApp>)], browser: Browser, fallback: &
 fn browser_dropdown(present: &[Browser], value: Option<Browser>) -> SearchDropdown {
     SearchDropdown {
         tooltip: "Browser".into(),
-        options: std::iter::once(DropdownOption::new(ALL, "All Browsers"))
+        options: std::iter::once(DropdownOption::new(ALL, "All browsers"))
             .chain(
                 present
                     .iter()

@@ -66,7 +66,8 @@ pub const HISTORY_CAPACITY: usize = 128;
 pub struct WindowPreferences {
     /// Space between windows and between windows and the edges of the work area, in the
     /// units the platform places windows in (physical pixels on Windows and X11, points on
-    /// macOS). 0 by default: windows touch.
+    /// macOS). 0 until the app passes the settings' gap, which is
+    /// [`DEFAULT_GAP`](crate::general::DEFAULT_GAP) unless the user chose one.
     pub gap: u32,
 }
 

@@ -18,13 +18,13 @@
   color: var(--g-text-tertiary);
 }
 
+/* Long values (a run's problem, a path) wrap instead of being cut off. */
 .row dd {
-  overflow: hidden;
+  min-width: 0;
   margin: 0;
   color: var(--g-text-primary);
   text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   user-select: text;
 }
 

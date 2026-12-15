@@ -16,6 +16,7 @@ import {
 import {
   auditDetail,
   auditOutcome,
+  auditRepeats,
   capabilityTitle,
   formatBytes,
   formatDuration,
@@ -208,7 +209,7 @@ function PluginSection({
       <div className={styles.privacyHeader} id={rowAnchor(anchor)}>
         <ItemIcon icon={plugin.icon} kind="command" iconUrl={backend.iconUrl} size={20} />
         <span className={styles.privacyId}>{plugin.id}</span>
-        {plugin.folder ? <Path>{plugin.folder}</Path> : null}
+        {plugin.folder ? <Path path={plugin.folder} /> : null}
       </div>
       {plugin.hostDisabled ? <p className={styles.problemLine}>{plugin.hostDisabled}</p> : null}
       {plugin.loaded ? (
@@ -549,7 +550,7 @@ function AuditLog({
           label="Plugin"
           value={plugin}
           options={[
-            { value: "", label: "All Plugins" },
+            { value: "", label: "All plugins" },
             ...plugins.map((entry) => ({ value: entry.id, label: entry.name })),
           ]}
           onChange={setPlugin}
@@ -558,7 +559,7 @@ function AuditLog({
           label="Capability"
           value={capability}
           options={[
-            { value: "", label: "All Capabilities" },
+            { value: "", label: "All capabilities" },
             ...keys.map((key) => ({ value: key, label: capabilityTitle(key) })),
           ]}
           onChange={setCapability}
@@ -604,11 +605,16 @@ function AuditLog({
           <tbody>
             {rows.map((row, index) => {
               const outcome = auditOutcome(row);
+              const repeats = auditRepeats(row, now);
               return (
                 // biome-ignore lint/suspicious/noArrayIndexKey: entries have no IDs and several can share a millisecond.
                 <tr key={`${row.time}-${index}`}>
-                  <td className={styles.auditCell} title={new Date(row.time ?? 0).toLocaleString()}>
+                  <td
+                    className={styles.auditCell}
+                    title={repeats?.title ?? new Date(row.time ?? 0).toLocaleString()}
+                  >
                     {timeAgo(row.time, now)}
+                    {repeats ? <span className={styles.auditRepeats}>{repeats.until}</span> : null}
                   </td>
                   <td className={styles.auditCell} title={row.plugin}>
                     {names.get(row.plugin) ?? row.plugin}
@@ -622,8 +628,13 @@ function AuditLog({
                   >
                     {auditDetail(row)}
                   </td>
-                  <td className={styles.auditCell} data-tone={outcome.tone} title={outcome.text}>
+                  <td
+                    className={styles.auditCell}
+                    data-tone={outcome.tone}
+                    title={repeats ? `${outcome.text}, ${repeats.times}` : outcome.text}
+                  >
                     {outcome.text}
+                    {repeats ? <span className={styles.auditRepeats}>{repeats.times}</span> : null}
                   </td>
                 </tr>
               );

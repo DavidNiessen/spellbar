@@ -22,3 +22,8 @@ quicklinks, and **Save as Quicklink** on a file or folder makes one from it.
 
 Quicklinks live in `quicklinks.toml`: `[[quicklinks]]` tables with `name`, `link` and
 optionally `open-with` and `icon`.
+
+**Settings › Quicklinks** lists them with a search field. Click one to change its name, link,
+app or icon, or **New Quicklink** to add one; the form explains the placeholders and says what
+to fix before anything is saved, and **Delete Quicklink…** removes it. **File** shows
+`quicklinks.toml` as it is, to edit it in place; it is saved only when it can be read.

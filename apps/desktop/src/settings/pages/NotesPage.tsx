@@ -42,7 +42,7 @@ export function NotesPage() {
         problem={folder.problem ?? problem}
         stacked
       >
-        {current && <Path>{current}</Path>}
+        {current && <Path path={current} />}
         <div className={styles.buttonRow}>
           <Button onClick={() => void change()}>Change Folder…</Button>
           <Button
@@ -76,7 +76,6 @@ export function NotesPage() {
         <Switch
           id="notes-in-root-switch"
           checked={settings.notes.inRoot}
-          describedBy="notes-in-root-switch-description"
           onChange={(value) => void inRoot.save({ setting: "notesInRoot", value })}
         />
       </SettingRow>

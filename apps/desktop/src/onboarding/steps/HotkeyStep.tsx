@@ -1,9 +1,9 @@
 import { HotkeyRecorder, hotkeyShortcut, Kbd } from "@spellbar/ui";
 import { CircleCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { PRODUCT_NAME } from "../../brand";
 import { useSettings } from "../../settings/context";
-import { Button, describedBy, Path } from "../../settings/controls";
+import { Button, Path } from "../../settings/controls";
 import { useHotkeySupport } from "../../settings/pages/HotkeySupportNote";
 import { useField } from "../../settings/useField";
 import { suggestedHotkeys } from "../flow";
@@ -53,6 +53,7 @@ export function HotkeyStep({ backend, access }: StepProps) {
   const tried = triedWith !== null && triedWith === current;
   const wayland = access?.session === "wayland";
   const support = useHotkeySupport();
+  const problemId = useId();
 
   return (
     <>
@@ -68,7 +69,8 @@ export function HotkeyStep({ backend, access }: StepProps) {
             <HotkeyRecorder
               control={{
                 id: "onboarding-hotkey",
-                ...describedBy("onboarding-hotkey", { problem: field.problem }),
+                "aria-describedby": field.problem ? problemId : undefined,
+                "aria-invalid": field.problem ? true : undefined,
               }}
               label={`${PRODUCT_NAME} Hotkey`}
               value={current}
@@ -80,7 +82,7 @@ export function HotkeyStep({ backend, access }: StepProps) {
           </div>
         </div>
         {field.problem && (
-          <p className={styles.problem} id="onboarding-hotkey-problem" role="alert">
+          <p className={styles.problem} id={problemId} role="alert">
             {field.problem}
           </p>
         )}

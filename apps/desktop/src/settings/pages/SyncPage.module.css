@@ -415,3 +415,24 @@
   color: var(--g-warning);
   font-size: var(--g-text-xs);
 }
+
+.conflictsTitle {
+  margin: 0;
+  padding: var(--g-space-3) var(--g-space-4) 0;
+  font-size: var(--g-text-md);
+  font-weight: var(--g-weight-semibold);
+}
+
+.conflictsIntro {
+  margin: var(--g-space-1) 0 0;
+  padding: 0 var(--g-space-4) var(--g-space-2);
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+  line-height: 1.45;
+}
+
+.machineName {
+  color: var(--g-text-primary);
+  font-size: var(--g-text-sm);
+  font-weight: var(--g-weight-medium);
+}

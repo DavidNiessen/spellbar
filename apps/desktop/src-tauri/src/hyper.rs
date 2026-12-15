@@ -1,6 +1,11 @@
 //! The hyper key (BAR-14): starts and stops `spellbar_platform`'s hyper key as the settings
 //! ask, and tells the settings window whether it works.
+//!
+//! While the key is taken over, what it was is saved to `hyper-key.json` in the data folder;
+//! after a crash or `SIGKILL` left it taken over, the next start puts it back from there before
+//! anything else (see [`spellbar_platform::keyboard::recover`]).
 
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use serde::Serialize;
@@ -14,10 +19,15 @@ use crate::error::CommandError;
 use crate::onboarding::ipc::PermissionKind;
 use crate::state::AppState;
 
+/// File name of the journal in the data folder.
+const JOURNAL_FILE: &str = "hyper-key.json";
+
 /// The running hyper key and what went wrong starting it.
 #[derive(Default)]
 pub struct HyperRuntime {
     inner: Mutex<Inner>,
+    /// Where the key's original mapping is saved while it is taken over.
+    journal: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -41,6 +51,23 @@ impl std::fmt::Debug for HyperRuntime {
 }
 
 impl HyperRuntime {
+    /// The hyper key, saving its journal in `data_dir`, after putting back a key that an
+    /// earlier run left taken over.
+    pub fn new(data_dir: &Path) -> Self {
+        let journal = data_dir.join(JOURNAL_FILE);
+        match spellbar_platform::keyboard::recover(&journal) {
+            Ok(true) => log::info!("gave back the key an earlier run left as the hyper key"),
+            Ok(false) => {}
+            Err(error) => {
+                log::warn!("could not give back the hyper key of an earlier run: {error}");
+            }
+        }
+        Self {
+            inner: Mutex::default(),
+            journal: Some(journal),
+        }
+    }
+
     /// Follows the settings: stops the hyper key, which gives the key back, and starts it
     /// again with the new settings when it is on.
     pub fn apply(&self, settings: HyperKeySettings) {
@@ -49,7 +76,7 @@ impl HyperRuntime {
         inner.key = None;
         inner.problem = None;
         if settings.enabled {
-            start(&mut inner);
+            start(&mut inner, self.journal.as_deref());
         }
     }
 
@@ -72,7 +99,7 @@ impl HyperRuntime {
                 .as_ref()
                 .is_some_and(|problem| problem.permission.is_some());
         if retry {
-            start(&mut inner);
+            start(&mut inner, self.journal.as_deref());
         }
         HyperKeyStatus {
             active: inner.key.is_some(),
@@ -89,7 +116,7 @@ impl HyperRuntime {
     }
 }
 
-fn start(inner: &mut Inner) {
+fn start(inner: &mut Inner, journal: Option<&Path>) {
     let options = HyperOptions {
         trigger: match inner.settings.key {
             HyperTriggerKey::CapsLock => HyperTrigger::CapsLock,
@@ -102,7 +129,11 @@ fn start(inner: &mut Inner) {
             HyperQuickPress::Escape => QuickPress::Escape,
         },
     };
-    match HyperKey::start(options) {
+    let started = match journal {
+        Some(journal) => HyperKey::start_saving(options, journal),
+        None => HyperKey::start(options),
+    };
+    match started {
         Ok(key) => {
             log::info!("the hyper key is on");
             inner.key = Some(key);

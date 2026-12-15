@@ -1,7 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it } from "vitest";
-import { extensions } from "./editor";
+import { endListOnEmptyItem, extensions } from "./editor";
 
 let view: EditorView | null = null;
 
@@ -25,6 +25,27 @@ afterEach(() => {
 });
 
 describe("note editor", () => {
+  it("ends a list with a blank line on Enter in its empty last item", () => {
+    show("- [ ] milk\n- [ ] ");
+    const editor = view as EditorView;
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } });
+    expect(endListOnEmptyItem(editor)).toBe(true);
+    editor.dispatch(editor.state.replaceSelection("typing"));
+    expect(editor.state.doc.toString()).toBe("- [ ] milk\n\ntyping");
+  });
+
+  it("leaves Enter to the list in other places", () => {
+    show("- a\n- \n- c");
+    const editor = view as EditorView;
+    editor.dispatch({ selection: { anchor: editor.state.doc.line(2).to } });
+    expect(endListOnEmptyItem(editor)).toBe(false);
+    editor.destroy();
+    show("- milk");
+    const other = view as EditorView;
+    other.dispatch({ selection: { anchor: other.state.doc.length } });
+    expect(endListOnEmptyItem(other)).toBe(false);
+  });
+
   it("shows a task's box in place of its bullet", () => {
     const content = show("- [ ] milk\n* [x] eggs");
     const lines = [...content.querySelectorAll(".cm-line")];

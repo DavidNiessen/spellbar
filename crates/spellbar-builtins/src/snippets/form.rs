@@ -17,8 +17,8 @@ const NAME: &str = "name";
 const TEXT: &str = "text";
 const KEYWORD: &str = "keyword";
 
-/// Shown under the text field.
-const PLACEHOLDER_HELP: &str = "Placeholders: {clipboard}, {selection}, {date}, {time}, \
+/// Shown under the text field, here and in the settings window's editor.
+pub const PLACEHOLDER_HELP: &str = "Placeholders: {clipboard}, {selection}, {date}, {time}, \
 {cursor}, {argument name=\"…\"}, {snippet name=\"…\"}, {uuid}, {random}. Add modifiers \
 with |, such as {clipboard | trim}.";
 
@@ -141,8 +141,11 @@ impl ViewController for SnippetForm {
         };
         // Keep what was typed if the view renders again, for example after an error.
         self.initial = fields.clone();
-        if let Some(errors) = template_errors(&fields.text) {
-            return Ok(ActionOutcome::Invalid { errors }.into());
+        if let Some(message) = placeholder_problem(&fields.text) {
+            return Ok(ActionOutcome::Invalid {
+                errors: FormErrors::new().with_field(TEXT, message),
+            }
+            .into());
         }
         let store = self.snippets.store();
         let saved = match &self.mode {
@@ -169,8 +172,9 @@ impl ViewController for SnippetForm {
     }
 }
 
-/// Errors in the placeholders of a snippet's text, for the form.
-fn template_errors(text: &str) -> Option<FormErrors> {
+/// What is wrong with the placeholders of a snippet's text, `None` when nothing is. The
+/// bar's form and the settings window's editor refuse to save such a text.
+pub fn placeholder_problem(text: &str) -> Option<String> {
     let template = Template::parse(text);
     let messages: Vec<String> = template
         .diagnostics()
@@ -178,7 +182,7 @@ fn template_errors(text: &str) -> Option<FormErrors> {
         .filter(|diagnostic| diagnostic.severity == spellbar_placeholders::Severity::Error)
         .map(|diagnostic| diagnostic.message.clone())
         .collect();
-    (!messages.is_empty()).then(|| FormErrors::new().with_field(TEXT, messages.join("; ")))
+    (!messages.is_empty()).then(|| messages.join("; "))
 }
 
 #[cfg(test)]
@@ -186,7 +190,7 @@ mod tests {
     use spellbar_core::protocol::FormValues;
     use spellbar_core::{ActionContext, ActionOutcome, Outcome, ViewController};
 
-    use super::{SAVE, SnippetForm};
+    use super::{SAVE, SnippetForm, placeholder_problem};
     use crate::snippets::testing::{FakeHost, snippets_with};
 
     fn submit(form: &mut SnippetForm, name: &str, keyword: &str, text: &str) -> ActionOutcome {
@@ -206,6 +210,12 @@ mod tests {
             Outcome::Action(outcome) => outcome,
             _ => panic!("forms answer with an action outcome"),
         }
+    }
+
+    #[test]
+    fn placeholder_problems_are_named() {
+        assert_eq!(placeholder_problem("Hi {clipboard | trim}"), None);
+        assert!(placeholder_problem("{date format=%Y}").is_some());
     }
 
     #[test]

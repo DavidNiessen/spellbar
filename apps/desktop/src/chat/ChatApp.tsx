@@ -126,6 +126,8 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
   const [streaming, setStreaming] = useState<Streaming | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [needsModel, setNeedsModel] = useState(false);
+  /** Why nothing can answer, known before anything is typed. */
+  const [unavailable, setUnavailable] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<Pending[]>([]);
   const nextKey = useRef(0);
@@ -286,6 +288,10 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
       .provider(activePreset)
       .then(setProvider)
       .catch(() => {});
+    backend
+      .unavailable(activePreset)
+      .then(setUnavailable)
+      .catch(() => setUnavailable(null));
   }, [backend, activePreset, aiRevision]);
 
   const choosePreset = useCallback(
@@ -723,6 +729,19 @@ export function ChatApp({ backend, platform }: ChatAppProps) {
             <div className={styles.empty}>
               <Glyph name="sparkles" size={28} />
               <p>{emptyNote(provider)}</p>
+            </div>
+          )}
+          {unavailable && !problem && !streaming && (
+            <div className={styles.problem} role="status">
+              <Glyph name="warning" size={14} />
+              <span>{unavailable}</span>
+              <button
+                type="button"
+                className={styles.linkButton}
+                onClick={() => void backend.openSettings().catch(() => {})}
+              >
+                Open AI Settings
+              </button>
             </div>
           )}
           {chat?.messages.map((message) =>

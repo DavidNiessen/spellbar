@@ -55,7 +55,8 @@ are checked by `pr-title.yml` with the same types.
    with `scripts/release-assets.mjs config` and runs `tauri build`. macOS is built per
    architecture rather than as a universal app: llama.cpp is compiled natively on each
    runner, and each download is half the size.
-3. The **publish** job writes `latest.json` (the updater's manifest, from the `.sig` files)
+3. The **publish** job writes `latest.json` (the updater's manifest, from the `.sig` files,
+   with each package's `size`, which Settings › About shows next to "available")
    and `SHA256SUMS`, attests the provenance of every installer
    (`gh attestation verify <file> --repo DavidNiessen/spellbar`), uploads both files and
    publishes the release as the latest one.

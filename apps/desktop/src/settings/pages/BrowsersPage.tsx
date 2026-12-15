@@ -5,18 +5,29 @@ import type { BrowserSource } from "../types";
 import { useField } from "../useField";
 import styles from "./pages.module.css";
 
+/** "A, B and C". */
+export function listOf(names: readonly string[]): string {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 /** Browser bookmarks and history (BROWSE-1): what root search shows, and where it reads. */
 export function BrowsersPage() {
   const { backend, settings } = useSettings();
   const bookmarks = useField("browsers.bookmarks-in-root");
   const history = useField("browsers.history-in-root");
   const [sources, setSources] = useState<BrowserSource[] | null>(null);
+  const [readable, setReadable] = useState<string[]>([]);
 
   useEffect(() => {
     backend
       .browserSources()
       .then(setSources)
       .catch(() => setSources([]));
+    backend
+      .readableBrowsers()
+      .then(setReadable)
+      .catch(() => setReadable([]));
   }, [backend]);
 
   return (
@@ -33,7 +44,6 @@ export function BrowsersPage() {
           <Switch
             id="browsers-bookmarks"
             checked={settings.browsers.bookmarksInRoot}
-            describedBy="browsers-bookmarks-description"
             onChange={(value) => void bookmarks.save({ setting: "bookmarksInRoot", value })}
           />
         </SettingRow>
@@ -48,7 +58,6 @@ export function BrowsersPage() {
           <Switch
             id="browsers-history"
             checked={settings.browsers.historyInRoot}
-            describedBy="browsers-history-description"
             onChange={(value) => void history.save({ setting: "historyInRoot", value })}
           />
         </SettingRow>
@@ -57,7 +66,11 @@ export function BrowsersPage() {
         <SettingRow
           id="browser-sources"
           label="Profiles Found"
-          description="Spellbar reads Chrome, Edge, Brave, Vivaldi, Arc, Chromium, Firefox and Safari on this computer."
+          description={
+            readable.length
+              ? `Spellbar reads ${listOf(readable)} on this computer.`
+              : "Spellbar reads the browsers it knows on this computer."
+          }
           stacked
         >
           {sources === null && <p className={styles.hint}>Looking for browsers…</p>}

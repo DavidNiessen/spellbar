@@ -292,6 +292,34 @@ function link(view: EditorView): boolean {
   return true;
 }
 
+/** A list item (task or not) with nothing after its marker. */
+const EMPTY_ITEM = /^([-*+]|\d+[.)])\s+(\[[ xX]\]\s*)?$/;
+/** Any list item, for the lines around one. */
+const LIST_ITEM = /^\s*([-*+]|\d+[.)])\s/;
+
+/**
+ * Enter in an empty item at the end of a top-level list ends the list: the item goes and a
+ * blank line is left, so what is typed next is a paragraph of its own and not a lazy
+ * continuation of the item above (which Markdown would show inside the list).
+ */
+export function endListOnEmptyItem(view: EditorView): boolean {
+  const { state } = view;
+  const { main } = state.selection;
+  if (!main.empty || state.selection.ranges.length > 1) return false;
+  const line = state.doc.lineAt(main.head);
+  if (main.head !== line.to || !EMPTY_ITEM.test(line.text)) return false;
+  const before = line.number > 1 ? state.doc.line(line.number - 1).text : "";
+  const after = line.number < state.doc.lines ? state.doc.line(line.number + 1).text : "";
+  if (!LIST_ITEM.test(before) || LIST_ITEM.test(after)) return false;
+  view.dispatch({
+    changes: { from: line.from, to: line.to, insert: "\n" },
+    selection: { anchor: line.from + 1 },
+    scrollIntoView: true,
+    userEvent: "input",
+  });
+  return true;
+}
+
 /** The editor's extensions. */
 export function extensions(callbacks: EditorCallbacks, hint: string): Extension[] {
   return [
@@ -313,6 +341,7 @@ export function extensions(callbacks: EditorCallbacks, hint: string): Extension[
       { key: "Mod-Shift-x", run: wrap("~~") },
       { key: "Mod-Shift-c", run: wrap("`") },
       { key: "Mod-k", run: link },
+      { key: "Enter", run: endListOnEmptyItem },
       {
         key: "Mod-s",
         run: () => {

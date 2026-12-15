@@ -12,6 +12,7 @@ import {
 import { errorMessage } from "../ipc/backend";
 import type { SettingsBackend } from "./backend";
 import {
+  isPageEntry,
   isPageId,
   PAGES,
   type PageId,
@@ -34,14 +35,9 @@ import { FallbacksPage } from "./pages/FallbacksPage";
 import { FilesPage } from "./pages/FilesPage";
 import { FocusPage } from "./pages/FocusPage";
 import { GeneralPage } from "./pages/GeneralPage";
+import { QuicklinksPage, SnippetsPage } from "./pages/LibraryEditor";
 import { NotesPage } from "./pages/NotesPage";
-import {
-  AboutPage,
-  AdvancedPage,
-  QuicklinksPage,
-  ScriptsPage,
-  SnippetsPage,
-} from "./pages/OtherPages";
+import { AboutPage, AdvancedPage, ScriptsPage } from "./pages/OtherPages";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { StorePage } from "./pages/StorePage";
 import { SyncPage } from "./pages/SyncPage";
@@ -97,17 +93,26 @@ export interface SettingsAppProps {
   platform: Platform;
   /** The page to open first: from a link or the command line; else the last page shown. */
   initialPage?: string | null;
+  /** A row of the first page to scroll to, by its anchor, as a link asks. */
+  initialRow?: string | null;
 }
 
 /** The settings window (SET-1): a sidebar of pages with search, and the page. */
-export function SettingsApp({ backend, platform, initialPage = null }: SettingsAppProps) {
+export function SettingsApp({
+  backend,
+  platform,
+  initialPage = null,
+  initialRow = null,
+}: SettingsAppProps) {
   const [state, setState] = useState<SettingsState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [page, setPageState] = useState<PageId>(() =>
     isPageId(initialPage) ? initialPage : lastPage(),
   );
   const [query, setQuery] = useState("");
-  const [target, setTarget] = useState<string | null>(null);
+  const [target, setTarget] = useState<string | null>(() =>
+    isPageId(initialPage) ? initialRow : null,
+  );
   const searchRef = useRef<HTMLInputElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const navRefs = useRef<Partial<Record<PageId, HTMLButtonElement | null>>>({});
@@ -142,10 +147,12 @@ export function SettingsApp({ backend, platform, initialPage = null }: SettingsA
         if (!cancelled) setLoadError(errorMessage(error));
       });
     const stopSettings = backend.onSettingsChanged(setState);
-    const stopPages = backend.onShowPage((next) => {
+    const stopPages = backend.onShowPage((next, row) => {
       if (isPageId(next)) {
         setQuery("");
         setPage(next);
+        // A link to a plugin's settings names its row in Extensions.
+        if (row) setTarget(row);
       }
     });
     return () => {
@@ -219,7 +226,8 @@ export function SettingsApp({ backend, platform, initialPage = null }: SettingsA
   const openResult = (result: SettingEntry) => {
     setQuery("");
     setPage(result.page);
-    setTarget(result.id);
+    // A page opens at its top; a setting scrolls to its row.
+    setTarget(isPageEntry(result) ? null : result.id);
   };
 
   // Mod+F searches the settings from anywhere in the window.
@@ -296,7 +304,7 @@ export function SettingsApp({ backend, platform, initialPage = null }: SettingsA
             autoComplete="off"
           />
         </label>
-        <nav aria-label="Settings pages">
+        <nav className={styles.pages} aria-label="Settings pages">
           <ul className={styles.nav}>
             {PAGES.map((entry, index) => (
               <li key={entry.id}>
@@ -407,7 +415,9 @@ function SearchResults({
                   <Glyph name={page?.glyph ?? "settings"} size={14} />
                 </span>
                 <span className={styles.resultLabel}>{result.label}</span>
-                <span className={styles.resultPage}>{page?.title}</span>
+                <span className={styles.resultPage}>
+                  {isPageEntry(result) ? "Page" : page?.title}
+                </span>
               </button>
             </li>
           );

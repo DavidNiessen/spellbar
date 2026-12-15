@@ -17,6 +17,23 @@ const composer = () => screen.getByRole("textbox", { name: "Message" }) as HTMLT
 const sidebar = () => screen.getByRole("navigation", { name: "Conversations" });
 
 describe("chat window", () => {
+  it("says before anything is typed that no model can answer, with a way to Settings", async () => {
+    const { user, backend } = setup({
+      chats: [],
+      unavailable: "No on-device model is installed yet. Download one in Settings › AI.",
+    });
+    const open = vi.spyOn(backend, "openSettings");
+    expect(await screen.findByText(/No on-device model is installed yet/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Open AI Settings" }));
+    expect(open).toHaveBeenCalled();
+  });
+
+  it("shows no notice when a model can answer", async () => {
+    setup({ chats: [] });
+    await waitFor(() => expect(composer()).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Open AI Settings" })).toBeNull();
+  });
+
   it("lists conversations, newest first, and opens one", async () => {
     const { user } = setup();
     const list = sidebar();

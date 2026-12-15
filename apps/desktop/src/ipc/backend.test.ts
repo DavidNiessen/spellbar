@@ -3,8 +3,8 @@ import { errorMessage, sentenceCase } from "./backend";
 
 describe("error messages", () => {
   it("start with a capital letter", () => {
-    expect(errorMessage({ message: "failed to launch xdg-open: not found" })).toBe(
-      "Failed to launch xdg-open: not found",
+    expect(errorMessage({ message: "failed to start: not found" })).toBe(
+      "Failed to start: not found",
     );
     expect(errorMessage("not supported: eject")).toBe("Not supported: eject");
     expect(sentenceCase("denied")).toBe("Denied");

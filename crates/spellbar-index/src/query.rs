@@ -43,7 +43,8 @@ mod points {
     pub(super) const FOLDER: i64 = 60;
     /// Taken off per folder level below the root.
     pub(super) const DEPTH: i64 = 8;
-    /// Taken off per byte of the name, so shorter names come first.
+    /// Taken off per byte of the name in a query of filters alone, so shorter names come
+    /// first among those looked at on disk.
     pub(super) const LENGTH: i64 = 1;
 }
 
@@ -592,9 +593,10 @@ fn score(
             score += points::FOLDER;
         }
     }
+    // The name's length does not count: `file-3` and `file-33` match `file` equally well, and
+    // the index orders such ties by modification time and name.
     let depth = i64::from(tree.depth(id));
-    let length = i64::try_from(name.len()).unwrap_or(i64::MAX);
-    score - depth * points::DEPTH - length * points::LENGTH
+    score - depth * points::DEPTH
 }
 
 /// Points for the best place of `word` in the folded `name`.

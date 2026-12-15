@@ -338,3 +338,63 @@ fn spellbar_tools_reach_the_app_through_services() {
         Ok("Tea ends at 15:10".into())
     );
 }
+
+/// Services that have nothing, for looking at Spellbar's tools.
+struct NoServices;
+
+impl builtin::Services for NoServices {
+    fn search_files(&self, _query: &str, _limit: usize) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+    fn clipboard_history(&self, _count: usize) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+    fn calendar_today(&self) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+    fn quicklinks(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
+    fn open_quicklink(&self, _name: &str, _arguments: &[String]) -> Result<String, String> {
+        Ok(String::new())
+    }
+    fn create_snippet(&self, name: &str, _text: &str, _keyword: &str) -> Result<String, String> {
+        Ok(name.to_owned())
+    }
+    fn timers(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn start_timer(&self, _request: &str) -> Result<String, String> {
+        Ok(String::new())
+    }
+}
+
+#[test]
+fn settings_show_what_a_tool_does_for_people_and_the_model_keeps_its_own_text() {
+    let services: Arc<dyn builtin::Services> = Arc::new(NoServices);
+    let tools = builtin::spellbar_tools(&services);
+    let (hub, _audit) = hub(tools);
+    let infos = hub.infos();
+    assert!(!infos.is_empty());
+    for info in &infos {
+        assert!(
+            !info.description.contains("the user"),
+            "{} speaks of the user in Settings: {}",
+            info.key,
+            info.description
+        );
+    }
+    let offered = hub.offered(None);
+    let calendar = offered
+        .iter()
+        .find(|tool| tool.key == "spellbar:calendar-today")
+        .expect("offered");
+    assert!(calendar.spec.description.contains("the user's calendars"));
+
+    let (hub, _audit) = hub_of_echo();
+    assert_eq!(hub.infos()[0].description, "Says it back");
+}
+
+fn hub_of_echo() -> (ToolHub, Arc<Recorded>) {
+    hub(vec![echo("echo", "echo", Policy::Allow)])
+}

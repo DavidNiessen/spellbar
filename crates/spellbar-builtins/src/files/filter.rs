@@ -75,7 +75,7 @@ impl KindFilter {
     pub(crate) fn dropdown(selected: Option<Self>) -> SearchDropdown {
         SearchDropdown {
             tooltip: "Kind".into(),
-            options: std::iter::once(DropdownOption::new(ALL_KINDS, "All Kinds"))
+            options: std::iter::once(DropdownOption::new(ALL_KINDS, "All kinds"))
                 .chain(
                     Self::ALL
                         .into_iter()

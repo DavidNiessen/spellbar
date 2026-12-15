@@ -32,8 +32,12 @@ will stop working in a later release, so update links you saved.
 | `spellbar://settings/<page>` | Opens Spellbar's settings at a page, such as `clipboard`; without a page, at the last one shown. |
 | `spellbar://onboarding` | Runs the first-start setup again (hotkey, permissions, file search, clipboard history). |
 | `spellbar://extensions/<publisher>/<plugin>/<command>` | Runs a plugin's command, such as `spellbar://extensions/acme/weather/forecast` for the plugin `acme.weather`. Spellbar asks before it runs. Arguments work as for commands. |
+| `spellbar://extensions/<plugin-id>` | Opens a plugin's settings (preferences, permissions and its commands) in Settings › Extensions, such as `spellbar://extensions/acme.weather`. |
 | `spellbar://store` | Opens the store in Settings. |
 | `spellbar://store/<marketplace>/<plugin>` | Opens a plugin's page in the store, such as `spellbar://store/spellbar/acme.weather`. You still decide whether to install it. |
+
+A link Spellbar cannot carry out, such as one to a command or plugin that is not installed,
+says why in a message at the bottom of the screen, also when a browser or another app opened it.
 
 Write spaces and special characters percent-encoded (`%20`) or, in values, as `+`. A command's
 key may contain `/`, as script command keys do; the copied link encodes it as `%2F`.

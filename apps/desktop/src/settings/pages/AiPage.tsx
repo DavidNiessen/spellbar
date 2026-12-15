@@ -235,7 +235,7 @@ export function AiPage() {
           {state && (
             <div className={styles.modelsFooter}>
               <span className={pageStyles.hint}>
-                Kept in <Path>{state.modelsDir}</Path>
+                Kept in <Path path={state.modelsDir} />
                 {state.freeSpace !== null && ` · ${formatBytes(state.freeSpace)} free`}
               </span>
               <Button onClick={openModels}>Show Folder</Button>
@@ -259,7 +259,7 @@ export function AiPage() {
         <SettingRow
           id="ai-model"
           label="Model"
-          description="The installed model that answers. Best Installed picks the largest one that fits this computer's memory."
+          description="The installed model that answers. Best installed picks the largest one that fits this computer's memory."
           controlId="ai-model-select"
           problem={model.problem}
           setting={model.key}
@@ -268,7 +268,7 @@ export function AiPage() {
             id="ai-model-select"
             value={settings.ai.model}
             options={[
-              { value: "", label: "Best Installed" },
+              { value: "", label: "Best installed" },
               ...(installed ?? []).map((entry) => ({ value: entry.id, label: entry.title })),
               ...(settings.ai.model && !installed?.some((entry) => entry.id === settings.ai.model)
                 ? [{ value: settings.ai.model, label: `${settings.ai.model} (not installed)` }]
@@ -330,7 +330,6 @@ export function AiPage() {
           <Switch
             id="ai-download"
             checked={settings.ai.downloadModel}
-            describedBy="ai-download-description"
             onChange={(value) => void download.save({ setting: "downloadModel", value })}
           />
         </SettingRow>
@@ -655,7 +654,7 @@ function AiCommands({ state, onChanged }: { state: AiState; onChanged(): void })
         ) : (
           <div className={styles.modelsFooter}>
             <span className={pageStyles.hint}>
-              <Path>{state.commandsPath}</Path>
+              <Path path={state.commandsPath} />
             </span>
             <Button
               onClick={() =>

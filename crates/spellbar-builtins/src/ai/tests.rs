@@ -561,6 +561,13 @@ fn a_preset_is_a_command_that_answers_with_its_instructions() {
     assert_eq!(request.feature.as_deref(), Some("quick-ai"));
     assert_eq!(request.messages[0].content, "Answer like a pirate.");
     assert_eq!(request.messages[1].content, "Where is the treasure?");
+    // The answer names the preset that gave it.
+    let view = views.search(handle.id, "").expect("rendered");
+    assert!(matches!(
+        detail(&view).metadata.first(),
+        Some(spellbar_core::protocol::Metadata::Label { title, text, .. })
+            if title == "Preset" && text == "Pirate"
+    ));
     assert!(
         provider
             .perform(&items[0], "ask", &ActionContext::default())

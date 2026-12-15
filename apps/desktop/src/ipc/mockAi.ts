@@ -197,6 +197,7 @@ function mockProviders(): ProvidersState {
     })),
     kinds: PROVIDER_KINDS,
     error: null,
+    keysInFile: false,
   };
 }
 

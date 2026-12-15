@@ -233,7 +233,7 @@ describe("views", () => {
     };
     vi.spyOn(backend, "runAction").mockResolvedValue({
       type: "push",
-      view: { id: 7, title: "Notes", view },
+      view: { id: 7, title: "Notes", view, query: "" },
     });
     const openUrl = vi.spyOn(backend, "openUrl");
     const { user } = setup(backend);
@@ -261,6 +261,7 @@ describe("detail views", () => {
       view: {
         id: 3,
         title: "About",
+        query: "",
         view: {
           type: "detail",
           markdown:
@@ -298,7 +299,7 @@ describe("clipboard history", () => {
     const { user } = setup(backend);
     await search(user, "clipboard history", /^Clipboard History/);
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(selected()?.textContent).toMatch(/^cargo test/));
+    await waitFor(() => expect(selected()?.textContent).toMatch(/^git switch/));
 
     // Pinned clips come first, in their own section.
     expect(screen.getByText("Pinned")).toBeTruthy();
@@ -325,6 +326,7 @@ describe("clipboard history", () => {
       view: {
         id: 4,
         title: "Images",
+        query: "",
         view: {
           type: "detail",
           markdown: "![escape](media:../secrets)\n\n![fine](media:color/ff8800)",
@@ -363,7 +365,7 @@ describe("views and results that change on their own", () => {
       changed?.(41);
       return {
         type: "push",
-        view: { id: 41, title: "History", view: detail("Reading…", true) },
+        view: { id: 41, title: "History", view: detail("Reading…", true), query: "" },
       };
     });
     const viewSearch = vi

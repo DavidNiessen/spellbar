@@ -68,20 +68,20 @@ export const STEP_TYPES: readonly { value: StepType; label: string; hint: string
 ];
 
 const COMPARE_OPS = [
-  { value: "not-empty", label: "Is Not Empty" },
-  { value: "empty", label: "Is Empty" },
+  { value: "not-empty", label: "Is not empty" },
+  { value: "empty", label: "Is empty" },
   { value: "equals", label: "Equals" },
   { value: "contains", label: "Contains" },
-  { value: "starts-with", label: "Starts With" },
-  { value: "ends-with", label: "Ends With" },
-  { value: "matches", label: "Matches Pattern" },
-  { value: "greater", label: "Is Greater Than" },
-  { value: "less", label: "Is Less Than" },
+  { value: "starts-with", label: "Starts with" },
+  { value: "ends-with", label: "Ends with" },
+  { value: "matches", label: "Matches pattern" },
+  { value: "greater", label: "Is greater than" },
+  { value: "less", label: "Is less than" },
 ] as const;
 
 const REGEX_MODES = [
-  { value: "match", label: "First Match" },
-  { value: "all", label: "All Matches" },
+  { value: "match", label: "First match" },
+  { value: "all", label: "All matches" },
   { value: "replace", label: "Replace" },
   { value: "split", label: "Split" },
   { value: "test", label: "Test" },
@@ -123,11 +123,11 @@ export function triggerTypeLabel(type: TriggerType | undefined): string {
   return TRIGGER_TYPES.find((entry) => entry.value === (type ?? "keyword"))?.label ?? "Trigger";
 }
 
-/** What starts a workflow, in a few words: "Keyword “tr”, Hotkey Ctrl+Shift+T". */
+/** What starts a workflow, in a few words: "Keyword “translate”, Hotkey Ctrl+Shift+T". */
 export function triggerSummary(trigger: TriggerSpec): string {
   switch (trigger.type ?? "keyword") {
     case "keyword":
-      return trigger.keyword ? `Keyword “${trigger.keyword}”` : "In the bar";
+      return trigger.keyword ? `Keyword “${trigger.keyword}”` : "Keyword in the Bar";
     case "hotkey":
       return trigger.hotkey ? `Hotkey ${trigger.hotkey}` : "Hotkey";
     case "schedule":
@@ -439,7 +439,7 @@ function WorkflowList({
         <Button variant="quiet" onClick={() => void backend.revealWorkflow(null)}>
           Reveal Workflows Folder
         </Button>
-        {list && <Path>{list.folder}</Path>}
+        {list && <Path path={list.folder} />}
       </div>
     </>
   );
@@ -618,7 +618,7 @@ function WorkflowEditor({
           title="File"
           description={
             <>
-              The workflow as it is saved in <code>{document.path}</code>. The schema is documented
+              The workflow as it is saved in <Path path={document.path} />. The schema is documented
               in <code>schemas/workflow.v1.json</code>.
             </>
           }
@@ -1099,8 +1099,8 @@ function TriggerCard({
               label="Keyword"
               value={trigger.keyword}
               onChange={(keyword) => onChange({ keyword })}
-              placeholder="tr"
-              hint="Finds it in the bar besides its name"
+              placeholder="translate"
+              hint="Type it in the bar to find and run the workflow, besides its name"
             />
             <div className={styles.field} data-wide>
               <span className={styles.fieldLabel}>Arguments</span>
@@ -1173,7 +1173,7 @@ function TriggerCard({
                 value={kind}
                 options={[
                   { value: "every", label: "Interval" },
-                  { value: "at", label: "Time of Day" },
+                  { value: "at", label: "Time of day" },
                   { value: "cron", label: "Cron" },
                 ]}
                 onChange={(next) =>
@@ -1573,7 +1573,7 @@ function StepCard({
               label="Otherwise"
               value={(step.otherwise || "stop") as "stop" | "fail"}
               options={[
-                { value: "stop", label: "Stop Quietly" },
+                { value: "stop", label: "Stop quietly" },
                 { value: "fail", label: "Fail" },
               ]}
               onChange={(otherwise) => onChange({ otherwise })}

@@ -67,6 +67,9 @@ describe("create", () => {
     expect(nameFromFolder("plugins/weather-radar")).toBe("Weather Radar");
     expect(nameFromFolder("café_crème")).toBe("Café Crème");
     expect(nameFromFolder("---")).toBe("My Plugin");
+    // Acronyms keep their capitals.
+    expect(nameFromFolder("zz-ai-tool")).toBe("Zz AI Tool");
+    expect(nameFromFolder("github-api-ui")).toBe("Github API UI");
     expect(nameFromFolder(undefined)).toBe("My Plugin");
     const named = await resolveSpec({ yes: true, folder: "weather-radar" }, null);
     expect(named).toMatchObject({ id: "me.weather-radar", name: "Weather Radar" });

@@ -169,7 +169,7 @@ pub fn start(
     let mcp = mcp::start(app, &config_dir, &data_dir, &tools);
     let providers = Arc::new(providers::ProviderRuntime::open(
         &config_dir,
-        spellbar_platform::secrets::Secrets::new(app.config().identifier.clone()),
+        crate::secrets::app_secrets(app, &data_dir),
     ));
     let chats = open_chats(&chats_path, settings.keep_chats);
     let presets = presets::PresetStore::open(&config_dir);
@@ -383,18 +383,36 @@ impl AiRuntime {
         hardware::total_memory().map(|total| total / 10 * 8)
     }
 
+    /// Why no on-device model can answer: none is installed, or it is still downloading.
+    fn no_model(&self) -> String {
+        let downloading = lock(&self.downloads)
+            .values()
+            .any(|download| download.progress.is_some());
+        if downloading {
+            "The model is still downloading; see Settings › AI.".into()
+        } else {
+            "No on-device model is installed yet. Download one in Settings › AI.".into()
+        }
+    }
+
+    /// Why the chat cannot answer with preset `preset`, before anything is sent: no provider
+    /// takes it and no on-device model is installed. `None` when something can answer.
+    pub fn chat_unavailable(&self, preset: Option<&str>) -> Option<String> {
+        let preset = preset.and_then(|id| self.presets.get(id));
+        match self.route(Some("chat"), preset.as_ref()) {
+            Route::Provider(_) => None,
+            Route::Device(wanted) => self
+                .model_for(wanted.as_deref())
+                .is_none()
+                .then(|| self.no_model()),
+        }
+    }
+
     /// The model to load for a request (the one `wanted` names when it is installed), with
     /// the limits of the settings.
     fn choose(&self, wanted: Option<&str>) -> Result<ModelSpec, String> {
         let Some(entry) = self.model_for(wanted) else {
-            let downloading = lock(&self.downloads)
-                .values()
-                .any(|download| download.progress.is_some());
-            return Err(if downloading {
-                "The model is still downloading; see Settings › AI.".into()
-            } else {
-                "No on-device model is installed yet. Download one in Settings › AI.".into()
-            });
+            return Err(self.no_model());
         };
         let settings = self.settings();
         let path = self.models.path(&entry).ok_or("The model has no files")?;

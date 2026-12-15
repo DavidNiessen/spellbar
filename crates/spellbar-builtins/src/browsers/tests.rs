@@ -435,3 +435,34 @@ fn glyphs_are_known() {
         assert!(known.contains(name), "{name}");
     }
 }
+
+#[test]
+fn only_browsers_made_for_a_system_are_listed_for_it() {
+    use super::locations::{Browser, Folders, Os};
+    let names = |os| Browser::on(os).map(Browser::name).collect::<Vec<_>>();
+    assert!(names(Os::MacOs).contains(&"Safari"));
+    assert!(names(Os::MacOs).contains(&"Arc"));
+    assert!(!names(Os::Windows).contains(&"Safari"));
+    assert!(names(Os::Windows).contains(&"Arc"));
+    assert!(!names(Os::Linux).contains(&"Safari"));
+    assert!(!names(Os::Linux).contains(&"Arc"));
+    assert!(names(Os::Linux).contains(&"Firefox"));
+    // A browser listed for a system has somewhere to look there, and one that is not has none.
+    let folders = Folders {
+        home: Some("/home/ada".into()),
+        local_app_data: Some("C:/Users/ada/AppData/Local".into()),
+        app_data: Some("C:/Users/ada/AppData/Roaming".into()),
+    };
+    for os in [Os::MacOs, Os::Windows, Os::Linux] {
+        for browser in Browser::ALL {
+            if (browser, os) == (Browser::Arc, Os::Windows) {
+                continue; // Its folder is found by listing the installed packages.
+            }
+            assert_eq!(
+                browser.exists_on(os),
+                !browser.roots(os, &folders).is_empty(),
+                "{browser:?} on {os:?}"
+            );
+        }
+    }
+}

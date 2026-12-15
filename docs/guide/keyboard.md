@@ -74,9 +74,10 @@ together, a combination no application uses, so every hotkey you give it is free
 Terminal, hyper+B for your browser, and so on. Pressed and released alone, quickly, it does
 something else: Esc by default.
 
-Turn it on in Settings › General › Hyper Key › **Use a Hyper Key** and choose the key (Caps Lock, Right
-Control, Right Option/Alt or Right Command/Super) and what a quick press does (Esc or
-nothing). In `settings.toml`:
+Turn it on in Settings › General › Hyper Key › **Use a Hyper Key**, then choose the
+**Trigger Key** (Caps Lock, Right Control, Right Option/Alt or Right Command/Super) and what a
+**Quick Press** does (Esc or nothing); both can be chosen once the hyper key is on. In
+`settings.toml`:
 
 ```toml
 [hyper-key]
@@ -89,6 +90,8 @@ A press counts as quick when nothing else was pressed meanwhile and the key was 
 0.4 seconds. While the hyper key is on, the key no longer does its usual job (Caps Lock no
 longer locks capitals); turning it off or quitting Spellbar gives it back, and so does stopping
 it from a terminal or a service manager (`SIGTERM`, `SIGINT` or `SIGHUP` on macOS and Linux).
+Should Spellbar end without a chance to give it back (a crash, `kill -9`), the next start does:
+while the key is taken over, what it was is saved in `hyper-key.json` in the data folder.
 
 | Platform | How | Needs |
 | --- | --- | --- |

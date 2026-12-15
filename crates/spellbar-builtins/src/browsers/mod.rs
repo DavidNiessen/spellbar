@@ -618,7 +618,8 @@ impl Provider for BrowsersProvider {
             )
             .with_icon(Icon::Glyph {
                 name: "bookmark".into(),
-            }),
+            })
+            .with_placeholder("Search bookmarks…"),
         ]
     }
 
