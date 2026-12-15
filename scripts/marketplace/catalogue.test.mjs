@@ -104,6 +104,25 @@ describe("catalogue rules", () => {
     );
   });
 
+  it("takes sign-offs only for broad capabilities, each with a reason", () => {
+    const problems = validateCatalogue(
+      catalogue([
+        {
+          id: "acme.feeds",
+          source: "extensions/acme.feeds",
+          signOffs: { network: "Reads the feeds the user adds.", shell: " ", ai: "Summaries." },
+        },
+      ]),
+    );
+    assert.deepEqual(
+      problems.map((problem) => `${problem.path}: ${problem.message}`),
+      [
+        "plugins[0].signOffs.shell: must say why the plugin needs it",
+        "plugins[0].signOffs.ai: only network, fs.read, fs.write, shell, clipboard.history take a sign-off",
+      ],
+    );
+  });
+
   it("matches folders and entries", () => {
     const root = mkdtempSync(join(tmpdir(), "catalogue-"));
     for (const folder of ["acme.listed", "acme.unlisted", "acme.empty"])

@@ -1,4 +1,5 @@
 .row {
+  container-type: inline-size;
   position: relative;
   z-index: 1;
   display: flex;
@@ -64,4 +65,22 @@
 .hotkey {
   display: inline-flex;
   opacity: 0.85;
+}
+
+.accessoryTag {
+  display: inline-flex;
+}
+
+/* A narrow row, such as a list beside its detail pane: tags that other accessories (a date,
+   a count) follow give way to the title, as the detail pane shows them; the last accessory
+   stays. */
+@container (max-width: 300px) {
+  .accessoryTag:has(~ *) {
+    display: none;
+  }
+
+  .title {
+    flex: 0 1 auto;
+    max-width: none;
+  }
 }

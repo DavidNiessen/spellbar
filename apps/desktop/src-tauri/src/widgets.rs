@@ -96,6 +96,9 @@ pub fn start(app: &AppHandle, sources: Sources<'_>) -> Option<Widgets> {
         list.push(Arc::new(PluginWidgets(plugins.clone())));
     }
     let widgets = Widgets::new(store, list);
+    if let Err(error) = widgets.watch_file() {
+        log::warn!("not watching {WIDGETS_FILE}: {error}");
+    }
     if let Some(plugins) = sources.plugins {
         widgets.follow_plugins(plugins);
     }

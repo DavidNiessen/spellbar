@@ -1,7 +1,8 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockBackend } from "../ipc/mock";
+import type { MockView } from "../ipc/mockCommands";
 import { BarApp } from "./BarApp";
 
 afterEach(cleanup);
@@ -38,6 +39,56 @@ describe("plugin questions", () => {
     await user.keyboard("{Enter}");
     await expect(answer).resolves.toBe("once");
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("keep the keyboard while the view behind them opens", async () => {
+    const { user, backend } = setup();
+    const perform = vi.fn(() => ({ type: "keepOpen" as const }));
+    // A plugin view whose ↵ action would otherwise take the Enter meant for the question.
+    const view: MockView = {
+      title: "Answer",
+      render: () => ({
+        type: "list",
+        search: { placeholder: "Filter…", filtering: false, dropdown: null },
+        sections: [
+          {
+            title: null,
+            items: [
+              {
+                id: "answer",
+                title: "…",
+                subtitle: null,
+                icon: { type: "none" },
+                keywords: [],
+                accessories: [],
+                actions: [
+                  { id: "copy", title: "Copy Answer", shortcut: "Enter", style: "regular" },
+                ],
+                detail: null,
+                matchRanges: [],
+              },
+            ],
+          },
+        ],
+        empty: null,
+        showDetail: false,
+        loading: true,
+        selected: null,
+        pagination: null,
+      }),
+      perform,
+    };
+    let answer: Promise<string | null> = Promise.resolve(null);
+    act(() => {
+      answer = backend.ask(permission);
+    });
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Allow Once↵"));
+    await act(() => backend.present(view, { type: "glyph", name: "blocks" }));
+    await screen.findByText("…");
+    expect(document.activeElement?.textContent).toBe("Allow Once↵");
+    await user.keyboard("{Enter}");
+    await expect(answer).resolves.toBe("once");
+    expect(perform).not.toHaveBeenCalled();
   });
 
   it("answer with the button clicked, or nothing when dismissed", async () => {

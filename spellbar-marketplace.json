@@ -14,7 +14,10 @@
     },
     {
       "id": "spellbar.feeds",
-      "source": "extensions/spellbar.feeds"
+      "source": "extensions/spellbar.feeds",
+      "signOffs": {
+        "network": "Fetches the RSS and Atom feeds at the addresses the user enters in its Feeds preference, so the hosts cannot be listed in advance. Requests go only to those addresses and to hacker-news.firebaseio.com for the hn: lists; nothing but the feed request is sent."
+      }
     },
     {
       "id": "spellbar.github",

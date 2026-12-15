@@ -1,11 +1,17 @@
 # Settings and configuration files
 
 Open Settings with ⌘, in the bar, from the tray menu, with **Open Settings** in root search or
-with `spellbar://settings`. The sidebar has a search that finds every setting by name.
+with `spellbar://settings`. The sidebar has a search that finds every setting by name, and
+plugins by their name or a command's title, opening them in Settings › Extensions.
 
 Pages: General, Appearance, Commands, Fallback Commands, Clipboard, Files, Browsers, Developer,
 Contacts & Calendar, Window Management, Notes, Focus, Snippets, Quicklinks, Scripts &
-Automations, Workflows, AI, Extensions, Store, Privacy, Advanced and About.
+Automations, Workflows, AI, Extensions, Store, Privacy, Sync & Backup, Advanced and About.
+Links and the command line name them `general`, `appearance`, `commands`, `fallbacks`,
+`clipboard`, `files`, `browsers`, `developer`, `contacts-calendar`, `window-management`,
+`notes`, `focus`, `snippets`, `quicklinks`, `scripts`, `workflows`, `ai`, `extensions`,
+`store`, `privacy`, `sync`, `advanced` and `about` (`spellbar settings sync`,
+`spellbar://settings/sync`).
 
 ## Your configuration is files
 
@@ -121,9 +127,10 @@ one computer, see [Sync between computers](#sync-between-computers) below.
 
 Settings › Commands lists every command and app with its alias, hotkey and whether root search
 shows it. Applications with a hotkey choose **Open** or **Toggle** (hide the app when it is in
-front), and **Launch…** sets their [launch options](applications.md#launch-options-and-presets).
-Settings › Extensions shows the same settings for each plugin command, next to the command's
-own preferences, under the plugin in the tree.
+front), and the **Launch Options** button (sliders) sets their [launch
+options](applications.md#launch-options-and-presets). Settings › Extensions shows the same
+settings for each plugin command, next to the command's own preferences, under the plugin in
+the tree.
 
 ## Where files live
 

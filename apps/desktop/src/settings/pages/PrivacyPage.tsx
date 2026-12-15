@@ -118,7 +118,7 @@ export function PrivacyPage() {
       {overview.aiTools.length > 0 ? (
         <Section
           title="Model Tools"
-          description="What the on-device model may do in chat, and when it last asked. Calls are in the audit log under Model Tools."
+          description="What the AI model may do in chat, and when it last asked. Calls are in the audit log under Model Tools."
         >
           {overview.aiTools.map((tool) => (
             <AiToolPrivacyRow
@@ -537,6 +537,8 @@ function AuditLog({
   };
 
   const keys = [...new Set(plugins.flatMap((entry) => entry.capabilities.map((c) => c.key)))];
+  // Entries name the plugin by ID; the table shows its name, and the ID on hover.
+  const names = new Map(plugins.map((entry) => [entry.id, entry.name]));
   return (
     <Section
       title="Audit Log"
@@ -608,8 +610,12 @@ function AuditLog({
                   <td className={styles.auditCell} title={new Date(row.time ?? 0).toLocaleString()}>
                     {timeAgo(row.time, now)}
                   </td>
-                  <td className={styles.auditCell}>{row.plugin}</td>
-                  <td className={styles.auditCell}>{capabilityTitle(row.capability)}</td>
+                  <td className={styles.auditCell} title={row.plugin}>
+                    {names.get(row.plugin) ?? row.plugin}
+                  </td>
+                  <td className={styles.auditCell} title={capabilityTitle(row.capability)}>
+                    {capabilityTitle(row.capability)}
+                  </td>
                   <td
                     className={`${styles.auditCell} ${styles.auditDetail}`}
                     title={auditDetail(row)}

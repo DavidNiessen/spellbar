@@ -224,8 +224,19 @@ export function deferUnlisten(registration: Promise<() => void>): Unlisten {
 export function errorMessage(error: unknown): string {
   if (typeof error === "object" && error !== null && "message" in error) {
     const message = (error as { message: unknown }).message;
-    if (typeof message === "string" && message) return message;
+    if (typeof message === "string" && message) return sentenceCase(message);
   }
-  if (typeof error === "string" && error) return error;
+  if (typeof error === "string" && error) return sentenceCase(error);
   return "Something went wrong";
+}
+
+/**
+ * Starts a message with a capital letter, as every other message in the app does. Errors
+ * from libraries and the system often start in lower case ("failed to …"); a first word that
+ * is a name rather than an ordinary word (`xdg-open`, a path, `iCloud`) is left alone.
+ */
+export function sentenceCase(message: string): string {
+  return /^[a-z]+(?=[\s,:]|$)/.test(message)
+    ? message.charAt(0).toUpperCase() + message.slice(1)
+    : message;
 }

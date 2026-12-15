@@ -474,10 +474,10 @@ impl ViewController for CountView {
     fn render(&mut self, _query: &str) -> spellbar_core::protocol::View {
         let stats = stats::count(&self.input.text);
         let markdown = format!(
-            "# {} words\n\n{} characters · {} lines · {} to read\n\nCounted in {}.\n\n{}",
-            stats.words,
-            stats.characters,
-            stats.lines,
+            "# {}\n\n{} · {} · {} to read\n\nCounted in {}.\n\n{}",
+            crate::format::count(stats.words, "word"),
+            crate::format::count(stats.characters, "character"),
+            crate::format::count(stats.lines, "line"),
             stats::duration(stats.reading_seconds),
             self.input.source.describe(),
             view::code_block(&view::preview(&self.input.text)),

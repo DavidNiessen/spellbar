@@ -295,7 +295,7 @@ export function createMockSync(wait: () => Promise<void>): Pick<
       if (decisions) {
         conflicts = [];
         lastSyncMs = MOCK_NOW;
-        lastSummary = `Merged ${decisions.length} file(s) and pushed`;
+        lastSummary = `Merged ${decisions.length} ${decisions.length === 1 ? "file" : "files"} and pushed`;
         changed();
         return { kind: "synced", pulled: decisions.map((decision) => decision.path), pushed: true };
       }

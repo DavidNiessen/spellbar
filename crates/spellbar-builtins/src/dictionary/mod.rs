@@ -403,6 +403,10 @@ impl DictionaryProvider {
                     .with_kind(ItemKind::Answer)
                     .with_icon(glyph())
                     .with_action(Action::new(SHOW, "Set Up Dictionary").with_shortcut("Enter"));
+                // The card names what kind of answer this is, like a found definition.
+                item.accessories.push(Accessory::Tag {
+                    text: "Definition".into(),
+                });
                 item.payload = Some(word.into());
                 return Some(item);
             }

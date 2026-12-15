@@ -200,6 +200,18 @@ function WorkflowIcon({ icon, size = 18 }: { icon: string; size?: number }) {
 
 // The page --------------------------------------------------------------------------------
 
+/** How a test run names what an action step does (or would do): "show in the HUD". */
+function effectVerb(effect: string): string {
+  switch (effect) {
+    case "hud":
+      return "show in the HUD";
+    case "show":
+      return "show in the bar";
+    default:
+      return effect;
+  }
+}
+
 /** Settings › Workflows (FLOW-1): the workflows folder, and the editor of one workflow. */
 export function WorkflowsPage() {
   const { backend } = useSettings();
@@ -1904,7 +1916,7 @@ function TestPanel({
                   // biome-ignore lint/suspicious/noArrayIndexKey: effects come in order and stay.
                   <p key={at} className={styles.effect}>
                     <Glyph name={effect.performed ? "check" : "info"} size={12} />
-                    {effect.performed ? "Did" : "Would"} {effect.effect}
+                    {effect.performed ? "Did" : "Would"} {effectVerb(effect.effect)}
                     {effect.title ? ` “${effect.title}”` : ""}:{" "}
                     <code>{effect.text || "(empty)"}</code>
                   </p>

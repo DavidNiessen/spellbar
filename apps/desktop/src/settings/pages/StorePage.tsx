@@ -26,6 +26,7 @@ import type {
   StoreMarketplace,
   StorePlan,
   StoreTarget,
+  StoreTheme,
 } from "../types";
 import { PacksPanel } from "./PacksPanel";
 import styles from "./pages.module.css";
@@ -63,6 +64,12 @@ export function matches(listing: StoreListing, query: string): boolean {
 }
 
 /** "2 hours ago", for when a marketplace was fetched. */
+/** What a marketplace lists: its plugins, and its themes when it has any. */
+export function listedText(plugins: number, themes: number): string {
+  const text = `${plugins} plugin${plugins === 1 ? "" : "s"}`;
+  return themes === 0 ? text : `${text}, ${themes} theme${themes === 1 ? "" : "s"}`;
+}
+
 export function fetchedText(fetchedAt: number | null, now = Date.now()): string {
   if (fetchedAt === null) return "Never fetched";
   const minutes = Math.round((now - fetchedAt) / 60_000);
@@ -155,9 +162,11 @@ export function StorePage() {
 
   if (problem) return <Banner tone="danger">{problem}</Banner>;
   if (!catalogue) return <p className={styles.empty}>Loading the store…</p>;
-  const themes = catalogue.themes
-    .filter((listing) => tab === ALL || listing.marketplace === tab)
-    .filter((listing) => themeMatches(listing, query));
+  // The count on the Themes switch is this tab's, whatever the search.
+  const tabThemes = catalogue.themes.filter(
+    (listing) => tab === ALL || listing.marketplace === tab,
+  );
+  const themes = tabThemes.filter((listing) => themeMatches(listing, query));
   const themeOpen =
     open &&
     !catalogue.listings.some(
@@ -203,6 +212,7 @@ export function StorePage() {
       ) : tab === MANAGE ? (
         <ManageMarketplaces
           marketplaces={catalogue.marketplaces}
+          themes={catalogue.themes}
           onChanged={() => void load()}
           onPrepareDirect={(source) =>
             prepare(() => backend.prepareDirectInstall(source), "direct")
@@ -242,7 +252,7 @@ export function StorePage() {
               value={kind}
               options={[
                 { value: "plugins", label: "Plugins" },
-                { value: "themes", label: `Themes (${catalogue.themes.length})` },
+                { value: "themes", label: `Themes (${tabThemes.length})` },
               ]}
               onChange={(value) => setKind(value as Kind)}
             />
@@ -695,11 +705,13 @@ export function UninstallDialog({
 
 function ManageMarketplaces({
   marketplaces,
+  themes,
   onChanged,
   onPrepareDirect,
   busy,
 }: {
   marketplaces: StoreMarketplace[];
+  themes: StoreTheme[];
   onChanged(): void;
   onPrepareDirect(source: string): void;
   busy: boolean;
@@ -737,7 +749,10 @@ function ManageMarketplaces({
             label={marketplace.title}
             description={[
               marketplace.source,
-              `${marketplace.plugins} plugins`,
+              listedText(
+                marketplace.plugins,
+                themes.filter((theme) => theme.marketplace === marketplace.name).length,
+              ),
               fetchedText(marketplace.fetchedAt),
               marketplace.commit ? `commit ${marketplace.commit.slice(0, 12)}` : null,
               ...marketplace.problems,

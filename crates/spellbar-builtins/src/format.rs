@@ -1,4 +1,4 @@
-//! Sizes and times as the views show them.
+//! Sizes, times and shortcuts as the views show them.
 
 /// `"512 bytes"`, `"1.5 KB"`, `"12 MB"`.
 #[allow(
@@ -27,6 +27,25 @@ pub(crate) fn format_bytes(bytes: u64) -> String {
         format!("{value:.1} {unit}")
     } else {
         format!("{value:.0} {unit}")
+    }
+}
+
+/// `"1 word"`, `"3 words"`: a count with its noun, plural with an `s` unless it is one.
+pub(crate) fn count(n: usize, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{n} {noun}s")
+    }
+}
+
+/// A shortcut with the command key, as text for this system: `"⌘N"` on macOS and `"Ctrl+N"`
+/// elsewhere, for hints in empty views (the action panel shows its own key caps).
+pub(crate) fn mod_shortcut(key: &str) -> String {
+    if cfg!(target_os = "macos") {
+        format!("⌘{key}")
+    } else {
+        format!("Ctrl+{key}")
     }
 }
 

@@ -455,13 +455,24 @@ fn root_search_answers_and_session_commands_come_and_go() {
     );
     assert!(provider.answer("focus").is_none());
     assert!(provider.answer("focused work").is_none());
+    // Typing a command's name opens the command rather than starting a session.
+    assert!(provider.answer("focus hist").is_none());
+    assert!(provider.answer("Focus History").is_none());
+    assert!(provider.answer("focus presets").is_none());
+    assert!(provider.answer("focus histology").is_some());
     let answer = provider
         .answer("focus 45m write the report")
         .expect("answer");
-    assert_eq!(answer.title, "write the report");
-    assert_eq!(answer.subtitle.as_deref(), Some("45 min · Deep Work"));
+    assert!(answer.title.starts_with("Ends at "), "{}", answer.title);
+    assert_eq!(
+        answer.subtitle.as_deref(),
+        Some("45 min Focus · write the report")
+    );
+    assert!(answer.accessories.contains(&Accessory::Tag {
+        text: "Focus · Deep Work".into()
+    }));
     let answer = provider.answer("focus on taxes").expect("answer");
-    assert_eq!(answer.title, "taxes");
+    assert_eq!(answer.subtitle.as_deref(), Some("25 min Focus · taxes"));
     provider
         .perform(&answer, "start", &ActionContext::default())
         .expect("start");

@@ -189,6 +189,9 @@ impl ProviderRuntime {
     ///
     /// A message for the user.
     pub fn save(&self, fields: &ProviderFields, key: Option<&str>) -> Result<String, String> {
+        if fields.id.is_none() {
+            return self.add(fields, key.map(str::trim).filter(|key| !key.is_empty()));
+        }
         let id = self.change(|config| {
             let id = match &fields.id {
                 Some(id) if config.provider(id).is_some() => id.clone(),
@@ -212,6 +215,35 @@ impl ProviderRuntime {
                 .secrets
                 .set(&key_name(&id), key.as_bytes())
                 .map_err(|error| format!("Could not keep the API key in the keychain: {error}"))?,
+        }
+        Ok(id)
+    }
+
+    /// Adds a provider, keeping its API key first: when the keychain refuses the key, nothing
+    /// is added, so the form can be sent again without making a second provider.
+    fn add(&self, fields: &ProviderFields, key: Option<&str>) -> Result<String, String> {
+        let id = self.store.read(|config| config.new_id(&fields.name));
+        let provider = fields.provider(id.clone());
+        if let Some(problem) = provider.problem() {
+            return Err(problem);
+        }
+        if let Some(key) = key {
+            self.secrets
+                .set(&key_name(&id), key.as_bytes())
+                .map_err(|error| format!("Could not keep the API key in the keychain: {error}"))?;
+        }
+        let saved = self.change(|config| {
+            if config.provider(&id).is_some() {
+                return Err(format!("A provider named {id} was just added: try again"));
+            }
+            config.save(provider);
+            Ok(())
+        });
+        if let Err(error) = saved {
+            if key.is_some() {
+                drop(self.secrets.delete(&key_name(&id)));
+            }
+            return Err(error);
         }
         Ok(id)
     }
@@ -507,6 +539,25 @@ mod tests {
         assert!(error.contains("https"), "{error}");
         reopened.remove("ollama").expect("remove");
         assert_eq!(reopened.for_feature(Some("chat")), None);
+    }
+
+    #[test]
+    fn a_new_provider_is_added_with_its_key_or_not_at_all() {
+        let dir = tempfile::tempdir().expect("dir");
+        let runtime = ProviderRuntime::open(dir.path(), Secrets::new("spellbar-test-add"));
+        let result = runtime.save(&fields(None, "http://localhost:11434/v1"), Some("sk-test"));
+        match result {
+            // A system with a keychain keeps the key and adds the provider.
+            Ok(id) => {
+                assert!(runtime.config().provider(&id).is_some());
+                runtime.remove(&id).expect("remove");
+            }
+            // Without one, nothing is added, so sending the form again makes no duplicate.
+            Err(error) => {
+                assert!(error.contains("keychain"), "{error}");
+                assert!(runtime.config().providers.is_empty());
+            }
+        }
     }
 
     #[test]

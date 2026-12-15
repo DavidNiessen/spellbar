@@ -346,15 +346,41 @@ fn create(app: &AppHandle, label: &str) -> tauri::Result<()> {
     }
     let window = builder.build()?;
     let label = label.to_owned();
+    let handle = app.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::Destroyed = event {
-            with_windows(|windows| {
+            let shown = with_windows(|windows| {
                 windows.targets.remove(&label);
-                windows.showing.remove(&label);
+                windows.showing.remove(&label)
             });
+            left(&handle, shown);
         }
     });
     Ok(())
+}
+
+/// A window stopped showing note `id` (it closed or opened another note): an untitled note
+/// left empty is deleted, unless another window still shows it.
+fn left(app: &AppHandle, id: Option<String>) {
+    let Some(id) = id else { return };
+    if with_windows(|windows| windows.showing.values().any(|shown| *shown == id)) {
+        return;
+    }
+    let Some(notes) = app
+        .try_state::<AppState>()
+        .and_then(|state| runtime(&state).ok())
+    else {
+        return;
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        if notes.discard_if_empty(&id) {
+            with_windows(|windows| {
+                if windows.last.as_deref() == Some(id.as_str()) {
+                    windows.last = None;
+                }
+            });
+        }
+    });
 }
 
 fn runtime(state: &AppState) -> Result<Arc<Notes>, CommandError> {
@@ -480,18 +506,19 @@ pub async fn notes_showing(
     let pinned = id
         .as_deref()
         .is_some_and(|id| notes.library().is_pinned(id));
-    with_windows(|windows| match &id {
+    let before = with_windows(|windows| match &id {
         Some(id) => {
+            windows.last = Some(id.clone());
             windows
                 .showing
-                .insert(window.label().to_owned(), id.clone());
-            windows.last = Some(id.clone());
+                .insert(window.label().to_owned(), id.clone())
         }
-        None => {
-            windows.showing.remove(window.label());
-        }
+        None => windows.showing.remove(window.label()),
     });
     let _ = window.set_always_on_top(pinned);
+    if before != id {
+        left(window.app_handle(), before);
+    }
     Ok(())
 }
 

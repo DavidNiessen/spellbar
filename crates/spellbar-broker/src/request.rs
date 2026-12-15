@@ -42,7 +42,7 @@ pub enum Request {
     Notifications,
     /// Read CPU, memory and network use.
     SystemStats,
-    /// Use the on-device model.
+    /// Use Spellbar's AI model: the on-device one unless the user picked a provider.
     Ai,
     /// Offer tools to the model.
     AiTools,

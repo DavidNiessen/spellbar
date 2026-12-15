@@ -160,6 +160,37 @@ fn marketplace_cases() -> Vec<(&'static str, Value, bool)> {
     ]
 }
 
+/// Maintainer sign-offs on a plugin entry: (what, the document, whether it is valid).
+fn sign_off_cases() -> Vec<(&'static str, Value, bool)> {
+    vec![
+        (
+            "a sign-off",
+            marketplace(&json!([{
+                "id": "acme.a",
+                "source": "./a",
+                "signOffs": { "network": "Reads the feeds the user adds." }
+            }])),
+            true,
+        ),
+        (
+            "a sign-off for a capability that needs none",
+            marketplace(&json!([{
+                "id": "acme.a",
+                "source": "./a",
+                "signOffs": { "notifications": "Says when it is done." }
+            }])),
+            false,
+        ),
+        (
+            "a sign-off without a reason",
+            marketplace(
+                &json!([{ "id": "acme.a", "source": "./a", "signOffs": { "shell": " " } }]),
+            ),
+            false,
+        ),
+    ]
+}
+
 /// The official marketplace's own manifest, at the root of this repository.
 #[test]
 fn the_official_manifest_is_valid() {
@@ -172,7 +203,7 @@ fn the_official_manifest_is_valid() {
 
 #[test]
 fn marketplace_schema_agrees_with_the_app() {
-    for (what, document, valid) in marketplace_cases() {
+    for (what, document, valid) in marketplace_cases().into_iter().chain(sign_off_cases()) {
         let schema = MARKETPLACE.is_valid(&document);
         let app = MarketplaceManifest::parse(&document.to_string()).is_ok();
         assert_eq!(schema, valid, "schema on {what}");

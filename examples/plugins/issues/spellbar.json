@@ -17,14 +17,14 @@
     {
       "name": "token",
       "type": "password",
-      "title": "Access token",
+      "title": "Access Token",
       "description": "Any text: the example only shows that a secret was set. Kept in the system keychain.",
       "required": true
     },
     {
       "name": "author",
       "type": "text",
-      "title": "Your name",
+      "title": "Your Name",
       "description": "New issues are opened in this name.",
       "default": "Ada"
     }
@@ -40,7 +40,7 @@
         {
           "name": "showClosed",
           "type": "checkbox",
-          "title": "Closed issues",
+          "title": "Closed Issues",
           "label": "Show closed issues",
           "default": true
         }

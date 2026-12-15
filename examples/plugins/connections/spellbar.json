@@ -18,7 +18,7 @@
     {
       "name": "gitlabClientId",
       "type": "text",
-      "title": "GitLab application ID",
+      "title": "GitLab Application ID",
       "description": "The ID of a GitLab application you created (not confidential, scope read_api, redirect URI http://127.0.0.1/oauth/callback). Only GitLab Projects needs it."
     }
   ],

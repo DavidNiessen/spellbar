@@ -326,13 +326,19 @@ fn actions_go_to_their_source() {
 #[test]
 fn hand_edits_apply() {
     let f = fixture(ROW);
+    f.widgets.watch_file().expect("watch");
+    // The first layout event is the fixture's own start.
+    while f.events.try_recv().is_ok() {}
     std::fs::write(&f.path, "[[row]]\nid = \"c\"\nwidget = \"test:count\"\n").expect("write");
-    f.widgets
-        .inner
-        .store
-        .load(Some(std::fs::read_to_string(&f.path).expect("read")));
-    let ids: Vec<String> = f.widgets.row().into_iter().map(|p| p.instance).collect();
-    assert_eq!(ids, ["c"]);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let ids = loop {
+        let ids: Vec<String> = f.widgets.row().into_iter().map(|p| p.instance).collect();
+        if ids == ["c"] || Instant::now() > deadline {
+            break ids;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(ids, ["c"], "the edit on disk was applied");
     assert!(
         f.events
             .try_iter()

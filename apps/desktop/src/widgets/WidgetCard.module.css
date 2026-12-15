@@ -45,6 +45,23 @@
   opacity: 0.6;
 }
 
+.pending {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-1);
+  color: var(--g-text-tertiary);
+  font-size: var(--g-text-xs);
+}
+
+.pendingTitle {
+  overflow: hidden;
+  color: var(--g-text-secondary);
+  font-size: var(--g-text-sm);
+  font-weight: var(--g-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .value {
   overflow: hidden;
   font-size: var(--g-text-xl);

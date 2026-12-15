@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock, Weak};
 use std::time::{Duration, Instant};
 
-use spellbar_config::{ConfigStore, SaveError};
+use spellbar_config::{ConfigStore, FileWatch, SaveError};
 use spellbar_core::protocol::widget::{WidgetContent, WidgetInfo, WidgetPlacement, WidgetSize};
 use spellbar_core::{Icon, ItemId, Outcome};
 
@@ -183,6 +183,8 @@ struct Inner {
     state: Mutex<State>,
     wake: Condvar,
     listeners: RwLock<Vec<Listener>>,
+    /// Follows hand edits of `widgets.toml` while the widgets live.
+    file_watch: Mutex<Option<FileWatch>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -223,6 +225,7 @@ impl Widgets {
                 state: Mutex::new(State::default()),
                 wake: Condvar::new(),
                 listeners: RwLock::default(),
+                file_watch: Mutex::new(None),
             }),
         };
         let weak = Arc::downgrade(&widgets.inner);
@@ -240,6 +243,17 @@ impl Widgets {
             log::warn!("widgets will not render: {error}");
         }
         widgets
+    }
+
+    /// Applies hand edits of `widgets.toml` from now on, as they are saved.
+    ///
+    /// # Errors
+    ///
+    /// When the file's folder cannot be watched.
+    pub fn watch_file(&self) -> std::io::Result<()> {
+        let watch = self.inner.store.watch()?;
+        *lock(&self.inner.file_watch) = Some(watch);
+        Ok(())
     }
 
     /// Has the plugins' widgets drawn again when a plugin renders one on its own.

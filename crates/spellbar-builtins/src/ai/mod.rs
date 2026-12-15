@@ -648,7 +648,7 @@ pub fn commands(ai: &Arc<Ai>) -> CommandsProvider {
                 .ok_or_else(|| ActionError::Failed("Type a question".into()))?;
             Ok(Outcome::Push(Box::new(ask.ask(&question))))
         })
-        .with_subtitle("On-device model · or press Tab on any search")
+        .with_subtitle("AI · or press Tab on any search")
         .with_icon(glyph("sparkles"))
         .with_keywords(&["ai", "question", "assistant", "llm", "quick ai"])
         .with_argument(ArgumentSpec::text("question", "Question"))
@@ -657,7 +657,7 @@ pub fn commands(ai: &Arc<Ai>) -> CommandsProvider {
             chat.host.open_chat(Vec::new(), None);
             Ok(ActionOutcome::Close.into())
         })
-        .with_subtitle("Conversations with the on-device model")
+        .with_subtitle("AI · Conversations in their own window")
         .with_icon(glyph("chat"))
         .with_keywords(&["ai", "chat", "assistant", "conversation", "llm"])
         .with_action(Action::new("open", "Open Chat").with_shortcut("Enter")),
@@ -679,7 +679,7 @@ pub fn commands(ai: &Arc<Ai>) -> CommandsProvider {
                 Ok(Outcome::Push(Box::new(view)))
             },
         )
-        .with_subtitle("On-device model · or type “translate … to German”")
+        .with_subtitle("AI · or type “translate … to German”")
         .with_icon(glyph("languages"))
         .with_keywords(&["translate", "translation", "language", "translator"])
         .with_argument(ArgumentSpec::text("text", "Text"))

@@ -245,6 +245,9 @@ export function BarApp({
    * in (or its first field); elsewhere the search field, optionally selecting the query.
    */
   const focusScreen = useEffectEvent((selectQuery: boolean) => {
+    // An open question keeps the keyboard, so ↵ answers it and not the view behind it, even
+    // when that view opens or changes meanwhile; the screen gets it back when it closes.
+    if (question) return;
     if (top?.view.type === "form") {
       const controls = fieldControls(formRef.current);
       const remembered = formFocus.current.get(top.id);

@@ -7,6 +7,7 @@ import {
   parseShortcut,
   shortcutKeys,
 } from "@spellbar/ui";
+import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../ipc/backend";
 import type {
@@ -264,22 +265,25 @@ export function TranslatorApp({ backend, platform }: TranslatorAppProps) {
   return (
     <div className={styles.window}>
       <header className={styles.toolbar}>
-        <select
-          className={`${styles.language} ${styles.from}`}
-          aria-label="Translate from"
-          value={source ?? ""}
-          onChange={(event) => {
-            immediate.current = true;
-            setSource(event.target.value || null);
-          }}
-        >
-          <option value="">{detected ? `Detected: ${detected}` : "Detect Language"}</option>
-          {languages.map((language) => (
-            <option key={language.code} value={language.name}>
-              {languageLabel(language)}
-            </option>
-          ))}
-        </select>
+        <span className={`${styles.languageWrap} ${styles.from}`}>
+          <select
+            className={styles.language}
+            aria-label="Translate from"
+            value={source ?? ""}
+            onChange={(event) => {
+              immediate.current = true;
+              setSource(event.target.value || null);
+            }}
+          >
+            <option value="">{detected ? `Detected: ${detected}` : "Detect Language"}</option>
+            {languages.map((language) => (
+              <option key={language.code} value={language.name}>
+                {languageLabel(language)}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={14} aria-hidden="true" />
+        </span>
         <button
           type="button"
           className={styles.iconButton}
@@ -291,18 +295,21 @@ export function TranslatorApp({ backend, platform }: TranslatorAppProps) {
         >
           <Glyph name="convert" size={15} />
         </button>
-        <select
-          className={`${styles.language} ${styles.to}`}
-          aria-label="Translate to"
-          value={target ?? ""}
-          onChange={(event) => chooseTarget(event.target.value)}
-        >
-          {languages.map((language) => (
-            <option key={language.code} value={language.name}>
-              {languageLabel(language)}
-            </option>
-          ))}
-        </select>
+        <span className={`${styles.languageWrap} ${styles.to}`}>
+          <select
+            className={styles.language}
+            aria-label="Translate to"
+            value={target ?? ""}
+            onChange={(event) => chooseTarget(event.target.value)}
+          >
+            {languages.map((language) => (
+              <option key={language.code} value={language.name}>
+                {languageLabel(language)}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={14} aria-hidden="true" />
+        </span>
       </header>
 
       <main className={styles.panes}>

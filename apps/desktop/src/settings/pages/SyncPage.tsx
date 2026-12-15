@@ -31,6 +31,11 @@ import type {
 import { ChangeList } from "./ChangeList";
 import styles from "./SyncPage.module.css";
 
+/** "1 file", "3 files"; `noun` names them otherwise ("changed file", "local change"). */
+export function fileCount(count: number, noun = "file"): string {
+  return `${count.toLocaleString()} ${count === 1 ? noun : `${noun}s`}`;
+}
+
 /** How each class of file is shown. */
 const CLASS_TEXT: Record<FileClass, { label: string; tone: string }> = {
   synced: { label: "Syncs", tone: "green" },
@@ -83,9 +88,9 @@ const MARKERS = /^(<{7}|={7}|>{7})( |$)/m;
 export function outcomeText(outcome: SyncOutcome): string {
   if (outcome.kind === "upToDate") return "Everything is up to date.";
   if (outcome.kind === "conflicts")
-    return `${outcome.conflicts.length} file(s) changed on both computers. Decide below; nothing was written yet.`;
+    return `${fileCount(outcome.conflicts.length)} changed on both computers. Decide below; nothing was written yet.`;
   const pulled = outcome.pulled.length
-    ? `Brought ${outcome.pulled.length} changed file(s) from the other computer`
+    ? `Brought ${fileCount(outcome.pulled.length, "changed file")} from the other computer`
     : "Nothing new from the other computer";
   return `${pulled}${outcome.pushed ? " and sent this computer's changes." : "."}`;
 }
@@ -95,7 +100,7 @@ function backupMeta(backup: BackupInfo, now: number): string {
   return [
     timeAgo(backup.createdMs, now),
     backup.machine,
-    `${backup.files} file(s)`,
+    fileCount(backup.files),
     formatBytes(backup.size),
   ].join(" · ");
 }
@@ -245,7 +250,7 @@ function FolderSection({ sync, run, busy }: { sync: SyncState; run: Run; busy: s
           {preview.hasSettings ? (
             <div className={styles.stack}>
               <p className={styles.quiet}>
-                The folder holds {preview.theirFiles} settings file(s) already
+                The folder holds {fileCount(preview.theirFiles, "settings file")} already
                 {preview.isRepository ? " and is a git repository" : ""}.
               </p>
               <Segmented<MoveChoice>
@@ -334,7 +339,7 @@ function GitSection({
   const connected = git.repo.remote !== null;
 
   const status = git.conflicts.length
-    ? `Waiting for you to decide ${git.conflicts.length} file(s) below`
+    ? `Waiting for you to decide ${fileCount(git.conflicts.length)} below`
     : git.lastError
       ? `Last sync failed: ${git.lastError}`
       : git.lastSyncMs
@@ -406,7 +411,7 @@ function GitSection({
                 <br />
                 {status}
                 {git.repo.changes.length
-                  ? ` · ${git.repo.changes.length} local change(s) to send`
+                  ? ` · ${fileCount(git.repo.changes.length, "local change")} to send`
                   : ""}
               </>
             }
@@ -613,7 +618,7 @@ export function ConflictResolver({
       <div className={styles.footer}>
         <p className={styles.quiet}>
           {pending.length
-            ? `${pending.length} of ${conflicts.length} file(s) left to decide.`
+            ? `${pending.length} of ${fileCount(conflicts.length)} left to decide.`
             : "A backup is made before the merged files are written."}
         </p>
         <Button
@@ -759,7 +764,7 @@ function ArchiveSection({ run, busy }: { run: Run; busy: string | null }) {
                 const path = await backend.pickSettingsExport();
                 if (!path) return null;
                 const files = await backend.exportSettings(path);
-                return `Exported ${files} file(s)`;
+                return `Exported ${fileCount(files)}`;
               })
             }
           >
@@ -788,7 +793,7 @@ function ArchiveSection({ run, busy }: { run: Run; busy: string | null }) {
         <ConfirmDialog
           wide
           title="Import settings?"
-          message={`Exported on ${importing.preview.machine} with Spellbar ${importing.preview.appVersion}, ${importing.preview.files} file(s). Checked files are replaced after a backup.`}
+          message={`Exported on ${importing.preview.machine} with Spellbar ${importing.preview.appVersion}, ${fileCount(importing.preview.files)}. Checked files are replaced after a backup.`}
           confirmLabel="Import"
           confirmDisabled={importing.selected.size === 0}
           onCancel={() => setImporting(null)}
@@ -797,7 +802,7 @@ function ArchiveSection({ run, busy }: { run: Run; busy: string | null }) {
             setImporting(null);
             run("import", async () => {
               const changed = await backend.importSettings(path, [...selected]);
-              return `Imported ${changed.length} file(s)`;
+              return `Imported ${fileCount(changed.length)}`;
             });
           }}
         >
@@ -978,7 +983,7 @@ function BackupsSection({
             setRestoring(null);
             run("restore", async () => {
               const changed = await backend.restoreBackup(backup.id, [...selected]);
-              return `Restored ${changed.length} file(s)`;
+              return `Restored ${fileCount(changed.length)}`;
             });
           }}
         >

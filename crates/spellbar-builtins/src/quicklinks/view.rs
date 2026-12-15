@@ -19,6 +19,7 @@ use super::{
 /// Prefix of row ids: `quicklink-<id>`.
 const ROW_PREFIX: &str = "quicklink-";
 const CREATE: &str = "create";
+const BROWSE_PRESETS: &str = "browse-presets";
 const DUPLICATE: &str = "duplicate";
 /// Row id of the row that reports problems in the quicklinks file.
 const PROBLEMS_ROW: &str = "problems";
@@ -57,7 +58,31 @@ impl ViewController for QuicklinksView {
         if !problems.is_empty() && words.is_empty() {
             sections.push(problems_section(&problems, self.quicklinks.store().path()));
         }
-        if !items.is_empty() {
+        // The Create rows have nothing to preview; problems and quicklinks do.
+        let show_detail = !items.is_empty() || !sections.is_empty();
+        if items.is_empty() {
+            // Create is otherwise an action of a quicklink's row, so with none to show it
+            // would be out of reach.
+            sections.push(ListSection {
+                title: None,
+                items: vec![
+                    ListItem::new(CREATE, "Create Quicklink")
+                        .with_subtitle("A link, file or app link, with {argument} for words")
+                        .with_icon(Icon::Glyph {
+                            name: "plus".into(),
+                        })
+                        .with_action(
+                            Action::new(CREATE, "Create Quicklink").with_shortcut("mod+n"),
+                        ),
+                    ListItem::new(BROWSE_PRESETS, "Browse Quicklink Presets")
+                        .with_subtitle("Search engines and sites, ready to add")
+                        .with_icon(Icon::Glyph {
+                            name: "link".into(),
+                        })
+                        .with_action(Action::new(BROWSE_PRESETS, "Browse Presets")),
+                ],
+            });
+        } else {
             sections.push(ListSection {
                 title: Some("Quicklinks".into()),
                 items,
@@ -76,14 +101,15 @@ impl ViewController for QuicklinksView {
                 } else {
                     "No Matching Quicklinks".into()
                 },
-                description: Some(
-                    "Press ⌘N or Ctrl+N to create one, or browse the quicklink presets.".into(),
-                ),
+                description: Some(format!(
+                    "Press {} to create one, or browse the quicklink presets.",
+                    crate::format::mod_shortcut("N")
+                )),
                 icon: Icon::Glyph {
                     name: "link".into(),
                 },
             }),
-            show_detail: true,
+            show_detail,
             loading: false,
             selected: None,
             pagination: None,
@@ -102,6 +128,11 @@ impl ViewController for QuicklinksView {
                 Arc::clone(&self.quicklinks),
                 QuicklinkFields::default(),
             ))));
+        }
+        if action_id == BROWSE_PRESETS {
+            return Ok(Outcome::Push(Box::new(PresetsView::new(Arc::clone(
+                &self.quicklinks,
+            )))));
         }
         if item_id == PROBLEMS_ROW {
             spellbar_platform::shell::open_path(self.quicklinks.store().path())
@@ -273,7 +304,10 @@ impl ViewController for PresetsView {
             sections,
             empty: Some(EmptyView {
                 title: "No Matching Presets".into(),
-                description: Some("Press ⌘N or Ctrl+N to create your own quicklink.".into()),
+                description: Some(format!(
+                    "Press {} to create your own quicklink.",
+                    crate::format::mod_shortcut("N")
+                )),
                 icon: Icon::Glyph {
                     name: "search".into(),
                 },

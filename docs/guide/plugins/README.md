@@ -51,7 +51,7 @@ export default function Greetings() {
 | [Host APIs](apis.md) | toasts, HUDs, the clipboard, storage, environment, opening things |
 | [Capabilities](capabilities.md) | what a plugin may do and how users decide |
 | [Widgets](widgets.md) | template and canvas widgets for the bar, the desktop and the dock |
-| [AI tools](ai-tools.md) | offering functions to the on-device model |
+| [AI tools](ai-tools.md) | offering functions to Spellbar's AI model in chat |
 | [Themes](themes.md) | `theme.json`, contrast rules and the editor |
 | [Running a marketplace](marketplaces.md) | publishing plugins and themes from a git repository |
 | [The official marketplace](../../../extensions/CONTRIBUTING.md) | submitting to the marketplace built into the app |

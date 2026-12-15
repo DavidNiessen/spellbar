@@ -9,6 +9,7 @@ import {
   type Plugin,
   plugins,
   readmeHtml,
+  signOffsOf,
   size,
   sourceUrl,
   versions,
@@ -22,7 +23,7 @@ export function getStaticPaths() {
 const { plugin } = Astro.props as { plugin: Plugin };
 const readme = await readmeHtml(plugin);
 const releases = await versions(plugin);
-const permissions = disclosures(plugin.capabilities);
+const permissions = disclosures(plugin.capabilities, signOffsOf(plugin.id));
 const source = sourceUrl(plugin.source);
 const platforms = (plugin.platforms ?? ["macos", "windows", "linux"]).map(
   (platform) => ({ macos: "macOS", windows: "Windows", linux: "Linux" })[platform] ?? platform,
@@ -138,6 +139,11 @@ const headings = [
                   {permission.values.map((value) => (
                     <code>{value}</code>
                   ))}
+                </span>
+              )}
+              {permission.signOff && (
+                <span class="sign-off">
+                  <strong>Why the maintainers accepted it:</strong> {permission.signOff}
                 </span>
               )}
             </li>
@@ -270,6 +276,14 @@ const headings = [
     flex-basis: 100%;
     color: var(--sl-color-gray-2);
     font-size: var(--sl-text-sm);
+  }
+  .sign-off {
+    flex-basis: 100%;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-2);
+  }
+  .sign-off strong {
+    font-weight: 600;
   }
   .values {
     display: flex;

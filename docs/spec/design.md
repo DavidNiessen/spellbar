@@ -103,8 +103,8 @@ above 100 items, and no animation may delay input handling.
 | ⌘C on a result | Copy its primary value |
 
 Item action shortcuts are consistent across built-ins and plugins (for example ⌘O open,
-⌘⇧O reveal, ⌘E edit, ⌘D duplicate, Ctrl+X delete). The SDK's preset actions use them
-automatically.
+⌘⇧F reveal in the file manager, ⌘E edit, ⌘D duplicate, Ctrl+X delete). The SDK's `Reveal`
+preset gets ⌘⇧F unless the plugin gives it another shortcut or uses ⌘⇧F for another action.
 
 ## 6. Accessibility
 

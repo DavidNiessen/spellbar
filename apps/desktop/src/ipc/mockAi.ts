@@ -126,6 +126,8 @@ export interface MockAiOptions {
   commands?: AiCommandRow[];
   /** Milliseconds between progress steps of a download; 0 finishes at once. */
   stepMs?: number;
+  /** Downloads fail at once with this reason. */
+  downloadError?: string;
   /** MCP servers and the local server. */
   mcp?: McpState;
   /** External providers. */
@@ -341,6 +343,12 @@ export function createMockAi(options: MockAiOptions = {}) {
       const model = find(id);
       const total = model.size ?? 0;
       let downloaded = 0;
+      if (options.downloadError) {
+        model.progress = null;
+        model.error = options.downloadError;
+        changed();
+        return;
+      }
       model.progress = { downloaded, total, verifying: false };
       model.error = null;
       const finish = () => {

@@ -176,6 +176,35 @@ fn untitled_notes_take_their_title_when_saved() {
 }
 
 #[test]
+fn empty_untitled_notes_are_discarded_when_left() {
+    let setup = setup();
+    let folder = setup.notes.library().folder();
+    let empty = setup.notes.create(None, "").expect("create");
+    setup.notes.save(&empty.summary.id, "\n  \n").expect("save");
+    assert!(setup.notes.discard_if_empty("Untitled.md"));
+    assert!(!folder.join("Untitled.md").exists());
+    assert!(!ids(&setup.notes).contains(&"Untitled.md".to_owned()));
+    let last = lock(&setup.host.changes).last().cloned().expect("changes");
+    assert_eq!(last.removed, ["Untitled.md"]);
+    assert!(
+        lock(&setup.host.trashed).is_empty(),
+        "an empty note is not trashed"
+    );
+
+    // Text, a title, a pin or a name of its own keep a note.
+    let written = setup.notes.create(None, "a thought").expect("create");
+    assert!(!setup.notes.discard_if_empty(&written.summary.id));
+    let pinned = setup.notes.create(None, "").expect("create");
+    setup.notes.set_pinned(&pinned.summary.id, true);
+    assert!(!setup.notes.discard_if_empty(&pinned.summary.id));
+    std::fs::write(folder.join("Empty on purpose.md"), "").expect("write");
+    setup.notes.rescan();
+    assert!(!setup.notes.discard_if_empty("Empty on purpose.md"));
+    assert!(!setup.notes.discard_if_empty("Missing.md"));
+    assert!(folder.join("Empty on purpose.md").exists());
+}
+
+#[test]
 fn outside_edits_are_found_and_own_saves_are_not() {
     let setup = setup();
     setup
@@ -418,6 +447,10 @@ fn search_notes_lists_searches_and_creates() {
     let rows = &list.sections[0].items;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].title, "Create Note “rome”");
+    assert!(
+        !list.show_detail,
+        "a lone Create row has nothing to preview"
+    );
     let outcome = view
         .perform(
             &rows[0].id,

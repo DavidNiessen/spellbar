@@ -95,6 +95,8 @@ export interface MarketplaceManifest {
     categories?: string[];
     featured?: boolean;
     maintainers?: string[];
+    /** A maintainer's sign-off for broad capabilities: capability → why it is needed. */
+    signOffs?: Record<string, string>;
   }[];
   themes?: { id: string; source: PluginSource; maintainers?: string[] }[];
   revoked?: Revocation[];

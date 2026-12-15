@@ -143,17 +143,20 @@ pub fn parse_color(text: &str) -> Option<String> {
     crate::color::Color::parse_notation(text).map(crate::color::Color::hex)
 }
 
-/// A one-line title for a list row.
+/// A one-line title for a list row. An image is titled by the start of the text recognized
+/// in it when there is any (its row icon still says it is an image), else by its size.
 pub fn title(
     kind: ClipKind,
     text: Option<&str>,
     files: &[PathBuf],
     size: Option<(u32, u32)>,
+    recognized: Option<&str>,
 ) -> String {
     match kind {
-        ClipKind::Image => match size {
-            Some((width, height)) => format!("Image ({width}×{height})"),
-            None => "Image".into(),
+        ClipKind::Image => match (recognized.map(first_line), size) {
+            (Some(line), _) if !line.is_empty() => line,
+            (_, Some((width, height))) => format!("Image ({width}×{height})"),
+            _ => "Image".into(),
         },
         ClipKind::Files => match files {
             [] => "Files".into(),
@@ -462,21 +465,36 @@ mod tests {
                 ClipKind::Text,
                 Some("\n\n  first   line \nsecond"),
                 &[],
+                None,
                 None
             ),
             "first line"
         );
         assert_eq!(
-            title(ClipKind::Image, None, &[], Some((800, 600))),
+            title(ClipKind::Image, None, &[], Some((800, 600)), None),
             "Image (800×600)"
+        );
+        assert_eq!(
+            title(ClipKind::Image, None, &[], Some((800, 600)), Some(" \n ")),
+            "Image (800×600)"
+        );
+        assert_eq!(
+            title(
+                ClipKind::Image,
+                None,
+                &[],
+                Some((800, 600)),
+                Some("\n  Quarterly   report\nRevenue up")
+            ),
+            "Quarterly report"
         );
         let files = [PathBuf::from("/a/report.pdf"), PathBuf::from("/a/b.txt")];
         assert_eq!(
-            title(ClipKind::Files, None, &files[..1], None),
+            title(ClipKind::Files, None, &files[..1], None, None),
             "report.pdf"
         );
         assert_eq!(
-            title(ClipKind::Files, None, &files, None),
+            title(ClipKind::Files, None, &files, None, None),
             "report.pdf and 1 more"
         );
         let long = "x".repeat(500);

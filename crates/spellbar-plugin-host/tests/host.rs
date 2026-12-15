@@ -237,6 +237,22 @@ fn denied_calls_reject_with_a_code() {
         recorder.calls().last().map(|(_, _, params)| params.clone()),
         Some(json!({ "title": "PermissionDenied: test.denied may not write the clipboard" }))
     );
+    // Not handled: the failure is the message alone, for the bar to show as it is.
+    let outcome = run(
+        &host,
+        "test.denied",
+        CommandMode::NoView,
+        r#"
+        import { clipboard } from "@spellbar/api";
+        export default () => clipboard.copy("secret");
+        "#,
+    );
+    let (kind, message) = failure(&outcome);
+    assert_eq!(kind, RunErrorKind::Exception);
+    assert!(
+        message.starts_with("test.denied may not write the clipboard"),
+        "{message}"
+    );
 }
 
 /// A component in plain JavaScript, as a bundler writes it from TSX.
