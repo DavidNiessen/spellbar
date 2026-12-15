@@ -109,6 +109,20 @@ it and asked about on first use.
   calls the API that needs them. Actions the user picks (`Action.Copy`, `Action.Paste`,
   opening links) need none.
 
+A maintainer who accepts a broad grant (any host, the whole home folder or disk, `shell`,
+`clipboard.history`) records it in the plugin's catalogue entry, with why the plugin needs it:
+
+```json
+{
+  "id": "spellbar.feeds",
+  "source": "extensions/spellbar.feeds",
+  "signOffs": { "network": "Fetches the feeds at the addresses the user enters." }
+}
+```
+
+`spellbar-marketplace.json` is owned by the maintainers, so only they can add one. CI warns
+about a broad grant without a sign-off and about a sign-off the plugin no longer needs.
+
 The README's **Permissions** section names every capability in backticks and says what it is
 used for and what is never done with it. CI fails without it.
 

@@ -93,6 +93,25 @@ describe("static checks", () => {
       ["warning"],
     );
   });
+
+  it("asks for no sign-off a maintainer recorded, and for removing one no longer needed", () => {
+    const root = plugin({ "src/a.ts": "export {};" });
+    const reason = "Reads the feeds at the addresses the user enters.";
+    assert.deepEqual(
+      staticChecks(root, { capabilities: { network: ["*"] } }, { network: reason }),
+      [],
+    );
+    assert.deepEqual(
+      summary(
+        staticChecks(
+          root,
+          { capabilities: { network: ["api.example.com"], shell: [{ cmd: "git" }] } },
+          { network: reason },
+        ),
+      ),
+      ["network spellbar-marketplace.json:", "shell spellbar.json:"],
+    );
+  });
 });
 
 describe("helpers", () => {

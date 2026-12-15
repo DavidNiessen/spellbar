@@ -10,7 +10,7 @@
 //!   marketplaces it reads, so the store has one shape to show. JSON Schema:
 //!   `schemas/catalogue.v1.json`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use semver::{Version, VersionReq};
 use serde::de::DeserializeOwned;
@@ -90,7 +90,23 @@ pub struct ManifestEntry {
     /// git host). For the people running the marketplace; the app does not use it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub maintainers: Vec<String>,
+    /// A maintainer's recorded sign-off for broad capabilities ([`SIGN_OFF_CAPABILITIES`]):
+    /// the capability, then why the plugin needs it. For the people running the marketplace
+    /// (its checks stop asking for a sign-off it already has); the app does not use it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sign_offs: BTreeMap<String, String>,
 }
+
+/// The capabilities whose broad grants need a maintainer's sign-off, and so may carry one in
+/// a marketplace entry's `signOffs`: any host, broad file access, running programs and the
+/// clipboard history.
+pub const SIGN_OFF_CAPABILITIES: &[&str] = &[
+    "network",
+    "fs.read",
+    "fs.write",
+    "shell",
+    "clipboard.history",
+];
 
 /// One theme of a marketplace manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -479,6 +495,17 @@ impl MarketplaceManifest {
             }
             check_source(&format!("{at}.source"), &entry.source, true, &mut errors);
             check_maintainers(&at, &entry.maintainers, &mut errors);
+            for (capability, reason) in &entry.sign_offs {
+                let path = format!("{at}.signOffs.{capability}");
+                if !SIGN_OFF_CAPABILITIES.contains(&capability.as_str()) {
+                    errors.push(problem(
+                        path,
+                        format!("only {} take a sign-off", SIGN_OFF_CAPABILITIES.join(", ")),
+                    ));
+                } else if reason.trim().is_empty() {
+                    errors.push(problem(path, "must say why the plugin needs it"));
+                }
+            }
         }
         let mut seen = BTreeSet::new();
         for (index, entry) in self.themes.iter().enumerate() {

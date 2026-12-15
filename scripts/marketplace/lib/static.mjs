@@ -4,6 +4,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, sep } from "node:path";
+import { SIGN_OFF_CAPABILITIES, sensitive } from "./capabilities.mjs";
 
 /** Size limits, in bytes. */
 export const LIMITS = {
@@ -179,19 +180,43 @@ function canvasFolders(manifest) {
     .filter((folder) => folder !== "");
 }
 
-/** The static checks of the plugin at `root` with `manifest`. */
-export function staticChecks(root, manifest) {
+/** What a broad grant of each capability that needs a sign-off is called in a warning. */
+const BROAD = {
+  network: 'network to any host ("*")',
+  "fs.read": "reading the whole home folder or disk",
+  "fs.write": "changing the whole home folder or disk",
+  shell: "running programs",
+  "clipboard.history": "the clipboard history",
+};
+
+/**
+ * The static checks of the plugin at `root` with `manifest`. `signOffs` is its catalogue
+ * entry's maintainer sign-offs: capability → why the plugin needs it.
+ */
+export function staticChecks(root, manifest, signOffs = {}) {
   const problems = [];
   const add = (severity, file, rule, message, line) =>
     problems.push({ severity, file, rule, message, ...(line ? { line } : {}) });
   const network = manifest?.capabilities?.network ?? [];
-  if (network.includes("*")) {
-    add(
-      "warning",
-      "spellbar.json",
-      "network",
-      'network to any host ("*") needs a maintainer\'s sign-off: list the hosts the plugin talks to',
-    );
+  for (const key of SIGN_OFF_CAPABILITIES) {
+    const value = manifest?.capabilities?.[key];
+    const values = Array.isArray(value) ? value : value ? [value] : [];
+    const broad = sensitive(key, values);
+    if (broad && !signOffs?.[key]) {
+      add(
+        "warning",
+        "spellbar.json",
+        key,
+        `${BROAD[key]} needs a maintainer's sign-off: narrow it, or a maintainer records why the plugin needs it under signOffs in spellbar-marketplace.json`,
+      );
+    } else if (!broad && signOffs?.[key]) {
+      add(
+        "warning",
+        "spellbar-marketplace.json",
+        key,
+        `signs off ${key}, but the plugin no longer asks for it broadly: remove the sign-off`,
+      );
+    }
   }
   const canvas = canvasFolders(manifest);
   const files = listFiles(root).filter((file) => !file.startsWith("dist/"));

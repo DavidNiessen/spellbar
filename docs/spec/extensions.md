@@ -517,6 +517,12 @@ Rules the app and `spellbar-plugin marketplace check` apply alike:
 - `categories` add to the plugin's own; `featured` lists it first.
 - `maintainers` (plugins and themes) are user names of the git host: letters, digits and
   single inner hyphens, without `@`, each at most once. The app does not use them.
+- `signOffs` (plugins) records a maintainer's sign-off for a broad capability the plugin
+  needs: `network`, `fs.read`, `fs.write`, `shell` or `clipboard.history`, each with a
+  non-empty reason, for example `{ "network": "Fetches the feeds at the addresses the user
+  enters." }`. The marketplace check stops warning about a broad grant that has one and warns
+  about a sign-off the plugin no longer needs; the capability diff shows the reason. A later
+  update that widens the capability is still labelled for review. The app does not use it.
 
 **Adding one.** Settings › Store › Manage › Add a Marketplace takes:
 
