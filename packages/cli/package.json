@@ -36,7 +36,7 @@
     "test": "node scripts/build.mjs && vitest run"
   },
   "dependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "ajv": "8.20.0",
     "esbuild": "0.28.2",
     "vitest": "5.1.2"
@@ -44,6 +44,6 @@
   "devDependencies": {
     "@spellbar/ui": "workspace:*",
     "@types/node": "22.20.8",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }
