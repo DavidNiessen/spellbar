@@ -27,7 +27,7 @@
     "@spellbar/cli": "workspace:*",
     "@spellbar/desktop": "workspace:*",
     "@spellbar/ui": "workspace:*",
-    "astro": "7.5.1",
+    "astro": "7.5.2",
     "typedoc": "0.28.20",
     "typedoc-plugin-markdown": "4.14.1",
     "typescript": "6.0.3"
