@@ -36,7 +36,7 @@
     "perf": "cargo run --release --locked -p spellbar-perf --"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
-    "typescript": "7.0.2"
+    "@biomejs/biome": "2.6.11",
+    "typescript": "7.1.2"
   }
 }
